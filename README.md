@@ -11,7 +11,7 @@ This repository lets anyone run their own copy against their own OysBio node.
 | Run a node | [OYSBIOCHAIN/oys-bio](https://github.com/OYSBIOCHAIN/oys-bio) |
 | Contracts, SDK source, documentation | [OYSBIOCHAIN/OYS-BIO-Chain](https://github.com/OYSBIOCHAIN/OYS-BIO-Chain) |
 | JavaScript / TypeScript SDK | [`@oysbio/sdk` on npm](https://www.npmjs.com/package/@oysbio/sdk): `npm install @oysbio/sdk viem` |
-| Browser wallet | [OYSBIOCHAIN/OYS-BIO-Extension](https://github.com/OYSBIOCHAIN/OYS-BIO-Extension) and [wallet.oys.bio](https://wallet.oys.bio) |
+| Browser wallet | [OYSBIOCHAIN/OYS-BIO-EXTENSIONS](https://github.com/OYSBIOCHAIN/OYS-BIO-EXTENSIONS) and [wallet.oys.bio](https://wallet.oys.bio) |
 
 ## Requirements
 
