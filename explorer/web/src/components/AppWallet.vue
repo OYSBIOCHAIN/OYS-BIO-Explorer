@@ -20,19 +20,19 @@ const root = ref(null);
 const door = onAppHost();
 
 async function onConnect(uuid) {
-  if (!uuid && !door && (wallets.length > 1 || !hasWallet())) {
-    if (!hasWallet()) toast('No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload.');
-    else pick.value = !pick.value;
+  // Several wallets: the choice opens right here, under the button, on every host. (Sending the visitor to the panel
+  // on the home page instead looked like a button that did nothing when that panel was already on screen.)
+  if (!uuid && wallets.length > 1) {
+    pick.value = !pick.value;
     return;
   }
-  // Several wallets, or none: the panel on the home page lets the visitor choose, or explains.
-  if (!uuid && (wallets.length > 1 || !hasWallet())) {
-    if (route.name !== 'home') await router.push('/');
-    const p = document.querySelector('[data-test=gate]');
-    if (p) {
-      p.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      const b = p.querySelector('button');
-      if (b) b.focus({ preventScroll: true });
+  if (!uuid && !hasWallet()) {
+    toast('No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload.');
+    // the app host's home page explains it in its panel
+    if (door) {
+      if (route.name !== 'home') await router.push('/');
+      const p = document.querySelector('[data-test=gate]');
+      if (p) p.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
     return;
   }

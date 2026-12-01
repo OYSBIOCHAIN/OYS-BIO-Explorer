@@ -26,8 +26,9 @@ const cur = computed(() => featured.value[slide.value] || null);
 const tiles = computed(() => {
   const c = cur.value;
   if (!c) return [];
-  const ids = showcase[c.address] && showcase[c.address].ids.length ? showcase[c.address].ids : [c.cover];
-  return ids.slice(0, 3);
+  const ids = (showcase[c.address] && showcase[c.address].ids.length ? showcase[c.address].ids : [c.cover]).slice(0, 3);
+  // two pictures side by side come out small: one large picture reads better
+  return ids.length === 2 ? ids.slice(0, 1) : ids;
 });
 const vol = (c) => (win.value === '24h' ? c.volume24h : win.value === '7d' ? c.volume7d : c.volume);
 const top = computed(() => [...ranked.value].sort((x, y) => vol(y) - vol(x) || y.items - x.items).slice(0, 8));
@@ -68,6 +69,7 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => { clearInterval(t); clearInterval(auto); });
 const bought = async () => { await Promise.all([load(), loadCollections(true)]); };
+const toHow = () => { const el = document.getElementById('n-how'); if (el) el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' }); };
 </script>
 
 <template>
@@ -104,22 +106,40 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
         </div>
       </div>
       <div v-else class="n-stage n-stage-empty">
+        <!-- no collection yet: the frames wait for the first pictures -->
+        <div class="n-mosaic c3 n-frames" aria-hidden="true">
+          <span class="n-tile n-slot t0">
+            <svg class="n-rings" viewBox="0 0 240 160" fill="none"><circle cx="94" cy="80" r="54" /><circle cx="146" cy="80" r="54" /><rect class="n-rings-key" x="114" y="74" width="12" height="12" transform="rotate(45 120 80)" /></svg>
+            <em>#1</em>
+          </span>
+          <span class="n-tile n-slot t1"><em>#2</em></span>
+          <span class="n-tile n-slot t2"><em>#3</em></span>
+        </div>
         <div class="n-stage-copy">
           <span class="n-kicker"><i />NFT market</span>
-          <h1 class="n-stage-title">{{ market.collections && !market.collections.length ? 'No collections yet.' : 'Reading the collections…' }}</h1>
-          <p v-if="market.collections && !market.collections.length" class="n-stage-by">Make the first one in OysBio Studio: pictures, traits and a royalty, verified on the explorer the moment it is made.</p>
-          <div v-if="market.collections && !market.collections.length" class="n-stage-act"><a class="n-btn lime" :href="appHref('/create')">Open Studio ↗</a></div>
+          <h1 class="n-stage-title">Collect and sell NFTs <span class="n-stage-mute">on OysBio Chain.</span></h1>
+          <p class="n-stage-by n-stage-lede">{{ market.collections ? 'No collections yet. Make the first one in OysBio Studio: pictures, traits and a royalty, verified on the explorer the moment it is made.' : 'Reading the collections…' }}</p>
+          <div class="n-stage-act">
+            <a class="n-btn lime" :href="appHref('/create')">Make a collection <span aria-hidden="true">↗</span></a>
+            <a class="n-stage-link" href="#n-how" @click.prevent="toHow">How a sale works</a>
+          </div>
         </div>
       </div>
 
       <aside class="n-top" aria-labelledby="n-top-h">
         <header><h2 id="n-top-h">Top collections</h2>
-          <div class="n-seg" role="tablist" aria-label="Time window">
+          <div v-if="top.length" class="n-seg" role="tablist" aria-label="Time window">
             <button v-for="w in ['24h', '7d', 'All']" :key="w" type="button" role="tab" :aria-selected="win === w" :class="{ on: win === w }" @click="win = w">{{ w }}</button>
           </div>
         </header>
         <div class="n-top-cols"><span>Collection</span><span>Floor</span><span>Volume</span></div>
-        <ol v-if="top.length" class="n-top-list">
+        <template v-if="!top.length">
+          <ol class="n-top-list n-top-ghost" aria-hidden="true">
+            <li v-for="i in 5" :key="i"><span class="n-rankno mono">{{ i }}</span><i class="n-ghost-av" /><span class="n-ghost-bar" /><span class="n-ghost-bar sm" /><span class="n-ghost-bar sm" /></li>
+          </ol>
+          <p class="n-top-note">{{ market.collections ? 'Collections rank here by volume, with their floor price, from the first sale on.' : 'Reading…' }}</p>
+        </template>
+        <ol v-else class="n-top-list">
           <li v-for="(c, i) in top" :key="c.address">
             <RouterLink :to="`/collection/${c.address}`">
               <span class="n-rankno mono">{{ i + 1 }}</span>
@@ -130,7 +150,6 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
             </RouterLink>
           </li>
         </ol>
-        <p v-else class="n-empty sm">{{ market.collections ? 'No collections yet.' : 'Reading…' }}</p>
         <RouterLink class="n-more" to="/collections">All collections <Icon name="arrowRight" /></RouterLink>
       </aside>
     </section>
@@ -140,11 +159,14 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
       <div v-if="listings.length" class="n-grid six" data-test="n-listings">
         <NCard v-for="l in listings" :key="l.collection + l.tokenId" :item="l" :col-name="l.name" :coin="coin()" show-collection @buy="buying = $event" />
       </div>
-      <p v-else class="n-empty">{{ info ? 'Nothing is for sale right now. Owners list from their NFT’s page: the price first, then one approval for that NFT.' : 'Reading the market…' }}</p>
+      <div v-else class="n-ghostwall">
+        <span v-for="i in 6" :key="i" class="n-ghost" aria-hidden="true" />
+        <p class="n-ghost-msg"><b>{{ info ? 'Nothing is for sale right now' : 'Reading the market…' }}</b><span v-if="info">Owners list from their NFT’s page: the price first, then one approval for that NFT.</span></p>
+      </div>
     </section>
 
-    <section class="n-wrap n-sec n-two">
-      <div aria-labelledby="n-sold-h">
+    <section class="n-wrap n-sec" :class="sales.length || !info ? 'n-two' : 'n-how-only'">
+      <div v-if="sales.length || !info" aria-labelledby="n-sold-h">
         <header class="n-sec-head"><h2 id="n-sold-h">Latest sales</h2><RouterLink class="n-more" to="/activity?kind=sale">All sales <Icon name="arrowRight" /></RouterLink></header>
         <ul v-if="sales.length" class="n-rows">
           <li v-for="s in sales" :key="s.tx + s.tokenId">
@@ -157,7 +179,7 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
         </ul>
         <p v-else class="n-empty">{{ info ? 'No sales yet on this network.' : 'Reading…' }}</p>
       </div>
-      <div class="n-how" aria-labelledby="n-how-h">
+      <div id="n-how" class="n-how" aria-labelledby="n-how-h">
         <h2 id="n-how-h">How a sale works</h2>
         <dl class="n-facts">
           <div><dt>Listing</dt><dd>Free. Set a price; your NFT stays in your wallet until it sells, and you can cancel any time.</dd></div>

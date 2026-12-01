@@ -53,7 +53,7 @@ onMounted(() => loadCollections(true));
             <td>
               <RouterLink class="n-c-name" :to="`/collection/${c.address}`">
                 <NImg class="n-av" :src="avatar(c)" :seed="c.address" />
-                <span><b>{{ c.name }}</b><small><span v-if="c.studio">Made with OysBio Studio</span><span v-else-if="c.verified">Source verified</span><span v-else class="n-warn-t">Unverified contract</span></small></span>
+                <span><b>{{ c.name }}</b><small><span v-if="c.studio" class="n-ver">Made with OysBio Studio</span><span v-else-if="c.verified" class="n-ver">Source verified</span><span v-else class="n-unv" title="Anyone can deploy a contract with any name. Check the address before you buy.">Unverified contract</span></small></span>
               </RouterLink>
             </td>
             <td class="r"><b class="mono">{{ price(c.floor) }}</b> <small v-if="c.floor">{{ coin() }}</small></td>

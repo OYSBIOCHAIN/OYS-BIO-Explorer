@@ -205,9 +205,15 @@ async function doLeave() {
 const panelEl = ref(null);
 function focusPanel() {
   if (!panelEl.value) return;
-  panelEl.value.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  const first = panelEl.value.querySelector('button');
+  const el = panelEl.value;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const first = el.querySelector('button');
   if (first) first.focus({ preventScroll: true });
+  // a short ring of light, so the eye lands on where to choose the wallet
+  el.classList.remove('ping');
+  void el.offsetWidth;
+  el.classList.add('ping');
+  setTimeout(() => el.classList.remove('ping'), 1600);
 }
 // One wallet in the browser: connect straight away. Several, or none: show the panel to choose or read why.
 function connectCta() {
@@ -545,6 +551,12 @@ onBeforeUnmount(() => {
 
 /* The front door */
 .ah-panel { position: relative; padding: 24px; border-radius: 24px; background: var(--surface); color: var(--text); box-shadow: 0 0 0 1px var(--hair), 0 30px 60px -36px rgba(3, 26, 23, .45); }
+.ah-panel.ping { animation: ah-ping 1.5s ease-out; }
+@keyframes ah-ping {
+  0% { box-shadow: 0 0 0 1px var(--hair), 0 0 0 0 color-mix(in srgb, var(--lime) 70%, transparent), 0 30px 60px -36px rgba(3, 26, 23, .45); }
+  100% { box-shadow: 0 0 0 1px var(--hair), 0 0 0 18px color-mix(in srgb, var(--lime) 0%, transparent), 0 30px 60px -36px rgba(3, 26, 23, .45); }
+}
+@media (prefers-reduced-motion: reduce) { .ah-panel.ping { animation: none; outline: 2px solid var(--lime); outline-offset: 3px; } }
 .ah-p-h b { font: 600 21px/1.2 var(--display); letter-spacing: -0.03em; }
 .ah-p-lead { margin: 10px 0 18px; color: var(--text-2); font-size: 14px; line-height: 1.5; }
 .ah-wl { display: grid; gap: 8px; }

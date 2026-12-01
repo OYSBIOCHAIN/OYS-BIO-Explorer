@@ -25,10 +25,19 @@ export const onToolHost = () => onAppHost() || onNftHost() || onDexHost();
 
 export async function resolveNetwork() {
   let j = {};
-  try {
-    const r = await fetch('/api/networks', { credentials: 'same-origin' });
-    if (r.ok) j = await r.json();
-  } catch {
+  // The NFT, DEX and app hosts are told apart from the explorer only by this answer, so a failed read (a hiccup between
+  // the edge and the server) is tried again before the page falls back to the explorer: 4 tries in about 2 s
+  // (seventh audit pass, 1 Dec 2026, OYS-218: nft.oys.bio once opened as the explorer's "page does not exist").
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch('/api/networks', { credentials: 'same-origin' });
+      if (r.ok) {
+        j = await r.json();
+        break;
+      }
+    } catch {
+    }
+    if (i < 3) await new Promise((res) => setTimeout(res, 300 * 2 ** i));
   }
   net.list = j.networks || [];
   net.appUrl = j.appUrl || '';

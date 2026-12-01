@@ -63,7 +63,7 @@ onMounted(() => { loadCollections(); load(true); });
         <tbody>
           <tr v-for="e in events" :key="e.tx + e.tokenId + e.kind">
             <td><span class="n-ev" :class="e.kind">{{ LABEL[e.kind] }}</span></td>
-            <td><RouterLink class="n-c-name" :to="`/item/${e.collection}/${e.tokenId}`"><NImg class="n-thumb sm" :src="img(e.collection, e.tokenId)" :seed="e.collection" /><span><b>{{ e.name }} #{{ e.tokenId }}</b><small v-if="!e.verified" class="n-warn-t">Unverified contract</small></span></RouterLink></td>
+            <td><RouterLink class="n-c-name" :to="`/item/${e.collection}/${e.tokenId}`"><NImg class="n-thumb sm" :src="img(e.collection, e.tokenId)" :seed="e.collection" /><span><b>{{ e.name }} #{{ e.tokenId }}</b><small v-if="!e.verified" class="n-unv" title="Anyone can deploy a contract with any name. Check the address before you buy.">Unverified contract</small></span></RouterLink></td>
             <td class="r"><template v-if="e.price"><b class="mono">{{ price(e.price) }}</b> <small>{{ coin() }}</small></template><span v-else class="n-muted">—</span></td>
             <td class="hide-s"><RouterLink class="mono" :to="`/account/${e.from}`">{{ short(e.from, 6, 4) }}</RouterLink></td>
             <td class="hide-s"><RouterLink v-if="e.to" class="mono" :to="`/account/${e.to}`">{{ short(e.to, 6, 4) }}</RouterLink><span v-else class="n-muted">—</span></td>

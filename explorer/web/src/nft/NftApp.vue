@@ -149,7 +149,7 @@ const active = (name) => route.name === name || (name === 'n-collections' && ['n
 
         <form class="n-search" data-search role="search" @submit.prevent="onSearch">
           <Icon name="search" />
-          <input v-model="q" type="search" placeholder="Search collections, addresses or an NFT (address #id)" aria-label="Search the NFT market" autocomplete="off" spellcheck="false" @focus="qFocus = true" @blur="onBlur">
+          <input v-model="q" type="search" placeholder="Search collections, items or addresses" title="A name, a collection or wallet address, or an NFT as “address #id”" aria-label="Search the NFT market" autocomplete="off" spellcheck="false" @focus="qFocus = true" @blur="onBlur">
           <kbd aria-hidden="true">/</kbd>
           <div v-if="qFocus && hits.length" class="n-sugg" role="listbox">
             <RouterLink v-for="c in hits" :key="c.address" :to="`/collection/${c.address}`" role="option" @mousedown.prevent @click="q = ''; qFocus = false">
