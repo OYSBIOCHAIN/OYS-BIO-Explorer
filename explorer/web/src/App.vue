@@ -3,6 +3,7 @@ import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './components/Icon.vue';
 import BrandLogo from './components/BrandLogo.vue';
+import { CODE } from './lib/code-links.js';
 import SearchBox from './components/SearchBox.vue';
 import WalletButton from './components/WalletButton.vue';
 import AppWallet from './components/AppWallet.vue';
@@ -256,6 +257,7 @@ const activeFor = (name) =>
           <h4>Developers</h4>
           <RouterLink to="/developers">Developer docs</RouterLink><RouterLink to="/developers/api">Explorer API</RouterLink><RouterLink to="/faucet">Testnet faucet</RouterLink><RouterLink to="/verify">Verify a contract</RouterLink><RouterLink to="/contracts">Verified contracts</RouterLink>
           <RouterLink to="/status">Network status</RouterLink><RouterLink to="/governance">Governance</RouterLink><a :href="apiBase() + '/health'">API health</a>
+          <a :href="CODE.github">GitHub</a><a :href="CODE.npm">SDK on npm</a>
         </div>
         <div>
           <h4>Network</h4>

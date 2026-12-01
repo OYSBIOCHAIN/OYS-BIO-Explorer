@@ -4,6 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import BrandLogo from '../components/BrandLogo.vue';
+import { CODE } from '../lib/code-links.js';
 import { store, loadStats, toast, chainName, isTestnet } from '../lib/store.js';
 import { net, explorerHref, appHref } from '../lib/net.js';
 import { wallet, wallets, hasWallet, addOrSwitch, walletError } from '../lib/wallet.js';
@@ -216,7 +217,7 @@ const active = (name) => route.name === name || (name === 'n-collections' && ['n
         </div>
         <div class="n-foot-cols">
           <div><h4>Market</h4><RouterLink to="/">Discover</RouterLink><RouterLink to="/collections">Collections</RouterLink><RouterLink to="/activity">Activity</RouterLink><RouterLink to="/account">Your NFTs</RouterLink></div>
-          <div><h4>OysBio</h4><a :href="appHref('/create')">Studio: make a collection</a><a :href="appHref('/')">OysBio App</a><a :href="explorerHref('/')">Explorer</a><a :href="appHref('/docs')">Docs</a></div>
+          <div><h4>OysBio</h4><a :href="appHref('/create')">Studio: make a collection</a><a :href="appHref('/')">OysBio App</a><a :href="explorerHref('/')">Explorer</a><a :href="appHref('/docs')">Docs</a><a :href="CODE.github">GitHub</a><a :href="CODE.npm">SDK on npm</a></div>
           <div><h4>Network</h4><span>{{ chainName() }}</span><span>Chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</span><a v-for="n in nets.filter((x) => x.key !== net.key)" :key="n.key" :href="(n.path || '') + '/'">{{ netName(n) }} market</a></div>
         </div>
       </div>
