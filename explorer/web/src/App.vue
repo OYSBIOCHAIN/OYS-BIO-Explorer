@@ -72,7 +72,7 @@ const netEl = ref(null);
 const nets = net.list;
 const netName = (n) => n.key.charAt(0).toUpperCase() + n.key.slice(1);
 const current = computed(() => nets.find((n) => n.key === net.key) || null);
-const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'mining', 'staking', 'earn', 'developers', 'status', 'governance']);
+const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio']);
 const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/');
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
@@ -130,6 +130,7 @@ const menu = app ? appMenu : [
 // and links to the app for the rest.
 const appTools = computed(() => [
   ...(app ? [
+    ['/portfolio', 'Portfolio', 'portfolio', 'Your assets on every chain, in your currency'],
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],
     ['/earn', 'Stake & earn', 'earn', 'Stake OYS: 5% flexible up to 12% locked'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],

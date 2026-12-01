@@ -106,11 +106,16 @@ try {
   // the NFT market is "NFT", a link to its own site, when the server has one (NFT_URL), else the old Market page
   check('after connecting: the header lists the DeFi apps, More and the explorer', await until(`/^Trade\\|Swap\\|Bridge\\|(NFT|Market)\\|Liquidity\\|More\\|Explorer$/.test(${menuText}) && (!document.querySelector('[data-test=nav-nft]') || /^https?:\\/\\/nft[.]/.test(document.querySelector('[data-test=nav-nft]').href)) &&[...document.querySelectorAll('nav.menu > a')].pop().href.startsWith(${JSON.stringify(EXP)})`), await ev(menuText));
   await ev("document.querySelector('[data-test=tools-btn]').click()");
-  check('More holds Create, staking, mining, multisig, Multi-Send and Supply & unlocks', await until(`${popText} === 'Create|Stake & earn|Mining|Validator staking|Multisig|Multi-Send|Supply & unlocks'`), await ev(popText));
+  check('More holds Portfolio, Create, staking, mining, multisig, Multi-Send and Supply & unlocks', await until(`${popText} === 'Portfolio|Create|Stake & earn|Mining|Validator staking|Multisig|Multi-Send|Supply & unlocks'`), await ev(popText));
   await go(APP + '/');
   check('connected home shows the account', await until("(document.querySelector('[data-test=gate-account]')?.textContent || '').startsWith('0x7a3f')"));
   await ev("document.querySelector('[data-test=app-staking]').click()");
   check('an app card opens the app page on the app host', await until(`location.href === ${JSON.stringify(APP + '/staking')} && document.title.startsWith('Validator staking')`), await ev('location.href'));
+  await go(APP + '/portfolio');
+  check('Portfolio reads OysBio Chain and the six other chains and shows the total in the chosen currency (2 December 2026)', await until("!!document.querySelector('[data-test=pf-total]') && document.querySelectorAll('[data-chain]').length === 7 && !!document.querySelector('[data-test=pf-currency]')", 30000), await ev("document.querySelector('.pg-wrap')?.textContent.slice(0, 200)"));
+  await ev("(() => { const s = document.querySelector('[data-test=pf-currency]'); s.value = 'idr'; s.dispatchEvent(new Event('change')); })()");
+  check('Portfolio switches the currency to rupiah', await until("/^Rp /.test(document.querySelector('[data-test=pf-total]')?.textContent || '')"), await ev("document.querySelector('[data-test=pf-total]')?.textContent"));
+  await ev("localStorage.removeItem('oys-fiat')");
   await go(APP + '/private');
   check('Private on the mainnet app says it runs on the testnet for now and links there', await until("!!document.querySelector('[data-test=pr-closed]') && /\\/testnet\\/private$/.test(document.querySelector('[data-test=pr-closed] a')?.href || '')"), await ev('location.href'));
   await go(APP + '/block/0');

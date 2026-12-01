@@ -1,0 +1,78 @@
+{
+  "_comment": "Coins and tokens the wallet and the Portfolio page value in money, with their CoinGecko ids, and the currencies offered. Read by explorer/lib/prices.js and lib/portfolio.js on the server, by the app's Portfolio page, and copied to wallet/src/core/market-assets.json (a test keeps the two equal). Token addresses checked on each chain (symbol and decimals) on 2 December 2026. OYS has no outside market: its price comes from the OysBio DeFi pools once one pairs it with a stablecoin.",
+  "source": "CoinGecko",
+  "coins": {
+    "eth": "ethereum",
+    "bnb": "binancecoin",
+    "usdc": "usd-coin",
+    "usdt": "tether",
+    "dai": "dai",
+    "wbtc": "wrapped-bitcoin"
+  },
+  "fiats": [
+    { "code": "usd", "name": "US dollar", "symbol": "$", "decimals": 2 },
+    { "code": "idr", "name": "Indonesian rupiah", "symbol": "Rp", "decimals": 0 },
+    { "code": "eur", "name": "Euro", "symbol": "€", "decimals": 2 },
+    { "code": "sgd", "name": "Singapore dollar", "symbol": "S$", "decimals": 2 },
+    { "code": "myr", "name": "Malaysian ringgit", "symbol": "RM", "decimals": 2 },
+    { "code": "jpy", "name": "Japanese yen", "symbol": "¥", "decimals": 0 },
+    { "code": "gbp", "name": "British pound", "symbol": "£", "decimals": 2 },
+    { "code": "aud", "name": "Australian dollar", "symbol": "A$", "decimals": 2 },
+    { "code": "cny", "name": "Chinese yuan", "symbol": "CN¥", "decimals": 2 },
+    { "code": "krw", "name": "South Korean won", "symbol": "₩", "decimals": 0 }
+  ],
+  "chains": [
+    {
+      "key": "ethereum", "name": "Ethereum", "chainId": 1, "rpc": "https://ethereum-rpc.publicnode.com",
+      "native": { "symbol": "ETH", "name": "Ether", "price": "eth" },
+      "tokens": [
+        { "symbol": "USDC", "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", "decimals": 6, "price": "usdc" },
+        { "symbol": "USDT", "address": "0xdac17f958d2ee523a2206206994597c13d831ec7", "decimals": 6, "price": "usdt" },
+        { "symbol": "DAI", "address": "0x6b175474e89094c44da98b954eedeac495271d0f", "decimals": 18, "price": "dai" },
+        { "symbol": "WETH", "address": "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2", "decimals": 18, "price": "eth" },
+        { "symbol": "WBTC", "address": "0x2260fac5e5542a773aa44fbcfedf7c193bc2c599", "decimals": 8, "price": "wbtc" }
+      ]
+    },
+    {
+      "key": "base", "name": "Base", "chainId": 8453, "rpc": "https://mainnet.base.org",
+      "native": { "symbol": "ETH", "name": "Ether", "price": "eth" },
+      "tokens": [
+        { "symbol": "USDC", "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", "decimals": 6, "price": "usdc" },
+        { "symbol": "WETH", "address": "0x4200000000000000000000000000000000000006", "decimals": 18, "price": "eth" }
+      ]
+    },
+    {
+      "key": "arbitrum", "name": "Arbitrum One", "chainId": 42161, "rpc": "https://arb1.arbitrum.io/rpc",
+      "native": { "symbol": "ETH", "name": "Ether", "price": "eth" },
+      "tokens": [
+        { "symbol": "USDC", "address": "0xaf88d065e77c8cc2239327c5edb3a432268e5831", "decimals": 6, "price": "usdc" },
+        { "symbol": "USDT0", "address": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9", "decimals": 6, "price": "usdt" },
+        { "symbol": "WETH", "address": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1", "decimals": 18, "price": "eth" }
+      ]
+    },
+    {
+      "key": "optimism", "name": "OP Mainnet", "chainId": 10, "rpc": "https://mainnet.optimism.io",
+      "native": { "symbol": "ETH", "name": "Ether", "price": "eth" },
+      "tokens": [
+        { "symbol": "USDC", "address": "0x0b2c639c533813f4aa9d7837caf62653d097ff85", "decimals": 6, "price": "usdc" },
+        { "symbol": "USDT", "address": "0x94b008aa00579c1307b0ef2c499ad98a8ce58e58", "decimals": 6, "price": "usdt" },
+        { "symbol": "WETH", "address": "0x4200000000000000000000000000000000000006", "decimals": 18, "price": "eth" }
+      ]
+    },
+    {
+      "key": "bsc", "name": "BNB Chain", "chainId": 56, "rpc": "https://bsc-rpc.publicnode.com",
+      "native": { "symbol": "BNB", "name": "BNB", "price": "bnb" },
+      "tokens": [
+        { "symbol": "USDT", "address": "0x55d398326f99059ff775485246999027b3197955", "decimals": 18, "price": "usdt" },
+        { "symbol": "USDC", "address": "0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d", "decimals": 18, "price": "usdc" },
+        { "symbol": "WBNB", "address": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c", "decimals": 18, "price": "bnb" },
+        { "symbol": "ETH", "address": "0x2170ed0880ac9a755fd29b2688956bd959f933f8", "decimals": 18, "price": "eth" }
+      ]
+    },
+    {
+      "key": "robinhood", "name": "Robinhood Chain", "chainId": 4663, "rpc": "https://robinhood.drpc.org",
+      "native": { "symbol": "ETH", "name": "Ether", "price": "eth" },
+      "tokens": []
+    }
+  ]
+}

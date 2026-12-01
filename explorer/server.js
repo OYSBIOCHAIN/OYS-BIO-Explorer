@@ -18,6 +18,8 @@ const { scanApprovals } = require('./lib/approvals.js');
 const { createPrivacy } = require('./lib/privacy.js');
 const { createIntents } = require('./lib/intents.js');
 const { createXchain } = require('./lib/xchain.js');
+const { createPrices } = require('./lib/prices.js');
+const { createPortfolio } = require('./lib/portfolio.js');
 const { createNftMedia } = require('./lib/nftmedia.js');
 const { createMining } = require('./lib/mining.js');
 const { createStudio } = require('./lib/studio.js');
@@ -99,7 +101,7 @@ const APP_HOST = APP_URL ? new URL(APP_URL).host.toLowerCase() : '';
 const APP_ORIGIN = APP_URL ? new URL(APP_URL).origin : '';
 const EXPLORER_BASE = EXPLORER_URL.replace(/\/+$/, '');
 // Tools served on the app host. Verify contract, network status and governance stay on the explorer.
-const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|supply|create|docs|team)(\/|$)/;
+const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|supply|create|docs|team|portfolio)(\/|$)/;
 // Remote networks whose tools this app host also serves, under /<key>/ (APP_REMOTE=testnet). Their pages
 // call the remote explorer's API directly, so the CSP allows it.
 const APP_REMOTE = new Set(String(process.env.APP_REMOTE || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -548,6 +550,22 @@ function createNetwork(NETWORK, prefix) {
   const intents = createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log, swap, bridge });
   // the private bridge between other chains (NEAR Intents 1Click): quotes and their state, no funds held here
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
+  // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on
+  // Mainnet only (Testnet coins have no value), and what one address holds across chains for the Portfolio page
+  const prices = createPrices({ log, oysUsd: async () => (network.testnet ? null : ((await swap.apiInfo()) || {}).oysUsd) });
+  const portfolio = createPortfolio({
+    network: { ...network, name: network.name || 'OysBio Chain' }, prices, httpError, rateLimit, log,
+    own: async (a) => {
+      const [balance] = await rpcBatch([['eth_getBalance', [a, 'latest']]]);
+      const sc = systemContracts() || {};
+      const woys = String((sc.swap && sc.swap.woys) || '').toLowerCase();
+      const holdings = Q.tbHolder.all(a).map((r) => {
+        const m = Q.token.get(r.token) || {};
+        return { token: r.token, name: m.name, symbol: m.symbol, decimals: m.decimals, kind: m.kind, balance: r.bal, wrapped: !!woys && r.token === woys };
+      });
+      return { balance: balance ? BigInt(balance).toString() : '0', holdings };
+    },
+  });
   const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson, clientIp, log });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
   const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log });
@@ -1918,6 +1936,11 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/market') return market.apiInfo();
     if (p === '/bridge') return bridge.apiInfo();
     if (p === '/intents') return intents.apiInfo();
+    if (p === '/prices') {
+      rateLimit(req, 'prices', 240, 60);
+      return prices.apiPrices();
+    }
+    if (p === '/portfolio') return portfolio.apiPortfolio(req, params);
     if (p === '/xchain') return xchain.apiInfo();
     if (p === '/xchain/estimate') return xchain.apiEstimate(req, params);
     if (p === '/xchain/status') return xchain.apiStatus(req, params);

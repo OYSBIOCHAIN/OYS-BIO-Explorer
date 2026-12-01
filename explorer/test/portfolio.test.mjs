@@ -1,0 +1,226 @@
+// explorer/lib/prices.js (market prices from CoinGecko, cached) and lib/portfolio.js (what one address holds across
+// chains), against stand-ins for CoinGecko and for the chains' RPCs. No real network is used.
+//   node --test explorer/test/portfolio.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import * as C from '../web/src/lib/portfolio-core.js';
+
+const require = createRequire(import.meta.url);
+const { createPrices, ASSETS } = require('../lib/prices.js');
+const { createPortfolio } = require('../lib/portfolio.js');
+
+const httpError = (status, msg) => Object.assign(new Error(msg), { status });
+const json = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
+const MARKETS = [
+  { id: 'ethereum', current_price: 3000, price_change_percentage_24h_in_currency: 2.5, price_change_percentage_7d_in_currency: -4 },
+  { id: 'binancecoin', current_price: 600, price_change_percentage_24h_in_currency: -1, price_change_percentage_7d_in_currency: 3 },
+  { id: 'usd-coin', current_price: 1, price_change_percentage_24h_in_currency: 0, price_change_percentage_7d_in_currency: 0 },
+  { id: 'tether', current_price: 0.999, price_change_percentage_24h_in_currency: 0.01, price_change_percentage_7d_in_currency: null },
+  { id: 'not-ours', current_price: 5 },
+  { id: 'dai', current_price: 'x' },
+];
+const RATES = { rates: { btc: { value: 1 }, usd: { value: 100000 }, idr: { value: 1600000000 }, eur: { value: 92000 }, xyz: { value: 1 } } };
+
+function gecko() {
+  const calls = [];
+  let down = false;
+  const fetchImpl = async (url) => {
+    calls.push(String(url));
+    if (down) throw new Error('offline');
+    if (String(url).includes('/coins/markets')) return json(MARKETS);
+    if (String(url).includes('/exchange_rates')) return json(RATES);
+    return json({}, 404);
+  };
+  return { calls, fetchImpl, setDown: (v) => { down = v; } };
+}
+
+test('prices: coins in dollars with their 24-hour and 7-day change, rates to the offered currencies, OYS from the pools', async () => {
+  const g = gecko();
+  const P = createPrices({ fetchImpl: g.fetchImpl, oysUsd: async () => 0.52 });
+  const p = await P.apiPrices();
+  assert.equal(p.source, 'CoinGecko');
+  assert.equal(p.stale, false);
+  assert.deepEqual(p.assets.eth, { usd: 3000, change24h: 2.5, change7d: -4 });
+  assert.deepEqual(p.assets.usdt, { usd: 0.999, change24h: 0.01, change7d: null });
+  assert.equal(p.assets['not-ours'], undefined, 'only the listed coins');
+  assert.equal(p.assets.dai, undefined, 'a price that is not a number is dropped');
+  assert.equal(p.assets.oys.usd, 0.52);
+  assert.equal(p.fiat.usd, 1);
+  assert.equal(p.fiat.idr, 16000);
+  assert.equal(p.fiat.eur, 0.92);
+  assert.equal(p.fiat.xyz, undefined, 'only the offered currencies');
+  assert.equal(p.fiats.length, ASSETS.fiats.length);
+  const ids = new URL(g.calls.find((u) => u.includes('markets'))).searchParams.get('ids').split(',');
+  assert.deepEqual(ids.sort(), Object.values(ASSETS.coins).sort());
+  assert.ok(g.calls.every((u) => !/0x[0-9a-f]{40}/i.test(u)), 'no address goes to CoinGecko');
+});
+
+test('prices: one request a minute for many visitors; the last good answer is served, marked stale, while CoinGecko is down', async () => {
+  const g = gecko();
+  let t = 1_000_000;
+  const P = createPrices({ fetchImpl: g.fetchImpl, now: () => t });
+  await Promise.all([P.apiPrices(), P.apiPrices(), P.apiPrices()]);
+  assert.equal(g.calls.length, 2, 'markets and rates once');
+  t += 30_000;
+  await P.apiPrices();
+  assert.equal(g.calls.length, 2, 'still cached after 30 s');
+  t += 31_000;
+  g.setDown(true);
+  const p = await P.apiPrices();
+  assert.equal(p.assets.eth.usd, 3000, 'the last good price');
+  assert.equal(p.stale, false, 'not stale yet');
+  t += 300_000;
+  const q = await P.apiPrices();
+  assert.equal(q.stale, true, 'stale after five minutes without an answer');
+  assert.equal(q.assets.eth.usd, 3000);
+});
+
+test('prices: no OYS price on the Testnet or before a pool exists', async () => {
+  const P = createPrices({ fetchImpl: gecko().fetchImpl, oysUsd: async () => null });
+  assert.equal((await P.apiPrices()).assets.oys.usd, null);
+  const Q = createPrices({ fetchImpl: gecko().fetchImpl, oysUsd: async () => { throw new Error('no pools'); } });
+  assert.equal((await Q.apiPrices()).assets.oys.usd, null);
+});
+
+// a stand-in for the chains' RPCs: balances per chain and per token, and some nodes that refuse batches or are down
+const A = '0x' + 'ab'.repeat(20);
+function chainsRpc({ refuseBatch = [], down = [] } = {}) {
+  const asked = [];
+  const bal = { 'https://ethereum-rpc.publicnode.com': { coin: 10n ** 18n, '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': 2500000n }, 'https://mainnet.base.org': { coin: 0n, '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': 7000000n } };
+  const answer = (url, q) => {
+    const b = bal[url] || {};
+    if (q.method === 'eth_getBalance') { assert.equal(q.params[0], A); return { jsonrpc: '2.0', id: q.id, result: '0x' + (b.coin || 0n).toString(16) }; }
+    if (q.method === 'eth_call') {
+      assert.ok(q.params[0].data.startsWith('0x70a08231') && q.params[0].data.endsWith(A.slice(2)), 'balanceOf(address)');
+      return { jsonrpc: '2.0', id: q.id, result: '0x' + (b[q.params[0].to] || 0n).toString(16).padStart(64, '0') };
+    }
+    return { jsonrpc: '2.0', id: q.id, error: { message: 'no' } };
+  };
+  const fetchImpl = async (url, opt) => {
+    asked.push(url);
+    if (down.includes(url)) throw new Error('down');
+    const body = JSON.parse(opt.body);
+    if (Array.isArray(body)) {
+      if (refuseBatch.includes(url)) return json({ jsonrpc: '2.0', error: { message: 'batch not supported' } });
+      return json(body.map((q) => answer(url, q)));
+    }
+    return json(answer(url, body));
+  };
+  return { fetchImpl, asked };
+}
+
+const NET = { name: 'OysBio Chain', chainId: 69797, symbol: 'OYS', testnet: false };
+const staticPrices = { apiPrices: async () => ({ assets: { eth: { usd: 3000 }, oys: { usd: null } }, fiat: { usd: 1 } }) };
+const own = async () => ({ balance: '5000000000000000000', holdings: [
+  { token: '0x' + '11'.repeat(20), symbol: 'WOYS', name: 'Wrapped OYS', decimals: 18, kind: 'ERC-20', balance: '2', wrapped: true },
+  { token: '0x' + '22'.repeat(20), symbol: 'LP', name: 'Pool', decimals: 18, kind: 'ERC-20', balance: '0' },
+  { token: '0x' + '33'.repeat(20), symbol: 'NFT', name: 'Art', decimals: 0, kind: 'ERC-721', balance: '1' },
+] });
+const req = {};
+const noLimit = () => {};
+
+test('portfolio: OysBio Chain from this explorer and every other listed chain from its RPC, only what is held', async () => {
+  const r = chainsRpc({ refuseBatch: ['https://arb1.arbitrum.io/rpc'], down: ['https://robinhood.drpc.org'] });
+  const P = createPortfolio({ network: NET, own, prices: staticPrices, httpError, rateLimit: noLimit, fetchImpl: r.fetchImpl });
+  const out = await P.apiPortfolio(req, new URLSearchParams({ address: A.toUpperCase().replace('0X', '0x') }));
+  assert.equal(out.address, A);
+  assert.equal(out.chains.length, 1 + ASSETS.chains.length);
+  const by = Object.fromEntries(out.chains.map((c) => [c.key, c]));
+  assert.deepEqual(by.oysbio.assets.map((x) => [x.symbol, x.price]), [['OYS', 'oys'], ['WOYS', 'oys']], 'the coin and held ERC-20s; no zero balances, no NFTs');
+  assert.deepEqual(by.ethereum.assets.map((x) => [x.symbol, x.balance, x.price]), [['ETH', '1000000000000000000', 'eth'], ['USDC', '2500000', 'usdc']]);
+  assert.deepEqual(by.base.assets.map((x) => x.symbol), ['USDC'], 'no coin row for an empty balance');
+  assert.equal(by.arbitrum.ok, true, 'a node that refuses batches is asked call by call');
+  assert.equal(by.robinhood.ok, false);
+  assert.match(by.robinhood.error, /could not be read/);
+  assert.ok(out.prices.assets.eth);
+});
+
+test('portfolio: answers kept 30 seconds; a bad address is refused; the Testnet has no portfolio; the rate limit applies', async () => {
+  const r = chainsRpc();
+  let t = 5_000_000;
+  let limited = 0;
+  const P = createPortfolio({ network: NET, own, prices: staticPrices, httpError, rateLimit: () => { limited++; }, fetchImpl: r.fetchImpl, now: () => t });
+  await P.apiPortfolio(req, new URLSearchParams({ address: A }));
+  const n = r.asked.length;
+  t += 20_000;
+  await P.apiPortfolio(req, new URLSearchParams({ address: A }));
+  assert.equal(r.asked.length, n, 'cached');
+  t += 11_000;
+  await P.apiPortfolio(req, new URLSearchParams({ address: A }));
+  assert.ok(r.asked.length > n, 'read again after 30 s');
+  assert.equal(limited, 3);
+  await assert.rejects(P.apiPortfolio(req, new URLSearchParams({ address: '0x123' })), (e) => e.status === 400);
+  const T = createPortfolio({ network: { ...NET, testnet: true }, own, prices: staticPrices, httpError, rateLimit: noLimit, fetchImpl: r.fetchImpl });
+  await assert.rejects(T.apiPortfolio(req, new URLSearchParams({ address: A })), (e) => e.status === 404);
+});
+
+test('market assets: every chain and token is well formed and priced by a listed coin', () => {
+  const coins = new Set([...Object.keys(ASSETS.coins), 'oys']);
+  for (const c of ASSETS.chains) {
+    assert.match(c.rpc, /^https:\/\/[a-z0-9.-]+(\/[\w/.-]*)?$/);
+    assert.ok(Number.isInteger(c.chainId) && c.chainId > 0);
+    assert.ok(coins.has(c.native.price), `${c.key} coin price`);
+    for (const t of c.tokens) {
+      assert.match(t.address, /^0x[0-9a-f]{40}$/, `${c.key} ${t.symbol} lower-case address`);
+      assert.ok(Number.isInteger(t.decimals) && t.decimals >= 0 && t.decimals <= 36);
+      assert.ok(coins.has(t.price), `${c.key} ${t.symbol} price`);
+    }
+  }
+  for (const f of ASSETS.fiats) assert.match(f.code, /^[a-z]{3}$/);
+  assert.equal(ASSETS.fiats[0].code, 'usd');
+});
+
+// the shared money maths of the Portfolio page and OysBio Wallet (web/src/lib/portfolio-core.js)
+const PR = { fiat: { usd: 1, idr: 16000 }, assets: { eth: { usd: 2000, change24h: 10, change7d: -20 }, usdc: { usd: 1, change24h: 0, change7d: null }, oys: { usd: null } } };
+
+test('portfolio-core: amounts, prices per chain, values and the moves of the total at today\'s balances', () => {
+  assert.equal(C.toAmount('1500000000000000000', 18), 1.5);
+  assert.equal(C.toAmount('2500000', 6), 2.5);
+  assert.equal(C.toAmount('x', 18), 0);
+  assert.equal(C.priceKeyOf(ASSETS, 'base', null), 'eth');
+  assert.equal(C.priceKeyOf(ASSETS, 'bsc', '0x55D398326f99059fF775485246999027B3197955'), 'usdt');
+  assert.equal(C.priceKeyOf(ASSETS, 'base', '0x' + '99'.repeat(20)), null);
+  assert.equal(C.priceKeyOf(ASSETS, 'mainnet', null), null);
+  assert.deepEqual(C.valueOf(2, 'eth', PR, 'idr'), { price: 32000000, value: 64000000, change24h: 10, change7d: -20 });
+  assert.equal(C.valueOf(1, 'oys', PR), null, 'no OYS price yet');
+  assert.equal(C.valueOf(1, 'eth', PR, 'eur'), null, 'no rate for the currency');
+  const s = C.summarize([{ amount: 1.1, price: 'eth' }, { amount: 100, price: 'usdc' }, { amount: 5, price: 'oys' }, { amount: 0, price: null }], PR);
+  assert.equal(Math.round(s.total), 2300);
+  assert.equal(Math.round(s.change24h.value), 200, 'ETH rose 10%: 2,200 now was 2,000');
+  assert.ok(Math.abs(s.change24h.pct - (200 / 2100) * 100) < 1e-9);
+  assert.equal(Math.round(s.change7d.value), -550, 'ETH fell 20% in 7 days: 2,200 now was 2,750; USDC has no 7-day figure');
+  assert.equal(s.unpriced, 1);
+  const none = C.summarize([{ amount: 5, price: 'oys' }], PR);
+  assert.equal(none.total, 0);
+  assert.equal(none.change24h, null);
+});
+
+test('portfolio-core: money in each currency\'s own decimals, signed changes and percentages', () => {
+  const usd = C.fiatOf(ASSETS, 'usd');
+  const idr = C.fiatOf(ASSETS, 'idr');
+  assert.equal(C.money(1234.5, usd), '$1,234.50');
+  assert.equal(C.money(16234567.4, idr), 'Rp 16,234,567');
+  assert.equal(C.money(0.004, usd), '< $0.01');
+  assert.equal(C.money(0, usd), '$0.00');
+  assert.equal(C.money(null, usd), '—');
+  assert.equal(C.moneyChange(12.345, usd), '+$12.35');
+  assert.equal(C.moneyChange(-5000, idr), '−Rp 5,000');
+  assert.equal(C.pct(2.5), '+2.50%');
+  assert.equal(C.pct(-1.2), '−1.20%');
+  assert.equal(C.pct(0), '0.00%');
+  assert.equal(C.fiatOf(ASSETS, 'zzz').code, 'usd');
+});
+
+test('portfolio: fresh reads for all visitors together are capped per minute; cached answers are not counted', async () => {
+  const r = chainsRpc();
+  let t = 9_000_000;
+  const P = createPortfolio({ network: NET, own, prices: staticPrices, httpError, rateLimit: noLimit, fetchImpl: r.fetchImpl, now: () => t, maxFreshPerMin: 2 });
+  const addr = (i) => '0x' + String(i).padStart(2, '0').repeat(20);
+  await P.apiPortfolio(req, new URLSearchParams({ address: A }));
+  await P.apiPortfolio(req, new URLSearchParams({ address: A }));
+  await P.apiPortfolio(req, new URLSearchParams({ address: addr(11) }));
+  await assert.rejects(P.apiPortfolio(req, new URLSearchParams({ address: addr(22) })), (e) => e.status === 429);
+  t += 60_000;
+  await P.apiPortfolio(req, new URLSearchParams({ address: addr(22) }));
+});
