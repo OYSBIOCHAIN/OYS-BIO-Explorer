@@ -1,0 +1,14 @@
+{
+  "network": "testnet",
+  "updated": "2026-11-22T14:54:46.345Z",
+  "validators": [
+    {
+      "address": "0xd82d320fa6d21cb14b4d3923a125dbd7c1edcddf",
+      "name": "Validator 2",
+      "operator": "OysBio",
+      "location": "",
+      "status": "active",
+      "added": null
+    }
+  ]
+}

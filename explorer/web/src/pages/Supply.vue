@@ -1,0 +1,185 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import Addr from '../components/Addr.vue';
+import { PageHead, Loading, ErrorState } from '../components/Ui.js';
+import { api } from '../lib/api.js';
+import { chainName, sym } from '../lib/store.js';
+import { group, units } from '../lib/format.js';
+import { areaChart } from '../lib/charts.js';
+
+const d = ref(null);
+const error = ref(null);
+const chartEl = ref(null);
+let timer = null;
+async function load() {
+  try {
+    d.value = await api('/supply');
+    error.value = null;
+  } catch (e) {
+    if (!d.value) error.value = e.message;
+  }
+}
+onMounted(() => {
+  load();
+  timer = setInterval(() => document.visibilityState === 'visible' && load(), 15000);
+});
+onBeforeUnmount(() => clearInterval(timer));
+
+const total = computed(() => (d.value ? BigInt(d.value.totalSupply) : 1n));
+const oysNum = (wei) => Number(BigInt(wei) / 10n ** 12n) / 1e6;
+const share = (wei) => Number((BigInt(wei) * 10n ** 10n) / total.value) / 1e8;
+const trim = (x) => String(x).replace(/.?0+$/, '');
+function amountText(wei) {
+  const n = oysNum(wei);
+  if (n >= 1e9) return `${trim((Math.floor(n / 1e7) / 100).toFixed(2))}B`;
+  if (n >= 1e6) return `${trim((Math.floor(n / 1e4) / 100).toFixed(2))}M`;
+  if (n >= 1e3) return group(Math.floor(n));
+  return trim(n.toFixed(n >= 1 ? 2 : 6)) || '0';
+}
+const pctText = (p) => (p >= 10 ? p.toFixed(1) : p >= 0.01 ? p.toFixed(2) : p > 0 ? '< 0.01' : '0') + '%';
+const buckets = computed(() => {
+  if (!d.value) return [];
+  const b = d.value.buckets;
+  return [
+    { key: 'circulating', name: 'Circulating', note: 'Free in wallets and contracts outside the allocations', wei: b.circulating },
+    { key: 'locked', name: 'Locked', note: 'In vesting and claim contracts, not yet released or claimed', wei: b.locked },
+    { key: 'company', name: 'Held by the company', note: 'In the allocation Safes and timelocks', wei: b.company },
+    { key: 'burned', name: 'Burned', note: 'Base fees burned since genesis', wei: b.burned },
+  ].map((x) => ({ ...x, pct: share(x.wei) }));
+});
+const curve = computed(() => (d.value && d.value.schedule ? d.value.schedule.curve : null));
+const preLaunch = computed(() => !!d.value && d.value.allocations.some((a) => a.schedule && a.schedule.months) && !d.value.allocations.some((a) => a.releases));
+const firstAt = (p) => (curve.value ? (curve.value.find((c) => c.percent >= p - 1e-9) || {}).month : null);
+const summary = computed(() => {
+  if (!curve.value) return '';
+  const atLaunch = curve.value[0].percent;
+  const half = firstAt(50);
+  const all = firstAt(100);
+  return `${pctText(atLaunch)} free at launch${half != null ? `, half by month ${half}` : ''}${all != null ? `, all of it by month ${all}` : ''}.`;
+});
+function drawChart() {
+  if (!chartEl.value || !curve.value) return;
+  areaChart(chartEl.value, curve.value.map((c) => ({
+    label: c.month === 0 ? 'Launch' : `M${c.month}`, value: Math.round(c.percent * 100) / 100,
+    tipLabel: c.month === 0 ? 'At launch' : `Month ${c.month}`, tipValue: `${pctText(c.percent)} of the supply unlocked`,
+  })), { label: 'Share of the supply unlocked, by month after Network Launch', xLabelEvery: 6 });
+}
+watch(curve, () => nextTick(drawChart));
+
+const kindName = { claim: 'Claim contract', vesting: 'Vesting contract', timelock: '48-hour timelock', safe: 'Safe multisig', address: 'Allocation address' };
+function scheduleText(s) {
+  if (!s) return 'Not scheduled';
+  if (!s.months) return (s.atLaunchPercent || 0) >= 100 ? 'All free at launch' : `${s.atLaunchPercent || 0}% at launch`;
+  const [first, last] = s.months;
+  const n = last - first + 1;
+  const parts = [];
+  if (s.atLaunchPercent) parts.push(`${s.atLaunchPercent}% at launch`);
+  if (first > 1) parts.push(`${first - 1}-month cliff`);
+  parts.push(`${n} monthly releases (months ${first} to ${last})`);
+  return parts.join(', ');
+}
+const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—');
+</script>
+
+<template>
+  <ErrorState v-if="error" :message="error" />
+  <Loading v-else-if="!d" />
+  <div v-else>
+    <PageHead :crumbs="['Supply & unlocks']" title="Supply &amp; unlocks"
+      :sub="`${chainName()} has a fixed supply of ${group(units(d.totalSupply, 18, 0))} ${sym()}, all created in the genesis block. Balances below are read live from the chain.`" />
+    <div class="wrap sp-wrap">
+      <div class="sp-tiles">
+        <section class="card sp-tile">
+          <span class="sp-k">Total supply</span>
+          <b class="sp-v">{{ amountText(d.totalSupply) }} <small>{{ sym() }}</small></b>
+          <span class="faint">Fixed in genesis, no minting</span>
+        </section>
+        <section v-for="b in buckets" :key="b.key" class="card sp-tile">
+          <span class="sp-k"><i class="sw" :class="`sw-${b.key}`" aria-hidden="true" />{{ b.name }}</span>
+          <b class="sp-v">{{ b.key === 'burned' ? units(b.wei, 18, 6) : amountText(b.wei) }} <small>{{ sym() }}</small></b>
+          <span class="faint">{{ pctText(b.pct) }} · {{ b.note }}</span>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="card-h"><h2>Where the supply is now</h2><span class="sub">Live balances</span></div>
+        <div class="card-b">
+          <div class="sp-bar" role="img" :aria-label="buckets.map((b) => `${b.name} ${pctText(b.pct)}`).join(', ')">
+            <span v-for="b in buckets" :key="b.key" :class="`sw-${b.key}`" :style="{ width: `${Math.max(b.pct, b.pct > 0 ? 0.4 : 0)}%` }" :title="`${b.name}: ${pctText(b.pct)}`" />
+          </div>
+          <ul class="sp-legend">
+            <li v-for="b in buckets" :key="b.key"><i class="sw" :class="`sw-${b.key}`" aria-hidden="true" /><b>{{ b.name }}</b> {{ pctText(b.pct) }}</li>
+          </ul>
+        </div>
+      </section>
+
+      <section v-if="curve" class="card">
+        <div class="card-h">
+          <h2>Release schedule</h2>
+          <span class="sub">{{ d.schedule.source === 'chain' ? 'Release dates read from the vesting and claim contracts' : 'Planned: written on chain at the official genesis' }}</span>
+        </div>
+        <div class="chart-meta"><div><b>{{ summary }}</b>Share of the supply unlocked, by month after Network Launch</div></div>
+        <div ref="chartEl" class="chart" />
+      </section>
+
+      <section class="card">
+        <div class="card-h">
+          <h2>Allocations</h2>
+          <span class="sub">{{ preLaunch ? `Planned for the official genesis: ${group(units(d.plannedSupply, 18, 0))} ${sym()}` : `${d.allocations.length} allocations` }}</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Allocation</th><th class="r">Share</th><th class="r">Amount</th><th>Schedule</th><th>Held by</th><th class="r">Balance now</th><th>Releases</th></tr></thead>
+            <tbody>
+              <tr v-for="a in d.allocations" :key="a.key">
+                <td><b>{{ a.label }}</b></td>
+                <td class="r">{{ a.percent }}%</td>
+                <td class="r">{{ group(units(a.amount, 18, 0)) }}</td>
+                <td class="sp-sched">{{ scheduleText(a.schedule) }}</td>
+                <td>
+                  <div v-if="a.holders.length" class="sp-holders">
+                    <div v-for="h in a.holders" :key="h.address"><Addr :address="h.address" /><span class="faint">{{ kindName[h.kind] }}</span></div>
+                  </div>
+                  <span v-else class="faint">Published at Network Launch</span>
+                </td>
+                <td class="r">{{ a.holders.length ? group(units(a.holders.reduce((s, h) => (BigInt(s) + BigInt(h.balance)).toString(), '0'), 18, 0)) : '—' }}</td>
+                <td>
+                  <template v-if="a.releases">{{ a.releases.done }} of {{ a.releases.total }}<span class="faint"><br>{{ a.releases.next ? `next ${day(a.releases.next)}` : 'complete' }}</span></template>
+                  <span v-else class="faint">{{ a.schedule && a.schedule.months ? 'Not on chain yet' : '—' }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="preLaunch" class="sp-note faint">This chain runs before Network Launch: its allocations are held by development addresses from an earlier genesis, so their balances differ from the planned amounts. The official genesis writes the planned amounts and the vesting and claim contracts into block 0.</p>
+        <p v-else-if="d.allocations.some((a) => a.releases)" class="sp-note faint">Shares are of the total supply. Release dates and balances are read from the contracts on chain.</p>
+        <p v-else class="sp-note faint">Shares are of the total supply. This network has no release schedule; balances are read live from the chain.</p>
+      </section>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.sp-wrap { display: grid; gap: 20px; }
+.sp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+.sp-tile { padding: 18px 20px; display: grid; gap: 6px; align-content: start; min-width: 0; }
+.sp-k { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-weight: 600; font-size: 13px; }
+.sp-v { font-size: 26px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sp-v small { font-size: 14px; color: var(--text-3); font-weight: 500; }
+.sp-tile .faint { font-size: 12.5px; line-height: 1.4; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.sw-circulating { background: var(--teal, #2bb39a); }
+.sw-locked { background: var(--text-2); }
+.sw-company { background: var(--leaf, #65ae0e); }
+.sw-burned { background: var(--warn); }
+.sp-bar { display: flex; gap: 2px; height: 22px; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
+.sp-bar span { display: block; height: 100%; }
+.sp-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; margin: 14px 0 0; padding: 0; font-size: 13.5px; color: var(--text-2); }
+.sp-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.sp-legend b { color: var(--text); font-weight: 600; }
+.sp-sched { white-space: normal; min-width: 200px; color: var(--text-2); }
+.sp-holders { display: grid; gap: 6px; }
+.sp-holders > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sp-holders .faint { font-size: 12px; }
+.sp-note { margin: 0; padding: 12px 20px 16px; font-size: 12.5px; }
+</style>

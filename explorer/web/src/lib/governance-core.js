@@ -1,0 +1,243 @@
+import {
+  parseAbi, encodeFunctionData, decodeFunctionData, decodeErrorResult, encodeAbiParameters, getAddress, isAddress, keccak256, toHex,
+  formatUnits, parseUnits, zeroHash, zeroAddress,
+} from 'viem';
+
+export const GOVERNANCE_DELAY_SECONDS = 172800;
+
+export const TIMELOCK_ABI = parseAbi([
+  'function PROPOSER_ROLE() view returns (bytes32)',
+  'function EXECUTOR_ROLE() view returns (bytes32)',
+  'function CANCELLER_ROLE() view returns (bytes32)',
+  'function DEFAULT_ADMIN_ROLE() view returns (bytes32)',
+  'function hasRole(bytes32 role, address account) view returns (bool)',
+  'function getMinDelay() view returns (uint256)',
+  'function getTimestamp(bytes32 id) view returns (uint256)',
+  'function getOperationState(bytes32 id) view returns (uint8)',
+  'function isOperation(bytes32 id) view returns (bool)',
+  'function isOperationPending(bytes32 id) view returns (bool)',
+  'function isOperationReady(bytes32 id) view returns (bool)',
+  'function isOperationDone(bytes32 id) view returns (bool)',
+  'function hashOperation(address target, uint256 value, bytes data, bytes32 predecessor, bytes32 salt) pure returns (bytes32)',
+  'function hashOperationBatch(address[] targets, uint256[] values, bytes[] payloads, bytes32 predecessor, bytes32 salt) pure returns (bytes32)',
+  'function schedule(address target, uint256 value, bytes data, bytes32 predecessor, bytes32 salt, uint256 delay)',
+  'function scheduleBatch(address[] targets, uint256[] values, bytes[] payloads, bytes32 predecessor, bytes32 salt, uint256 delay)',
+  'function execute(address target, uint256 value, bytes payload, bytes32 predecessor, bytes32 salt) payable',
+  'function executeBatch(address[] targets, uint256[] values, bytes[] payloads, bytes32 predecessor, bytes32 salt) payable',
+  'function cancel(bytes32 id)',
+  'function updateDelay(uint256 newDelay)',
+  'function grantRole(bytes32 role, address account)',
+  'function revokeRole(bytes32 role, address account)',
+  'event CallScheduled(bytes32 indexed id, uint256 indexed index, address target, uint256 value, bytes data, bytes32 predecessor, uint256 delay)',
+  'event CallExecuted(bytes32 indexed id, uint256 indexed index, address target, uint256 value, bytes data)',
+  'event CallSalt(bytes32 indexed id, bytes32 salt)',
+  'event Cancelled(bytes32 indexed id)',
+  'event MinDelayChange(uint256 oldDuration, uint256 newDuration)',
+  'event RoleGranted(bytes32 indexed role, address indexed account, address indexed sender)',
+  'event RoleRevoked(bytes32 indexed role, address indexed account, address indexed sender)',
+  'error TimelockInsufficientDelay(uint256 delay, uint256 minDelay)',
+  'error TimelockUnexpectedOperationState(bytes32 operationId, bytes32 expectedStates)',
+  'error TimelockUnexecutedPredecessor(bytes32 predecessorId)',
+  'error TimelockUnauthorizedCaller(address caller)',
+  'error AccessControlUnauthorizedAccount(address account, bytes32 neededRole)',
+]);
+
+export const PAUSABLE_ABI = parseAbi([
+  'function paused() view returns (bool)',
+  'function admin() view returns (address)',
+  'function guardian() view returns (address)',
+  'function pause()',
+  'function unpause()',
+  'function setGuardian(address newGuardian)',
+  'function transferAdmin(address newAdmin)',
+  'event Paused(address indexed by)',
+  'event Unpaused(address indexed by)',
+  'event AdminChanged(address indexed previousAdmin, address indexed newAdmin)',
+  'event GuardianChanged(address indexed previousGuardian, address indexed newGuardian)',
+  'error EnforcedPause()',
+  'error NotAdmin(address caller)',
+  'error NotGuardian(address caller)',
+]);
+
+const ERC20 = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
+
+export const ROLES = {
+  DEFAULT_ADMIN: zeroHash,
+  PROPOSER: keccak256(toHex('PROPOSER_ROLE')),
+  EXECUTOR: keccak256(toHex('EXECUTOR_ROLE')),
+  CANCELLER: keccak256(toHex('CANCELLER_ROLE')),
+};
+export const ROLE_NAME = Object.fromEntries(Object.entries(ROLES).map(([k, v]) => [v, k]));
+
+export const OPERATION_STATE = ['unset', 'waiting', 'ready', 'done'];
+
+export const saltOf = (text) => keccak256(toHex(String(text)));
+
+export function operationId({ target, value = 0n, data = '0x', predecessor = zeroHash, salt = zeroHash }) {
+  return keccak256(encodeAbiParameters(
+    [{ type: 'address' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bytes32' }, { type: 'bytes32' }],
+    [getAddress(target), BigInt(value), data, predecessor, salt],
+  ));
+}
+export function batchOperationId({ targets, values, payloads, predecessor = zeroHash, salt = zeroHash }) {
+  return keccak256(encodeAbiParameters(
+    [{ type: 'address[]' }, { type: 'uint256[]' }, { type: 'bytes[]' }, { type: 'bytes32' }, { type: 'bytes32' }],
+    [targets.map((t) => getAddress(t)), values.map((v) => BigInt(v)), payloads, predecessor, salt],
+  ));
+}
+
+function checkAction(a) {
+  if (!isAddress(String(a.target || ''), { strict: false })) throw new Error('The target must be an address (0x followed by 40 hex characters).');
+  const data = a.data && a.data !== '' ? String(a.data) : '0x';
+  if (!/^0x([0-9a-fA-F]{2})*$/.test(data)) throw new Error('The call data must be hex (0x...).');
+  const value = BigInt(a.value ?? 0);
+  if (value < 0n) throw new Error('The amount cannot be negative.');
+  return { target: getAddress(a.target), value, data: data.toLowerCase() };
+}
+
+export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, delay = GOVERNANCE_DELAY_SECONDS }) {
+  const a = checkAction(action);
+  if (!salt) throw new Error('A salt is required (use saltOf("<proposal title and date>")).');
+  return {
+    to: getAddress(timelock),
+    value: 0n,
+    data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'schedule', args: [a.target, a.value, a.data, predecessor, salt, BigInt(delay)] }),
+    id: operationId({ ...a, predecessor, salt }),
+  };
+}
+export function executeTx({ timelock, action, predecessor = zeroHash, salt }) {
+  const a = checkAction(action);
+  return { to: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'execute', args: [a.target, a.value, a.data, predecessor, salt] }) };
+}
+export function cancelTx({ timelock, id }) {
+  if (!/^0x[0-9a-fA-F]{64}$/.test(String(id))) throw new Error('The operation id is 0x followed by 64 hex characters.');
+  return { to: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'cancel', args: [id] }) };
+}
+
+export const actions = {
+  sendNative: ({ to, amount }) => ({ target: getAddress(to), value: parseUnits(String(amount), 18), data: '0x' }),
+  sendToken: ({ token, to, amount, decimals }) => ({ target: getAddress(token), value: 0n, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [getAddress(to), parseUnits(String(amount), Number(decimals))] }) }),
+  pause: ({ contract }) => ({ target: getAddress(contract), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'pause' }) }),
+  unpause: ({ contract }) => ({ target: getAddress(contract), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'unpause' }) }),
+  setGuardian: ({ contract, guardian }) => ({ target: getAddress(contract), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'setGuardian', args: [getAddress(guardian)] }) }),
+  updateDelay: ({ timelock, seconds }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'updateDelay', args: [BigInt(seconds)] }) }),
+  grantRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'grantRole', args: [ROLES[role] || role, getAddress(account)] }) }),
+  revokeRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'revokeRole', args: [ROLES[role] || role, getAddress(account)] }) }),
+  call: ({ target, value = 0n, data }) => checkAction({ target, value, data }),
+};
+
+const fmtDelay = (s) => {
+  const n = Number(s);
+  if (n % 86400 === 0) return `${n / 86400} day${n === 86400 ? '' : 's'}`;
+  if (n % 3600 === 0) return `${n / 3600} hours`;
+  return `${n} seconds`;
+};
+
+export function describeAction({ target, value = 0n, data = '0x' }, { symbol = 'OYS', tokens = {}, names = {} } = {}) {
+  const t = getAddress(target);
+  const name = names[t.toLowerCase()] || t;
+  const v = BigInt(value);
+  if (!data || data === '0x') return { kind: 'send', text: `Send ${formatUnits(v, 18)} ${symbol} to ${name}` };
+  for (const abi of [PAUSABLE_ABI, TIMELOCK_ABI, ERC20]) {
+    let d;
+    try {
+      d = decodeFunctionData({ abi, data });
+    } catch {
+      continue;
+    }
+    const a = d.args || [];
+    switch (d.functionName) {
+      case 'pause': return { kind: 'pause', text: `Pause ${name}` };
+      case 'unpause': return { kind: 'pause', text: `Unpause ${name}` };
+      case 'setGuardian': return { kind: 'pause', text: `Set the guardian of ${name} to ${names[a[0].toLowerCase()] || a[0]}` };
+      case 'transferAdmin': return { kind: 'pause', text: `Hand the admin role of ${name} to ${names[a[0].toLowerCase()] || a[0]}` };
+      case 'updateDelay': return { kind: 'timelock', text: `Change the timelock delay to ${fmtDelay(a[0])}` };
+      case 'grantRole': return { kind: 'timelock', text: `Grant ${ROLE_NAME[a[0]] || a[0]} to ${names[a[1].toLowerCase()] || a[1]}` };
+      case 'revokeRole': return { kind: 'timelock', text: `Revoke ${ROLE_NAME[a[0]] || a[0]} from ${names[a[1].toLowerCase()] || a[1]}` };
+      case 'cancel': return { kind: 'timelock', text: `Cancel operation ${a[0]}` };
+      case 'transfer': {
+        const tok = tokens[t.toLowerCase()];
+        return { kind: 'token', text: tok ? `Send ${formatUnits(a[1], tok.decimals)} ${tok.symbol} to ${names[a[0].toLowerCase()] || a[0]}` : `Token transfer of ${a[1]} units to ${a[0]} (token ${t})` };
+      }
+      default:
+        break;
+    }
+  }
+  return { kind: 'call', text: `Contract call to ${name}${v ? ` with ${formatUnits(v, 18)} ${symbol}` : ''} (${(data.length - 2) / 2} bytes of data)` };
+}
+
+export function decodeTimelockTx({ to, data }, timelock) {
+  if (!timelock || !to || String(to).toLowerCase() !== String(timelock).toLowerCase() || !data || data === '0x') return null;
+  let d;
+  try {
+    d = decodeFunctionData({ abi: TIMELOCK_ABI, data });
+  } catch {
+    return null;
+  }
+  const a = d.args;
+  if (d.functionName === 'schedule') {
+    const action = { target: a[0], value: a[1], data: a[2] };
+    return { kind: 'schedule', action, predecessor: a[3], salt: a[4], delay: a[5], id: operationId({ ...action, predecessor: a[3], salt: a[4] }) };
+  }
+  if (d.functionName === 'scheduleBatch') {
+    const calls = a[0].map((target, i) => ({ target, value: a[1][i], data: a[2][i] }));
+    return { kind: 'scheduleBatch', calls, predecessor: a[3], salt: a[4], delay: a[5], id: batchOperationId({ targets: a[0], values: a[1], payloads: a[2], predecessor: a[3], salt: a[4] }) };
+  }
+  if (d.functionName === 'cancel') return { kind: 'cancel', id: a[0] };
+  if (d.functionName === 'execute') {
+    const action = { target: a[0], value: a[1], data: a[2] };
+    return { kind: 'execute', action, id: operationId({ ...action, predecessor: a[3], salt: a[4] }) };
+  }
+  return { kind: d.functionName };
+}
+
+export function operationStatus({ timestamp, now, cancelled = false }) {
+  const ts = BigInt(timestamp || 0);
+  if (cancelled) return 'cancelled';
+  if (ts === 0n) return 'unset';
+  if (ts === 1n) return 'executed';
+  return BigInt(now) >= ts ? 'ready' : 'queued';
+}
+
+export function timeLeft(seconds) {
+  let s = Math.max(0, Math.floor(Number(seconds)));
+  const d = Math.floor(s / 86400);
+  s -= d * 86400;
+  const h = Math.floor(s / 3600);
+  s -= h * 3600;
+  const m = Math.floor(s / 60);
+  if (d) return `${d} d ${h} h`;
+  if (h) return `${h} h ${m} min`;
+  if (m) return `${m} min`;
+  return `${s} s`;
+}
+
+export function governanceErrorName(e) {
+  for (let x = e; x; x = x.cause) {
+    if (x.data && typeof x.data === 'object' && x.data.errorName) return x.data.errorName;
+    const raw = typeof x.data === 'string' ? x.data : typeof x.raw === 'string' ? x.raw : null;
+    if (raw && /^0x[0-9a-fA-F]{8}/.test(raw)) {
+      try {
+        return decodeErrorResult({ abi: [...TIMELOCK_ABI, ...PAUSABLE_ABI], data: raw }).errorName;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+export function explainGovernanceError(e) {
+  const m = (governanceErrorName(e) || '') + ' ' + String((e && (e.shortMessage || e.message)) || e);
+  if (/TimelockInsufficientDelay/.test(m)) return 'The delay is shorter than the timelock minimum (48 hours).';
+  if (/TimelockUnexpectedOperationState/.test(m)) return 'The operation is not in the right state (not queued yet, still waiting, already executed or cancelled).';
+  if (/TimelockUnexecutedPredecessor/.test(m)) return 'An earlier operation this one depends on has not run yet.';
+  if (/TimelockUnauthorizedCaller/.test(m)) return 'Only the timelock itself can do this: queue it as a proposal.';
+  if (/AccessControlUnauthorizedAccount/.test(m)) return 'This account does not have the role for this action.';
+  if (/EnforcedPause/.test(m)) return 'The contract is paused.';
+  if (/NotAdmin/.test(m)) return 'Only the admin (the governance timelock) can do this.';
+  if (/NotGuardian/.test(m)) return 'Only the guardian or the admin can pause.';
+  return null;
+}
+
+export { zeroHash, zeroAddress };

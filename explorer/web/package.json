@@ -1,0 +1,31 @@
+{
+  "name": "oysbio-explorer-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.1",
+    "@noble/hashes": "1.8.0",
+    "@scure/base": "1.2.6",
+    "marked": "18.1.2",
+    "poseidon-lite": "0.3.0",
+    "qrcode-generator": "2.0.4",
+    "snarkjs": "0.7.6",
+    "three": "0.160.0",
+    "viem": "2.57.16",
+    "vue": "3.5.44",
+    "vue-router": "4.6.4"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "6.0.10",
+    "vite": "7.3.7"
+  },
+  "overrides": {
+    "underscore": "1.13.8"
+  }
+}

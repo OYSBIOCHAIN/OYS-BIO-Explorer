@@ -1,0 +1,270 @@
+import { net, onToolHost } from './net.js';
+import { reactive } from 'vue';
+import { getAddress, numberToHex, stringToHex } from 'viem';
+import { createSiweMessage } from 'viem/siwe';
+import { api, post } from './api.js';
+import { store, loadStats } from './store.js';
+
+export const wallet = reactive({
+  session: null,
+  account: null,
+  chainId: null,
+  busy: false,
+});
+
+const OYSBIO_WALLET = 'bio.oys.wallet';
+const found = new Map();
+export const wallets = reactive([]);
+let picked = null;
+try {
+  picked = localStorage.getItem('oys_wallet');
+} catch {
+}
+window.addEventListener('eip6963:announceProvider', (e) => {
+  const { info, provider } = (e && e.detail) || {};
+  if (!info || !provider || found.has(info.uuid)) return;
+  found.set(info.uuid, { info, provider });
+  const entry = { uuid: info.uuid, name: String(info.name || 'Wallet'), icon: String(info.icon || ''), rdns: String(info.rdns || '') };
+  if (entry.rdns === OYSBIO_WALLET) wallets.unshift(entry);
+  else wallets.push(entry);
+});
+window.dispatchEvent(new Event('eip6963:requestProvider'));
+
+export function pickWallet(uuid) {
+  const w = found.get(uuid);
+  if (!w) return;
+  picked = w.info.rdns;
+  try {
+    localStorage.setItem('oys_wallet', picked);
+  } catch {
+  }
+}
+const eth = () => {
+  const list = [...found.values()];
+  const hit = list.find((w) => w.info.rdns === picked) || list.find((w) => w.info.rdns === OYSBIO_WALLET) || (list.length === 1 ? list[0] : null);
+  return hit ? hit.provider : window.oysbio || window.ethereum;
+};
+export const hasWallet = () => !!eth();
+const NO_WALLET = 'No browser wallet found. Install MetaMask (or another EVM wallet), then try again.';
+
+export async function refreshSession() {
+  try {
+    wallet.session = (await api('/auth/me')).address;
+  } catch {
+    wallet.session = null;
+  }
+}
+
+async function network() {
+  return (store.stats || (await loadStats())).network;
+}
+
+export function chainParams(n, path = onToolHost() ? net.explorerUrl + net.explorerPath : net.path) {
+  const p = {
+    chainId: '0x' + Number(n.chainId).toString(16),
+    chainName: n.name,
+    nativeCurrency: { name: n.symbol, symbol: n.symbol, decimals: 18 },
+    rpcUrls: n.publicRpcUrls && n.publicRpcUrls.length ? n.publicRpcUrls : [n.publicRpcUrl],
+  };
+  if (location.protocol === 'https:') {
+    p.blockExplorerUrls = [/^https?:\/\//.test(path) ? path : location.origin + path];
+    p.iconUrls = [location.origin + '/brand/oys-coin.png', location.origin + '/brand/oys-coin.svg'];
+  }
+  return p;
+}
+
+const unknownChain = (e) =>
+  !!e && (e.code === 4902 || (e.data && e.data.originalError && e.data.originalError.code === 4902) ||
+    /unrecognized chain|not been added|unknown chain|chain .* not (found|supported)/i.test(e.message || ''));
+
+export async function addNetwork(target) {
+  if (!eth()) throw new Error(NO_WALLET);
+  const params = target ? chainParams(target, target.path) : chainParams(await network());
+  await eth().request({ method: 'wallet_addEthereumChain', params: [params] });
+}
+
+export async function addOrSwitch(target) {
+  if (!eth()) throw new Error(NO_WALLET);
+  const params = target ? chainParams(target, target.path) : chainParams(await network());
+  const toSwitch = () => eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: params.chainId }] });
+  try {
+    await toSwitch();
+    return 'switched';
+  } catch (e) {
+    // a wallet that lets only connected sites change its network (OysBio Wallet since 0.6.1): connect, then again
+    if (e && e.code === 4100) {
+      await connect();
+      try {
+        await toSwitch();
+        return 'switched';
+      } catch (e2) {
+        if (!unknownChain(e2)) throw e2;
+      }
+    } else if (!unknownChain(e)) throw e;
+  }
+  await eth().request({ method: 'wallet_addEthereumChain', params: [params] });
+  return 'added';
+}
+
+// Providers are remembered here, not marked: OysBio Wallet freezes its provider object so pages
+// cannot tamper with it, and writing a property to a frozen object throws.
+const watched = new WeakSet();
+function watch(p) {
+  if (p.on && !watched.has(p)) {
+    watched.add(p);
+    p.on('accountsChanged', (a) => (wallet.account = a && a[0] ? a[0].toLowerCase() : null));
+    p.on('chainChanged', (id) => (wallet.chainId = parseInt(id, 16)));
+  }
+}
+
+export async function restoreAccount() {
+  const p = eth();
+  if (!p) return null;
+  try {
+    const a = await p.request({ method: 'eth_accounts' });
+    if (a && a[0]) {
+      wallet.account = a[0].toLowerCase();
+      watch(p);
+    }
+  } catch {
+  }
+  return wallet.account;
+}
+
+export async function connect() {
+  if (!eth()) throw new Error(NO_WALLET);
+  const p = eth();
+  const accounts = await p.request({ method: 'eth_requestAccounts' });
+  wallet.account = accounts[0] ? accounts[0].toLowerCase() : null;
+  watch(p);
+  if (!wallet.account) throw new Error('The wallet did not share an account.');
+  return wallet.account;
+}
+
+export async function ensureChain() {
+  const n = await network();
+  const current = await eth().request({ method: 'eth_chainId' });
+  if (parseInt(current, 16) === n.chainId) return;
+  try {
+    await eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: n.chainIdHex }] });
+  } catch (e) {
+    if (unknownChain(e)) await addNetwork();
+    else throw e;
+  }
+}
+
+export async function signIn() {
+  wallet.busy = true;
+  try {
+    const account = await connect();
+    const n = await network();
+    const { nonce } = await api('/auth/nonce');
+    const message = createSiweMessage({
+      domain: location.host,
+      address: getAddress(account),
+      statement: 'Sign in to OysBio Explorer to verify contract source code. This does not send a transaction or cost any fee.',
+      uri: location.origin,
+      version: '1',
+      chainId: n.chainId,
+      nonce,
+      issuedAt: new Date(),
+      expirationTime: new Date(Date.now() + 10 * 60 * 1000),
+    });
+    // personal_sign takes the message as hex (EIP-1474); every wallet accepts that form.
+    const signature = await eth().request({ method: 'personal_sign', params: [stringToHex(message), account] });
+    const r = await post('/auth/login', { message, signature });
+    wallet.session = r.address;
+    return r.address;
+  } finally {
+    wallet.busy = false;
+  }
+}
+
+export async function signOut() {
+  await post('/auth/logout', {});
+  wallet.session = null;
+}
+
+export async function sendTransaction({ to, data, value = 0n, gas }) {
+  const from = await connect();
+  await ensureChain();
+  return eth().request({
+    method: 'eth_sendTransaction',
+    params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}), ...(gas ? { gas: numberToHex(gas) } : {}) }],
+  });
+}
+
+// A transaction on a chain other than this explorer's (the remote side of the bridge). The wallet is switched to that
+// chain first, or the chain is added; ensureChain() switches back. A wallet that only knows OysBio Chain refuses.
+export async function switchToChain(chain) {
+  const id = '0x' + Number(chain.chainId).toString(16);
+  const current = await eth().request({ method: 'eth_chainId' });
+  if (parseInt(current, 16) === Number(chain.chainId)) return;
+  try {
+    await eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] });
+  } catch (e) {
+    if (!unknownChain(e)) throw e;
+    await eth().request({
+      method: 'wallet_addEthereumChain',
+      params: [{ chainId: id, chainName: chain.name, nativeCurrency: { name: chain.symbol, symbol: chain.symbol, decimals: 18 }, rpcUrls: [chain.walletRpc], ...(chain.explorer ? { blockExplorerUrls: [chain.explorer] } : {}) }],
+    });
+  }
+  const now = await eth().request({ method: 'eth_chainId' });
+  if (parseInt(now, 16) !== Number(chain.chainId)) throw new Error(`Your wallet did not switch to ${chain.name}.`);
+}
+
+// A read (eth_call) on another chain, through the wallet, after switching it there.
+export async function callOnChain(chain, { to, data }) {
+  await connect();
+  await switchToChain(chain);
+  return eth().request({ method: 'eth_call', params: [{ to, data }, 'latest'] });
+}
+
+export async function sendOnChain(chain, { to, data, value = 0n, gas }) {
+  const from = await connect();
+  await switchToChain(chain);
+  const limit = gas === 'estimate' ? await estimateWithMargin({ from, to, data, value }) : gas;
+  return eth().request({
+    method: 'eth_sendTransaction',
+    params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}), ...(limit ? { gas: numberToHex(limit) } : {}) }],
+  });
+}
+
+// Gas limit from the chain the wallet is on now, with room for state that changes before the transaction is mined
+// (a bridge message, for example, costs more when it opens a new level of the message tree).
+export async function estimateWithMargin({ from, to, data, value = 0n }) {
+  const est = BigInt(await eth().request({ method: 'eth_estimateGas', params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}) }] }));
+  return (est * 13n) / 10n + 50_000n;
+}
+
+export async function signTypedData(json) {
+  const from = await connect();
+  await ensureChain();
+  return eth().request({ method: 'eth_signTypedData_v4', params: [from, json] });
+}
+
+export async function rpcCall(method, params = []) {
+  if (!eth()) throw new Error(NO_WALLET);
+  return eth().request({ method, params });
+}
+
+export async function waitForReceipt(hash, { timeoutMs = 180000, intervalMs = 1500, isStopped } = {}) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) {
+    const r = await eth().request({ method: 'eth_getTransactionReceipt', params: [hash] }).catch(() => null);
+    if (r && r.blockNumber) return r;
+    if (isStopped && isStopped()) return null;
+    await new Promise((res) => setTimeout(res, intervalMs));
+  }
+  return null;
+}
+
+export function walletError(e) {
+  if (!e) return 'Something went wrong.';
+  if (e.code === 4001 || /User (rejected|denied)/i.test(e.message || '')) return 'You cancelled the request in your wallet.';
+  return e.shortMessage || e.message || String(e);
+}
+
+if (window.ethereum && window.ethereum.on) {
+  window.ethereum.on('accountsChanged', (a) => (wallet.account = a && a[0] ? a[0].toLowerCase() : null));
+}

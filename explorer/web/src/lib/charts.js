@@ -1,0 +1,131 @@
+const W = 640;
+const H = 220;
+const PAD = { l: 40, r: 14, t: 16, b: 28 };
+
+function niceCeil(v) {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  const n = v / p;
+  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
+}
+const fmt = (v) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : String(+v.toFixed(2)));
+
+function frame(host, inner, label) {
+  host.innerHTML = `<div class="chart">
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${label}" tabindex="0">${inner}</svg>
+    <div class="tip" role="presentation"><b></b><span></span></div>
+  </div>`;
+  return { svg: host.querySelector('svg'), tip: host.querySelector('.tip'), wrap: host.querySelector('.chart') };
+}
+
+function yAxis(max, y) {
+  const ticks = [0, max / 2, max];
+  return `<g class="grid">${ticks.map((t) => `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>
+    <g class="axis">${ticks.map((t) => `<text x="${PAD.l - 8}" y="${y(t) + 3.5}" text-anchor="end">${fmt(t)}</text>`).join('')}</g>`;
+}
+
+function showTip(ctx, px, py, value, label) {
+  const r = ctx.svg.getBoundingClientRect();
+  const wr = ctx.wrap.getBoundingClientRect();
+  const sx = r.width / W;
+  ctx.tip.querySelector('b').textContent = value;
+  ctx.tip.querySelector('span').textContent = label;
+  const left = Math.min(Math.max(px * sx + (r.left - wr.left), 70), wr.width - 70);
+  ctx.tip.style.left = left + 'px';
+  ctx.tip.style.top = py * (r.height / H) + (r.top - wr.top) + 'px';
+  ctx.tip.style.opacity = 1;
+}
+
+function bindHover(ctx, n, xOf, onIndex) {
+  let cur = -1;
+  const set = (i) => {
+    cur = Math.max(0, Math.min(n - 1, i));
+    onIndex(cur);
+  };
+  const clear = () => {
+    cur = -1;
+    ctx.tip.style.opacity = 0;
+    onIndex(-1);
+  };
+  ctx.svg.addEventListener('pointermove', (e) => {
+    const r = ctx.svg.getBoundingClientRect();
+    const x = ((e.clientX - r.left) / r.width) * W;
+    let best = 0;
+    for (let i = 1; i < n; i++) if (Math.abs(xOf(i) - x) < Math.abs(xOf(best) - x)) best = i;
+    set(best);
+  });
+  ctx.svg.addEventListener('pointerleave', clear);
+  ctx.svg.addEventListener('blur', clear);
+  ctx.svg.addEventListener('focus', () => set(n - 1));
+  ctx.svg.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') { set((cur < 0 ? n : cur) - 1); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { set(cur + 1); e.preventDefault(); }
+  });
+}
+
+export function areaChart(host, points, { label = 'Chart', xLabelEvery = 2 } = {}) {
+  const n = points.length;
+  const max = niceCeil(Math.max(...points.map((p) => p.value), 1));
+  const x = (i) => PAD.l + (n === 1 ? 0 : (i * (W - PAD.l - PAD.r)) / (n - 1));
+  const y = (v) => PAD.t + (H - PAD.t - PAD.b) * (1 - v / max);
+  const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' ');
+  const area = `${line} L${x(n - 1).toFixed(1)} ${y(0)} L${x(0).toFixed(1)} ${y(0)} Z`;
+  const gid = 'g' + Math.random().toString(36).slice(2, 8);
+  const last = points[n - 1];
+  const inner = `
+    <defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" style="stop-color:var(--chart);stop-opacity:.2"/>
+      <stop offset="1" style="stop-color:var(--chart);stop-opacity:0"/>
+    </linearGradient></defs>
+    ${yAxis(max, y)}
+    <g class="axis">${points.map((p, i) => (i % xLabelEvery === (n - 1) % xLabelEvery ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${p.label}</text>` : '')).join('')}</g>
+    <path d="${area}" style="fill:url(#${gid})"/>
+    <path d="${line}" style="fill:none;stroke:var(--chart);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
+    <circle cx="${x(n - 1)}" cy="${y(last.value)}" r="4" style="fill:var(--chart);stroke:var(--surface);stroke-width:2"/>
+    <line class="xh" x1="0" x2="0" y1="${PAD.t}" y2="${H - PAD.b}" style="stroke:var(--text-3);stroke-width:1;opacity:0"/>
+    <circle class="xd" r="5" style="fill:var(--chart);stroke:var(--surface);stroke-width:2;opacity:0"/>`;
+  const ctx = frame(host, inner, label);
+  const xh = ctx.svg.querySelector('.xh');
+  const xd = ctx.svg.querySelector('.xd');
+  bindHover(ctx, n, x, (i) => {
+    if (i < 0) { xh.style.opacity = 0; xd.style.opacity = 0; return; }
+    const p = points[i];
+    xh.setAttribute('x1', x(i)); xh.setAttribute('x2', x(i)); xh.style.opacity = 0.5;
+    xd.setAttribute('cx', x(i)); xd.setAttribute('cy', y(p.value)); xd.style.opacity = 1;
+    showTip(ctx, x(i), y(p.value), p.tipValue, p.tipLabel);
+  });
+}
+
+export function barChart(host, points, { label = 'Chart', ref = null, xLabelEvery = 10 } = {}) {
+  const n = points.length;
+  const max = niceCeil(Math.max(...points.map((p) => p.value), ref ? ref.value * 1.5 : 1, 1));
+  const band = (W - PAD.l - PAD.r) / n;
+  const bw = Math.max(2, Math.min(band - 2, band * 0.62));
+  const x = (i) => PAD.l + i * band + band / 2;
+  const y = (v) => PAD.t + (H - PAD.t - PAD.b) * (1 - v / max);
+  const base = y(0);
+  const bar = (p, i) => {
+    const top = y(p.value);
+    const h = Math.max(0, base - top);
+    const rr = Math.min(3, bw / 2, h);
+    const x0 = x(i) - bw / 2;
+    if (h <= 0) return '';
+    return `<path data-i="${i}" d="M${x0} ${base} V${top + rr} Q${x0} ${top} ${x0 + rr} ${top} H${x0 + bw - rr} Q${x0 + bw} ${top} ${x0 + bw} ${top + rr} V${base} Z" style="fill:var(--chart);opacity:.9"/>`;
+  };
+  const inner = `
+    ${yAxis(max, y)}
+    <g class="axis">${points.map((p, i) => (i % xLabelEvery === (n - 1) % xLabelEvery ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${p.label}</text>` : '')).join('')}</g>
+    <g class="bars">${points.map(bar).join('')}</g>
+    ${ref ? `<g class="ref"><line class="halo" x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(ref.value)}" y2="${y(ref.value)}"/>
+      <line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(ref.value)}" y2="${y(ref.value)}"/>
+      <line x1="${W - PAD.r - 18}" x2="${W - PAD.r}" y1="${PAD.t - 7}" y2="${PAD.t - 7}"/>
+      <text x="${W - PAD.r - 24}" y="${PAD.t - 3.5}" text-anchor="end">${ref.label}</text></g>` : ''}`;
+  const ctx = frame(host, inner, label);
+  const bars = [...ctx.svg.querySelectorAll('.bars path')];
+  bindHover(ctx, n, x, (i) => {
+    for (const b of bars) b.style.opacity = i < 0 ? 0.9 : Number(b.dataset.i) === i ? 1 : 0.45;
+    if (i < 0) return;
+    const p = points[i];
+    showTip(ctx, x(i), y(p.value), p.tipValue, p.tipLabel);
+  });
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512.00" height="512.00" viewBox="0 0 512.000 512.000" role="img"><title>OYS BIO CHAIN</title><rect width="512" height="512" fill="#072E2B"/><g transform="translate(89.400 143.800) scale(3.40000) translate(-11 -17)">
+<mask id="ma14" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="100"><rect width="120" height="100" fill="#fff"/><path d="M 66.73 78.53 A 30 30 0 0 1 54.42 70.84" fill="none" stroke="#000" stroke-width="12"/></mask>
+<mask id="mb14" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="100"><rect width="120" height="100" fill="#fff"/><path d="M 53.27 21.47 A 30 30 0 0 1 65.58 29.16" fill="none" stroke="#000" stroke-width="12"/></mask>
+<circle cx="44" cy="50" r="30" fill="none" stroke="#F3F7EE" stroke-width="6" mask="url(#ma14)"/>
+<circle cx="76" cy="50" r="30" fill="none" stroke="#F3F7EE" stroke-width="6" mask="url(#mb14)"/>
+<rect x="56.6" y="46.6" width="6.8" height="6.8" transform="rotate(45 60 50)" fill="#B9F055"/>
+</g></svg>

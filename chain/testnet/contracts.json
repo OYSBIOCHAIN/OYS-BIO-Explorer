@@ -1,0 +1,1371 @@
+{
+  "network": "testnet",
+  "chainId": 69798,
+  "contracts": {
+    "OysBioMultiSender": {
+      "address": "0x17fbfa385a8a9f0fd2f21c6462a8af070858846e",
+      "version": "1.0.0",
+      "deployTx": "0x85bba6dc3c174100f0ecda348fc81cacc5e29c0fe56a306e6adfb7e7636da9d0",
+      "block": 334,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:13:35.637Z",
+      "gasUsed": 792686,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioMultiSender.sol",
+      "sourceSha256": "a991e399e179bf76cc51bbcc1e2492e57495ca6fd8dfe2ffb26f7a5273d23610",
+      "runtimeCodeKeccak": "0x273065c5ab752bee5e90e4213634b4c01e0ccb080e9fc9f473cb83af8f690c05",
+      "verified": true,
+      "review": "Internal review (audit report revision 6.2). Independent security review required before Mainnet.",
+      "verifiedAt": "2026-11-22T15:16:42.533Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x17fbfa385a8a9f0fd2f21c6462a8af070858846e",
+        "match": "exact"
+      }
+    },
+    "SafeL2": {
+      "address": "0x1bee241082e1861d933509015a629fd4e818fa3f",
+      "version": "1.4.1",
+      "deployTx": "0xc639718988757d6c7f0f29646cf8b1b50154ba8c9e548972995799ce01379e15",
+      "block": 339,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:13:50.781Z",
+      "gasUsed": 5320469,
+      "compiler": "v0.7.6+commit.7338295f",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/SafeL2.sol), vendored in contracts/vendor/safe-1.4.1",
+      "runtimeCodeKeccak": "0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+      "verified": true,
+      "review": "Safe 1.4.1 contracts as published and audited by Safe (unmodified; runtime code equals the canonical Ethereum deployment).",
+      "verifiedAt": "2026-11-22T15:16:55.726Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x1bee241082e1861d933509015a629fd4e818fa3f",
+        "match": "exact"
+      }
+    },
+    "SafeProxyFactory": {
+      "address": "0x31fc3fd8888fb7ec3e47ba27ab627fb2430e964c",
+      "version": "1.4.1",
+      "deployTx": "0x221566c90b758e6d1f343704d7139759f7593a6992685e41ff931f998dbb599e",
+      "block": 340,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:13:53.208Z",
+      "gasUsed": 711037,
+      "compiler": "v0.7.6+commit.7338295f",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/proxies/SafeProxyFactory.sol), vendored in contracts/vendor/safe-1.4.1",
+      "runtimeCodeKeccak": "0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+      "verified": true,
+      "review": "Safe 1.4.1 contracts as published and audited by Safe (unmodified; runtime code equals the canonical Ethereum deployment).",
+      "verifiedAt": "2026-11-22T15:16:57.117Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x31fc3fd8888fb7ec3e47ba27ab627fb2430e964c",
+        "match": "exact"
+      }
+    },
+    "CompatibilityFallbackHandler": {
+      "address": "0x233c8aed015d5dc5d2e3df368e236fe26aa43a88",
+      "version": "1.4.1",
+      "deployTx": "0xae1ba1de5e1ba57216159e64293766938059835a7eb04208a27cd93f84303387",
+      "block": 341,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:13:55.991Z",
+      "gasUsed": 1267370,
+      "compiler": "v0.7.6+commit.7338295f",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/handler/CompatibilityFallbackHandler.sol), vendored in contracts/vendor/safe-1.4.1",
+      "runtimeCodeKeccak": "0x7c6007a5d711cea8dfd5d91f5940ec29c7f200fe511eb1fc1397b367af3c42f9",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+      "verified": true,
+      "review": "Safe 1.4.1 contracts as published and audited by Safe (unmodified; runtime code equals the canonical Ethereum deployment).",
+      "verifiedAt": "2026-11-22T15:16:58.542Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x233c8aed015d5dc5d2e3df368e236fe26aa43a88",
+        "match": "exact"
+      }
+    },
+    "MultiSendCallOnly": {
+      "address": "0x87c732f9af39c5de751da05c0d25ebe87007a44e",
+      "version": "1.4.1",
+      "deployTx": "0x5fac7485ce74fbecf94af2d7b82a499f3b70a0f29afaf54feb971c0a26ff0200",
+      "block": 342,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:13:59.408Z",
+      "gasUsed": 141745,
+      "compiler": "v0.7.6+commit.7338295f",
+      "optimizer": {
+        "enabled": false,
+        "runs": 200
+      },
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/libraries/MultiSendCallOnly.sol), vendored in contracts/vendor/safe-1.4.1",
+      "runtimeCodeKeccak": "0xecd5bd14a08c5d2122379900b2f272bdf107a7e92423c10dd5fe3254386c9939",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
+      "verified": true,
+      "review": "Safe 1.4.1 contracts as published and audited by Safe (unmodified; runtime code equals the canonical Ethereum deployment).",
+      "verifiedAt": "2026-11-22T15:17:00.156Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x87c732f9af39c5de751da05c0d25ebe87007a44e",
+        "match": "exact"
+      }
+    },
+    "OysBioTimelock": {
+      "address": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+      "deployTx": "0xee1959e3456d9a9cc7e5cd2cc438315cd547e15a68c7eecdbab5e5349b6eb5c2",
+      "block": 384,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:16:05.550Z",
+      "gasUsed": 1672972,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "sourceSha256": "0ef20e863159c630872f33a11aa02f508a707d3002f7407fd4a02e338ebe7674",
+      "version": "1.0.0",
+      "source": "contracts/src/OysBioTimelock.sol (OpenZeppelin TimelockController 5.4.0)",
+      "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+      "delaySeconds": 172800,
+      "proposer": "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",
+      "cancellers": [
+        "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",
+        "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2"
+      ],
+      "executors": "anyone",
+      "admin": "none (self-administered)",
+      "review": "Testnet demo treasury. OpenZeppelin TimelockController 5.4.0 unchanged; internal review (audit report revision 7.1).",
+      "verified": true,
+      "verifiedAt": "2026-11-22T15:16:47.647Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+        "match": "exact"
+      }
+    },
+    "OysBioMultiSenderV2": {
+      "address": "0x298628015a4359744a57e49153e42d57c6a8cf7b",
+      "deployTx": "0x74efaaba487e1e08dcb8020745d6435b0836d889cf0259c324ba99b2a865b74a",
+      "block": 386,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:16:11.098Z",
+      "gasUsed": 1064515,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "sourceSha256": "a38e52a4d18301b1c098753082850bfebdb9f3ca663a1d94398a3c339b70656e",
+      "version": "2.0.0",
+      "source": "contracts/src/OysBioMultiSenderV2.sol",
+      "runtimeCodeKeccak": "0x4d18c79fb4c34f5a41b71d6d2d7c0305fe5fe31e8197027b2ebc549c23c179c9",
+      "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+      "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
+      "review": "Version 1 plus emergency pause (internal review, audit report revision 7.1). Independent security review required before Mainnet.",
+      "verified": true,
+      "verifiedAt": "2026-11-22T15:16:44.219Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x298628015a4359744a57e49153e42d57c6a8cf7b",
+        "match": "exact"
+      }
+    },
+    "OysBioVestingDemo": {
+      "address": "0x9a28fdc5430208193ea09c10b63579dfed520d0c",
+      "version": "1.0.0",
+      "deployTx": "0x49130a297350cf481e10ef0637034892fb7e53f1122854a4fb5e3a6001ae8fb2",
+      "block": 392,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-22T15:16:28.991Z",
+      "gasUsed": 468639,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "beneficiary": "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",
+      "amount": "30",
+      "releases": [
+        "2026-11-23T15:16:24.000Z",
+        "2026-11-24T15:16:24.000Z",
+        "2026-11-25T15:16:24.000Z"
+      ],
+      "review": "Testnet demo. Internal review (audit report revision 6.9); independent audit required before TGE.",
+      "verified": true,
+      "verifiedAt": "2026-11-22T15:16:49.426Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x9a28fdc5430208193ea09c10b63579dfed520d0c",
+        "match": "exact"
+      }
+    },
+    "OysBioMining": {
+      "address": "0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
+      "version": "1.1.0",
+      "deployTx": "0x5721a27cb6cdf3a2e9809f4f904e6b630ca44cde7be240d922c6f480dc9cfa5d",
+      "block": 114039,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-26T13:59:57.034Z",
+      "gasUsed": 2068310,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioMining.sol",
+      "sourceSha256": "4f112df1b2dbace82317e3444c32ce746bf519a6e7ce7c17d2573cfd4d237618",
+      "runtimeCodeKeccak": "0x9506c2c8b63aa4f7e1c484439cfa4f654d78dbab7a8949fb5a4c90a003d42eea",
+      "verified": true,
+      "review": "Internal review (audit report revision 7.4). Independent security review, owner approval of the pool and a legal opinion on boosters required before Mainnet.",
+      "verifiedAt": "2026-11-26T14:00:16.829Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/testnet/address/0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
+        "match": "exact"
+      }
+    },
+    "OysBioBoosterShop": {
+      "address": "0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
+      "version": "1.0.0",
+      "deployTx": "0x350200dc2c44eec5d2902ba857e7f757b70dd804ea6760afef2aea9fd0995b56",
+      "block": 114040,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-26T13:59:57.454Z",
+      "gasUsed": 1319933,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioBoosterShop.sol",
+      "sourceSha256": "22321c412f161dc6ee20339daa6e3f06dfc31424b2c4399c0c30cce08e4529e8",
+      "runtimeCodeKeccak": "0x28265e667e18889c7ede3870aaaf13ec01c1b1617c5c1e66c17e30738e205d9b",
+      "verified": true,
+      "review": "Internal review (audit report revision 7.4). Independent security review, owner approval of the pool and a legal opinion on boosters required before Mainnet.",
+      "verifiedAt": "2026-11-26T14:00:20.131Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/testnet/address/0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
+        "match": "exact"
+      }
+    },
+    "OysBioValidatorStaking": {
+      "address": "0x0fc41568527e9f01ce2ac7ac43c7598453cf1cf6",
+      "version": "1.2.0",
+      "deployTx": "0x2f76fb5cc35e71f42a114ac3f87a393a4f8822e0d9c00119183be66c19c8696e",
+      "block": 91713,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-25T19:23:13.744Z",
+      "gasUsed": 3507671,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioValidatorStaking.sol",
+      "sourceSha256": "065a9d0cc910787eb768a4b0df5b63fac052e671b90c26349e71d37f23dcda93",
+      "runtimeCodeKeccak": "0xb8ae5ca6a64cf1537fda6b82f6a72daf3330341e93e97b4bc23702aba410e02f",
+      "verified": true,
+      "review": "Internal review (audit report revision 7.5). Independent security review, a legal opinion on staking rewards and owner approval of the pool required before Mainnet.",
+      "verifiedAt": "2026-11-25T19:24:11.636Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/testnet/address/0x0fc41568527e9f01ce2ac7ac43c7598453cf1cf6",
+        "match": "exact"
+      }
+    },
+    "OysBioHolderStaking": {
+      "address": "0xfec39a67fd2266abe870fb94f03750d898c785af",
+      "version": "1.0.0",
+      "deployTx": "0x7ec1c4cfbe3d70edfa9da6ac118ff23f293c96779bb82bff9d381ba91fce6c17",
+      "block": 105019,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-26T06:28:23.870Z",
+      "runtimeCodeKeccak": "0x1bafe89f7c16215782bdda67c144ae4d3054fde3704172e678e8cda00d4e345f",
+      "source": "contracts/src/OysBioHolderStaking.sol",
+      "verified": true,
+      "verifiedAt": "2026-11-26T06:28:30.609Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/testnet/address/0xfec39a67fd2266abe870fb94f03750d898c785af",
+        "match": "exact"
+      }
+    },
+    "WOYS": {
+      "address": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+      "deployTx": "0xed8709326a8af3b8b04593cb44a522c6b8a2f70a0d6d97ecb9af53ace34df806",
+      "block": 177611,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-28T18:58:02.751Z",
+      "source": "contracts/vendor/uniswap-v2/standard-input-periphery.json (contracts/WOYS.sol)",
+      "compiler": "v0.6.6+commit.6c089d02",
+      "verified": true,
+      "verifiedAt": "2026-11-28T18:59:33.186Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "match": "exact"
+      }
+    },
+    "UniswapV2Factory": {
+      "address": "0xec114530621ac2028cf0d5037d96303e251b604c",
+      "deployTx": "0x3ee6b95094e96f1dbbcb508bcf18fe227424c30b9fd0cc463213d9933c73004f",
+      "block": 179008,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-28T20:07:56.898Z",
+      "source": "contracts/vendor/uniswap-v2/standard-input-core.json (contracts/UniswapV2Factory.sol)",
+      "compiler": "v0.5.16+commit.9c3226ce",
+      "verified": true,
+      "verifiedAt": "2026-11-28T20:10:30.269Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xec114530621ac2028cf0d5037d96303e251b604c",
+        "match": "exact"
+      }
+    },
+    "UniswapV2Router02": {
+      "address": "0xe685e20e8565891f4dd34823c32005df10e7b945",
+      "deployTx": "0x865df0a350770d7ac5b4144de442513396a6258c6aedf6a83484d9a592e6d69d",
+      "block": 179011,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-28T20:07:56.899Z",
+      "source": "contracts/vendor/uniswap-v2/standard-input-periphery.json (contracts/UniswapV2Router02.sol)",
+      "compiler": "v0.6.6+commit.6c089d02",
+      "verified": true,
+      "verifiedAt": "2026-11-28T20:10:32.136Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xe685e20e8565891f4dd34823c32005df10e7b945",
+        "match": "exact"
+      }
+    },
+    "OysBioNFTMarket": {
+      "address": "0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9",
+      "version": "1.2.0",
+      "deployTx": "0x0c4a97fc7c988b2765b1cd47073dad02cd1593d5ad97d61058e5db70d766194b",
+      "block": 180335,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-28T21:14:09.224Z",
+      "runtimeCodeKeccak": "0xbccafc3e90848b847a0a4feaa8f7defef6c2dae34a90ad9a13bf91c386c02032",
+      "source": "contracts/src/OysBioNFTMarket.sol",
+      "verified": true,
+      "verifiedAt": "2026-11-28T21:14:14.603Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9",
+        "match": "exact"
+      }
+    }
+  },
+  "updated": "2026-11-30T18:47:37.959Z",
+  "testTokens": {
+    "TUSD": {
+      "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
+      "name": "OysBio Test USD",
+      "symbol": "tUSD",
+      "decimals": 6,
+      "deployTx": "0x0d525e3125db9d9e0427912d08a0a4286f87bea54b8161cbd0b625e57ec96354",
+      "block": 335,
+      "note": "Test token with a public mint, for Multi-Send tests on the testnet only. Has no value.",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/test/mocks/Mocks.sol:MockERC20",
+      "verified": true,
+      "verifiedAt": "2026-11-22T15:16:52.849Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
+        "match": "exact"
+      }
+    },
+    "TUSDC": {
+      "address": "0x71977667e31952ef15642c4d61553f588db78a4a",
+      "name": "OysBio Test USDC",
+      "symbol": "tUSDC",
+      "decimals": 6,
+      "faucet": "1000",
+      "maxMint": "100000",
+      "deployTx": "0x8db774bee1b30f0ce39bc7591a4b31bb0ed87d78efc540b3a873149da4e00b86",
+      "block": 137968,
+      "gasUsed": 8723561,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-27T09:55:47.323Z",
+      "note": "Test stand-in for USD Coin (USDC), testnet only. Not the real coin, not backed, no value. Free from the faucet; anyone may mint up to 100000 per call.",
+      "contract": "OysBioTestAsset",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/testnet/OysBioTestAsset.sol:OysBioTestAsset",
+      "sourceSha256": "a593a4d85acd4b58cbdd8f8e7ef249155560a17d77f49f36155669d81bffa93e",
+      "runtimeCodeKeccak": "0x5d5e7db237e545798bfb4a005003e76cf79f298a1d60d5f9a2b2a16f9f2d56df",
+      "verified": true,
+      "verifiedAt": "2026-11-27T09:56:32.001Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x71977667e31952ef15642c4d61553f588db78a4a",
+        "match": "exact"
+      }
+    },
+    "TUSDT": {
+      "address": "0xa195dd1ffc547f6638ade9d7794481bb78578fc0",
+      "name": "OysBio Test USDT",
+      "symbol": "tUSDT",
+      "decimals": 6,
+      "faucet": "1000",
+      "maxMint": "100000",
+      "deployTx": "0x6a69efc72c7bd5b800cc0042c2c39b345ee65108ff23795edd38645701dd03e7",
+      "block": 137970,
+      "gasUsed": 7562020,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-27T09:55:53.449Z",
+      "note": "Test stand-in for Tether USD (USDT), testnet only. Not the real coin, not backed, no value. Free from the faucet; anyone may mint up to 100000 per call.",
+      "contract": "OysBioTestAsset",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/testnet/OysBioTestAsset.sol:OysBioTestAsset",
+      "sourceSha256": "a593a4d85acd4b58cbdd8f8e7ef249155560a17d77f49f36155669d81bffa93e",
+      "runtimeCodeKeccak": "0x045ebd59f577b8eaef1e82d8fca9f008bac5c1de9aca8faa09ee6f422b3ed3dd",
+      "verified": true,
+      "verifiedAt": "2026-11-27T09:56:35.098Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0xa195dd1ffc547f6638ade9d7794481bb78578fc0",
+        "match": "exact"
+      }
+    },
+    "TETH": {
+      "address": "0x2caf0915c0807c780fe3faacc7564248229bf1f1",
+      "name": "OysBio Test ETH",
+      "symbol": "tETH",
+      "decimals": 18,
+      "faucet": "1",
+      "maxMint": "100",
+      "deployTx": "0xca7411d57534fbcd9aa739e97d295a506ebf68fded4148d38d3dcb310cd69bb0",
+      "block": 137972,
+      "gasUsed": 8746520,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-27T09:55:59.212Z",
+      "note": "Test stand-in for Ether (ETH), testnet only. Not the real coin, not backed, no value. Free from the faucet; anyone may mint up to 100 per call.",
+      "contract": "OysBioTestAsset",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/testnet/OysBioTestAsset.sol:OysBioTestAsset",
+      "sourceSha256": "a593a4d85acd4b58cbdd8f8e7ef249155560a17d77f49f36155669d81bffa93e",
+      "runtimeCodeKeccak": "0x740d4245710de85ada915de8b966732665563dcd3db8598cd5bfc2dde121e515",
+      "verified": true,
+      "verifiedAt": "2026-11-27T09:56:38.399Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x2caf0915c0807c780fe3faacc7564248229bf1f1",
+        "match": "exact"
+      }
+    },
+    "TBNB": {
+      "address": "0xddc7d97a5a4985cfe0a4e294f563eb6f7b6bb64c",
+      "name": "OysBio Test BNB",
+      "symbol": "tBNB",
+      "decimals": 18,
+      "faucet": "2",
+      "maxMint": "500",
+      "deployTx": "0x7d134223999f35ff8a173d6553c9df515b094ece825a7c93ad39a15d4988e727",
+      "block": 137974,
+      "gasUsed": 9475346,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-27T09:56:05.381Z",
+      "note": "Test stand-in for BNB, testnet only. Not the real coin, not backed, no value. Free from the faucet; anyone may mint up to 500 per call.",
+      "contract": "OysBioTestAsset",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/testnet/OysBioTestAsset.sol:OysBioTestAsset",
+      "sourceSha256": "a593a4d85acd4b58cbdd8f8e7ef249155560a17d77f49f36155669d81bffa93e",
+      "runtimeCodeKeccak": "0x517235e6d61250a7da75abf20d7f0974fa0acff013ec308f7470ab4b2ab0dcc0",
+      "verified": true,
+      "verifiedAt": "2026-11-27T09:56:41.463Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0xddc7d97a5a4985cfe0a4e294f563eb6f7b6bb64c",
+        "match": "exact"
+      }
+    },
+    "TSOL": {
+      "address": "0x63257988c9c06ddd7269d9a225f1f95a11841b56",
+      "name": "OysBio Test SOL",
+      "symbol": "tSOL",
+      "decimals": 9,
+      "faucet": "10",
+      "maxMint": "5000",
+      "deployTx": "0x2091df5c46a039e48dda51c73e5f9ef84e02db587d6ad62a168bd73aacecdffe",
+      "block": 137976,
+      "gasUsed": 7562056,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-27T09:56:11.493Z",
+      "note": "Test stand-in for Solana (SOL), testnet only. Not the real coin, not backed, no value. Free from the faucet; anyone may mint up to 5000 per call.",
+      "contract": "OysBioTestAsset",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/testnet/OysBioTestAsset.sol:OysBioTestAsset",
+      "sourceSha256": "a593a4d85acd4b58cbdd8f8e7ef249155560a17d77f49f36155669d81bffa93e",
+      "runtimeCodeKeccak": "0x1b92e11a253c5ca367e197633d7309833b6192006e284646d8f4f1c83fa4c1ee",
+      "verified": true,
+      "verifiedAt": "2026-11-27T09:56:44.395Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x63257988c9c06ddd7269d9a225f1f95a11841b56",
+        "match": "exact"
+      }
+    },
+    "TBTC": {
+      "address": "0x560a8aefbc2b45baad50fb4d6f921b3bd7f98a68",
+      "name": "OysBio Test BTC",
+      "symbol": "tBTC",
+      "decimals": 8,
+      "faucet": "0.05",
+      "maxMint": "5",
+      "deployTx": "0xdb88b57777eba7caa5a7d785a006d852d3815bcc2fb80837e6b8472f45ae498c",
+      "block": 137978,
+      "gasUsed": 9133613,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-11-27T09:56:17.217Z",
+      "note": "Test stand-in for Bitcoin (BTC), testnet only. Not the real coin, not backed, no value. Free from the faucet; anyone may mint up to 5 per call.",
+      "contract": "OysBioTestAsset",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/testnet/OysBioTestAsset.sol:OysBioTestAsset",
+      "sourceSha256": "a593a4d85acd4b58cbdd8f8e7ef249155560a17d77f49f36155669d81bffa93e",
+      "runtimeCodeKeccak": "0x06383277867aed529f5d6030e8a13a33fc259783ff77e0415020e77e6053640d",
+      "verified": true,
+      "verifiedAt": "2026-11-27T09:56:47.693Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x560a8aefbc2b45baad50fb4d6f921b3bd7f98a68",
+        "match": "exact"
+      }
+    }
+  },
+  "governance": {
+    "guardian": {
+      "address": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
+      "owners": [
+        "0x23D53c6997AD9710d84e8214e6CcA4344b80813A",
+        "0x0aEB6457646b5EcA2f7522BF7Cae4E10FF2B5D75"
+      ],
+      "threshold": 1,
+      "createdTx": "0x70df1e3d4ebd07e26fd40252c549239802f80a5ff5ec1c769580c5f4f2ecd779",
+      "block": 383,
+      "can": [
+        "cancel queued operations",
+        "pause pausable contracts"
+      ],
+      "note": "Testnet demo: 1 signature for fast response. Mainnet: set in the launch plan (governance.guardian), at least 2 owners."
+    },
+    "model": "Company multisig + 48-hour timelock (audit revision 7.1)",
+    "delaySeconds": 172800,
+    "governanceSafe": {
+      "address": "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",
+      "owners": [
+        "0x287B1370feF4b92de8C97142352de1F5934D7397",
+        "0x23D53c6997AD9710d84e8214e6CcA4344b80813A",
+        "0x0aEB6457646b5EcA2f7522BF7Cae4E10FF2B5D75"
+      ],
+      "threshold": 2,
+      "note": "Testnet demo governance Safe (keys/testnet/multisig-demo)."
+    },
+    "timelocks": [
+      {
+        "address": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+        "label": "Treasury timelock (testnet demo)",
+        "proposer": "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",
+        "cancellers": [
+          "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",
+          "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2"
+        ],
+        "delaySeconds": 172800,
+        "block": 384,
+        "verified": true
+      }
+    ],
+    "treasury": [
+      {
+        "address": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+        "label": "Treasury timelock (testnet demo)",
+        "kind": "timelock"
+      },
+      {
+        "address": "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",
+        "label": "Governance Safe (testnet demo)",
+        "kind": "safe"
+      }
+    ],
+    "pausable": [
+      {
+        "address": "0x298628015a4359744a57e49153e42d57c6a8cf7b",
+        "name": "Multi-Send V2",
+        "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+        "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
+        "block": 386
+      }
+    ]
+  },
+  "privacy": {
+    "entrypoint": "0xfb75741be7cc9acaf90a26c19b837a6c9923a0a6",
+    "pool": "0x50031c60d3ecebba9fbd9bce1a9be4eceb3b678f",
+    "screen": "0xfb15d811d9e7b9fcf4b15dff8f1e4b864af80672",
+    "asset": "native",
+    "scope": "0x180b4ae84a293bd79cfe156c5ae243c068aac132ad21bb567ca6cb90df0fe115",
+    "deployBlock": 26821,
+    "deployedAt": "2026-11-23T13:18:59.291Z",
+    "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+    "owner": "0x21f0079aEEC381499dec2120B40d6a6A0D3E6d44",
+    "postman": "0x73ED77a1AcaA077B774d98C0071313D4B1FCfc45",
+    "relayer": "0x3470dC858726b84A2e22710E1D042BDE3E03514b",
+    "screenAdmin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
+    "screenGuardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
+    "config": {
+      "minimumDeposit": "10000000000000000",
+      "vettingFeeBPS": 0,
+      "maxRelayFeeBPS": 100
+    },
+    "source": {
+      "upstream": "https://github.com/0xbow-io/privacy-pools-core",
+      "commit": "df4bf730214bf9d0c717a9258f7a74861758c269",
+      "license": "Apache-2.0",
+      "compiler": "0.8.28",
+      "evmVersion": "paris",
+      "optimizerRuns": 10000,
+      "changes": "none (vendored byte for byte); OysBioDepositScreen is an OysBio addition"
+    },
+    "roles": {
+      "owner": "Testnet demo governance Safe (2 of 3). Can upgrade the Entrypoint, change fees and limits, replace the postman, wind the pool down. Mainnet: the 48-hour timelock.",
+      "postman": "Hot key on the explorer server. Posts the root of the approved deposits. Cannot move funds.",
+      "relayer": "Hot key on the explorer server. Sends withdrawals for users and receives the relay fee. Cannot change a withdrawal.",
+      "screenAdmin": "Testnet timelock (48 hours). Clears flags and replaces the guardian.",
+      "screenGuardian": "Testnet guardian Safe. Flags a deposit at once."
+    },
+    "review": "Testnet preview. Upstream contracts and circuits were audited (Oxorio, Auditware; reports in privacy/vendor/privacy-pools-core/audit). The OysBio build for the London EVM, the deposit screen, the relayer and the approval service have had an internal review only (audit report revision 7.2). Not for Mainnet before an independent audit and a legal opinion.",
+    "contracts": {
+      "PoseidonT3": {
+        "address": "0x5a6957f48eeeffa471d6b0d6cdaeefd1684763b9",
+        "deployTx": "0x9c165274790b1eab1e38a0852ff5e010ce7ef9dfd54c8be56b32aac79812d1a3",
+        "block": 26821,
+        "gasUsed": 5141462,
+        "source": "node_modules/poseidon-solidity/PoseidonT3.sol",
+        "libraries": {},
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:34:06.974Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0x5a6957f48eeeffa471d6b0d6cdaeefd1684763b9"
+      },
+      "PoseidonT4": {
+        "address": "0x6067dfdde6e7a61a2c563a7471af9c382f8da871",
+        "deployTx": "0x1c0bcc41d98109370d782a19bf1801d48da6d1a9f68953fd01ed14153510eb21",
+        "block": 26822,
+        "gasUsed": 3128920,
+        "source": "node_modules/poseidon-solidity/PoseidonT4.sol",
+        "libraries": {},
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:34:18.042Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0x6067dfdde6e7a61a2c563a7471af9c382f8da871"
+      },
+      "WithdrawalVerifier": {
+        "address": "0x8f0c8aeff06dea828557fc9c39bb7bd8b72ae9a0",
+        "deployTx": "0xbae5ce08182958dba374863e032e6eff765bb2ab456048d7ad68a9914fb5c212",
+        "block": 26823,
+        "gasUsed": 478678,
+        "source": "vendor/privacy-pools-core/contracts/src/contracts/verifiers/WithdrawalVerifier.sol",
+        "libraries": {},
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:34:27.861Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0x8f0c8aeff06dea828557fc9c39bb7bd8b72ae9a0"
+      },
+      "CommitmentVerifier": {
+        "address": "0xb3110ac2e1ff2d09937e4ceac462df6d54d25d6b",
+        "deployTx": "0x4ce3332b6bcae02b30c34f09e35f77e979d71b051de7966c8d762ffc95328174",
+        "block": 26824,
+        "gasUsed": 399674,
+        "source": "vendor/privacy-pools-core/contracts/src/contracts/verifiers/CommitmentVerifier.sol",
+        "libraries": {},
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:34:38.475Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0xb3110ac2e1ff2d09937e4ceac462df6d54d25d6b"
+      },
+      "Entrypoint": {
+        "address": "0x562058da167405bfe87667c4abc427f7763545ca",
+        "deployTx": "0x58dff31b05f6f6e5f91a4ff3e72205bce8f2324dda508825f7e36e07468d6f52",
+        "block": 26826,
+        "gasUsed": 3033599,
+        "source": "vendor/privacy-pools-core/contracts/src/contracts/Entrypoint.sol",
+        "libraries": {},
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:34:47.529Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0x562058da167405bfe87667c4abc427f7763545ca"
+      },
+      "EntrypointProxy": {
+        "address": "0xfb75741be7cc9acaf90a26c19b837a6c9923a0a6",
+        "deployTx": "0xacafcbc998f496190f1ce340a211166585cf5c58d8ebe1a77973c0647e70ecd6",
+        "block": 26827,
+        "gasUsed": 292843,
+        "source": "node_modules/@openzeppelin/contracts/proxy/ERC1967/ERC1967Proxy.sol",
+        "libraries": {},
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:34:58.083Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0xfb75741be7cc9acaf90a26c19b837a6c9923a0a6"
+      },
+      "PrivacyPoolSimple": {
+        "address": "0x50031c60d3ecebba9fbd9bce1a9be4eceb3b678f",
+        "deployTx": "0x694ca2c2df9d8804a22916d67946118e9c57cc69c0621c00e055cf7b2848ff33",
+        "block": 26828,
+        "gasUsed": 1678971,
+        "source": "vendor/privacy-pools-core/contracts/src/contracts/implementations/PrivacyPoolSimple.sol",
+        "libraries": {
+          "node_modules/poseidon-solidity/PoseidonT3.sol:PoseidonT3": "0x5A6957F48eeefFA471d6b0d6CdAEefd1684763b9",
+          "node_modules/poseidon-solidity/PoseidonT4.sol:PoseidonT4": "0x6067dFDDe6e7a61a2C563a7471aF9C382F8dA871"
+        },
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:35:07.540Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0x50031c60d3ecebba9fbd9bce1a9be4eceb3b678f"
+      },
+      "OysBioDepositScreen": {
+        "address": "0xfb15d811d9e7b9fcf4b15dff8f1e4b864af80672",
+        "deployTx": "0x19e442bbbc620788da63d12590f7ad7089ed43f8a984622e39fdd5cbac558913",
+        "block": 26830,
+        "gasUsed": 769101,
+        "source": "src/OysBioDepositScreen.sol",
+        "libraries": {},
+        "verified": true,
+        "verifiedAt": "2026-11-23T13:35:17.341Z",
+        "match": "exact",
+        "verification": "https://explorer-testnet.oys.bio/address/0xfb15d811d9e7b9fcf4b15dff8f1e4b864af80672"
+      }
+    }
+  },
+  "testNfts": {
+    "ItemsWithUri": {
+      "address": "0x5bbcdd62ded8557b9f21d23c1b193f5491d6dd73",
+      "deployTx": "0xff82e161a33dd07b8574d890408ef5b96fd606178a92c360deff1d2830a42cc1",
+      "block": 59681,
+      "owner": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "metadataBase": "https://oys.bio/test-nft/",
+      "items": 4,
+      "note": "Test NFTs with metadata outside the chain: 1 SVG on oys.bio, 2 PNG on the explorer, 3 private address (refused), 4 oversized non-picture (refused)."
+    }
+  },
+  "mining": {
+    "address": "0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
+    "deployBlock": 114039,
+    "deployedAt": "2026-11-26T13:59:57.034Z",
+    "admin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
+    "guardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
+    "relayer": "0x306f92ce45fbbfF26EBadea97fCa1634A7972e0e",
+    "funder": "0x7f0Ef8Ac264687b72001a09c53bCcd7b083c2f40",
+    "funded": "500000",
+    "config": {
+      "startBlock": "0",
+      "epochBlocks": "100",
+      "targetPerEpoch": "125",
+      "maxPerEpoch": "250",
+      "initialTarget": "144740111546645244279463731260859884816587480832050705049321980009891412",
+      "maxTarget": "1766847064778384329583297500742918515827483896875618958121606201292619776",
+      "baseReward": "100000000000000000",
+      "durationEpochs": "100000000",
+      "maxRelayFeeBps": "1000",
+      "maxBoostBps": "30000",
+      "freeDailyCap": "2000000000000000000"
+    },
+    "boosterShop": {
+      "address": "0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
+      "deployBlock": 114040,
+      "owner": "0x21f0079aEEC381499dec2120B40d6a6A0D3E6d44",
+      "operator": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "treasury": "0x21f0079aEEC381499dec2120B40d6a6A0D3E6d44",
+      "paymentToken": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
+      "paymentSymbol": "tUSD",
+      "paymentDecimals": 6,
+      "tiers": [
+        {
+          "priceUsd": 100,
+          "boostBps": 11000,
+          "days": 30
+        },
+        {
+          "priceUsd": 500,
+          "boostBps": 12500,
+          "days": 30
+        },
+        {
+          "priceUsd": 1000,
+          "boostBps": 15000,
+          "days": 30
+        },
+        {
+          "priceUsd": 5000,
+          "boostBps": 20000,
+          "days": 30
+        },
+        {
+          "priceUsd": 10000,
+          "boostBps": 25000,
+          "days": 30
+        }
+      ]
+    },
+    "note": "Testnet. Same parameters as mainnet (mining 1.2.0): 0.1 per solution, 125 per 100-block round (at most 3,600 a day), free mining at most 2 per address per UTC day, runs until the pool (4,000,000) is used up; boosters 1.1x to 2.5x for 30 days at 100 to 10,000 USD remove the daily limit."
+  },
+  "miningPrevious": [
+    {
+      "address": "0x20c1beccd633be9d4973703f8fb29d7bf6e818cd",
+      "deployBlock": 87056,
+      "replacedAt": "2026-11-25T16:00:05.862Z",
+      "note": "Earlier testnet version; superseded."
+    },
+    {
+      "address": "0xaeec5deb33dd07d41ca71ced98f1459125882631",
+      "deployBlock": 87648,
+      "replacedAt": "2026-11-25T19:15:25.519Z",
+      "note": "Earlier testnet version; superseded."
+    },
+    {
+      "address": "0x04db8f1d166c259e472e5f9e78242656ba3d9e5f",
+      "deployBlock": 91551,
+      "replacedAt": "2026-11-25T19:23:52.794Z",
+      "note": "Earlier testnet version; superseded."
+    },
+    {
+      "address": "0x07846af72a8290b4e42bc4b9a13c61ac48983a55",
+      "deployBlock": 91720,
+      "replacedAt": "2026-11-26T13:59:57.033Z",
+      "note": "Earlier testnet version; superseded."
+    }
+  ],
+  "staking": {
+    "address": "0x0fc41568527e9f01ce2ac7ac43c7598453cf1cf6",
+    "deployBlock": 91713,
+    "deployedAt": "2026-11-25T19:23:13.744Z",
+    "admin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
+    "registrar": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+    "guardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
+    "treasury": "0x21f0079aEEC381499dec2120B40d6a6A0D3E6d44",
+    "minStake": "1000000",
+    "maxValidators": 10,
+    "unbondingDays": 21,
+    "rewardCap": "1000000",
+    "terms": [
+      {
+        "term": 0,
+        "days": 182,
+        "aprBps": 1500
+      },
+      {
+        "term": 1,
+        "days": 365,
+        "aprBps": 1700
+      },
+      {
+        "term": 2,
+        "days": 1095,
+        "aprBps": 2000
+      }
+    ],
+    "pool": "8000000",
+    "demo": {
+      "operator": "0xE32B2217E513f18156F9E808EFE113D817C3f7Ff",
+      "signer": "0xD82D320Fa6d21cB14b4d3923A125dBd7C1EdcDdf",
+      "name": "OysBio Validator 2 (OysBio, testnet)",
+      "stake": "1000000",
+      "activated": true
+    },
+    "note": "Testnet. Decisions of 26 November 2026: approval by the company before the vote, lock terms 6 months 15%, 1 year 17%, 3 years 20% from a pool funded from Ecosystem, 10 slots, no delegation. Registrar on the testnet is the deployer key; on Mainnet it is the company Safe."
+  },
+  "stakingPrevious": [
+    {
+      "address": "0x929dc0eca4c9c36aa7785fac2385205ac2948995",
+      "replacedAt": "2026-11-25T18:34:51.337Z",
+      "note": "Version 1.0.0 (one rate, no lock terms); superseded."
+    },
+    {
+      "address": "0x7add634645748c629473ea6db88112cf415ea23f",
+      "replacedAt": "2026-11-25T19:14:26.594Z",
+      "note": "Earlier version; superseded."
+    },
+    {
+      "address": "0xe33912c3f2fd260449385905eb575fde8d33a5e3",
+      "replacedAt": "2026-11-25T19:22:51.414Z",
+      "note": "Earlier version; superseded."
+    }
+  ],
+  "holderStaking": {
+    "address": "0xfec39a67fd2266abe870fb94f03750d898c785af",
+    "deployBlock": 105019,
+    "admin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
+    "guardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
+    "minStake": "100",
+    "cap": "8000000",
+    "plans": [
+      {
+        "plan": 0,
+        "lockDays": 0,
+        "aprBps": 500
+      },
+      {
+        "plan": 1,
+        "lockDays": 90,
+        "aprBps": 600
+      },
+      {
+        "plan": 2,
+        "lockDays": 180,
+        "aprBps": 800
+      },
+      {
+        "plan": 3,
+        "lockDays": 365,
+        "aprBps": 1000
+      },
+      {
+        "plan": 4,
+        "lockDays": 730,
+        "aprBps": 1200
+      }
+    ],
+    "funded": "1000000",
+    "funder": "0xeDd810af3e143f8f8226220BE02B5Ee946D06FF8",
+    "note": "Testnet. Decided 26 November 2026: 5% flexible (unstake any time) up to 12% for a 2-year lock (3 months 6%, 6 months 8%, 1 year 10%). Mainnet budget: Holder staking rewards allocation (4%, taken from Team), funded through its timelock."
+  },
+  "holderStakingPrevious": [
+    {
+      "address": "0x36ae9c42fdcde5d0644871ef96fb536d55443699",
+      "replacedAt": "2026-11-26T06:28:23.865Z"
+    }
+  ],
+  "swap": {
+    "name": "OysBio DeFi",
+    "woys": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+    "factory": "0xec114530621ac2028cf0d5037d96303e251b604c",
+    "router": "0xe685e20e8565891f4dd34823c32005df10e7b945",
+    "deployBlock": 179008,
+    "initCodeHash": "0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb",
+    "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+    "feeToSetter": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+    "feeTo": "0xe32b2217e513f18156f9e808efe113d817c3f7ff",
+    "feeBps": 30,
+    "protocolFee": "on",
+    "protocolFeeNote": "Of the 0.30% swap fee, 0.25% stays with liquidity providers and 0.05% (one sixth) is minted as pool tokens to feeTo at the next deposit or withdrawal.",
+    "lp": {
+      "name": "OysBio DeFi LP",
+      "symbol": "OYS-LP"
+    },
+    "engine": "Uniswap V2 (GPL-3.0-or-later), 3 edits: contracts/vendor/uniswap-v2/PROVENANCE.json",
+    "pairs": [
+      {
+        "address": "0x881b6ceb8e3a01fd71e4357be2b8fb05471a110d",
+        "label": "tUSDC/tOYS",
+        "token0": "0x71977667e31952ef15642c4d61553f588db78a4a",
+        "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "verified": true,
+        "verifiedAt": "2026-11-28T20:10:36.253Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x881b6ceb8e3a01fd71e4357be2b8fb05471a110d",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0xd0455a4ddce65f4eb6cc3bd29f288c5b30c487de",
+        "label": "tUSDT/tOYS",
+        "token0": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "token1": "0xa195dd1ffc547f6638ade9d7794481bb78578fc0",
+        "verified": true,
+        "verifiedAt": "2026-11-28T20:10:40.240Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xd0455a4ddce65f4eb6cc3bd29f288c5b30c487de",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0x4faf31f4f7bd9a320b757c3ab1bbef48cc525184",
+        "label": "tETH/tOYS",
+        "token0": "0x2caf0915c0807c780fe3faacc7564248229bf1f1",
+        "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "verified": true,
+        "verifiedAt": "2026-11-28T20:10:44.441Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x4faf31f4f7bd9a320b757c3ab1bbef48cc525184",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0x248519511dbcbdf54883613f50387b8b492ff8c7",
+        "label": "tBNB/tOYS",
+        "token0": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "token1": "0xddc7d97a5a4985cfe0a4e294f563eb6f7b6bb64c",
+        "verified": true,
+        "verifiedAt": "2026-11-28T20:10:48.568Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x248519511dbcbdf54883613f50387b8b492ff8c7",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0xfcab1e9ec5494d7bc8e06866125178d5ea31b367",
+        "label": "tSOL/tOYS",
+        "token0": "0x63257988c9c06ddd7269d9a225f1f95a11841b56",
+        "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "verified": true,
+        "verifiedAt": "2026-11-28T20:10:52.576Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xfcab1e9ec5494d7bc8e06866125178d5ea31b367",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0x868d6fcf5bffdce4429bf73d55de4fbb2e13ba53",
+        "label": "tBTC/tOYS",
+        "token0": "0x560a8aefbc2b45baad50fb4d6f921b3bd7f98a68",
+        "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "verified": true,
+        "verifiedAt": "2026-11-28T20:10:56.653Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x868d6fcf5bffdce4429bf73d55de4fbb2e13ba53",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0xa4d2071ace2af09812fc97cc5ea2200d405a2076",
+        "label": "tUSDC/tUSDT",
+        "token0": "0x71977667e31952ef15642c4d61553f588db78a4a",
+        "token1": "0xa195dd1ffc547f6638ade9d7794481bb78578fc0",
+        "verified": true,
+        "verifiedAt": "2026-11-28T20:11:00.577Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xa4d2071ace2af09812fc97cc5ea2200d405a2076",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0xdf05ac99300f1c569537dde6fb91806d9017a4d4",
+        "label": "sepETH/tOYS",
+        "token0": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "token1": "0xa44cce36aa09a9a077709e0b7562807c53d9dfe5",
+        "verified": true,
+        "note": "bridged sepETH (smart routing of the testnet bridge)",
+        "verifiedAt": "2026-11-29T08:57:48.474Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xdf05ac99300f1c569537dde6fb91806d9017a4d4",
+          "match": "exact"
+        }
+      }
+    ],
+    "note": "Testnet. Constant-product AMM. Starting pools funded by the testnet Liquidity allocation at testnet prices (not market prices, the test assets have no value).",
+    "seededBy": "0x1ad81fdf1c10dcf67d1eb8c3c49ac114fe3dc490",
+    "seededAt": "2026-11-28T20:09:43.989Z",
+    "listed": [
+      "0xa44cce36aa09a9a077709e0b7562807c53d9dfe5"
+    ]
+  },
+  "market": {
+    "address": "0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9",
+    "deployBlock": 180335,
+    "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+    "feeRecipient": "0xe32b2217e513f18156f9e808efe113d817c3f7ff",
+    "feeBps": 200,
+    "maxFeeBps": 500,
+    "maxRoyaltyBps": 1000,
+    "note": "Testnet. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%."
+  },
+  "swapPrevious": [
+    {
+      "woys": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+      "factory": "0x6a9f7ecc976305beb0303c4d5e0ad8eb8d950601",
+      "router": "0xe3fd0f710b92862daa14116b811653d714fc75a2",
+      "deployBlock": 177611,
+      "initCodeHash": "0x36d0501808c8b8d10a056b72ebbf4043096795060f406a302147320d9c2f94fc",
+      "feeToSetter": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+      "feeBps": 30,
+      "protocolFee": "off",
+      "lp": {
+        "name": "OysBio LP",
+        "symbol": "OYS-LP"
+      },
+      "engine": "Uniswap V2 (GPL-3.0-or-later), 3 edits: contracts/vendor/uniswap-v2/PROVENANCE.json",
+      "pairs": [
+        {
+          "address": "0x8f565dcdc0b274a64aec03fa47360c4fab1960e1",
+          "label": "tUSDC/tOYS",
+          "token0": "0x71977667e31952ef15642c4d61553f588db78a4a",
+          "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+          "verified": true,
+          "verifiedAt": "2026-11-28T18:59:43.937Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8f565dcdc0b274a64aec03fa47360c4fab1960e1",
+            "match": "exact"
+          }
+        },
+        {
+          "address": "0x4a3f0080e1af4db0601f242fe8dc52afb759e211",
+          "label": "tUSDT/tOYS",
+          "token0": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+          "token1": "0xa195dd1ffc547f6638ade9d7794481bb78578fc0",
+          "verified": true,
+          "verifiedAt": "2026-11-28T18:59:47.988Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x4a3f0080e1af4db0601f242fe8dc52afb759e211",
+            "match": "exact"
+          }
+        },
+        {
+          "address": "0x784f4bad30d69e347ccf573dbc9b6269e7fd9b01",
+          "label": "tETH/tOYS",
+          "token0": "0x2caf0915c0807c780fe3faacc7564248229bf1f1",
+          "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+          "verified": true,
+          "verifiedAt": "2026-11-28T18:59:52.081Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x784f4bad30d69e347ccf573dbc9b6269e7fd9b01",
+            "match": "exact"
+          }
+        },
+        {
+          "address": "0x26cb2742405c3a34d81f40ea23f59c3aa71e0260",
+          "label": "tBNB/tOYS",
+          "token0": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+          "token1": "0xddc7d97a5a4985cfe0a4e294f563eb6f7b6bb64c",
+          "verified": true,
+          "verifiedAt": "2026-11-28T18:59:56.000Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x26cb2742405c3a34d81f40ea23f59c3aa71e0260",
+            "match": "exact"
+          }
+        },
+        {
+          "address": "0x74ae331a41355357ae44ce7e8d4b276dd3066369",
+          "label": "tSOL/tOYS",
+          "token0": "0x63257988c9c06ddd7269d9a225f1f95a11841b56",
+          "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+          "verified": true,
+          "verifiedAt": "2026-11-28T18:59:59.886Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x74ae331a41355357ae44ce7e8d4b276dd3066369",
+            "match": "exact"
+          }
+        },
+        {
+          "address": "0x9c50ed1fb38fa071de8bd8ec7f00dc42b3b73f25",
+          "label": "tBTC/tOYS",
+          "token0": "0x560a8aefbc2b45baad50fb4d6f921b3bd7f98a68",
+          "token1": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+          "verified": true,
+          "verifiedAt": "2026-11-28T19:00:04.901Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x9c50ed1fb38fa071de8bd8ec7f00dc42b3b73f25",
+            "match": "exact"
+          }
+        },
+        {
+          "address": "0x6ebe8f53b98f6082a46b067c56677a94b4fa6643",
+          "label": "tUSDC/tUSDT",
+          "token0": "0x71977667e31952ef15642c4d61553f588db78a4a",
+          "token1": "0xa195dd1ffc547f6638ade9d7794481bb78578fc0",
+          "verified": true,
+          "verifiedAt": "2026-11-28T19:00:09.506Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x6ebe8f53b98f6082a46b067c56677a94b4fa6643",
+            "match": "exact"
+          }
+        }
+      ],
+      "note": "Testnet. Constant-product AMM, 0.30% fee to liquidity providers. Starting pools funded by the testnet Liquidity allocation at testnet prices (not market prices, the test assets have no value).",
+      "seededBy": "0x1ad81fdf1c10dcf67d1eb8c3c49ac114fe3dc490",
+      "seededAt": "2026-11-28T18:59:16.981Z",
+      "replacedAt": "2026-11-28T20:07:56.897Z",
+      "emptied": "2026-11-28T20:08:40.251Z"
+    }
+  ],
+  "marketPrevious": [
+    {
+      "address": "0x7530faa1a9061e3e8f65debbc63ce404fa9564bf",
+      "replacedAt": "2026-11-28T20:10:20.493Z"
+    },
+    {
+      "address": "0xc1c7f59692f657546d37fe552bc536c69c517f06",
+      "replacedAt": "2026-11-28T20:58:02.621Z"
+    },
+    {
+      "address": "0xd0914770073db11aa557e20ea4b554ffbaf140dd",
+      "replacedAt": "2026-11-28T21:14:09.223Z"
+    }
+  ],
+  "bridge": {
+    "name": "OysBio Bridge (testnet)",
+    "status": "live",
+    "protocol": "Hyperlane 12.3.0 (official contracts, CLI 45.2.0), agents agents-v3.0.0",
+    "note": "Testnet only. Sepolia test ETH locked in a HypNative contract on Sepolia, the same amount issued here as sepETH. One OysBio validator per origin (threshold 1) and one OysBio relayer on Validator 2; no gas fee charged, the relayer pays delivery.",
+    "local": {
+      "mailbox": "0x99eb2bc11a8e2fa980a5fb554d07986e4be672a5",
+      "merkleTreeHook": "0x98002096d59d185e63afc08e61abc9cb096251f2",
+      "validatorAnnounce": "0xfcda4eac0d1b5b563f88138fd86a3758e1c9f51f",
+      "defaultIsm": "0x4b641a312d5c02c66b7ae20abf8e238c84e54335",
+      "deployBlock": 192033
+    },
+    "remote": {
+      "chainId": 11155111,
+      "name": "Sepolia",
+      "symbol": "ETH",
+      "explorer": "https://sepolia.etherscan.io",
+      "rpc": [
+        "https://ethereum-sepolia-rpc.publicnode.com",
+        "https://sepolia.gateway.tenderly.co"
+      ],
+      "walletRpc": "https://ethereum-sepolia-rpc.publicnode.com",
+      "mailbox": "0x98002096d59d185e63afc08e61abc9cb096251f2",
+      "merkleTreeHook": "0x1126a053570d9d05401a5061ae61cae3c298cb14",
+      "validatorAnnounce": "0x7d17c45d8f2c1092613f4e62468243d9194ff65b",
+      "defaultIsm": "0x8f550a519aced88433dd257e66f9abbb6c60c466",
+      "deployBlock": 12235349
+    },
+    "routes": [
+      {
+        "symbol": "sepETH",
+        "name": "Sepolia Ether (bridged)",
+        "remoteSymbol": "ETH",
+        "decimals": 18,
+        "kind": "native",
+        "local": "0xa44cce36aa09a9a077709e0b7562807c53d9dfe5",
+        "remote": "0xdbbda1ee70d60d53f715b31505d0e44c7f8a494f",
+        "swapBridge": {
+          "address": "0x1c3c419f5fc071bd6a261e28b1c377fe04ff355b",
+          "contract": "OysBioSwapBridge",
+          "source": "contracts/src/OysBioSwapBridge.sol",
+          "compiler": "v0.8.38+commit.1835d247",
+          "evmVersion": "paris",
+          "router": "0xe685e20e8565891f4dd34823c32005df10e7b945",
+          "warp": "0xa44cce36aa09a9a077709e0b7562807c53d9dfe5",
+          "wrappedNative": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+          "owner": null,
+          "deployer": "0xc2f9389697b4c4ef11bead32af1d26c2293fd5b6",
+          "tx": "0xd67ca2a219c063abcace89792747a557cba786e93f35f7a455087abe6e663d16",
+          "deployBlock": 194321,
+          "gasUsed": 1184239,
+          "deployedAt": "2026-11-29T08:54:32.821Z",
+          "verified": true,
+          "verifiedAt": "2026-11-29T08:57:51.269Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x1c3c419f5fc071bd6a261e28b1c377fe04ff355b",
+            "match": "exact"
+          }
+        }
+      }
+    ],
+    "validators": {
+      "oysbiotestnet": [
+        "0xf21eb7d17540bbd22c095350ffa1f267dbf57f21"
+      ],
+      "sepolia": [
+        "0xeb82a3d130a7c3114dae1bd167cc235875418498"
+      ],
+      "threshold": 1
+    },
+    "relayer": "0xd83ba9ed95649dc69db9c9ce33eedeb9ffc3bf5e",
+    "owner": "0xc2f9389697b4c4ef11bead32af1d26c2293fd5b6",
+    "deployedAt": "2026-11-29T07:54:12.036Z"
+  },
+  "intents": {
+    "name": "OysBio Intents (testnet)",
+    "status": "live",
+    "mode": "router",
+    "design": "Private payments without an inventory: one-time deposit addresses (1Click style) that swap through the OysBio DeFi pools themselves and pay out, bridge to Sepolia or shield into the privacy pool; OysBio only executes them and pays the gas.",
+    "deposits": "0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
+    "router": "0xe685e20e8565891f4dd34823c32005df10e7b945",
+    "wrappedNative": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+    "deployBlock": 228471,
+    "solver": "0xa26498bf3c49e095a3c19df49ea3f31fc8479519",
+    "spreadBps": 0,
+    "quoteTtlSec": 1800,
+    "tokens": [
+      {
+        "address": "native",
+        "symbol": "tOYS",
+        "decimals": 18
+      },
+      {
+        "address": "0x71977667e31952ef15642c4d61553f588db78a4a",
+        "symbol": "tUSDC",
+        "decimals": 6
+      },
+      {
+        "address": "0xa195dd1ffc547f6638ade9d7794481bb78578fc0",
+        "symbol": "tUSDT",
+        "decimals": 6
+      },
+      {
+        "address": "0x2caf0915c0807c780fe3faacc7564248229bf1f1",
+        "symbol": "tETH",
+        "decimals": 18
+      },
+      {
+        "address": "0xa44cce36aa09a9a077709e0b7562807c53d9dfe5",
+        "symbol": "sepETH",
+        "decimals": 18,
+        "bridged": true
+      }
+    ],
+    "bridge": {
+      "route": "0xa44cce36aa09a9a077709e0b7562807c53d9dfe5",
+      "destination": 11155111,
+      "name": "Sepolia"
+    },
+    "privacy": {
+      "entrypoint": "0xfb75741be7cc9acaf90a26c19b837a6c9923a0a6",
+      "pool": "0x50031c60d3ecebba9fbd9bce1a9be4eceb3b678f",
+      "minimumDeposit": "10000000000000000"
+    },
+    "owner": null,
+    "review": "Testnet. Internal review and tests only; not for Mainnet before an independent audit and a legal opinion.",
+    "contracts": {
+      "OysBioRouterDeposits": {
+        "address": "0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
+        "block": 228471,
+        "verified": true,
+        "verifiedAt": "2026-11-30T18:47:37.958Z",
+        "verification": {
+          "explorer": "https://explorer-testnet.oys.bio/address/0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
+          "match": "exact"
+        }
+      }
+    },
+    "legacy": [
+      {
+        "mode": "solver",
+        "verifier": "0x6d46e0a38282fa3051221d63fd9216891cf17ea1",
+        "deposits": "0x9f6800c77850b4b4454d4dae5568ceb006311aa5",
+        "deployBlock": 197225,
+        "until": "2026-11-30T08:36:32.735Z",
+        "contracts": {
+          "OysBioIntents": {
+            "address": "0x6d46e0a38282fa3051221d63fd9216891cf17ea1",
+            "block": 197225,
+            "verified": true,
+            "verifiedAt": "2026-11-29T11:22:52.702Z",
+            "verification": {
+              "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x6d46e0a38282fa3051221d63fd9216891cf17ea1",
+              "match": "exact"
+            }
+          },
+          "OysBioIntentDeposits": {
+            "address": "0x9f6800c77850b4b4454d4dae5568ceb006311aa5",
+            "block": 197227,
+            "verified": true,
+            "verifiedAt": "2026-11-29T11:22:57.944Z",
+            "verification": {
+              "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x9f6800c77850b4b4454d4dae5568ceb006311aa5",
+              "match": "exact"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

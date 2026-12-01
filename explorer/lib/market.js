@@ -1,0 +1,641 @@
+'use strict';
+// The OysBio NFT market (OysBioNFTMarket) for the explorer API: open listings (whether each can be bought right now),
+// recent sales, totals, and the NFTs a wallet holds that it could list. Read-only.
+const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector, parseAbi, formatEther, parseEther } = require('viem');
+const { decodeAbiString } = require('./tokenmeta.js');
+
+const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
+const RESCAN = 64;
+const CHUNK = 2000;
+const TTL = 4000;
+// Listings checked with isLive per refresh (newest first); older ones wait until newer ones sell or end.
+const MAX_LISTINGS = 200;
+const lc = (a) => String(a || '').toLowerCase();
+// Gas cap for every read: collections are anyone's code (isLive calls into them), and a read that burns gas on
+// purpose must not cost the node more than this (normal reads use well under 50,000).
+const CALL_GAS = '0x30d40';
+const SEL = { name: '0x06fdde03', symbol: '0x95d89b41' };
+const u256 = (v) => BigInt(v).toString(16).padStart(64, '0');
+const addr32 = (a) => String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0');
+const NAME_TTL = 10 * 60 * 1000;
+
+const ABI = parseAbi([
+  'event Listed(address indexed collection, uint256 indexed tokenId, address indexed seller, uint256 price, uint64 expires)',
+  'event Cancelled(address indexed collection, uint256 indexed tokenId, address indexed seller)',
+  'event Sold(address indexed collection, uint256 indexed tokenId, address indexed seller, address buyer, uint256 price, uint256 fee, address royaltyReceiver, uint256 royalty)',
+  'function isLive(address collection, uint256 tokenId) view returns (bool)',
+  'function feeBps() view returns (uint16)',
+  'function paused() view returns (bool)',
+  'function credits(address) view returns (uint256)',
+  'function listings(address collection, uint256 tokenId) view returns (address seller, uint128 price, uint64 expires)',
+]);
+const NFT_ABI = parseAbi(['function name() view returns (string)', 'function symbol() view returns (string)', 'function ownerOf(uint256) view returns (address)']);
+
+function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, log, nftMedia = null }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS market_events (
+             block INTEGER NOT NULL, tx TEXT NOT NULL, log_idx INTEGER NOT NULL, ts INTEGER, kind TEXT NOT NULL,
+             collection TEXT NOT NULL, token_id TEXT NOT NULL, seller TEXT, buyer TEXT, price TEXT, expires INTEGER,
+             fee TEXT, royalty TEXT, royalty_to TEXT, PRIMARY KEY (tx, log_idx));
+           CREATE INDEX IF NOT EXISTS market_events_item ON market_events (collection, token_id, block, log_idx);
+           CREATE INDEX IF NOT EXISTS market_events_kind ON market_events (kind, block DESC);`);
+  const Q = {
+    del: db.prepare('DELETE FROM market_events WHERE block >= ?'),
+    clear: db.prepare('DELETE FROM market_events'),
+    ins: db.prepare('INSERT OR REPLACE INTO market_events (block, tx, log_idx, ts, kind, collection, token_id, seller, buyer, price, expires, fee, royalty, royalty_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    // the last event of every item; a listing is open when that last event is "listed"
+    open: db.prepare(`SELECT e.* FROM market_events e JOIN (
+                        SELECT collection, token_id, MAX(block * 100000 + log_idx) AS k FROM market_events GROUP BY collection, token_id
+                      ) m ON m.collection = e.collection AND m.token_id = e.token_id AND m.k = e.block * 100000 + e.log_idx
+                      WHERE e.kind = 'listed' ORDER BY e.block DESC LIMIT 500`),
+    sales: db.prepare("SELECT * FROM market_events WHERE kind = 'sold' ORDER BY block DESC, log_idx DESC LIMIT ?"),
+    totals: db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(CAST(price AS REAL)), 0) AS v FROM market_events WHERE kind = 'sold'"),
+    day: db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(CAST(price AS REAL)), 0) AS v FROM market_events WHERE kind = 'sold' AND ts >= ?"),
+    blockTs: db.prepare('SELECT ts FROM blocks WHERE number = ?'),
+    // source verified on this explorer (Studio collections are verified automatically, verified_by = OysBio Studio)
+    verified: db.prepare('SELECT verified_by FROM contracts WHERE address = ?'),
+    meta: db.prepare('SELECT v FROM meta WHERE k = ?'),
+    setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
+    // ERC-721 tokens whose last transfer went to this address (candidates; ownerOf confirms)
+    held: db.prepare(`SELECT x.token, x.token_id FROM transfers x WHERE x.recipient = ? AND x.value IS NULL AND x.token_id IS NOT NULL
+                      AND NOT EXISTS (SELECT 1 FROM transfers y WHERE y.token = x.token AND y.token_id = x.token_id AND y.value IS NULL
+                                      AND (y.block > x.block OR (y.block = x.block AND y.log_idx > x.log_idx)))
+                      ORDER BY x.block DESC LIMIT 200`),
+  };
+
+  function config() {
+    const r = systemContracts();
+    const m = r && r.market;
+    if (!m || !RE_ADDR.test(m.address || '')) return null;
+    return { address: lc(m.address), deployBlock: Number(m.deployBlock) || 0, registry: m };
+  }
+  async function call(to, abi, functionName, args = []) {
+    const data = encodeFunctionData({ abi, functionName, args });
+    return decodeFunctionResult({ abi, functionName, data: await rpc('eth_call', [{ to, data, gas: CALL_GAS }, 'latest']) });
+  }
+  // many reads in one JSON-RPC batch (one round trip); each result is raw hex, or null when the call failed
+  async function many(calls) {
+    const list = calls.map(([to, data]) => ['eth_call', [{ to, data, gas: CALL_GAS }, 'latest']]);
+    if (rpcBatch) return rpcBatch(list, true);
+    return Promise.all(list.map(([m, p]) => rpc(m, p).catch(() => null)));
+  }
+  const IS_LIVE = encodeFunctionData({ abi: ABI, functionName: 'isLive', args: ['0x0000000000000000000000000000000000000000', 0n] }).slice(0, 10);
+  const OWNER_OF = encodeFunctionData({ abi: NFT_ABI, functionName: 'ownerOf', args: [0n] }).slice(0, 10);
+
+  let scanning = null;
+  let lastScan = 0;
+  async function scan() {
+    const c = config();
+    if (!c) return;
+    const events = ABI.filter((x) => x.type === 'event');
+    const topics = events.map((e) => toEventSelector(e));
+    const head = Number(BigInt(await rpc('eth_blockNumber')));
+    const key = `market_scanned:${c.address}`;
+    const seen = Q.meta.get(key);
+    // a new market contract: the rows of the previous one go (one market per network)
+    if (!seen) Q.clear.run();
+    const done = Number((seen || {}).v ?? c.deployBlock - 1);
+    const from = Math.max(c.deployBlock, done - RESCAN + 1, 0);
+    const found = [];
+    for (let a = from; a <= head; a += CHUNK) {
+      const b = Math.min(head, a + CHUNK - 1);
+      const logs = await rpc('eth_getLogs', [{ fromBlock: '0x' + a.toString(16), toBlock: '0x' + b.toString(16), address: c.address, topics: [topics] }]);
+      for (const l of logs || []) {
+        try {
+          found.push({ l, d: decodeEventLog({ abi: events, data: l.data, topics: l.topics }) });
+        } catch {
+        }
+      }
+    }
+    const tsOf = new Map();
+    for (const { l } of found) {
+      const n = Number(BigInt(l.blockNumber));
+      if (tsOf.has(n)) continue;
+      const row = Q.blockTs.get(n);
+      if (row && row.ts) tsOf.set(n, row.ts);
+      else {
+        const blk = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), false]);
+        tsOf.set(n, blk ? Number(BigInt(blk.timestamp)) : null);
+      }
+    }
+    db.exec('BEGIN');
+    try {
+      Q.del.run(from);
+      for (const { l, d } of found) {
+        const n = Number(BigInt(l.blockNumber));
+        const x = d.args;
+        const kind = d.eventName === 'Listed' ? 'listed' : d.eventName === 'Cancelled' ? 'cancelled' : 'sold';
+        const s = (v) => (v == null ? null : v.toString());
+        Q.ins.run(n, lc(l.transactionHash), Number(BigInt(l.logIndex)), tsOf.get(n) ?? null, kind, lc(x.collection), x.tokenId.toString(), lc(x.seller),
+          lc(x.buyer || ''), s(x.price), x.expires == null ? null : Number(x.expires), s(x.fee), s(x.royalty), lc(x.royaltyReceiver || ''));
+      }
+      Q.setMeta.run(key, String(head));
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  async function fresh() {
+    if (Date.now() - lastScan < TTL) return;
+    if (!scanning) scanning = scan().then(() => { lastScan = Date.now(); }).catch((e) => log && log(`market scan: ${e.message}`)).finally(() => { scanning = null; });
+    await scanning;
+  }
+
+  const names = new Map();
+  async function collection(a) {
+    const hit = names.get(a);
+    if (hit && Date.now() - hit.at < NAME_TTL) return hit.v;
+    if (names.size > 2000) names.clear();
+    // names are cleaned of hidden and direction-changing characters, so a collection cannot disguise its name
+    const [name, symbol] = await many([[a, SEL.name], [a, SEL.symbol]]);
+    const row = Q.verified.get(a);
+    const v = { name: decodeAbiString(name, 64) || 'Unnamed collection', symbol: decodeAbiString(symbol, 16) || '', verified: !!row, studio: !!row && row.verified_by === 'OysBio Studio' };
+    names.set(a, { at: Date.now(), v });
+    return v;
+  }
+
+  let cache = null;
+  let pending = null;
+  function apiInfo() {
+    const c = config();
+    if (!c) return Promise.resolve({ enabled: false, reason: 'The NFT market is not deployed on this network yet.' });
+    if (cache && cache.address === c.address && Date.now() - cache.at < TTL) return Promise.resolve(cache.body);
+    if (!pending) pending = buildInfo(c).finally(() => { pending = null; });
+    return pending;
+  }
+  async function buildInfo(c) {
+    await fresh();
+    const now = Math.floor(Date.now() / 1000);
+    const [feeBps, paused] = await Promise.all([call(c.address, ABI, 'feeBps'), call(c.address, ABI, 'paused')]);
+    // Anyone can list anything. When there are more open listings than the page reads, collections with a verified
+    // contract come first, so a flood of listings from a throwaway collection cannot push the others out.
+    const open = Q.open.all().filter((r) => !r.expires || r.expires > now);
+    const isVerified = (r) => (Q.verified.get(r.collection) ? 0 : 1);
+    const rows = (open.length > MAX_LISTINGS ? [...open].sort((x, y) => isVerified(x) - isVerified(y)) : open).slice(0, MAX_LISTINGS);
+    const liveRaw = await many(rows.map((r) => [c.address, IS_LIVE + addr32(r.collection) + u256(r.token_id)]));
+    const live = liveRaw.map((h) => !!h && /^0x0{63}1$/.test(h));
+    const listings = [];
+    for (let i = 0; i < rows.length; i++) {
+      if (!live[i]) continue;
+      const r = rows[i];
+      listings.push({ collection: r.collection, tokenId: r.token_id, seller: r.seller, price: formatEther(BigInt(r.price)), priceWei: r.price, expires: r.expires || null, listedAt: r.ts, tx: r.tx, ...(await collection(r.collection)), itemName: nameFromTraits(r.collection, r.token_id) });
+    }
+    const sales = await Promise.all(Q.sales.all(30).map(async (r) => ({
+      collection: r.collection, tokenId: r.token_id, seller: r.seller, buyer: r.buyer, price: formatEther(BigInt(r.price)), fee: formatEther(BigInt(r.fee || 0)),
+      royalty: formatEther(BigInt(r.royalty || 0)), ts: r.ts, tx: r.tx, ...(await collection(r.collection)),
+    })));
+    const tot = Q.totals.get();
+    const day = Q.day.get(now - 86400);
+    const body = {
+      enabled: true, address: c.address, symbol: network.symbol, feeBps: Number(feeBps), maxRoyaltyBps: 1000, paused,
+      listings, sales, totals: { sales: tot.n, volume: tot.v / 1e18, sales24h: day.n, volume24h: day.v / 1e18 }, note: c.registry.note || '', updatedAt: now,
+    };
+    cache = { at: Date.now(), address: c.address, body };
+    return body;
+  }
+
+  // the NFTs an address holds (from the explorer's transfer index, confirmed with ownerOf) and their market state
+  async function apiHeld(addr) {
+    if (!RE_ADDR.test(addr)) throw httpError(400, 'Bad address.');
+    const a = lc(addr);
+    const c = config();
+    if (!c) return { enabled: false, nfts: [] };
+    const info = await apiInfo();
+    const listed = new Map(info.listings.map((l) => [`${l.collection}:${l.tokenId}`, l]));
+    const cands = Q.held.all(a).slice(0, 120);
+    const ownersRaw = await many(cands.map((r) => [r.token, OWNER_OF + u256(r.token_id)]));
+    const nfts = [];
+    for (let i = 0; i < cands.length; i++) {
+      const h = ownersRaw[i];
+      if (!h || h.length !== 66 || '0x' + h.slice(26) !== a) continue;
+      const r = cands[i];
+      const l = listed.get(`${r.token}:${r.token_id}`);
+      nfts.push({ collection: r.token, tokenId: r.token_id, ...(await collection(r.token)), itemName: nameFromTraits(r.token, r.token_id), listed: l ? { price: l.price, priceWei: l.priceWei } : null, waiting: null });
+    }
+    // a price of mine that is set but cannot be bought yet (the approval of that NFT is missing): the page offers to
+    // finish it or to cancel it
+    const mine = nfts.filter((n) => !n.listed).slice(0, 60);
+    const LISTINGS = encodeFunctionData({ abi: ABI, functionName: 'listings', args: ['0x0000000000000000000000000000000000000000', 0n] }).slice(0, 10);
+    const raw = await many(mine.map((n) => [c.address, LISTINGS + addr32(n.collection) + u256(n.tokenId)]));
+    mine.forEach((n, i) => {
+      const h = raw[i];
+      if (!h || h.length < 2 + 64 * 3) return;
+      const seller = '0x' + h.slice(26, 66);
+      const price = BigInt('0x' + h.slice(66, 130));
+      const expires = Number(BigInt('0x' + h.slice(130, 194)));
+      if (seller === a && price > 0n && (!expires || expires > Math.floor(Date.now() / 1000))) n.waiting = { price: formatEther(price), priceWei: price.toString() };
+    });
+    const credit = await call(c.address, ABI, 'credits', [a]).catch(() => 0n);
+    return { enabled: true, address: a, nfts, credit: formatEther(credit) };
+  }
+
+  // ---- the NFT market site (nft.oys.bio, 1 December 2026): collections, items, traits, one item, accounts, activity ----
+  // Everything here is read from the explorer's own index (ERC-721 transfers, market events) and checked on the chain
+  // where it decides what a buyer pays for (an item's owner, its listing, whether the market may move it).
+  const ZERO = '0x0000000000000000000000000000000000000000';
+  const D = { day: 86400, week: 7 * 86400 };
+  const PAGE_ITEMS = 48;
+  const MAX_TRAIT_ITEMS = 1000;
+  const N = {
+    collections: db.prepare("SELECT address, name, symbol, first_block FROM tokens WHERE kind = 'ERC-721'"),
+    isNft: db.prepare("SELECT address, name, symbol, first_block FROM tokens WHERE address = ? AND kind = 'ERC-721'"),
+    // the current holder of every token of a collection: the recipient of its last transfer
+    owners: db.prepare(`SELECT token_id, recipient AS owner FROM (
+                          SELECT token_id, recipient, ROW_NUMBER() OVER (PARTITION BY token_id ORDER BY block DESC, log_idx DESC) AS rn
+                          FROM transfers WHERE token = ? AND value IS NULL AND token_id IS NOT NULL) WHERE rn = 1`),
+    mints: db.prepare('SELECT token_id, MIN(ts) AS ts FROM transfers WHERE token = ? AND value IS NULL AND sender = ? GROUP BY token_id'),
+    salesBy: db.prepare(`SELECT collection, COUNT(*) AS n, COALESCE(SUM(CAST(price AS REAL)), 0) AS v,
+                           SUM(CASE WHEN ts >= @d1 THEN 1 ELSE 0 END) AS n1, COALESCE(SUM(CASE WHEN ts >= @d1 THEN CAST(price AS REAL) ELSE 0 END), 0) AS v1,
+                           COALESCE(SUM(CASE WHEN ts >= @d2 AND ts < @d1 THEN CAST(price AS REAL) ELSE 0 END), 0) AS v1p,
+                           SUM(CASE WHEN ts >= @d7 THEN 1 ELSE 0 END) AS n7, COALESCE(SUM(CASE WHEN ts >= @d7 THEN CAST(price AS REAL) ELSE 0 END), 0) AS v7,
+                           MAX(ts) AS last
+                         FROM market_events WHERE kind = 'sold' GROUP BY collection`),
+    lastSales: db.prepare("SELECT token_id, price, ts FROM market_events WHERE kind = 'sold' AND collection = ? ORDER BY block DESC, log_idx DESC"),
+    itemTransfers: db.prepare('SELECT tx, log_idx, block, ts, sender, recipient FROM transfers WHERE token = ? AND token_id = ? AND value IS NULL ORDER BY block DESC, log_idx DESC LIMIT 100'),
+    itemEvents: db.prepare('SELECT * FROM market_events WHERE collection = ? AND token_id = ? ORDER BY block DESC, log_idx DESC LIMIT 100'),
+    byAccount: db.prepare('SELECT * FROM market_events WHERE seller = ? OR buyer = ? ORDER BY block DESC, log_idx DESC LIMIT 60'),
+    created: db.prepare("SELECT t.address FROM tokens t JOIN txs x ON x.contract = t.address WHERE t.kind = 'ERC-721' AND x.sender = ?"),
+    creator: db.prepare('SELECT hash, sender, ts FROM txs WHERE contract = ? LIMIT 1'),
+    activity: {
+      all: db.prepare('SELECT * FROM market_events ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
+      kind: db.prepare('SELECT * FROM market_events WHERE kind = ? ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
+      col: db.prepare('SELECT * FROM market_events WHERE collection = ? ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
+      colKind: db.prepare('SELECT * FROM market_events WHERE collection = ? AND kind = ? ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
+    },
+  };
+  const NFT_MORE = parseAbi([
+    'function getApproved(uint256) view returns (address)',
+    'function isApprovedForAll(address owner, address operator) view returns (bool)',
+    'function royaltyInfo(uint256 tokenId, uint256 salePrice) view returns (address receiver, uint256 amount)',
+    'function totalSupply() view returns (uint256)',
+  ]);
+  const cmpId = (a, b) => { const x = BigInt(a); const y = BigInt(b); return x < y ? -1 : x > y ? 1 : 0; };
+  const eth = (wei) => formatEther(BigInt(wei || 0));
+  const needAddr = (a) => {
+    if (!RE_ADDR.test(String(a || ''))) throw httpError(400, 'That is not an address (0x followed by 40 hex characters).');
+    return lc(a);
+  };
+  const needId = (id) => {
+    if (!/^\d{1,78}$/.test(String(id || '')) || BigInt(id) >= 2n ** 256n) throw httpError(400, 'The token ID must be a whole number.');
+    return BigInt(id).toString();
+  };
+  function eventView(r) {
+    return {
+      kind: r.kind === 'sold' ? 'sale' : r.kind === 'listed' ? 'list' : 'cancel', collection: r.collection, tokenId: r.token_id,
+      from: r.seller, to: r.kind === 'sold' ? r.buyer : null, price: r.price ? eth(r.price) : null, priceWei: r.price || null,
+      expires: r.expires || null, ts: r.ts, block: r.block, tx: r.tx,
+    };
+  }
+
+  // the items of a collection with their holder, and its summary (cached for a few seconds)
+  const holders = new Map();
+  function itemsOf(a) {
+    const hit = holders.get(a);
+    if (hit && Date.now() - hit.at < TTL) return hit.v;
+    const rows = N.owners.all(a).filter((r) => r.owner !== ZERO);
+    rows.sort((x, y) => cmpId(x.token_id, y.token_id));
+    const v = { rows, owners: new Set(rows.map((r) => r.owner)).size };
+    if (holders.size > 500) holders.clear();
+    holders.set(a, { at: Date.now(), v });
+    return v;
+  }
+  function salesMap() {
+    const now = Math.floor(Date.now() / 1000);
+    return new Map(N.salesBy.all({ d1: now - D.day, d2: now - 2 * D.day, d7: now - D.week }).map((r) => [r.collection, r]));
+  }
+  function summary(t, meta, sales, listings) {
+    const a = t.address;
+    const { rows, owners } = itemsOf(a);
+    const mine = listings.filter((l) => l.collection === a);
+    const floor = mine.reduce((m, l) => (m == null || BigInt(l.priceWei) < BigInt(m) ? l.priceWei : m), null);
+    const s = sales.get(a) || { n: 0, v: 0, n1: 0, v1: 0, v1p: 0, n7: 0, v7: 0, last: null };
+    const cover = mine.length ? [...mine].sort((x, y) => (BigInt(x.priceWei) < BigInt(y.priceWei) ? -1 : 1))[0].tokenId : rows.length ? rows[0].token_id : null;
+    return {
+      address: a, name: meta.name, symbol: meta.symbol, verified: meta.verified, studio: meta.studio, firstBlock: t.first_block,
+      items: rows.length, owners, listed: mine.length, floor: floor == null ? null : eth(floor), floorWei: floor,
+      sales: s.n, volume: s.v / 1e18, sales24h: s.n1, volume24h: s.v1 / 1e18, volumePrev24h: s.v1p / 1e18, sales7d: s.n7, volume7d: s.v7 / 1e18, lastSale: s.last,
+      cover, logo: hasLogo(a),
+    };
+  }
+  // whether the collection's own picture (contractURI) is known to exist; lists only use what is already read
+  function hasLogo(a) {
+    const cm = nftMedia && nftMedia.cachedContractMeta ? nftMedia.cachedContractMeta(a) : undefined;
+    return Boolean(cm && cm.image);
+  }
+  // collection pictures read in the background, one at a time while the picture service has room
+  let logoWarm = false;
+  async function warmLogos(addrs) {
+    if (!nftMedia || !nftMedia.cachedContractMeta || logoWarm) return;
+    const todo = addrs.filter((a) => nftMedia.cachedContractMeta(a) === undefined);
+    if (!todo.length) return;
+    logoWarm = true;
+    let found = false;
+    try {
+      for (const a of todo) {
+        if (!nftMedia.idle()) break;
+        const cm = await nftMedia.contractMeta(a).catch(() => null);
+        if (cm && cm.image) found = true;
+      }
+    } finally {
+      logoWarm = false;
+      if (found) colCache = null;
+    }
+  }
+
+  let colCache = null;
+  async function collectionsList() {
+    if (colCache && Date.now() - colCache.at < TTL * 3) return colCache.v;
+    const info = await apiInfo();
+    const listings = info.enabled ? info.listings : [];
+    const sales = salesMap();
+    const tokens = N.collections.all();
+    const metas = await Promise.all(tokens.map((t) => collection(t.address)));
+    const v = tokens.map((t, i) => summary(t, metas[i], sales, listings)).filter((c) => c.items > 0);
+    colCache = { at: Date.now(), v };
+    warmLogos(v.map((c) => c.address));
+    return v;
+  }
+  const SORTS = {
+    volume: (x, y) => y.volume7d - x.volume7d || y.volume - x.volume || Number(y.verified) - Number(x.verified) || y.items - x.items,
+    volume24h: (x, y) => y.volume24h - x.volume24h || y.volume7d - x.volume7d || y.items - x.items,
+    total: (x, y) => y.volume - x.volume || y.items - x.items,
+    floor: (x, y) => (x.floorWei == null) - (y.floorWei == null) || (x.floorWei != null && y.floorWei != null ? (BigInt(y.floorWei) > BigInt(x.floorWei) ? 1 : BigInt(y.floorWei) < BigInt(x.floorWei) ? -1 : 0) : 0),
+    items: (x, y) => y.items - x.items,
+    owners: (x, y) => y.owners - x.owners,
+    listed: (x, y) => y.listed - x.listed || y.items - x.items,
+    new: (x, y) => y.firstBlock - x.firstBlock,
+  };
+  async function apiCollections(params) {
+    const c = config();
+    if (!c) return { enabled: false, reason: 'The NFT market is not deployed on this network yet.', collections: [] };
+    const sort = Object.hasOwn(SORTS, String(params.get('sort'))) ? params.get('sort') : 'volume';
+    const list = [...(await collectionsList())].sort(SORTS[sort]);
+    const info = await apiInfo();
+    return { enabled: true, market: c.address, coin: network.symbol, feeBps: info.feeBps, paused: info.paused, sort, collections: list, totals: info.totals, updatedAt: Math.floor(Date.now() / 1000) };
+  }
+
+  async function nftCollection(addr) {
+    const a = needAddr(addr);
+    const t = N.isNft.get(a);
+    if (!t) throw httpError(404, 'This address is not an NFT collection (ERC-721) seen on this network.');
+    return t;
+  }
+  async function apiCollection(addr) {
+    const t = await nftCollection(addr);
+    const a = t.address;
+    const info = await apiInfo();
+    const meta = await collection(a);
+    const s = summary(t, meta, salesMap(), info.enabled ? info.listings : []);
+    const { rows } = itemsOf(a);
+    const sample = s.cover || (rows[0] && rows[0].token_id);
+    const [royalty, supply] = await Promise.all([
+      sample == null ? null : call(a, NFT_MORE, 'royaltyInfo', [BigInt(sample), 10000n]).catch(() => null),
+      call(a, NFT_MORE, 'totalSupply').catch(() => null),
+    ]);
+    const cm = nftMedia ? await nftMedia.contractMeta(a).catch(() => null) : null;
+    const cr = N.creator.get(a);
+    const listedIds = info.enabled ? info.listings.filter((l) => l.collection === a).map((l) => l.tokenId) : [];
+    const showcase = [...new Set([...listedIds, ...rows.slice(0, 12).map((r) => r.token_id)])].slice(0, 6);
+    return {
+      ...s, enabled: info.enabled, market: info.enabled ? info.address : null, coin: network.symbol, feeBps: info.feeBps || 0,
+      royaltyBps: royalty ? Number(royalty[1]) : null, royaltyTo: royalty && royalty[1] > 0n ? lc(royalty[0]) : null,
+      totalSupply: supply == null ? null : supply.toString(), creator: cr ? { address: cr.sender, tx: cr.hash, ts: cr.ts } : null,
+      description: cm && cm.description, image: cm && cm.image, showcase,
+    };
+  }
+
+  // the traits of a collection, read from every item's metadata in the background (a few at a time, while the picture
+  // service has room) and kept for a few hours; rarity once all are read
+  const traits = new Map();
+  // an item's own name when its collection's metadata has been read (the market site lists names where it can)
+  function nameFromTraits(a, id) {
+    const st = traits.get(a);
+    const it = st && st.byId.get(id);
+    return it ? it.name : null;
+  }
+  function traitState(a, ids) {
+    let st = traits.get(a);
+    if (!st || Date.now() - st.at > 6 * 3600e3) {
+      st = { at: Date.now(), byId: new Map(), failed: new Set(), running: false };
+      traits.set(a, st);
+      if (traits.size > 200) traits.delete(traits.keys().next().value);
+    }
+    st.ids = ids;
+    if (!st.running && nftMedia && ids.length <= MAX_TRAIT_ITEMS && ids.some((id) => !st.byId.has(id) && !st.failed.has(id))) {
+      st.running = true;
+      (async () => {
+        const todo = ids.filter((id) => !st.byId.has(id) && !st.failed.has(id));
+        const retries = new Map();
+        let i = 0;
+        const worker = async () => {
+          while (i < todo.length) {
+            const id = todo[i++];
+            while (!nftMedia.idle()) await new Promise((r) => setTimeout(r, 500));
+            try {
+              const m = await nftMedia.metadata(a, id);
+              if (m.error && !(m.attributes || []).length && !m.name) st.failed.add(id);
+              else st.byId.set(id, { name: m.name || null, attrs: (m.attributes || []).map((x) => [x.type, x.value]) });
+            } catch (e) {
+              // the picture service was busy: this one again in a moment
+              if (e && e.status === 503 && (retries.set(id, (retries.get(id) || 0) + 1).get(id) <= 5)) {
+                todo.push(id);
+                await new Promise((r) => setTimeout(r, 2000));
+              } else st.failed.add(id);
+            }
+          }
+        };
+        await Promise.all([worker(), worker()]);
+      })().catch((e) => log && log(`market traits ${a}: ${e.message}`)).finally(() => { st.running = false; });
+    }
+    return st;
+  }
+  function traitView(a, ids) {
+    const st = traitState(a, ids);
+    const total = ids.length;
+    const done = ids.filter((id) => st.byId.has(id) || st.failed.has(id)).length;
+    const count = new Map();
+    for (const id of ids) {
+      const it = st.byId.get(id);
+      if (!it) continue;
+      for (const [type, value] of it.attrs) {
+        const k = type + '\u0000' + value;
+        count.set(k, (count.get(k) || 0) + 1);
+      }
+    }
+    const types = new Map();
+    for (const [k, n] of count) {
+      const [type, value] = k.split('\u0000');
+      if (!types.has(type)) types.set(type, []);
+      types.get(type).push({ value, count: n });
+    }
+    const ready = total > 0 && done === total;
+    const items = {};
+    let ranked = [];
+    for (const id of ids) {
+      const it = st.byId.get(id);
+      if (!it) continue;
+      const score = ready ? it.attrs.reduce((s, [type, value]) => s + total / (count.get(type + '\u0000' + value) || 1), 0) : 0;
+      items[id] = { name: it.name, attrs: it.attrs };
+      ranked.push([id, score]);
+    }
+    // a rarity rank only means something when the items differ (equal traits everywhere: no rank)
+    if (ready && count.size && new Set(ranked.map((r) => r[1])).size > 1) {
+      ranked = ranked.sort((x, y) => y[1] - x[1] || cmpId(x[0], y[0]));
+      ranked.forEach(([id], i) => { items[id].rank = i + 1; });
+    }
+    return {
+      ready, done, total, tooLarge: total > MAX_TRAIT_ITEMS,
+      traits: [...types.entries()].sort((x, y) => x[0].localeCompare(y[0])).map(([type, values]) => ({ type, values: values.sort((x, y) => y.count - x.count || x.value.localeCompare(y.value)) })),
+      items,
+    };
+  }
+  async function apiTraits(addr) {
+    const t = await nftCollection(addr);
+    return traitView(t.address, itemsOf(t.address).rows.map((r) => r.token_id));
+  }
+
+  const ITEM_SORTS = new Set(['price_asc', 'price_desc', 'recent', 'id_asc', 'id_desc', 'rarity']);
+  async function apiItems(addr, params) {
+    const t = await nftCollection(addr);
+    const a = t.address;
+    const info = await apiInfo();
+    const listed = new Map((info.enabled ? info.listings : []).filter((l) => l.collection === a).map((l) => [l.tokenId, l]));
+    const last = new Map();
+    for (const r of N.lastSales.all(a)) if (!last.has(r.token_id)) last.set(r.token_id, { price: eth(r.price), priceWei: r.price, ts: r.ts });
+    const { rows } = itemsOf(a);
+    const tv = traitView(a, rows.map((r) => r.token_id));
+    const status = params.get('status') === 'listed' ? 'listed' : 'all';
+    const sort = ITEM_SORTS.has(params.get('sort')) ? params.get('sort') : status === 'listed' ? 'price_asc' : 'id_asc';
+    const q = String(params.get('q') || '').trim().toLowerCase().slice(0, 60);
+    const want = params.getAll('t').map((x) => String(x)).filter((x) => x.includes(':')).slice(0, 20).map((x) => [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)]);
+    let list = rows.map((r) => ({ tokenId: r.token_id, owner: r.owner, listing: listed.has(r.token_id) ? (({ price, priceWei, seller, expires, listedAt }) => ({ price, priceWei, seller, expires, listedAt }))(listed.get(r.token_id)) : null, lastSale: last.get(r.token_id) || null, name: tv.items[r.token_id] ? tv.items[r.token_id].name : null, rank: tv.items[r.token_id] ? tv.items[r.token_id].rank || null : null }));
+    if (status === 'listed') list = list.filter((x) => x.listing);
+    // a price range in the coin (listed items only)
+    const wei = (v) => (/^\d{1,18}(\.\d{1,18})?$/.test(String(v || '').trim()) ? parseEther(String(v).trim()) : null);
+    const lo = wei(params.get('min'));
+    const hi = wei(params.get('max'));
+    if (lo != null || hi != null) list = list.filter((x) => x.listing && (lo == null || BigInt(x.listing.priceWei) >= lo) && (hi == null || BigInt(x.listing.priceWei) <= hi));
+    if (q) list = list.filter((x) => x.tokenId === q.replace(/^#/, '') || (x.name && x.name.toLowerCase().includes(q)));
+    if (want.length) {
+      // within one type any chosen value matches; across types all must
+      const byType = new Map();
+      for (const [type, value] of want) byType.set(type, [...(byType.get(type) || []), value]);
+      list = list.filter((x) => {
+        const it = tv.items[x.tokenId];
+        if (!it) return false;
+        return [...byType].every(([type, values]) => it.attrs.some(([t2, v2]) => t2 === type && values.includes(v2)));
+      });
+    }
+    const price = (x) => (x.listing ? BigInt(x.listing.priceWei) : null);
+    const byPrice = (dir) => (x, y) => {
+      const p = price(x);
+      const r = price(y);
+      if (p == null && r == null) return cmpId(x.tokenId, y.tokenId);
+      if (p == null) return 1;
+      if (r == null) return -1;
+      return (p < r ? -1 : p > r ? 1 : cmpId(x.tokenId, y.tokenId)) * dir;
+    };
+    if (sort === 'price_asc') list.sort(byPrice(1));
+    else if (sort === 'price_desc') list.sort((x, y) => (price(x) == null) - (price(y) == null) || byPrice(-1)(x, y));
+    else if (sort === 'recent') list.sort((x, y) => ((y.listing && y.listing.listedAt) || 0) - ((x.listing && x.listing.listedAt) || 0) || cmpId(x.tokenId, y.tokenId));
+    else if (sort === 'id_desc') list.sort((x, y) => cmpId(y.tokenId, x.tokenId));
+    else if (sort === 'rarity') list.sort((x, y) => (x.rank == null) - (y.rank == null) || (x.rank || 0) - (y.rank || 0) || cmpId(x.tokenId, y.tokenId));
+    const page = Math.max(1, Math.min(10000, Number(params.get('page')) || 1));
+    const off = (page - 1) * PAGE_ITEMS;
+    return { collection: a, status, sort, total: list.length, page, pageSize: PAGE_ITEMS, traitsReady: tv.ready, items: list.slice(off, off + PAGE_ITEMS) };
+  }
+
+  async function apiItem(addr, idIn) {
+    const t = await nftCollection(addr);
+    const a = t.address;
+    const id = needId(idIn);
+    const c = config();
+    const meta = await collection(a);
+    const [ownerHex] = await many([[a, OWNER_OF + u256(id)]]);
+    if (!ownerHex || ownerHex.length !== 66) throw httpError(404, 'This NFT does not exist (or was burned).');
+    const owner = '0x' + ownerHex.slice(26);
+    let listing = null;
+    if (c) {
+      const LISTINGS = encodeFunctionData({ abi: ABI, functionName: 'listings', args: [ZERO, 0n] }).slice(0, 10);
+      const GET_APPROVED = encodeFunctionData({ abi: NFT_MORE, functionName: 'getApproved', args: [0n] }).slice(0, 10);
+      const [lh, live, ap] = await many([
+        [c.address, LISTINGS + addr32(a) + u256(id)], [c.address, IS_LIVE + addr32(a) + u256(id)],
+        [a, GET_APPROVED + u256(id)],
+      ]);
+      if (lh && lh.length >= 2 + 64 * 3) {
+        const seller = '0x' + lh.slice(26, 66);
+        const price = BigInt('0x' + lh.slice(66, 130));
+        const expires = Number(BigInt('0x' + lh.slice(130, 194)));
+        const open = seller === owner && price > 0n && (!expires || expires > Math.floor(Date.now() / 1000));
+        // the market moves a sold NFT only with the approval of that one NFT (an approval for the whole collection does not count)
+        const approved = !!ap && ap.length === 66 && '0x' + ap.slice(26) === c.address;
+        if (open) listing = { seller, price: formatEther(price), priceWei: price.toString(), expires: expires || null, live: !!live && /^0x0{63}1$/.test(live), approved };
+      }
+    }
+    const royalty = await call(a, NFT_MORE, 'royaltyInfo', [BigInt(id), listing ? BigInt(listing.priceWei) : 10n ** 18n]).catch(() => null);
+    const events = N.itemEvents.all(a, id);
+    const sold = new Set(events.filter((r) => r.kind === 'sold').map((r) => r.tx));
+    const history = [
+      ...events.map(eventView),
+      ...N.itemTransfers.all(a, id).filter((r) => !sold.has(r.tx)).map((r) => ({ kind: r.sender === ZERO ? 'mint' : r.recipient === ZERO ? 'burn' : 'transfer', collection: a, tokenId: id, from: r.sender, to: r.recipient, price: null, priceWei: null, ts: r.ts, block: r.block, tx: r.tx, logIdx: r.log_idx })),
+    ].sort((x, y) => y.block - x.block || (y.logIdx || 0) - (x.logIdx || 0));
+    const salesHist = events.filter((r) => r.kind === 'sold').map((r) => ({ ts: r.ts, price: eth(r.price) })).reverse();
+    const { rows } = itemsOf(a);
+    const info = await apiInfo();
+    const listedIds = info.enabled ? info.listings.filter((l) => l.collection === a && l.tokenId !== id).map((l) => l.tokenId) : [];
+    const more = [...new Set([...listedIds, ...rows.map((r) => r.token_id).filter((x) => x !== id)])].slice(0, 8);
+    const tv = traitView(a, rows.map((r) => r.token_id));
+    const it = tv.items[id];
+    let traitsOut = null;
+    if (it) {
+      const freq = new Map();
+      for (const tr of tv.traits) for (const v of tr.values) freq.set(tr.type + '\u0000' + v.value, v.count);
+      traitsOut = it.attrs.map(([type, value]) => ({ type, value, count: freq.get(type + '\u0000' + value) || null, of: tv.total }));
+    }
+    return {
+      collection: { address: a, name: meta.name, symbol: meta.symbol, verified: meta.verified, studio: meta.studio, items: rows.length },
+      tokenId: id, owner, market: c ? c.address : null, coin: network.symbol, feeBps: info.feeBps || 0,
+      listing, royaltyBps: royalty && listing ? Number((royalty[1] * 10000n) / BigInt(listing.priceWei || 1)) : royalty ? Number(royalty[1] / 10n ** 14n) : null,
+      royaltyTo: royalty && royalty[1] > 0n ? lc(royalty[0]) : null,
+      rank: it ? it.rank || null : null, traits: traitsOut, traitsReady: tv.ready,
+      lastSale: salesHist.length ? salesHist[salesHist.length - 1] : null, sales: salesHist, history: history.slice(0, 60).map(({ logIdx, ...h }) => h), more,
+    };
+  }
+
+  async function apiAccount(addr) {
+    const a = needAddr(addr);
+    const held = await apiHeld(a);
+    if (!held.enabled) return { enabled: false, address: a, collected: [], listed: [], activity: [], created: [], credit: '0' };
+    const info = await apiInfo();
+    const created = await Promise.all(N.created.all(a).map(async (r) => {
+      const first = itemsOf(r.address).rows[0];
+      return { address: r.address, ...(await collection(r.address)), cover: first ? first.token_id : null, logo: hasLogo(r.address) };
+    }));
+    warmLogos(created.map((c) => c.address));
+    const listed = info.listings.filter((l) => l.seller === a);
+    return {
+      enabled: true, address: a, coin: network.symbol, market: info.address, feeBps: info.feeBps,
+      collected: held.nfts, credit: held.credit, listed, created,
+      activity: await Promise.all(N.byAccount.all(a, a).map(async (r) => ({ ...eventView(r), name: (await collection(r.collection)).name }))),
+    };
+  }
+
+  async function apiActivity(params) {
+    const c = config();
+    if (!c) return { enabled: false, events: [] };
+    await fresh();
+    const kinds = { sale: 'sold', list: 'listed', cancel: 'cancelled' };
+    const kind = Object.hasOwn(kinds, String(params.get('kind'))) ? kinds[params.get('kind')] : null;
+    const col = params.get('collection') ? needAddr(params.get('collection')) : null;
+    const page = Math.max(1, Math.min(200, Number(params.get('page')) || 1));
+    const size = 50;
+    const off = (page - 1) * size;
+    const rows = col ? (kind ? N.activity.colKind.all(col, kind, size + 1, off) : N.activity.col.all(col, size + 1, off)) : kind ? N.activity.kind.all(kind, size + 1, off) : N.activity.all.all(size + 1, off);
+    const events = await Promise.all(rows.slice(0, size).map(async (r) => { const m = await collection(r.collection); return { ...eventView(r), name: m.name, verified: m.verified }; }));
+    return { enabled: true, coin: network.symbol, page, pageSize: size, more: rows.length > size, events };
+  }
+
+  return { apiInfo, apiHeld, apiCollections, apiCollection, apiTraits, apiItems, apiItem, apiAccount, apiActivity };
+}
+
+module.exports = { createMarket };

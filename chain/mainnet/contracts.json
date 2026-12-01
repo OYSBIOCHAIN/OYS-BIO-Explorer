@@ -1,0 +1,1657 @@
+{
+  "network": "mainnet",
+  "chainId": 69797,
+  "contracts": {
+    "SafeL2": {
+      "address": "0x29fcb43b46531bca003ddc8fcb67ffe91900c762",
+      "version": "1.4.1",
+      "block": 0,
+      "genesis": true,
+      "compiler": "v0.7.6+commit.7338295f",
+      "runtimeCodeKeccak": "0xb1f926978a0f44a2c0ec8fe822418ae969bd8c3f18d61e5103100339894f81ff",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0x29fcB43b46531BcA003ddC8FCB67FFE91900C762",
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/SafeL2.sol), vendored in contracts/vendor/safe-1.4.1",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:20:19.859Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x29fcb43b46531bca003ddc8fcb67ffe91900c762",
+        "match": "exact"
+      }
+    },
+    "SafeProxyFactory": {
+      "address": "0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67",
+      "version": "1.4.1",
+      "block": 0,
+      "genesis": true,
+      "compiler": "v0.7.6+commit.7338295f",
+      "runtimeCodeKeccak": "0x50c3cdc4074750a7a974204a716c999edd37482f907608d960b2b025ee0b3317",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0x4e1DCf7AD4e460CfD30791CCC4F9c8a4f820ec67",
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/proxies/SafeProxyFactory.sol), vendored in contracts/vendor/safe-1.4.1",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:20:22.209Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67",
+        "match": "exact"
+      }
+    },
+    "CompatibilityFallbackHandler": {
+      "address": "0xfd0732dc9e303f09fcef3a7388ad10a83459ec99",
+      "version": "1.4.1",
+      "block": 0,
+      "genesis": true,
+      "compiler": "v0.7.6+commit.7338295f",
+      "runtimeCodeKeccak": "0x7c6007a5d711cea8dfd5d91f5940ec29c7f200fe511eb1fc1397b367af3c42f9",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0xfd0732Dc9E303f09fCEf3a7388Ad10A83459Ec99",
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/handler/CompatibilityFallbackHandler.sol), vendored in contracts/vendor/safe-1.4.1",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:20:24.537Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xfd0732dc9e303f09fcef3a7388ad10a83459ec99",
+        "match": "exact"
+      }
+    },
+    "MultiSendCallOnly": {
+      "address": "0x9641d764fc13c8b624c04430c7356c1c7c8102e2",
+      "version": "1.4.1",
+      "block": 0,
+      "genesis": true,
+      "compiler": "v0.7.6+commit.7338295f",
+      "runtimeCodeKeccak": "0xecd5bd14a08c5d2122379900b2f272bdf107a7e92423c10dd5fe3254386c9939",
+      "codeMatchesCanonical": true,
+      "canonicalEthereum": "0x9641d764fc13c8B624c04430C7356C1C7C8102e2",
+      "source": "@safe-global/safe-contracts@1.4.1 (contracts/libraries/MultiSendCallOnly.sol), vendored in contracts/vendor/safe-1.4.1",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:43:10.118Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x9641d764fc13c8b624c04430c7356c1c7c8102e2",
+        "match": "exact"
+      }
+    },
+    "OysBioMultiSender": {
+      "address": "0xa62ae993f49289ae5280a1bb5960c26c2fad505a",
+      "version": "1.0.0",
+      "deployTx": "0xf2ad7550d48b60e4e55a06facc46e13404ba305c7a25e1c20a69ea005c25225b",
+      "block": 35,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-26T07:17:54.736Z",
+      "gasUsed": 792686,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioMultiSender.sol",
+      "sourceSha256": "a991e399e179bf76cc51bbcc1e2492e57495ca6fd8dfe2ffb26f7a5273d23610",
+      "runtimeCodeKeccak": "0x273065c5ab752bee5e90e4213634b4c01e0ccb080e9fc9f473cb83af8f690c05",
+      "verified": true,
+      "review": "Internal review only (audit report revision 6.2). Independent security review still outstanding.",
+      "approval": "Approved by OysBio, 26 November 2026: reset everything, with the contracts as they are now (official genesis v2)",
+      "verifiedAt": "2026-11-26T07:18:39.590Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xa62ae993f49289ae5280a1bb5960c26c2fad505a",
+        "match": "exact"
+      }
+    },
+    "OysBioMultiSenderV2": {
+      "address": "0x7a0df6218244f87cb6abf2ad30a1d061e9afb0c0",
+      "version": "2.0.0",
+      "deployTx": "0xa9790bdd5767b640fe25d3110fde9a5a214f19ef83bc62905ed96145377afa35",
+      "block": 43,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-26T07:18:18.935Z",
+      "gasUsed": 1064515,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioMultiSenderV2.sol",
+      "runtimeCodeKeccak": "0x4d18c79fb4c34f5a41b71d6d2d7c0305fe5fe31e8197027b2ebc549c23c179c9",
+      "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+      "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+      "verified": true,
+      "review": "Internal review only. Independent security review still outstanding (audit OYS-62).",
+      "approval": "Approved by OysBio, 26 November 2026: reset everything, with the contracts as they are now (official genesis v2)",
+      "verifiedAt": "2026-11-26T07:19:36.028Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x7a0df6218244f87cb6abf2ad30a1d061e9afb0c0",
+        "match": "exact"
+      }
+    },
+    "OysBioMining": {
+      "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
+      "version": "1.2.0",
+      "deployTx": "0xd52f30c1c2d7b6899f20d850e2657f6aa7394fa9761296fcce721102818fffab",
+      "block": 8102,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-26T14:01:17.394Z",
+      "runtimeCodeKeccak": "0xac140d3e5291842cb50c6151792fefb5489608f3e1c79d61c75ccf89ea05c3da",
+      "source": "contracts/src/OysBioMining.sol",
+      "verified": true,
+      "approval": "Approved by OysBio, 26 November 2026: free mining earns only 0.1-2 OYS a day; for more, use a booster; it runs until the pool is empty (mining 1.2.0, mutation tests 30/30, dress rehearsal 7/7)",
+      "verifiedAt": "2026-11-26T14:01:32.077Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
+        "match": "exact"
+      }
+    },
+    "OysBioValidatorStaking": {
+      "address": "0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
+      "version": "1.2.0",
+      "deployTx": "0x0c05f08a209bc5a11ae1c7d1f5f40e5f9a12c89e5ff2a77f4982b382aa899b0a",
+      "block": 7315,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-26T13:21:56.323Z",
+      "runtimeCodeKeccak": "0xb8ae5ca6a64cf1537fda6b82f6a72daf3330341e93e97b4bc23702aba410e02f",
+      "source": "contracts/src/OysBioValidatorStaking.sol",
+      "verified": true,
+      "approval": "Approved by OysBio, 26 November 2026: go on and activate everything on mainnet (staking, mining and the rest), audit first and only then once sure (audit 7.8: attack tests 20/20, mutation tests 27/27, dress rehearsal 7/7)",
+      "verifiedAt": "2026-11-26T13:27:21.190Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
+        "match": "exact"
+      }
+    },
+    "OysBioHolderStaking": {
+      "address": "0x9eba5e45130d460a758cc836af70c44ddecb1a94",
+      "version": "1.0.0",
+      "deployTx": "0x01123e01fca014bb3c06175eb7d5f4db36070abc71c29e0e94ce0a0d5b554668",
+      "block": 7317,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-26T13:22:09.163Z",
+      "runtimeCodeKeccak": "0x1bafe89f7c16215782bdda67c144ae4d3054fde3704172e678e8cda00d4e345f",
+      "source": "contracts/src/OysBioHolderStaking.sol",
+      "verified": true,
+      "approval": "Approved by OysBio, 26 November 2026: go on and activate everything on mainnet (staking, mining and the rest), audit first and only then once sure (audit 7.8: attack tests 20/20, mutation tests 27/27, dress rehearsal 7/7)",
+      "verifiedAt": "2026-11-26T13:27:23.587Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x9eba5e45130d460a758cc836af70c44ddecb1a94",
+        "match": "exact"
+      }
+    },
+    "WOYS": {
+      "address": "0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643",
+      "deployTx": "0x1ad3fd4e09117ba2c3a1ee710bb8973a13415b9e2fb27c49bb0b5e156b34ee00",
+      "block": 75138,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-28T21:55:00.748Z",
+      "verified": true,
+      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "source": "contracts/vendor/uniswap-v2/standard-input-periphery.json (contracts/WOYS.sol)",
+      "compiler": "v0.6.6+commit.6c089d02",
+      "verifiedAt": "2026-11-28T21:55:44.264Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643",
+        "match": "exact"
+      }
+    },
+    "UniswapV2Factory": {
+      "address": "0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d",
+      "deployTx": "0x1551d37c19f156860b75ea11abb03d02c903d764fdceeaf4b04bf4dda84f8035",
+      "block": 75139,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-28T21:55:04.035Z",
+      "verified": true,
+      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "source": "contracts/vendor/uniswap-v2/standard-input-core.json (contracts/UniswapV2Factory.sol)",
+      "compiler": "v0.5.16+commit.9c3226ce",
+      "verifiedAt": "2026-11-28T21:55:48.256Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d",
+        "match": "exact"
+      }
+    },
+    "UniswapV2Router02": {
+      "address": "0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97",
+      "deployTx": "0xb064750a00a7427f9517105078aed890ca66ad38b46ba665d333c4ea9680dcef",
+      "block": 75142,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-28T21:55:12.547Z",
+      "verified": true,
+      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "source": "contracts/vendor/uniswap-v2/standard-input-periphery.json (contracts/UniswapV2Router02.sol)",
+      "compiler": "v0.6.6+commit.6c089d02",
+      "verifiedAt": "2026-11-28T21:55:50.029Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97",
+        "match": "exact"
+      }
+    },
+    "OysBioNFTMarket": {
+      "address": "0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
+      "deployTx": "0xe432eb343b5bd6d2f287787c18f14f3be403956089209b5b1789575ecc2c64eb",
+      "block": 75143,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-11-28T21:55:15.846Z",
+      "verified": true,
+      "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed",
+      "version": "1.2.0",
+      "source": "contracts/src/OysBioNFTMarket.sol",
+      "runtimeCodeKeccak": "0xbccafc3e90848b847a0a4feaa8f7defef6c2dae34a90ad9a13bf91c386c02032",
+      "verifiedAt": "2026-11-28T21:55:42.143Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
+        "match": "exact"
+      }
+    }
+  },
+  "genesisSafes": [
+    {
+      "address": "0xb2417c46ea3b404fefafce211d9b13329f332364",
+      "allocation": "ecosystem",
+      "label": "Ecosystem and partners (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x437f39178C2a25420a4B47cAF1607FFA8b612990",
+        "0x4435e0Aa2e912eBd56Af40c74eeF1Ff8b5D688A4"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:40.302Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xb2417c46ea3b404fefafce211d9b13329f332364",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xfdf23cd65e7b66b0232046a75085a96c1e1bc162",
+      "allocation": "treasury",
+      "label": "Treasury and core development (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x1963b193789a7De5E9568f70A1fB6081488EB9cC",
+        "0x4aDFBDE03150A8dddA2F9a5BeFAA80980b7aDFF6"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:42.076Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xfdf23cd65e7b66b0232046a75085a96c1e1bc162",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xcd16a59e1055a0f86cc099a19ac99aa4503920b5",
+      "allocation": "private",
+      "label": "Private sale (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x9b87Ab42bC34b1e88F28F63EDD7053A910B209F4",
+        "0xd74A9EEf8272E9B2282e951dba34EB5e1118E962"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:43.494Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xcd16a59e1055a0f86cc099a19ac99aa4503920b5",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xb5178fed95e4dadd69960d30ab1c023ac827d457",
+      "allocation": "liquidity",
+      "label": "Liquidity and market making (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x7061017F8D1A29a410AD0d77C304B1e693e9F4f0",
+        "0xf967a20B7095EAF6756dda906CFCB561D8ADdEEe"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:44.876Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xb5178fed95e4dadd69960d30ab1c023ac827d457",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0x620319780032e493c54137f10b630061fd82e613",
+      "allocation": "team",
+      "label": "Team (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x827C698576D1f9b95E580d0438FEf52BAF2EaA0d",
+        "0xCf851F338BC23D04A99Ac57436cE1CDD81D748A0"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:46.200Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x620319780032e493c54137f10b630061fd82e613",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xa3c9856368a49969a80fe323bb925d192bd2f001",
+      "allocation": "staking",
+      "label": "Validator staking rewards (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x437f39178C2a25420a4B47cAF1607FFA8b612990",
+        "0x4435e0Aa2e912eBd56Af40c74eeF1Ff8b5D688A4"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:47.669Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xa3c9856368a49969a80fe323bb925d192bd2f001",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xda533e20e927661cae17a343b665fc06faf92da6",
+      "allocation": "public",
+      "label": "Public sale (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x9b87Ab42bC34b1e88F28F63EDD7053A910B209F4",
+        "0xd74A9EEf8272E9B2282e951dba34EB5e1118E962"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:49.082Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xda533e20e927661cae17a343b665fc06faf92da6",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0x16a9375f6489a6339bb74b1db1661922151334d1",
+      "allocation": "airdrop",
+      "label": "Early user airdrop (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x437f39178C2a25420a4B47cAF1607FFA8b612990",
+        "0x4435e0Aa2e912eBd56Af40c74eeF1Ff8b5D688A4"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:50.578Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x16a9375f6489a6339bb74b1db1661922151334d1",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0x0d5b59260f04ddf37a292aec345cc3d597d05011",
+      "allocation": "holders",
+      "label": "Holder staking rewards (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x437f39178C2a25420a4B47cAF1607FFA8b612990",
+        "0x4435e0Aa2e912eBd56Af40c74eeF1Ff8b5D688A4"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:52.165Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x0d5b59260f04ddf37a292aec345cc3d597d05011",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xc9c8216807a391e27c3da1b760c90c86ec3bb235",
+      "allocation": "mining",
+      "label": "Mining rewards (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x437f39178C2a25420a4B47cAF1607FFA8b612990",
+        "0x4435e0Aa2e912eBd56Af40c74eeF1Ff8b5D688A4"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:53.608Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xc9c8216807a391e27c3da1b760c90c86ec3bb235",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xf7b9f1582de41195558b91edcfb542cd3b3a9190",
+      "allocation": "advisors",
+      "label": "Advisors (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x827C698576D1f9b95E580d0438FEf52BAF2EaA0d",
+        "0xCf851F338BC23D04A99Ac57436cE1CDD81D748A0"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:55.008Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xf7b9f1582de41195558b91edcfb542cd3b3a9190",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+      "allocation": null,
+      "label": "Guardian (Safe)",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x7061017F8D1A29a410AD0d77C304B1e693e9F4f0",
+        "0xf967a20B7095EAF6756dda906CFCB561D8ADdEEe"
+      ],
+      "threshold": 3,
+      "verified": true,
+      "verifiedAt": "2026-12-01T08:45:56.365Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+        "match": "exact"
+      }
+    }
+  ],
+  "vesting": [
+    {
+      "address": "0xe64d7b5c9c2ebf630af58b708ab54a9cfd02662e",
+      "allocation": "ecosystem",
+      "label": "Ecosystem and partners (vesting)",
+      "beneficiary": "0x2db75ceb5b281c6ce9d3628556aca060efc57ebe",
+      "amount": "20000000",
+      "atLaunch": "0",
+      "releases": [
+        "2027-08-01T00:00:00.000Z",
+        "2027-09-01T00:00:00.000Z",
+        "2027-10-01T00:00:00.000Z",
+        "2027-11-01T00:00:00.000Z",
+        "2027-12-01T00:00:00.000Z",
+        "2028-01-01T00:00:00.000Z",
+        "2028-02-01T00:00:00.000Z",
+        "2028-03-01T00:00:00.000Z",
+        "2028-04-01T00:00:00.000Z",
+        "2028-05-01T00:00:00.000Z",
+        "2028-06-01T00:00:00.000Z",
+        "2028-07-01T00:00:00.000Z",
+        "2028-08-01T00:00:00.000Z",
+        "2028-09-01T00:00:00.000Z",
+        "2028-10-01T00:00:00.000Z",
+        "2028-11-01T00:00:00.000Z",
+        "2028-12-01T00:00:00.000Z",
+        "2029-01-01T00:00:00.000Z",
+        "2029-02-01T00:00:00.000Z",
+        "2029-03-01T00:00:00.000Z",
+        "2029-04-01T00:00:00.000Z",
+        "2029-05-01T00:00:00.000Z",
+        "2029-06-01T00:00:00.000Z",
+        "2029-07-01T00:00:00.000Z",
+        "2029-08-01T00:00:00.000Z",
+        "2029-09-01T00:00:00.000Z",
+        "2029-10-01T00:00:00.000Z",
+        "2029-11-01T00:00:00.000Z",
+        "2029-12-01T00:00:00.000Z",
+        "2030-01-01T00:00:00.000Z",
+        "2030-02-01T00:00:00.000Z",
+        "2030-03-01T00:00:00.000Z",
+        "2030-04-01T00:00:00.000Z",
+        "2030-05-01T00:00:00.000Z",
+        "2030-06-01T00:00:00.000Z",
+        "2030-07-01T00:00:00.000Z",
+        "2030-08-01T00:00:00.000Z",
+        "2030-09-01T00:00:00.000Z",
+        "2030-10-01T00:00:00.000Z",
+        "2030-11-01T00:00:00.000Z",
+        "2030-12-01T00:00:00.000Z",
+        "2031-01-01T00:00:00.000Z",
+        "2031-02-01T00:00:00.000Z",
+        "2031-03-01T00:00:00.000Z",
+        "2031-04-01T00:00:00.000Z",
+        "2031-05-01T00:00:00.000Z",
+        "2031-06-01T00:00:00.000Z",
+        "2031-07-01T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:37.920Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xe64d7b5c9c2ebf630af58b708ab54a9cfd02662e",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
+      "allocation": "treasury",
+      "label": "Treasury and core development (vesting)",
+      "beneficiary": "0x20577897632de626241f02151f685e9ff420f5ee",
+      "amount": "18000000",
+      "atLaunch": "0",
+      "releases": [
+        "2028-04-03T00:00:00.000Z",
+        "2028-05-03T00:00:00.000Z",
+        "2028-06-03T00:00:00.000Z",
+        "2028-07-03T00:00:00.000Z",
+        "2028-08-03T00:00:00.000Z",
+        "2028-09-03T00:00:00.000Z",
+        "2028-10-03T00:00:00.000Z",
+        "2028-11-03T00:00:00.000Z",
+        "2028-12-03T00:00:00.000Z",
+        "2029-01-03T00:00:00.000Z",
+        "2029-02-03T00:00:00.000Z",
+        "2029-03-03T00:00:00.000Z",
+        "2029-04-03T00:00:00.000Z",
+        "2029-05-03T00:00:00.000Z",
+        "2029-06-03T00:00:00.000Z",
+        "2029-07-03T00:00:00.000Z",
+        "2029-08-03T00:00:00.000Z",
+        "2029-09-03T00:00:00.000Z",
+        "2029-10-03T00:00:00.000Z",
+        "2029-11-03T00:00:00.000Z",
+        "2029-12-03T00:00:00.000Z",
+        "2030-01-03T00:00:00.000Z",
+        "2030-02-03T00:00:00.000Z",
+        "2030-03-03T00:00:00.000Z",
+        "2030-04-03T00:00:00.000Z",
+        "2030-05-03T00:00:00.000Z",
+        "2030-06-03T00:00:00.000Z",
+        "2030-07-03T00:00:00.000Z",
+        "2030-08-03T00:00:00.000Z",
+        "2030-09-03T00:00:00.000Z",
+        "2030-10-03T00:00:00.000Z",
+        "2030-11-03T00:00:00.000Z",
+        "2030-12-03T00:00:00.000Z",
+        "2031-01-03T00:00:00.000Z",
+        "2031-02-03T00:00:00.000Z",
+        "2031-03-03T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:39.924Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xc92c11c6e49e4bd33051744759311606b1779fff",
+      "allocation": "private",
+      "label": "Private sale (vesting)",
+      "beneficiary": "0xcd16a59e1055a0f86cc099a19ac99aa4503920b5",
+      "amount": "15000000",
+      "atLaunch": "0",
+      "releases": [
+        "2028-02-05T00:00:00.000Z",
+        "2028-03-05T00:00:00.000Z",
+        "2028-04-05T00:00:00.000Z",
+        "2028-05-05T00:00:00.000Z",
+        "2028-06-05T00:00:00.000Z",
+        "2028-07-05T00:00:00.000Z",
+        "2028-08-05T00:00:00.000Z",
+        "2028-09-05T00:00:00.000Z",
+        "2028-10-05T00:00:00.000Z",
+        "2028-11-05T00:00:00.000Z",
+        "2028-12-05T00:00:00.000Z",
+        "2029-01-05T00:00:00.000Z",
+        "2029-02-05T00:00:00.000Z",
+        "2029-03-05T00:00:00.000Z",
+        "2029-04-05T00:00:00.000Z",
+        "2029-05-05T00:00:00.000Z",
+        "2029-06-05T00:00:00.000Z",
+        "2029-07-05T00:00:00.000Z",
+        "2029-08-05T00:00:00.000Z",
+        "2029-09-05T00:00:00.000Z",
+        "2029-10-05T00:00:00.000Z",
+        "2029-11-05T00:00:00.000Z",
+        "2029-12-05T00:00:00.000Z",
+        "2030-01-05T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:41.732Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xc92c11c6e49e4bd33051744759311606b1779fff",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xcffbdd4e3e2b9066f9a9c9920929caa0a174238c",
+      "allocation": "liquidity",
+      "label": "Liquidity and market making (vesting)",
+      "beneficiary": "0xb5178fed95e4dadd69960d30ab1c023ac827d457",
+      "amount": "6000000",
+      "atLaunch": "4000000",
+      "releases": [
+        "2027-08-07T00:00:00.000Z",
+        "2027-09-07T00:00:00.000Z",
+        "2027-10-07T00:00:00.000Z",
+        "2027-11-07T00:00:00.000Z",
+        "2027-12-07T00:00:00.000Z",
+        "2028-01-07T00:00:00.000Z",
+        "2028-02-07T00:00:00.000Z",
+        "2028-03-07T00:00:00.000Z",
+        "2028-04-07T00:00:00.000Z",
+        "2028-05-07T00:00:00.000Z",
+        "2028-06-07T00:00:00.000Z",
+        "2028-07-07T00:00:00.000Z",
+        "2028-08-07T00:00:00.000Z",
+        "2028-09-07T00:00:00.000Z",
+        "2028-10-07T00:00:00.000Z",
+        "2028-11-07T00:00:00.000Z",
+        "2028-12-07T00:00:00.000Z",
+        "2029-01-07T00:00:00.000Z",
+        "2029-02-07T00:00:00.000Z",
+        "2029-03-07T00:00:00.000Z",
+        "2029-04-07T00:00:00.000Z",
+        "2029-05-07T00:00:00.000Z",
+        "2029-06-07T00:00:00.000Z",
+        "2029-07-07T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:43.613Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xcffbdd4e3e2b9066f9a9c9920929caa0a174238c",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xbb775261ffd01c60ef237deb0694fb1c0ce8f5c0",
+      "allocation": "team",
+      "label": "Team (vesting)",
+      "beneficiary": "0x620319780032e493c54137f10b630061fd82e613",
+      "amount": "8000000",
+      "atLaunch": "0",
+      "releases": [
+        "2028-08-20T00:00:00.000Z",
+        "2028-09-20T00:00:00.000Z",
+        "2028-10-20T00:00:00.000Z",
+        "2028-11-20T00:00:00.000Z",
+        "2028-12-20T00:00:00.000Z",
+        "2029-01-20T00:00:00.000Z",
+        "2029-02-20T00:00:00.000Z",
+        "2029-03-20T00:00:00.000Z",
+        "2029-04-20T00:00:00.000Z",
+        "2029-05-20T00:00:00.000Z",
+        "2029-06-20T00:00:00.000Z",
+        "2029-07-20T00:00:00.000Z",
+        "2029-08-20T00:00:00.000Z",
+        "2029-09-20T00:00:00.000Z",
+        "2029-10-20T00:00:00.000Z",
+        "2029-11-20T00:00:00.000Z",
+        "2029-12-20T00:00:00.000Z",
+        "2030-01-20T00:00:00.000Z",
+        "2030-02-20T00:00:00.000Z",
+        "2030-03-20T00:00:00.000Z",
+        "2030-04-20T00:00:00.000Z",
+        "2030-05-20T00:00:00.000Z",
+        "2030-06-20T00:00:00.000Z",
+        "2030-07-20T00:00:00.000Z",
+        "2030-08-20T00:00:00.000Z",
+        "2030-09-20T00:00:00.000Z",
+        "2030-10-20T00:00:00.000Z",
+        "2030-11-20T00:00:00.000Z",
+        "2030-12-20T00:00:00.000Z",
+        "2031-01-20T00:00:00.000Z",
+        "2031-02-20T00:00:00.000Z",
+        "2031-03-20T00:00:00.000Z",
+        "2031-04-20T00:00:00.000Z",
+        "2031-05-20T00:00:00.000Z",
+        "2031-06-20T00:00:00.000Z",
+        "2031-07-20T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:45.436Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xbb775261ffd01c60ef237deb0694fb1c0ce8f5c0",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xc026b305976d9f7a346952d4859c7bf52fd069d0",
+      "allocation": "staking",
+      "label": "Validator staking rewards (vesting)",
+      "beneficiary": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
+      "amount": "7840000",
+      "atLaunch": "160000",
+      "releases": [
+        "2027-08-04T00:00:00.000Z",
+        "2027-09-04T00:00:00.000Z",
+        "2027-10-04T00:00:00.000Z",
+        "2027-11-04T00:00:00.000Z",
+        "2027-12-04T00:00:00.000Z",
+        "2028-01-04T00:00:00.000Z",
+        "2028-02-04T00:00:00.000Z",
+        "2028-03-04T00:00:00.000Z",
+        "2028-04-04T00:00:00.000Z",
+        "2028-05-04T00:00:00.000Z",
+        "2028-06-04T00:00:00.000Z",
+        "2028-07-04T00:00:00.000Z",
+        "2028-08-04T00:00:00.000Z",
+        "2028-09-04T00:00:00.000Z",
+        "2028-10-04T00:00:00.000Z",
+        "2028-11-04T00:00:00.000Z",
+        "2028-12-04T00:00:00.000Z",
+        "2029-01-04T00:00:00.000Z",
+        "2029-02-04T00:00:00.000Z",
+        "2029-03-04T00:00:00.000Z",
+        "2029-04-04T00:00:00.000Z",
+        "2029-05-04T00:00:00.000Z",
+        "2029-06-04T00:00:00.000Z",
+        "2029-07-04T00:00:00.000Z",
+        "2029-08-04T00:00:00.000Z",
+        "2029-09-04T00:00:00.000Z",
+        "2029-10-04T00:00:00.000Z",
+        "2029-11-04T00:00:00.000Z",
+        "2029-12-04T00:00:00.000Z",
+        "2030-01-04T00:00:00.000Z",
+        "2030-02-04T00:00:00.000Z",
+        "2030-03-04T00:00:00.000Z",
+        "2030-04-04T00:00:00.000Z",
+        "2030-05-04T00:00:00.000Z",
+        "2030-06-04T00:00:00.000Z",
+        "2030-07-04T00:00:00.000Z",
+        "2030-08-04T00:00:00.000Z",
+        "2030-09-04T00:00:00.000Z",
+        "2030-10-04T00:00:00.000Z",
+        "2030-11-04T00:00:00.000Z",
+        "2030-12-04T00:00:00.000Z",
+        "2031-01-04T00:00:00.000Z",
+        "2031-02-04T00:00:00.000Z",
+        "2031-03-04T00:00:00.000Z",
+        "2031-04-04T00:00:00.000Z",
+        "2031-05-04T00:00:00.000Z",
+        "2031-06-04T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:47.402Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xc026b305976d9f7a346952d4859c7bf52fd069d0",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
+      "allocation": "public",
+      "label": "Public sale (vesting)",
+      "beneficiary": "0xda533e20e927661cae17a343b665fc06faf92da6",
+      "amount": "4000000",
+      "atLaunch": "1000000",
+      "releases": [
+        "2027-09-10T00:00:00.000Z",
+        "2027-10-10T00:00:00.000Z",
+        "2027-11-10T00:00:00.000Z",
+        "2027-12-10T00:00:00.000Z",
+        "2028-01-10T00:00:00.000Z",
+        "2028-02-10T00:00:00.000Z",
+        "2028-03-10T00:00:00.000Z",
+        "2028-04-10T00:00:00.000Z",
+        "2028-05-10T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:49.335Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0x32cbe9de237ce125734dd88cd7f7a8ddfde41d79",
+      "allocation": "airdrop",
+      "label": "Early user airdrop (vesting)",
+      "beneficiary": "0x16a9375f6489a6339bb74b1db1661922151334d1",
+      "amount": "5000000",
+      "atLaunch": "0",
+      "releases": [
+        "2027-12-15T00:00:00.000Z",
+        "2028-01-15T00:00:00.000Z",
+        "2028-02-15T00:00:00.000Z",
+        "2028-03-15T00:00:00.000Z",
+        "2028-04-15T00:00:00.000Z",
+        "2028-05-15T00:00:00.000Z",
+        "2028-06-15T00:00:00.000Z",
+        "2028-07-15T00:00:00.000Z",
+        "2028-08-15T00:00:00.000Z",
+        "2028-09-15T00:00:00.000Z",
+        "2028-10-15T00:00:00.000Z",
+        "2028-11-15T00:00:00.000Z",
+        "2028-12-15T00:00:00.000Z",
+        "2029-01-15T00:00:00.000Z",
+        "2029-02-15T00:00:00.000Z",
+        "2029-03-15T00:00:00.000Z",
+        "2029-04-15T00:00:00.000Z",
+        "2029-05-15T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:51.211Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x32cbe9de237ce125734dd88cd7f7a8ddfde41d79",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+      "allocation": "holders",
+      "label": "Holder staking rewards (vesting)",
+      "beneficiary": "0x9911cbc4daaff29d041ce068e8c9f073ee0eeeb3",
+      "amount": "4000000",
+      "atLaunch": "0",
+      "releases": [
+        "2027-08-06T00:00:00.000Z",
+        "2027-09-06T00:00:00.000Z",
+        "2027-10-06T00:00:00.000Z",
+        "2027-11-06T00:00:00.000Z",
+        "2027-12-06T00:00:00.000Z",
+        "2028-01-06T00:00:00.000Z",
+        "2028-02-06T00:00:00.000Z",
+        "2028-03-06T00:00:00.000Z",
+        "2028-04-06T00:00:00.000Z",
+        "2028-05-06T00:00:00.000Z",
+        "2028-06-06T00:00:00.000Z",
+        "2028-07-06T00:00:00.000Z",
+        "2028-08-06T00:00:00.000Z",
+        "2028-09-06T00:00:00.000Z",
+        "2028-10-06T00:00:00.000Z",
+        "2028-11-06T00:00:00.000Z",
+        "2028-12-06T00:00:00.000Z",
+        "2029-01-06T00:00:00.000Z",
+        "2029-02-06T00:00:00.000Z",
+        "2029-03-06T00:00:00.000Z",
+        "2029-04-06T00:00:00.000Z",
+        "2029-05-06T00:00:00.000Z",
+        "2029-06-06T00:00:00.000Z",
+        "2029-07-06T00:00:00.000Z",
+        "2029-08-06T00:00:00.000Z",
+        "2029-09-06T00:00:00.000Z",
+        "2029-10-06T00:00:00.000Z",
+        "2029-11-06T00:00:00.000Z",
+        "2029-12-06T00:00:00.000Z",
+        "2030-01-06T00:00:00.000Z",
+        "2030-02-06T00:00:00.000Z",
+        "2030-03-06T00:00:00.000Z",
+        "2030-04-06T00:00:00.000Z",
+        "2030-05-06T00:00:00.000Z",
+        "2030-06-06T00:00:00.000Z",
+        "2030-07-06T00:00:00.000Z",
+        "2030-08-06T00:00:00.000Z",
+        "2030-09-06T00:00:00.000Z",
+        "2030-10-06T00:00:00.000Z",
+        "2030-11-06T00:00:00.000Z",
+        "2030-12-06T00:00:00.000Z",
+        "2031-01-06T00:00:00.000Z",
+        "2031-02-06T00:00:00.000Z",
+        "2031-03-06T00:00:00.000Z",
+        "2031-04-06T00:00:00.000Z",
+        "2031-05-06T00:00:00.000Z",
+        "2031-06-06T00:00:00.000Z",
+        "2031-07-06T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:53.019Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0x913387002339ff441cd6aa3bdc24496193f63bd4",
+      "allocation": "mining",
+      "label": "Mining rewards (vesting)",
+      "beneficiary": "0x565ee969abccf5c1a08c662d84abce8cb3ea1316",
+      "amount": "3880000",
+      "atLaunch": "120000",
+      "releases": [
+        "2027-08-02T00:00:00.000Z",
+        "2027-09-02T00:00:00.000Z",
+        "2027-10-02T00:00:00.000Z",
+        "2027-11-02T00:00:00.000Z",
+        "2027-12-02T00:00:00.000Z",
+        "2028-01-02T00:00:00.000Z",
+        "2028-02-02T00:00:00.000Z",
+        "2028-03-02T00:00:00.000Z",
+        "2028-04-02T00:00:00.000Z",
+        "2028-05-02T00:00:00.000Z",
+        "2028-06-02T00:00:00.000Z",
+        "2028-07-02T00:00:00.000Z",
+        "2028-08-02T00:00:00.000Z",
+        "2028-09-02T00:00:00.000Z",
+        "2028-10-02T00:00:00.000Z",
+        "2028-11-02T00:00:00.000Z",
+        "2028-12-02T00:00:00.000Z",
+        "2029-01-02T00:00:00.000Z",
+        "2029-02-02T00:00:00.000Z",
+        "2029-03-02T00:00:00.000Z",
+        "2029-04-02T00:00:00.000Z",
+        "2029-05-02T00:00:00.000Z",
+        "2029-06-02T00:00:00.000Z",
+        "2029-07-02T00:00:00.000Z",
+        "2029-08-02T00:00:00.000Z",
+        "2029-09-02T00:00:00.000Z",
+        "2029-10-02T00:00:00.000Z",
+        "2029-11-02T00:00:00.000Z",
+        "2029-12-02T00:00:00.000Z",
+        "2030-01-02T00:00:00.000Z",
+        "2030-02-02T00:00:00.000Z",
+        "2030-03-02T00:00:00.000Z",
+        "2030-04-02T00:00:00.000Z",
+        "2030-05-02T00:00:00.000Z",
+        "2030-06-02T00:00:00.000Z",
+        "2030-07-02T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:54.936Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0x913387002339ff441cd6aa3bdc24496193f63bd4",
+        "match": "exact"
+      }
+    },
+    {
+      "address": "0xccc9f8b9ba6b60088360beee10c2a140fd8af3e4",
+      "allocation": "advisors",
+      "label": "Advisors (vesting)",
+      "beneficiary": "0xf7b9f1582de41195558b91edcfb542cd3b3a9190",
+      "amount": "3000000",
+      "atLaunch": "0",
+      "releases": [
+        "2028-11-22T00:00:00.000Z",
+        "2028-12-22T00:00:00.000Z",
+        "2029-01-22T00:00:00.000Z",
+        "2029-02-22T00:00:00.000Z",
+        "2029-03-22T00:00:00.000Z",
+        "2029-04-22T00:00:00.000Z",
+        "2029-05-22T00:00:00.000Z",
+        "2029-06-22T00:00:00.000Z",
+        "2029-07-22T00:00:00.000Z",
+        "2029-08-22T00:00:00.000Z",
+        "2029-09-22T00:00:00.000Z",
+        "2029-10-22T00:00:00.000Z",
+        "2029-11-22T00:00:00.000Z",
+        "2029-12-22T00:00:00.000Z",
+        "2030-01-22T00:00:00.000Z",
+        "2030-02-22T00:00:00.000Z",
+        "2030-03-22T00:00:00.000Z",
+        "2030-04-22T00:00:00.000Z",
+        "2030-05-22T00:00:00.000Z",
+        "2030-06-22T00:00:00.000Z",
+        "2030-07-22T00:00:00.000Z",
+        "2030-08-22T00:00:00.000Z",
+        "2030-09-22T00:00:00.000Z",
+        "2030-10-22T00:00:00.000Z"
+      ],
+      "runtimeCodeKeccak": "0xb664f38eadc41ce7713ca03b7e10faff738206ba5e84afc665cc32accf7d8535",
+      "compiler": "v0.8.38+commit.1835d247",
+      "source": "contracts/src/OysBioVesting.sol",
+      "sourceSha256": "3d9dc4505cd97a090ae3b029152db09b1f619446c5682d000f0276bb30978827",
+      "verified": true,
+      "verifiedAt": "2026-11-26T07:19:56.829Z",
+      "verification": {
+        "explorer": "http://127.0.0.1:4000/address/0xccc9f8b9ba6b60088360beee10c2a140fd8af3e4",
+        "match": "exact"
+      }
+    }
+  ],
+  "claims": [],
+  "governance": {
+    "model": "Company multisig + 48-hour timelock (audit revision 7.1)",
+    "delaySeconds": 172800,
+    "guardian": {
+      "address": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+      "owners": [
+        "0x0aeF842C33c05be018E0FD2a491eA4867Be9044d",
+        "0x840d9F4AdaaBe24c2939FfEDDD4579d827D5c74e",
+        "0x7061017F8D1A29a410AD0d77C304B1e693e9F4f0",
+        "0xf967a20B7095EAF6756dda906CFCB561D8ADdEEe"
+      ],
+      "threshold": 3,
+      "can": [
+        "cancel queued operations",
+        "pause pausable contracts"
+      ]
+    },
+    "timelocks": [
+      {
+        "address": "0x2db75ceb5b281c6ce9d3628556aca060efc57ebe",
+        "allocation": "ecosystem",
+        "label": "Ecosystem and partners (timelock)",
+        "proposer": "0xb2417c46ea3b404fefafce211d9b13329f332364",
+        "cancellers": [
+          "0xb2417c46ea3b404fefafce211d9b13329f332364",
+          "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3"
+        ],
+        "executors": "anyone",
+        "admin": "none (self-administered)",
+        "delaySeconds": 172800,
+        "block": 0,
+        "genesis": true,
+        "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+        "compiler": "v0.8.38+commit.1835d247",
+        "source": "contracts/src/OysBioTimelock.sol",
+        "sourceSha256": "0ef20e863159c630872f33a11aa02f508a707d3002f7407fd4a02e338ebe7674",
+        "verified": true,
+        "verifiedAt": "2026-11-26T07:20:00.758Z",
+        "verification": {
+          "explorer": "http://127.0.0.1:4000/address/0x2db75ceb5b281c6ce9d3628556aca060efc57ebe",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0x20577897632de626241f02151f685e9ff420f5ee",
+        "allocation": "treasury",
+        "label": "Treasury and core development (timelock)",
+        "proposer": "0xfdf23cd65e7b66b0232046a75085a96c1e1bc162",
+        "cancellers": [
+          "0xfdf23cd65e7b66b0232046a75085a96c1e1bc162",
+          "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3"
+        ],
+        "executors": "anyone",
+        "admin": "none (self-administered)",
+        "delaySeconds": 172800,
+        "block": 0,
+        "genesis": true,
+        "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+        "compiler": "v0.8.38+commit.1835d247",
+        "source": "contracts/src/OysBioTimelock.sol",
+        "sourceSha256": "0ef20e863159c630872f33a11aa02f508a707d3002f7407fd4a02e338ebe7674",
+        "verified": true,
+        "verifiedAt": "2026-11-26T07:20:04.709Z",
+        "verification": {
+          "explorer": "http://127.0.0.1:4000/address/0x20577897632de626241f02151f685e9ff420f5ee",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
+        "allocation": "staking",
+        "label": "Validator staking rewards (timelock)",
+        "proposer": "0xa3c9856368a49969a80fe323bb925d192bd2f001",
+        "cancellers": [
+          "0xa3c9856368a49969a80fe323bb925d192bd2f001",
+          "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3"
+        ],
+        "executors": "anyone",
+        "admin": "none (self-administered)",
+        "delaySeconds": 172800,
+        "block": 0,
+        "genesis": true,
+        "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+        "compiler": "v0.8.38+commit.1835d247",
+        "source": "contracts/src/OysBioTimelock.sol",
+        "sourceSha256": "0ef20e863159c630872f33a11aa02f508a707d3002f7407fd4a02e338ebe7674",
+        "verified": true,
+        "verifiedAt": "2026-11-26T07:20:09.218Z",
+        "verification": {
+          "explorer": "http://127.0.0.1:4000/address/0xb8b5e858227d4c682ec5dda031adad8f98d47516",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0x9911cbc4daaff29d041ce068e8c9f073ee0eeeb3",
+        "allocation": "holders",
+        "label": "Holder staking rewards (timelock)",
+        "proposer": "0x0d5b59260f04ddf37a292aec345cc3d597d05011",
+        "cancellers": [
+          "0x0d5b59260f04ddf37a292aec345cc3d597d05011",
+          "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3"
+        ],
+        "executors": "anyone",
+        "admin": "none (self-administered)",
+        "delaySeconds": 172800,
+        "block": 0,
+        "genesis": true,
+        "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+        "compiler": "v0.8.38+commit.1835d247",
+        "source": "contracts/src/OysBioTimelock.sol",
+        "sourceSha256": "0ef20e863159c630872f33a11aa02f508a707d3002f7407fd4a02e338ebe7674",
+        "verified": true,
+        "verifiedAt": "2026-11-26T07:20:13.511Z",
+        "verification": {
+          "explorer": "http://127.0.0.1:4000/address/0x9911cbc4daaff29d041ce068e8c9f073ee0eeeb3",
+          "match": "exact"
+        }
+      },
+      {
+        "address": "0x565ee969abccf5c1a08c662d84abce8cb3ea1316",
+        "allocation": "mining",
+        "label": "Mining rewards (timelock)",
+        "proposer": "0xc9c8216807a391e27c3da1b760c90c86ec3bb235",
+        "cancellers": [
+          "0xc9c8216807a391e27c3da1b760c90c86ec3bb235",
+          "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3"
+        ],
+        "executors": "anyone",
+        "admin": "none (self-administered)",
+        "delaySeconds": 172800,
+        "block": 0,
+        "genesis": true,
+        "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+        "compiler": "v0.8.38+commit.1835d247",
+        "source": "contracts/src/OysBioTimelock.sol",
+        "sourceSha256": "0ef20e863159c630872f33a11aa02f508a707d3002f7407fd4a02e338ebe7674",
+        "verified": true,
+        "verifiedAt": "2026-11-26T07:20:17.664Z",
+        "verification": {
+          "explorer": "http://127.0.0.1:4000/address/0x565ee969abccf5c1a08c662d84abce8cb3ea1316",
+          "match": "exact"
+        }
+      }
+    ],
+    "treasury": [
+      {
+        "address": "0xe64d7b5c9c2ebf630af58b708ab54a9cfd02662e",
+        "label": "Ecosystem and partners (vesting)",
+        "kind": "vesting"
+      },
+      {
+        "address": "0x2db75ceb5b281c6ce9d3628556aca060efc57ebe",
+        "label": "Ecosystem and partners (timelock)",
+        "kind": "timelock"
+      },
+      {
+        "address": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
+        "label": "Treasury and core development (vesting)",
+        "kind": "vesting"
+      },
+      {
+        "address": "0x20577897632de626241f02151f685e9ff420f5ee",
+        "label": "Treasury and core development (timelock)",
+        "kind": "timelock"
+      },
+      {
+        "address": "0xc92c11c6e49e4bd33051744759311606b1779fff",
+        "label": "Private sale",
+        "kind": "vesting"
+      },
+      {
+        "address": "0xcffbdd4e3e2b9066f9a9c9920929caa0a174238c",
+        "label": "Liquidity and market making",
+        "kind": "vesting"
+      },
+      {
+        "address": "0xbb775261ffd01c60ef237deb0694fb1c0ce8f5c0",
+        "label": "Team",
+        "kind": "vesting"
+      },
+      {
+        "address": "0xc026b305976d9f7a346952d4859c7bf52fd069d0",
+        "label": "Validator staking rewards (vesting)",
+        "kind": "vesting"
+      },
+      {
+        "address": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
+        "label": "Validator staking rewards (timelock)",
+        "kind": "timelock"
+      },
+      {
+        "address": "0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
+        "label": "Public sale",
+        "kind": "vesting"
+      },
+      {
+        "address": "0x32cbe9de237ce125734dd88cd7f7a8ddfde41d79",
+        "label": "Early user airdrop",
+        "kind": "vesting"
+      },
+      {
+        "address": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+        "label": "Holder staking rewards (vesting)",
+        "kind": "vesting"
+      },
+      {
+        "address": "0x9911cbc4daaff29d041ce068e8c9f073ee0eeeb3",
+        "label": "Holder staking rewards (timelock)",
+        "kind": "timelock"
+      },
+      {
+        "address": "0x913387002339ff441cd6aa3bdc24496193f63bd4",
+        "label": "Mining rewards (vesting)",
+        "kind": "vesting"
+      },
+      {
+        "address": "0x565ee969abccf5c1a08c662d84abce8cb3ea1316",
+        "label": "Mining rewards (timelock)",
+        "kind": "timelock"
+      },
+      {
+        "address": "0xccc9f8b9ba6b60088360beee10c2a140fd8af3e4",
+        "label": "Advisors",
+        "kind": "vesting"
+      },
+      {
+        "address": "0xb2417c46ea3b404fefafce211d9b13329f332364",
+        "label": "Ecosystem and partners (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0xfdf23cd65e7b66b0232046a75085a96c1e1bc162",
+        "label": "Treasury and core development (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0xcd16a59e1055a0f86cc099a19ac99aa4503920b5",
+        "label": "Private sale (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0xb5178fed95e4dadd69960d30ab1c023ac827d457",
+        "label": "Liquidity and market making (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0x620319780032e493c54137f10b630061fd82e613",
+        "label": "Team (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0xa3c9856368a49969a80fe323bb925d192bd2f001",
+        "label": "Validator staking rewards (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0xda533e20e927661cae17a343b665fc06faf92da6",
+        "label": "Public sale (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0x16a9375f6489a6339bb74b1db1661922151334d1",
+        "label": "Early user airdrop (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0x0d5b59260f04ddf37a292aec345cc3d597d05011",
+        "label": "Holder staking rewards (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0xc9c8216807a391e27c3da1b760c90c86ec3bb235",
+        "label": "Mining rewards (Safe)",
+        "kind": "safe"
+      },
+      {
+        "address": "0xf7b9f1582de41195558b91edcfb542cd3b3a9190",
+        "label": "Advisors (Safe)",
+        "kind": "safe"
+      }
+    ],
+    "pausable": [
+      {
+        "address": "0x7a0df6218244f87cb6abf2ad30a1d061e9afb0c0",
+        "name": "Multi-Send V2",
+        "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+        "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+        "block": 43
+      }
+    ]
+  },
+  "updated": "2026-12-01T08:45:56.367Z",
+  "mining": {
+    "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
+    "deployBlock": 8102,
+    "admin": "0x565Ee969aBCcF5C1a08c662D84aBcE8cB3ea1316",
+    "guardian": "0x1E24329526E48d0D580D5C477D4de40bA5b29Ac3",
+    "startBlock": "6240878",
+    "startEstimate": "2027-07-01T00:00:00.000Z",
+    "config": {
+      "startBlock": "6240878",
+      "epochBlocks": "100",
+      "targetPerEpoch": "125",
+      "maxPerEpoch": "250",
+      "initialTarget": "144740111546645244279463731260859884816587480832050705049321980009891412",
+      "maxTarget": "1766847064778384329583297500742918515827483896875618958121606201292619776",
+      "baseReward": "100000000000000000",
+      "durationEpochs": "100000000",
+      "maxRelayFeeBps": "1000",
+      "maxBoostBps": "30000",
+      "freeDailyCap": "2000000000000000000"
+    },
+    "maxPerDay": "3600",
+    "freeDailyCap": "2",
+    "funded": "0",
+    "boosterShop": null,
+    "note": "Mainnet, approved 26 November 2026. Starts at the block estimated for Network Launch. Free mining (no booster) pays an address at most 2 OYS per UTC day; a booster removes the limit. 0.1 OYS per solution, at most 3,600 OYS a day for all miners, until the pool is used up. Pool filled from the Mining rewards timelock (48-hour public queue, Mining rewards Safe 3 of 4). Booster shop not yet deployed: it needs a stablecoin on OysBio Mainnet; connect it with setBooster through the Mining timelock."
+  },
+  "staking": {
+    "address": "0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
+    "deployBlock": 7315,
+    "admin": "0xb8b5e858227d4c682EC5dDA031adAD8f98D47516",
+    "registrar": "0xa3C9856368a49969A80fE323BB925d192Bd2f001",
+    "guardian": "0x1E24329526E48d0D580D5C477D4de40bA5b29Ac3",
+    "treasury": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+    "minStake": "1000000",
+    "maxValidators": 10,
+    "unbondingDays": 21,
+    "rewardCap": "1000000",
+    "terms": [
+      {
+        "term": 0,
+        "days": 182,
+        "aprBps": 1500
+      },
+      {
+        "term": 1,
+        "days": 365,
+        "aprBps": 1700
+      },
+      {
+        "term": 2,
+        "days": 1095,
+        "aprBps": 2000
+      }
+    ],
+    "pool": "0",
+    "note": "Mainnet, approved 26 November 2026. Registrar = Validator staking rewards Safe (3 of 4). Reward pool filled from the Validator staking rewards timelock (48-hour public queue)."
+  },
+  "holderStaking": {
+    "address": "0x9eba5e45130d460a758cc836af70c44ddecb1a94",
+    "deployBlock": 7317,
+    "admin": "0x9911cBc4dAaFF29D041ce068E8C9F073EE0eEEB3",
+    "guardian": "0x1E24329526E48d0D580D5C477D4de40bA5b29Ac3",
+    "fundingSafe": "0x0d5B59260f04ddF37A292aec345cC3d597D05011",
+    "minStake": "100",
+    "cap": "8000000",
+    "plans": [
+      {
+        "plan": 0,
+        "lockDays": 0,
+        "aprBps": 500
+      },
+      {
+        "plan": 1,
+        "lockDays": 90,
+        "aprBps": 600
+      },
+      {
+        "plan": 2,
+        "lockDays": 180,
+        "aprBps": 800
+      },
+      {
+        "plan": 3,
+        "lockDays": 365,
+        "aprBps": 1000
+      },
+      {
+        "plan": 4,
+        "lockDays": 730,
+        "aprBps": 1200
+      }
+    ],
+    "funded": "0",
+    "paused": true,
+    "note": "Mainnet, approved 26 November 2026. Paused until Network Launch: the pool is funded from the Holder staking rewards timelock (4,000,000 OYS over months 1-48), then new stakes open with unpause through the same timelock (48-hour public queue, Holder staking Safe 3 of 4)."
+  },
+  "miningPrevious": [
+    {
+      "address": "0xbef3725b8f6bbc9a8e47daf339e5765c2d546492",
+      "version": "1.1.0",
+      "replacedAt": "2026-11-26T14:01:11.272Z",
+      "why": "free daily cap (decided 26 November 2026); the old contract was never funded and never started"
+    }
+  ],
+  "swap": {
+    "name": "OysBio DeFi",
+    "woys": "0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643",
+    "factory": "0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d",
+    "router": "0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97",
+    "deployBlock": 75138,
+    "initCodeHash": "0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb",
+    "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "feeToSetter": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "feeTo": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "feeBps": 30,
+    "protocolFee": "on",
+    "protocolFeeNote": "Of the 0.30% swap fee, 0.25% stays with liquidity providers and 0.05% (one sixth) is minted as pool tokens to feeTo at the next deposit or withdrawal.",
+    "lp": {
+      "name": "OysBio DeFi LP",
+      "symbol": "OYS-LP"
+    },
+    "engine": "Uniswap V2 (GPL-3.0-or-later), 3 edits: contracts/vendor/uniswap-v2/PROVENANCE.json",
+    "pairs": [],
+    "listed": [],
+    "note": "Mainnet. Constant-product AMM. Admin and fee address: the Treasury timelock (48 hours). No starting pools.",
+    "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
+  },
+  "market": {
+    "address": "0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
+    "deployBlock": 75143,
+    "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "feeRecipient": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "feeBps": 200,
+    "maxFeeBps": 500,
+    "maxRoyaltyBps": 1000,
+    "note": "Mainnet. Admin and fee address: the Treasury timelock (48 hours). Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%.",
+    "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
+  },
+  "xchain": {
+    "name": "OysBio private bridge (between chains)",
+    "status": "live",
+    "router": "NEAR Intents",
+    "api": "https://1click.chaindefuser.com",
+    "confidentiality": "advanced",
+    "feeBps": 200,
+    "feeRecipient": "0x8676360a25584b0e6a1e4ac765c41e2e8b16f26c",
+    "slippageBps": 100,
+    "maxLossBps": 500,
+    "quoteTtlSec": 3600,
+    "note": "Confidential swaps through NEAR Intents 1Click: the user pays a deposit address on the origin chain, NEAR Intents solvers deliver on the destination chain from their own funds, or everything goes back to the refund address on the origin chain. OysBio holds no funds; its 2% is a 1Click app fee to the OysBio vault. Not into or out of OysBio Chain yet.",
+    "since": "2026-11-30",
+    "assets": [
+      {
+        "id": "base-eth",
+        "symbol": "ETH",
+        "decimals": 18,
+        "asset": "nep141:base.omft.near",
+        "chain": "Base",
+        "evm": true,
+        "chainId": 8453,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://basescan.org/tx/",
+        "walletRpc": "https://mainnet.base.org",
+        "explorer": "https://basescan.org"
+      },
+      {
+        "id": "base-usdc",
+        "symbol": "USDC",
+        "decimals": 6,
+        "asset": "nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near",
+        "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+        "chain": "Base",
+        "evm": true,
+        "chainId": 8453,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://basescan.org/tx/",
+        "walletRpc": "https://mainnet.base.org",
+        "explorer": "https://basescan.org"
+      },
+      {
+        "id": "eth-eth",
+        "symbol": "ETH",
+        "decimals": 18,
+        "asset": "nep141:eth.omft.near",
+        "chain": "Ethereum",
+        "evm": true,
+        "chainId": 1,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://etherscan.io/tx/",
+        "walletRpc": "https://ethereum-rpc.publicnode.com",
+        "explorer": "https://etherscan.io"
+      },
+      {
+        "id": "eth-usdc",
+        "symbol": "USDC",
+        "decimals": 6,
+        "asset": "nep141:eth-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.omft.near",
+        "token": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+        "chain": "Ethereum",
+        "evm": true,
+        "chainId": 1,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://etherscan.io/tx/",
+        "walletRpc": "https://ethereum-rpc.publicnode.com",
+        "explorer": "https://etherscan.io"
+      },
+      {
+        "id": "eth-usdt",
+        "symbol": "USDT",
+        "decimals": 6,
+        "asset": "nep141:eth-0xdac17f958d2ee523a2206206994597c13d831ec7.omft.near",
+        "token": "0xdac17f958d2ee523a2206206994597c13d831ec7",
+        "chain": "Ethereum",
+        "evm": true,
+        "chainId": 1,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://etherscan.io/tx/",
+        "walletRpc": "https://ethereum-rpc.publicnode.com",
+        "explorer": "https://etherscan.io"
+      },
+      {
+        "id": "arb-eth",
+        "symbol": "ETH",
+        "decimals": 18,
+        "asset": "nep141:arb.omft.near",
+        "chain": "Arbitrum",
+        "evm": true,
+        "chainId": 42161,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://arbiscan.io/tx/",
+        "walletRpc": "https://arb1.arbitrum.io/rpc",
+        "explorer": "https://arbiscan.io"
+      },
+      {
+        "id": "hood-eth",
+        "symbol": "ETH",
+        "decimals": 18,
+        "asset": "nep141:hood.omft.near",
+        "chain": "Robinhood Chain",
+        "evm": true,
+        "chainId": 4663,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://robinhoodchain.blockscout.com/tx/",
+        "walletRpc": "https://rpc.mainnet.chain.robinhood.com",
+        "explorer": "https://robinhoodchain.blockscout.com"
+      },
+      {
+        "id": "bsc-bnb",
+        "symbol": "BNB",
+        "decimals": 18,
+        "asset": "nep141:bnb.omdep.near",
+        "chain": "BNB Chain",
+        "evm": true,
+        "chainId": 56,
+        "addressRe": "^0x[0-9a-fA-F]{40}$",
+        "addressHint": "0x…",
+        "sample": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "txUrl": "https://bscscan.com/tx/",
+        "walletRpc": "https://bsc-rpc.publicnode.com",
+        "explorer": "https://bscscan.com"
+      },
+      {
+        "id": "sol",
+        "symbol": "SOL",
+        "decimals": 9,
+        "asset": "nep141:sol.omft.near",
+        "chain": "Solana",
+        "evm": false,
+        "addressRe": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+        "addressHint": "a Solana address",
+        "sample": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+        "txUrl": "https://solscan.io/tx/"
+      },
+      {
+        "id": "sol-usdc",
+        "symbol": "USDC",
+        "decimals": 6,
+        "asset": "nep141:sol-5ce3bf3a31af18be40ba30f721101b4341690186.omft.near",
+        "chain": "Solana",
+        "evm": false,
+        "addressRe": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+        "addressHint": "a Solana address",
+        "sample": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+        "txUrl": "https://solscan.io/tx/"
+      },
+      {
+        "id": "tron-usdt",
+        "symbol": "USDT",
+        "decimals": 6,
+        "asset": "nep141:tron-d28a265909efecdcee7c5028585214ea0b96f015.omft.near",
+        "chain": "TRON",
+        "evm": false,
+        "addressRe": "^T[1-9A-HJ-NP-Za-km-z]{33}$",
+        "addressHint": "T…",
+        "sample": "TLyqzVGLV1srkB7dToTAEqgDSfPtXRJZYH",
+        "txUrl": "https://tronscan.org/#/transaction/"
+      },
+      {
+        "id": "doge",
+        "symbol": "DOGE",
+        "decimals": 8,
+        "asset": "nep141:doge.omft.near",
+        "chain": "Dogecoin",
+        "evm": false,
+        "addressRe": "^D[1-9A-HJ-NP-Za-km-z]{33}$",
+        "addressHint": "D…",
+        "sample": "DH5yaieqoZN36fDVciNyRueRGvGLR3mr7L",
+        "txUrl": "https://blockchair.com/dogecoin/transaction/"
+      }
+    ],
+    "standard": {
+      "status": "live",
+      "routers": [
+        "relay",
+        "across",
+        "debridge",
+        "near"
+      ],
+      "since": "2026-11-30"
+    }
+  }
+}

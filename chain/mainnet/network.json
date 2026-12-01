@@ -1,0 +1,312 @@
+{
+  "name": "OysBio Chain",
+  "chainId": 69797,
+  "symbol": "OYS",
+  "testnet": false,
+  "blockPeriodSeconds": 3,
+  "epoch": 30000,
+  "fallbackDelaySeconds": 6,
+  "extraSigners": [],
+  "gasLimit": 30000000,
+  "totalSupply": 100000000,
+  "ports": {
+    "p2p": 30303,
+    "rpcP2p": 30304,
+    "http": 8545,
+    "ws": 8546,
+    "authrpc": 8551,
+    "explorer": 4000
+  },
+  "allocations": [
+    {
+      "key": "ecosystem",
+      "label": "Ecosystem and partners",
+      "percent": 20,
+      "schedule": {
+        "months": [
+          1,
+          48
+        ],
+        "offsetDays": 0
+      },
+      "address": "0xe64d7b5c9c2ebf630af58b708ab54a9cfd02662e",
+      "safe": "0xb2417c46ea3b404fefafce211d9b13329f332364",
+      "vesting": {
+        "address": "0xe64d7b5c9c2ebf630af58b708ab54a9cfd02662e",
+        "months": [
+          1,
+          48
+        ],
+        "offsetDays": 0,
+        "atLaunchPercent": 0,
+        "beneficiary": "0x2db75ceb5b281c6ce9d3628556aca060efc57ebe"
+      },
+      "timelock": {
+        "address": "0x2db75ceb5b281c6ce9d3628556aca060efc57ebe",
+        "delaySeconds": 172800
+      }
+    },
+    {
+      "key": "treasury",
+      "label": "Treasury and core development",
+      "percent": 18,
+      "schedule": {
+        "months": [
+          9,
+          44
+        ],
+        "offsetDays": 2
+      },
+      "address": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
+      "safe": "0xfdf23cd65e7b66b0232046a75085a96c1e1bc162",
+      "vesting": {
+        "address": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
+        "months": [
+          9,
+          44
+        ],
+        "offsetDays": 2,
+        "atLaunchPercent": 0,
+        "beneficiary": "0x20577897632de626241f02151f685e9ff420f5ee"
+      },
+      "timelock": {
+        "address": "0x20577897632de626241f02151f685e9ff420f5ee",
+        "delaySeconds": 172800
+      }
+    },
+    {
+      "key": "private",
+      "label": "Private sale",
+      "percent": 15,
+      "schedule": {
+        "months": [
+          7,
+          30
+        ],
+        "offsetDays": 4
+      },
+      "address": "0xc92c11c6e49e4bd33051744759311606b1779fff",
+      "safe": "0xcd16a59e1055a0f86cc099a19ac99aa4503920b5",
+      "vesting": {
+        "address": "0xc92c11c6e49e4bd33051744759311606b1779fff",
+        "months": [
+          7,
+          30
+        ],
+        "offsetDays": 4,
+        "atLaunchPercent": 0,
+        "beneficiary": "0xcd16a59e1055a0f86cc099a19ac99aa4503920b5"
+      }
+    },
+    {
+      "key": "liquidity",
+      "label": "Liquidity and market making",
+      "percent": 10,
+      "schedule": {
+        "months": [
+          1,
+          24
+        ],
+        "offsetDays": 6,
+        "atLaunchPercent": 40
+      },
+      "address": "0xcffbdd4e3e2b9066f9a9c9920929caa0a174238c",
+      "safe": "0xb5178fed95e4dadd69960d30ab1c023ac827d457",
+      "vesting": {
+        "address": "0xcffbdd4e3e2b9066f9a9c9920929caa0a174238c",
+        "months": [
+          1,
+          24
+        ],
+        "offsetDays": 6,
+        "atLaunchPercent": 40,
+        "beneficiary": "0xb5178fed95e4dadd69960d30ab1c023ac827d457"
+      }
+    },
+    {
+      "key": "team",
+      "label": "Team",
+      "percent": 8,
+      "schedule": {
+        "months": [
+          13,
+          48
+        ],
+        "offsetDays": 19
+      },
+      "address": "0xbb775261ffd01c60ef237deb0694fb1c0ce8f5c0",
+      "safe": "0x620319780032e493c54137f10b630061fd82e613",
+      "vesting": {
+        "address": "0xbb775261ffd01c60ef237deb0694fb1c0ce8f5c0",
+        "months": [
+          13,
+          48
+        ],
+        "offsetDays": 19,
+        "atLaunchPercent": 0,
+        "beneficiary": "0x620319780032e493c54137f10b630061fd82e613"
+      }
+    },
+    {
+      "key": "staking",
+      "label": "Validator staking rewards",
+      "percent": 8,
+      "schedule": {
+        "months": [
+          1,
+          47
+        ],
+        "offsetDays": 3,
+        "atLaunchPercent": 2
+      },
+      "address": "0xc026b305976d9f7a346952d4859c7bf52fd069d0",
+      "safe": "0xa3c9856368a49969a80fe323bb925d192bd2f001",
+      "vesting": {
+        "address": "0xc026b305976d9f7a346952d4859c7bf52fd069d0",
+        "months": [
+          1,
+          47
+        ],
+        "offsetDays": 3,
+        "atLaunchPercent": 2,
+        "beneficiary": "0xb8b5e858227d4c682ec5dda031adad8f98d47516"
+      },
+      "timelock": {
+        "address": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
+        "delaySeconds": 172800
+      }
+    },
+    {
+      "key": "public",
+      "label": "Public sale",
+      "percent": 5,
+      "schedule": {
+        "months": [
+          2,
+          10
+        ],
+        "offsetDays": 9,
+        "atLaunchPercent": 20
+      },
+      "address": "0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
+      "safe": "0xda533e20e927661cae17a343b665fc06faf92da6",
+      "vesting": {
+        "address": "0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
+        "months": [
+          2,
+          10
+        ],
+        "offsetDays": 9,
+        "atLaunchPercent": 20,
+        "beneficiary": "0xda533e20e927661cae17a343b665fc06faf92da6"
+      }
+    },
+    {
+      "key": "airdrop",
+      "label": "Early user airdrop",
+      "percent": 5,
+      "schedule": {
+        "months": [
+          5,
+          22
+        ],
+        "offsetDays": 14
+      },
+      "address": "0x32cbe9de237ce125734dd88cd7f7a8ddfde41d79",
+      "safe": "0x16a9375f6489a6339bb74b1db1661922151334d1",
+      "vesting": {
+        "address": "0x32cbe9de237ce125734dd88cd7f7a8ddfde41d79",
+        "months": [
+          5,
+          22
+        ],
+        "offsetDays": 14,
+        "atLaunchPercent": 0,
+        "beneficiary": "0x16a9375f6489a6339bb74b1db1661922151334d1"
+      }
+    },
+    {
+      "key": "holders",
+      "label": "Holder staking rewards",
+      "percent": 4,
+      "schedule": {
+        "months": [
+          1,
+          48
+        ],
+        "offsetDays": 5
+      },
+      "address": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+      "safe": "0x0d5b59260f04ddf37a292aec345cc3d597d05011",
+      "vesting": {
+        "address": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+        "months": [
+          1,
+          48
+        ],
+        "offsetDays": 5,
+        "atLaunchPercent": 0,
+        "beneficiary": "0x9911cbc4daaff29d041ce068e8c9f073ee0eeeb3"
+      },
+      "timelock": {
+        "address": "0x9911cbc4daaff29d041ce068e8c9f073ee0eeeb3",
+        "delaySeconds": 172800
+      }
+    },
+    {
+      "key": "mining",
+      "label": "Mining rewards",
+      "percent": 4,
+      "schedule": {
+        "months": [
+          1,
+          36
+        ],
+        "offsetDays": 1,
+        "atLaunchPercent": 3
+      },
+      "address": "0x913387002339ff441cd6aa3bdc24496193f63bd4",
+      "safe": "0xc9c8216807a391e27c3da1b760c90c86ec3bb235",
+      "vesting": {
+        "address": "0x913387002339ff441cd6aa3bdc24496193f63bd4",
+        "months": [
+          1,
+          36
+        ],
+        "offsetDays": 1,
+        "atLaunchPercent": 3,
+        "beneficiary": "0x565ee969abccf5c1a08c662d84abce8cb3ea1316"
+      },
+      "timelock": {
+        "address": "0x565ee969abccf5c1a08c662d84abce8cb3ea1316",
+        "delaySeconds": 172800
+      }
+    },
+    {
+      "key": "advisors",
+      "label": "Advisors",
+      "percent": 3,
+      "schedule": {
+        "months": [
+          16,
+          39
+        ],
+        "offsetDays": 21
+      },
+      "address": "0xccc9f8b9ba6b60088360beee10c2a140fd8af3e4",
+      "safe": "0xf7b9f1582de41195558b91edcfb542cd3b3a9190",
+      "vesting": {
+        "address": "0xccc9f8b9ba6b60088360beee10c2a140fd8af3e4",
+        "months": [
+          16,
+          39
+        ],
+        "offsetDays": 21,
+        "atLaunchPercent": 0,
+        "beneficiary": "0xf7b9f1582de41195558b91edcfb542cd3b3a9190"
+      }
+    }
+  ],
+  "allocationsNote": "Proposed, 26 November 2026 (second official genesis): 11 allocations; Team reduced from 12% to 8% to fund the 4% Holder staking rewards (Stake & earn, 5% flexible up to 12% for 2 years on at most 8,000,000 staked). See website/src/content/tokenomics.md.",
+  "launchDate": "2027-07-01T00:00:00.000Z"
+}

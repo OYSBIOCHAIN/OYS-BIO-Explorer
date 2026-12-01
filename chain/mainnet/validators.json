@@ -1,0 +1,66 @@
+{
+  "network": "mainnet",
+  "updated": "2026-11-30T05:40:00.000Z",
+  "validators": [
+    {
+      "address": "0x95cd077b4534b8cc2a296db84da1be826086cedf",
+      "name": "Validator 1",
+      "operator": "OysBio",
+      "location": "",
+      "status": "active",
+      "added": null
+    },
+    {
+      "address": "0xee64579b15e243267ebc7da186762375c4018726",
+      "name": "Validator 2",
+      "operator": "OysBio",
+      "location": "",
+      "status": "active",
+      "added": null
+    },
+    {
+      "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
+      "name": "Validator 3",
+      "operator": "OysBio",
+      "location": "",
+      "status": "active",
+      "added": "2026-11-28T07:32:08.260Z",
+      "removed": null,
+      "reason": "",
+      "proposed": "2026-11-28T07:31:26.633Z",
+      "addedBlock": 57885
+    }
+  ],
+  "history": [
+    {
+      "at": "2026-11-28T07:31:26.633Z",
+      "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
+      "change": "proposed=2026-11-28T07:31:26.633Z name=Validator 3",
+      "note": "onboard: candidate recorded"
+    },
+    {
+      "at": "2026-11-28T07:33:54.101Z",
+      "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
+      "change": "status=active",
+      "note": "onboard: already a validator"
+    },
+    {
+      "at": "2026-11-28T07:33:54.181Z",
+      "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
+      "change": "operator=OysBio",
+      "note": ""
+    },
+    {
+      "at": "2026-11-28T07:34:09.589Z",
+      "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
+      "change": "addedBlock=57885",
+      "note": ""
+    },
+    {
+      "at": "2026-11-30T05:40:00.000Z",
+      "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
+      "change": "added=2026-11-28T07:32:08.260Z",
+      "note": "security review of 30 November 2026: the join date is the time of vote block 57885"
+    }
+  ]
+}

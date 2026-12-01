@@ -1,0 +1,35 @@
+/* The OysBio DEX pages (Trade, Swap, Liquidity, Market, Bridge): shared tables, pool labels and notes. */
+.dx-test { margin: 0 0 22px; padding: 10px 14px; border-left: 2px solid var(--warn); background: var(--warn-soft); border-radius: 0 10px 10px 0; font-size: 13px; color: var(--text-2); }
+.dx-test b { color: var(--warn); }
+
+.dx-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.dx-table th { padding: 12px 10px; text-align: left; color: var(--text-3); font: 600 11.5px var(--font); letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.dx-table td { padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; font-variant-numeric: tabular-nums; }
+.dx-table td.mono { font-size: 12.5px; }
+.dx-table th:first-child, .dx-table td:first-child { padding-left: 2px; }
+.dx-table th:last-child, .dx-table td:last-child { padding-right: 2px; }
+.dx-table .r { text-align: right; }
+.dx-row { cursor: pointer; }
+.dx-row:hover td, .dx-row:focus-visible td { background: var(--surface-2); outline: none; }
+.dx-table .up { color: var(--ok); }
+.dx-table .down { color: var(--bad); }
+
+.dx-pair { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.dx-pair b { font-weight: 600; white-space: nowrap; }
+.dx-icons { display: inline-flex; flex: none; }
+.dx-icons > :nth-child(2) { margin-left: -7px; box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 1px var(--border); }
+
+.dx-foot { margin: 14px 0 0; color: var(--text-3); font-size: 12.5px; line-height: 1.6; }
+.dx-foot a { color: var(--text-2); }
+
+.dx-h2 { margin: 0; font: 600 20px/1.2 var(--display); letter-spacing: -0.02em; }
+.dx-sec { margin-top: 40px; }
+.dx-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--border-strong); }
+.dx-sec-h span { color: var(--text-3); font-size: 13px; }
+.dx-empty { margin: 0; padding: 22px 2px; color: var(--text-3); font-size: 14px; line-height: 1.6; max-width: 62ch; }
+.dx-empty a { color: var(--brand); font-weight: 600; }
+
+@media (max-width: 640px) {
+  .dx-table .hide-s { display: none; }
+  .dx-table th, .dx-table td { padding: 11px 6px; }
+}

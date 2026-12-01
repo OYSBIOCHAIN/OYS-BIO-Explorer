@@ -1,0 +1,388 @@
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const {
+  encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, getAddress, hashTypedData, hashMessage, recoverAddress, toEventSelector,
+} = require('viem');
+
+const GOV_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'governance-core.js')).href;
+const MS_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
+const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
+const RESCAN = 64;
+const CHUNK = 2000;
+const SAFE_TX_TYPES = {
+  SafeTx: [
+    { type: 'address', name: 'to' }, { type: 'uint256', name: 'value' }, { type: 'bytes', name: 'data' }, { type: 'uint8', name: 'operation' },
+    { type: 'uint256', name: 'safeTxGas' }, { type: 'uint256', name: 'baseGas' }, { type: 'uint256', name: 'gasPrice' },
+    { type: 'address', name: 'gasToken' }, { type: 'address', name: 'refundReceiver' }, { type: 'uint256', name: 'nonce' },
+  ],
+};
+const json = (v) => JSON.stringify(v, (k, x) => (typeof x === 'bigint' ? x.toString() : x));
+const lc = (a) => String(a || '').toLowerCase();
+
+function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS gov_events (
+             contract TEXT NOT NULL, block INTEGER NOT NULL, tx TEXT NOT NULL, log_idx INTEGER NOT NULL, ts INTEGER,
+             name TEXT NOT NULL, op_id TEXT, args TEXT NOT NULL, PRIMARY KEY (tx, log_idx));
+           CREATE INDEX IF NOT EXISTS gov_events_contract ON gov_events (contract, block);
+           CREATE INDEX IF NOT EXISTS gov_events_op ON gov_events (op_id);
+           CREATE INDEX IF NOT EXISTS gov_events_tx ON gov_events (tx);`);
+  const Q = {
+    del: db.prepare('DELETE FROM gov_events WHERE block >= ?'),
+    ins: db.prepare('INSERT OR REPLACE INTO gov_events (contract, block, tx, log_idx, ts, name, op_id, args) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+    byNames: db.prepare('SELECT * FROM gov_events WHERE contract = ? ORDER BY block, log_idx'),
+    inTx: db.prepare('SELECT * FROM gov_events WHERE tx = ? ORDER BY log_idx'),
+    proposals: db.prepare('SELECT safe_tx_hash, safe, nonce, tx, proposer, note, created_at FROM multisig_proposals WHERE safe = ? ORDER BY nonce DESC LIMIT 200'),
+    sigs: db.prepare('SELECT owner, created_at FROM multisig_signatures WHERE safe_tx_hash = ? ORDER BY created_at'),
+    meta: db.prepare('SELECT v FROM meta WHERE k = ?'),
+    setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
+    tokens: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.bal != '0' AND t.kind = 'ERC-20' ORDER BY t.symbol LIMIT 20"),
+  };
+  let gov = null;
+  let ms = null;
+  const core = async () => {
+    if (!gov) [gov, ms] = await Promise.all([import(GOV_CORE), import(MS_CORE)]);
+    return { gov, ms };
+  };
+
+  function config() {
+    const r = systemContracts();
+    const g = r && r.governance;
+    if (!g || !Array.isArray(g.timelocks) || !g.timelocks.length) return null;
+    const ok = (x) => x && RE_ADDR.test(x.address || '');
+    const timelocks = g.timelocks.filter(ok).map((t) => ({ ...t, address: lc(t.address), proposer: lc(t.proposer), cancellers: (t.cancellers || []).map(lc) }));
+    const safes = new Map();
+    if (ok(g.governanceSafe)) safes.set(lc(g.governanceSafe.address), { address: lc(g.governanceSafe.address), role: 'governance', label: 'Governance Safe' });
+    for (const t of timelocks) if (RE_ADDR.test(t.proposer) && !safes.has(t.proposer)) safes.set(t.proposer, { address: t.proposer, role: 'governance', label: labels[t.proposer] || 'Governance Safe' });
+    if (ok(g.guardian)) safes.set(lc(g.guardian.address), { address: lc(g.guardian.address), role: 'guardian', label: 'Guardian Safe' });
+    return {
+      model: g.model || 'Company multisig + timelock',
+      delaySeconds: Number(g.delaySeconds) || null,
+      timelocks,
+      safes: [...safes.values()],
+      guardian: ok(g.guardian) ? lc(g.guardian.address) : null,
+      pausable: (g.pausable || []).filter(ok).map((p) => ({ ...p, address: lc(p.address) })),
+      treasury: (g.treasury || []).filter(ok).map((t) => ({ ...t, address: lc(t.address) })),
+      start: Math.min(...[...timelocks.map((t) => Number(t.block) || 0), ...(g.pausable || []).map((p) => Number(p.block) || 0), Number((g.guardian && g.guardian.block) || 0)].filter((n) => n >= 0)),
+    };
+  }
+  function nameOf(cfg, a) {
+    a = lc(a);
+    if (labels[a]) return labels[a];
+    const t = cfg.timelocks.find((x) => x.address === a);
+    if (t) return t.label || 'Timelock';
+    const s = cfg.safes.find((x) => x.address === a);
+    if (s) return s.label;
+    const p = cfg.pausable.find((x) => x.address === a);
+    if (p) return p.name;
+    const tr = cfg.treasury.find((x) => x.address === a);
+    if (tr) return tr.label;
+    return null;
+  }
+  function labelOf(a) {
+    const cfg = config();
+    return cfg ? nameOf(cfg, a) : null;
+  }
+
+  let eventAbi = null;
+  let scanning = null;
+  let lastScan = 0;
+  let scannedHead = -1;
+  async function abi() {
+    if (eventAbi) return eventAbi;
+    const { gov: g, ms: m } = await core();
+    eventAbi = [...g.TIMELOCK_ABI, ...g.PAUSABLE_ABI, ...m.SAFE_ABI].filter((x) => x.type === 'event');
+    return eventAbi;
+  }
+  async function scan() {
+    const cfg = config();
+    if (!cfg) return;
+    const addresses = [...new Set([...cfg.timelocks.map((t) => t.address), ...cfg.pausable.map((p) => p.address), ...cfg.safes.map((s) => s.address)])];
+    const key = 'gov_scanned:' + addresses.sort().join(',');
+    const events = await abi();
+    const topics = [...new Set(events.map((e) => toEventSelector(e)))];
+    const head = Number(BigInt(await rpc('eth_blockNumber')));
+    const done = Number((Q.meta.get(key) || {}).v ?? cfg.start - 1);
+    const from = Math.max(cfg.start, done - RESCAN + 1, 0);
+    const found = [];
+    for (let a = from; a <= head; a += CHUNK) {
+      const b = Math.min(head, a + CHUNK - 1);
+      const logs = await rpc('eth_getLogs', [{ fromBlock: '0x' + a.toString(16), toBlock: '0x' + b.toString(16), address: addresses, topics: [topics] }]);
+      for (const l of logs || []) {
+        let d;
+        try {
+          d = decodeEventLog({ abi: events, data: l.data, topics: l.topics });
+        } catch {
+          continue;
+        }
+        found.push({ l, d });
+      }
+    }
+    const ts = new Map();
+    for (const n of [...new Set(found.map((f) => f.l.blockNumber))]) {
+      const blk = await rpc('eth_getBlockByNumber', [n, false]);
+      ts.set(n, blk ? Number(BigInt(blk.timestamp)) : null);
+    }
+    db.exec('BEGIN');
+    try {
+      Q.del.run(from);
+      for (const { l, d } of found) {
+        const opId = d.args && d.args.id ? lc(d.args.id) : null;
+        Q.ins.run(lc(l.address), Number(BigInt(l.blockNumber)), lc(l.transactionHash), Number(BigInt(l.logIndex)), ts.get(l.blockNumber), d.eventName, opId, json(d.args || {}));
+      }
+      Q.setMeta.run(key, String(head));
+      scannedHead = head;
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+    lastScan = Date.now();
+  }
+  async function ensureScanned(target = null) {
+    for (let pass = 0; pass < 2; pass++) {
+      let head = target;
+      if (head == null) {
+        try {
+          head = Number(BigInt(await rpc('eth_blockNumber')));
+        } catch {
+          head = scannedHead + 1;
+        }
+      }
+      if (scannedHead >= head) return;
+      if (scanning) await scanning;
+      if (scannedHead >= head) return;
+      scanning = scan().catch((e) => log(`Governance: scan failed: ${e.message}`)).finally(() => (scanning = null));
+      await scanning;
+    }
+  }
+  function start() {
+    setInterval(() => ensureScanned().catch(() => {}), 15000).unref();
+    ensureScanned().catch(() => {});
+  }
+
+  async function call(to, abiDef, functionName, args = []) {
+    const out = await rpc('eth_call', [{ to, data: encodeFunctionData({ abi: abiDef, functionName, args }) }, 'latest']);
+    return decodeFunctionResult({ abi: abiDef, functionName, data: out });
+  }
+  const safeCall = (p) => p.catch(() => null);
+
+  function signersOf(safe, a) {
+    const [nonce, , threshold] = decodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], a.additionalInfo);
+    const hash = hashTypedData({
+      domain: { chainId: network.chainId, verifyingContract: getAddress(safe) }, types: SAFE_TX_TYPES, primaryType: 'SafeTx',
+      message: { to: a.to, value: BigInt(a.value), data: a.data, operation: Number(a.operation), safeTxGas: BigInt(a.safeTxGas), baseGas: BigInt(a.baseGas), gasPrice: BigInt(a.gasPrice), gasToken: a.gasToken, refundReceiver: a.refundReceiver, nonce },
+    });
+    const sig = String(a.signatures).slice(2);
+    return { nonce: Number(nonce), threshold: Number(threshold), safeTxHash: hash, signersAsync: (async () => {
+      const out = [];
+      for (let i = 0; i + 130 <= sig.length; i += 130) {
+        const r = '0x' + sig.slice(i, i + 64);
+        const s = '0x' + sig.slice(i + 64, i + 128);
+        const v = parseInt(sig.slice(i + 128, i + 130), 16);
+        let owner;
+        let how;
+        if (v === 0 || v === 1) {
+          owner = '0x' + r.slice(-40);
+          how = v === 0 ? 'contract signature' : 'approved on-chain or sent the transaction';
+        } else if (v > 30) {
+          owner = await recoverAddress({ hash: hashMessage({ raw: hash }), signature: r + s.slice(2) + (v - 4).toString(16).padStart(2, '0') });
+          how = 'signed (eth_sign)';
+        } else {
+          owner = await recoverAddress({ hash, signature: r + s.slice(2) + v.toString(16).padStart(2, '0') });
+          how = 'signed (EIP-712)';
+        }
+        out.push({ owner: lc(owner), how });
+      }
+      return out;
+    })() };
+  }
+
+  let cache = null;
+  async function apiGovernance() {
+    const cfg = config();
+    if (!cfg) return { available: false, chainId: network.chainId, reason: `No governance contracts on ${network.name} yet. On Mainnet they are part of the launch genesis.` };
+    const latest = await rpc('eth_getBlockByNumber', ['latest', false]);
+    if (cache && cache.block === latest.number && Date.now() - cache.at < 4000) return cache.body;
+    await ensureScanned(Number(BigInt(latest.number)));
+    const { gov: g, ms: m } = await core();
+    const now = Number(BigInt(latest.timestamp));
+    const names = {};
+    for (const a of [...cfg.timelocks.map((t) => t.address), ...cfg.safes.map((s) => s.address), ...cfg.pausable.map((p) => p.address), ...cfg.treasury.map((t) => t.address)]) names[a] = nameOf(cfg, a);
+    const tokenInfo = {};
+    for (const t of db.prepare("SELECT address, symbol, decimals FROM tokens WHERE kind = 'ERC-20'").all()) tokenInfo[t.address] = { symbol: t.symbol, decimals: t.decimals };
+    const describe = (c) => g.describeAction(c, { symbol: network.symbol, tokens: tokenInfo, names }).text;
+
+    const safes = [];
+    for (const s of cfg.safes) {
+      const [owners, threshold, nonce] = await Promise.all([safeCall(call(s.address, m.SAFE_ABI, 'getOwners')), safeCall(call(s.address, m.SAFE_ABI, 'getThreshold')), safeCall(call(s.address, m.SAFE_ABI, 'nonce'))]);
+      safes.push({ ...s, owners: (owners || []).map(lc), threshold: threshold == null ? null : Number(threshold), nonce: nonce == null ? null : Number(nonce) });
+    }
+    const safeOf = (a) => safes.find((s) => s.address === lc(a));
+
+    const votes = [];
+    for (const s of safes) {
+      for (const e of Q.byNames.all(s.address)) {
+        if (e.name !== 'SafeMultiSigTransaction') continue;
+        const a = JSON.parse(e.args);
+        const info = signersOf(s.address, a);
+        const signers = await info.signersAsync;
+        const inTx = Q.inTx.all(e.tx);
+        const ok = inTx.some((x) => x.contract === s.address && x.name === 'ExecutionSuccess');
+        const tl = cfg.timelocks.find((t) => t.address === lc(a.to));
+        const d = tl ? g.decodeTimelockTx({ to: a.to, data: a.data }, tl.address) : null;
+        let text;
+        if (d && d.kind === 'schedule') text = `Queue in ${names[tl.address] || 'timelock'}: ${describe(d.action)}`;
+        else if (d && d.kind === 'scheduleBatch') text = `Queue ${d.calls.length} calls in ${names[tl.address] || 'timelock'}`;
+        else if (d && d.kind === 'cancel') text = `Cancel queued operation ${d.id.slice(0, 10)}…`;
+        else text = describe({ target: a.to, value: a.value, data: a.data });
+        votes.push({
+          safe: s.address, safeLabel: s.label, role: s.role, tx: e.tx, block: e.block, timestamp: e.ts, nonce: info.nonce, safeTxHash: info.safeTxHash,
+          threshold: info.threshold, signers: signers.map((x) => ({ ...x, label: labels[x.owner] || null })), result: ok ? 'executed' : 'failed', text,
+          operationId: d && d.id ? lc(d.id) : null,
+        });
+      }
+    }
+    votes.sort((x, y) => y.block - x.block);
+    const collecting = [];
+    const titles = new Map();
+    for (const s of safes) {
+      for (const p of Q.proposals.all(s.address)) {
+        const tx = JSON.parse(p.tx);
+        for (const tl of cfg.timelocks) {
+          const d = g.decodeTimelockTx(tx, tl.address);
+          if (d && d.id && p.note && !titles.has(lc(d.id))) titles.set(lc(d.id), p.note);
+        }
+        if (s.nonce != null && p.nonce >= s.nonce) {
+          const tl = cfg.timelocks.find((t) => t.address === lc(tx.to));
+          const d = tl ? g.decodeTimelockTx(tx, tl.address) : null;
+          collecting.push({
+            safe: s.address, safeLabel: s.label, safeTxHash: p.safe_tx_hash, nonce: p.nonce, note: p.note || '', createdAt: p.created_at,
+            signers: Q.sigs.all(p.safe_tx_hash).map((x) => ({ owner: x.owner, label: labels[x.owner] || null, at: x.created_at })), threshold: s.threshold,
+            text: d && d.kind === 'schedule' ? `Queue in ${names[tl.address] || 'timelock'}: ${describe(d.action)}` : d && d.kind === 'cancel' ? `Cancel queued operation ${d.id.slice(0, 10)}…` : describe({ target: tx.to, value: tx.value, data: tx.data }),
+          });
+        }
+      }
+    }
+
+    const timelocks = [];
+    const operations = [];
+    for (const t of cfg.timelocks) {
+      const [minDelay, balance] = await Promise.all([safeCall(call(t.address, g.TIMELOCK_ABI, 'getMinDelay')), rpc('eth_getBalance', [t.address, 'latest'])]);
+      const evs = Q.byNames.all(t.address);
+      const who = [...new Set([t.proposer, ...t.cancellers, ...cfg.safes.map((s) => s.address), t.address, '0x0000000000000000000000000000000000000000',
+        ...evs.filter((e) => e.name === 'RoleGranted' || e.name === 'RoleRevoked').map((e) => lc(JSON.parse(e.args).account))].filter((a) => RE_ADDR.test(a)))];
+      const roles = {};
+      for (const [rk, rv] of Object.entries(g.ROLES)) {
+        roles[rk] = [];
+        for (const a of who) if (await safeCall(call(t.address, g.TIMELOCK_ABI, 'hasRole', [rv, a]))) roles[rk].push({ address: a, label: a === '0x0000000000000000000000000000000000000000' ? 'Anyone' : a === t.address ? 'The timelock itself' : nameOf(cfg, a) });
+      }
+      const ops = new Map();
+      for (const e of evs) {
+        const a = JSON.parse(e.args);
+        if (!e.op_id) continue;
+        if (!ops.has(e.op_id)) ops.set(e.op_id, { id: e.op_id, timelock: t.address, calls: [], salt: null, predecessor: null, delay: null, scheduled: null, executed: null, cancelled: null });
+        const o = ops.get(e.op_id);
+        if (e.name === 'CallScheduled') {
+          o.calls[Number(a.index)] = { target: lc(a.target), value: a.value, data: a.data };
+          o.predecessor = a.predecessor;
+          o.delay = Number(a.delay);
+          if (!o.scheduled) o.scheduled = { block: e.block, tx: e.tx, timestamp: e.ts };
+        } else if (e.name === 'CallSalt') o.salt = a.salt;
+        else if (e.name === 'CallExecuted') o.executed = { block: e.block, tx: e.tx, timestamp: e.ts };
+        else if (e.name === 'Cancelled') o.cancelled = { block: e.block, tx: e.tx, timestamp: e.ts };
+      }
+      for (const o of ops.values()) {
+        if (!o.scheduled) continue;
+        o.readyAt = o.scheduled.timestamp + o.delay;
+        o.status = o.executed ? 'executed' : o.cancelled ? 'cancelled' : now >= o.readyAt ? 'ready' : 'queued';
+        o.secondsLeft = o.status === 'queued' ? o.readyAt - now : 0;
+        o.salt = o.salt || '0x' + '0'.repeat(64);
+        o.calls = o.calls.filter(Boolean).map((c) => ({ ...c, text: describe(c) }));
+        o.title = titles.get(o.id) || null;
+        o.timelockLabel = names[t.address];
+        const v = votes.find((x) => x.tx === o.scheduled.tx);
+        o.queuedBy = v ? { safe: v.safe, safeLabel: v.safeLabel, signers: v.signers, threshold: v.threshold } : null;
+        const vc = o.cancelled ? votes.find((x) => x.tx === o.cancelled.tx) : null;
+        o.cancelledBy = o.cancelled ? (vc ? { safe: vc.safe, safeLabel: vc.safeLabel, signers: vc.signers } : null) : null;
+        operations.push(o);
+      }
+      timelocks.push({
+        address: t.address, label: names[t.address], minDelay: minDelay == null ? null : Number(minDelay), balance: BigInt(balance).toString(),
+        tokens: Q.tokens.all(t.address).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal })),
+        roles, block: t.block ?? null,
+        history: evs.filter((e) => ['MinDelayChange', 'RoleGranted', 'RoleRevoked'].includes(e.name)).map((e) => {
+          const a = JSON.parse(e.args);
+          const text = e.name === 'MinDelayChange' ? `Delay changed from ${a.oldDuration} s to ${a.newDuration} s`
+            : `${e.name === 'RoleGranted' ? 'Granted' : 'Revoked'} ${g.ROLE_NAME[a.role] || a.role} ${e.name === 'RoleGranted' ? 'to' : 'from'} ${nameOf(cfg, a.account) || a.account}`;
+          return { block: e.block, tx: e.tx, timestamp: e.ts, text };
+        }),
+      });
+    }
+    operations.sort((x, y) => y.scheduled.block - x.scheduled.block);
+
+    const pausable = [];
+    for (const p of cfg.pausable) {
+      const [paused, admin, guardian] = await Promise.all([safeCall(call(p.address, g.PAUSABLE_ABI, 'paused')), safeCall(call(p.address, g.PAUSABLE_ABI, 'admin')), safeCall(call(p.address, g.PAUSABLE_ABI, 'guardian'))]);
+      pausable.push({
+        address: p.address, name: p.name, paused: paused == null ? null : !!paused, admin: admin && lc(admin), adminLabel: admin && nameOf(cfg, admin), guardian: guardian && lc(guardian), guardianLabel: guardian && nameOf(cfg, guardian),
+        history: Q.byNames.all(p.address).filter((e) => ['Paused', 'Unpaused', 'AdminChanged', 'GuardianChanged'].includes(e.name)).map((e) => {
+          const a = JSON.parse(e.args);
+          const by = a.by ? nameOf(cfg, a.by) || a.by : null;
+          const text = e.name === 'Paused' ? `Paused by ${by}` : e.name === 'Unpaused' ? `Unpaused by ${by}` : e.name === 'AdminChanged' ? `Admin set to ${nameOf(cfg, a.newAdmin) || a.newAdmin}` : `Guardian set to ${nameOf(cfg, a.newGuardian) || a.newGuardian}`;
+          return { block: e.block, tx: e.tx, timestamp: e.ts, event: e.name, text };
+        }).reverse(),
+      });
+    }
+
+    const treasury = [];
+    for (const t of cfg.treasury) {
+      treasury.push({ address: t.address, label: t.label || names[t.address], kind: t.kind || null, balance: BigInt(await rpc('eth_getBalance', [t.address, 'latest'])).toString(), tokens: Q.tokens.all(t.address).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal })) });
+    }
+    const count = (s) => operations.filter((o) => o.status === s).length;
+    const body = {
+      available: true, chainId: network.chainId, symbol: network.symbol, model: cfg.model, delaySeconds: cfg.delaySeconds, now, block: Number(BigInt(latest.number)),
+      safes, guardian: cfg.guardian, timelocks, operations, votes, collecting, pausable, treasury,
+      totals: { queued: count('queued'), ready: count('ready'), executed: count('executed'), cancelled: count('cancelled'), treasury: treasury.reduce((s, t) => s + BigInt(t.balance), 0n).toString() },
+    };
+    cache = { at: Date.now(), block: latest.number, body };
+    return body;
+  }
+
+  async function apiTreasury(params) {
+    const cfg = config();
+    if (!cfg || !cfg.treasury.length) return { available: false, rows: [], total: 0 };
+    const addrs = cfg.treasury.map((t) => t.address);
+    const ph = addrs.map(() => '?').join(',');
+    const page = Math.max(1, Math.min(1000, Number(params.get('page')) || 1));
+    const size = 25;
+    const sql = `
+      SELECT 'tx' AS kind, hash AS tx, block, ts, sender, recipient, value, NULL AS token FROM txs
+        WHERE status = 1 AND value != '0' AND (sender IN (${ph}) OR recipient IN (${ph}))
+      UNION ALL SELECT 'internal', tx, block, ts, sender, recipient, value, NULL FROM internal_txs
+        WHERE value IS NOT NULL AND value != '0' AND (error IS NULL OR error = '') AND depth > 0 AND (sender IN (${ph}) OR recipient IN (${ph}))
+          AND EXISTS (SELECT 1 FROM txs p WHERE p.hash = internal_txs.tx AND p.status = 1)
+      UNION ALL SELECT 'token', tx, block, ts, sender, recipient, value, token FROM transfers
+        WHERE sender IN (${ph}) OR recipient IN (${ph})`;
+    const args = [...addrs, ...addrs, ...addrs, ...addrs, ...addrs, ...addrs];
+    const total = db.prepare(`SELECT COUNT(*) AS n FROM (${sql})`).get(...args).n;
+    const rows = db.prepare(`${sql} ORDER BY block DESC, tx LIMIT ? OFFSET ?`).all(...args, size, (page - 1) * size);
+    const tok = db.prepare('SELECT symbol, decimals FROM tokens WHERE address = ?');
+    return {
+      available: true, page, pageSize: size, total,
+      rows: rows.map((r) => {
+        const out = addrs.includes(r.sender);
+        const inn = addrs.includes(r.recipient);
+        const t = r.token ? tok.get(r.token) : null;
+        return {
+          kind: r.kind, tx: r.tx, block: r.block, timestamp: r.ts, from: r.sender, to: r.recipient, value: r.value, token: r.token,
+          symbol: r.token ? (t && t.symbol) || null : network.symbol, decimals: r.token ? (t ? t.decimals : null) : 18,
+          direction: out && inn ? 'internal' : out ? 'out' : 'in', fromLabel: nameOf(cfg, r.sender), toLabel: nameOf(cfg, r.recipient),
+        };
+      }),
+    };
+  }
+
+  return { apiGovernance, apiTreasury, labelOf, start, scan, config };
+}
+
+module.exports = { createGovernance };

@@ -1,0 +1,148 @@
+<script setup>
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import Icon from '../components/Icon.vue';
+import Addr from '../components/Addr.vue';
+import Ago from '../components/Ago.vue';
+import CopyBtn from '../components/CopyBtn.vue';
+import TokenLink from '../components/TokenLink.vue';
+import CoinMark from '../components/CoinMark.vue';
+import InternalTable from '../components/InternalTable.vue';
+import InputData from '../components/InputData.vue';
+import { BlockLink } from '../components/Links.js';
+import { StatusBadge, FinalityBadge } from '../components/Badges.js';
+import { PageHead, Kv, KvGap, Tabs, Meter, EmptyState, Loading, ErrorState } from '../components/Ui.js';
+import { api } from '../lib/api.js';
+import { useLoad } from '../lib/useLoad.js';
+import { group, gwei, pct, plain, short, units, utc } from '../lib/format.js';
+import { sym } from '../lib/store.js';
+
+const route = useRoute();
+const hash = computed(() => route.params.hash);
+const { data: t, error } = useLoad(() => api('/tx/' + encodeURIComponent(hash.value)));
+const tab = computed(() => (['logs', 'internal'].includes(route.query.tab) ? route.query.tab : 'overview'));
+const typeName = computed(() => (!t.value ? '' : t.value.type === 2 ? 'EIP-1559 (type 2)' : t.value.type === 1 ? 'EIP-2930 (type 1)' : 'Legacy (type 0)'));
+const valueMoves = computed(() => (t.value ? t.value.internals.filter((c) => BigInt(c.value) > 0n) : []));
+const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(x.tokenId, 12, 6)}` : x.tokenId != null ? `Token ID ${short(x.tokenId, 12, 6)}` : x.decimals != null ? units(x.value, x.decimals) : group(x.value));
+</script>
+
+<template>
+  <ErrorState v-if="error" :message="error" />
+  <Loading v-else-if="!t" />
+  <div v-else>
+    <PageHead :crumbs="[{ to: '/txs', label: 'Transactions' }, short(t.hash)]">
+      <h1>Transaction details <StatusBadge :status="t.status" /></h1>
+    </PageHead>
+    <div class="wrap">
+      <section class="card">
+        <Tabs :items="[{ key: 'overview', label: 'Overview' }, { key: 'logs', label: 'Logs', count: t.logs.length }, { key: 'internal', label: 'Internal txns', count: t.internals.length }]" :active="tab" />
+
+        <template v-if="tab === 'logs'">
+          <div v-if="t.logs.length" class="logs">
+            <div v-for="l in t.logs" :key="l.index" class="log">
+              <div class="idx">{{ l.index }}</div>
+              <dl>
+                <dt>Address</dt><dd><Addr :address="l.address" full /></dd>
+                <template v-if="l.decoded">
+                  <dt>Name</dt>
+                  <dd>
+                    <span class="ev">{{ l.decoded.name }} <span>({{ Object.entries(l.decoded.args).map(([k, v]) => `${v.type} ${k}`).join(', ') }})</span></span>
+                    <span v-if="l.decoded.verified" class="badge b-ok" style="margin-left:8px">from verified ABI</span>
+                  </dd>
+                </template>
+                <dt>Topics</dt>
+                <dd><div v-for="(tp, i) in l.topics" :key="i" class="topic"><b>{{ i }}</b><span>{{ tp }}</span></div></dd>
+                <template v-if="l.decoded && Object.keys(l.decoded.args).length">
+                  <dt>Decoded</dt>
+                  <dd>
+                    <div class="inner-table">
+                      <table><tbody>
+                        <tr v-for="(v, k) in l.decoded.args" :key="k">
+                          <td style="width:120px">{{ k }}</td>
+                          <td class="mono">
+                            <RouterLink v-if="v.type === 'address'" :to="`/address/${String(v.value).toLowerCase()}`">{{ v.value }}</RouterLink>
+                            <template v-else>{{ plain(v.value) }}</template>
+                          </td>
+                        </tr>
+                      </tbody></table>
+                    </div>
+                  </dd>
+                </template>
+                <dt>Data</dt><dd><pre class="code">{{ l.data }}</pre></dd>
+              </dl>
+            </div>
+          </div>
+          <EmptyState v-else title="No event logs" sub="This transaction did not emit any events." />
+        </template>
+
+        <template v-else-if="tab === 'internal'">
+          <template v-if="t.tracing || t.internals.length">
+            <div class="card-h"><span class="sub">Calls made by contracts during this transaction that moved {{ sym() }} or created contracts.</span></div>
+            <InternalTable :rows="t.internals" :show-parent="false" />
+          </template>
+          <EmptyState v-else title="Tracing is off" sub="Start the explorer on the same machine as the RPC node to trace internal transactions." />
+        </template>
+
+        <dl v-else class="kv">
+          <Kv icon="hash" label="Transaction hash"><span class="mono">{{ t.hash }}</span><CopyBtn :text="t.hash" /></Kv>
+          <Kv icon="shield" label="Status"><StatusBadge :status="t.status" /></Kv>
+          <Kv icon="cube" label="Block">
+            <template v-if="t.block != null">
+              <BlockLink :n="t.block" />
+              <span class="badge b-neutral">{{ group(t.confirmations) }} block confirmations</span>
+              <FinalityBadge :f="t.finality" />
+            </template>
+            <span v-else class="faint">Not sealed yet</span>
+          </Kv>
+          <Kv icon="clock" label="Timestamp"><template v-if="t.timestamp"><Ago :ts="t.timestamp" /> <span class="faint">({{ utc(t.timestamp) }})</span></template><template v-else>—</template></Kv>
+          <KvGap />
+          <Kv icon="user" label="From"><Addr :address="t.from" full copy /></Kv>
+          <Kv v-if="t.to" :icon="t.toIsContract ? 'file' : 'user'" :label="t.toIsContract ? 'Interacted with (to)' : 'To'">
+            <span v-if="t.toIsContract" class="badge b-neutral">Contract</span>
+            <span v-if="t.toVerified" class="badge b-ok" title="Source code verified on this explorer"><Icon name="badgeCheck" />Verified</span>
+            <Addr :address="t.to" full copy />
+          </Kv>
+          <Kv v-else icon="file" label="To"><span class="badge b-brand">Contract created</span> <Addr :address="t.contract" full copy /></Kv>
+          <Kv v-if="valueMoves.length" icon="layers" label="Internal transfers">
+            <div style="display:grid;gap:6px">
+              <div v-for="(c, i) in valueMoves.slice(0, 6)" :key="i" class="addr" style="flex-wrap:wrap">
+                <Icon name="arrowRight" class="arrow" /> Transfer <b>{{ units(c.value) }} {{ sym() }}</b> from <Addr :address="c.from" /> to <Addr :address="c.to" />
+              </div>
+              <RouterLink v-if="valueMoves.length > 6" :to="{ query: { tab: 'internal' } }">View all {{ valueMoves.length }}</RouterLink>
+            </div>
+          </Kv>
+          <Kv v-if="t.transfers.length" icon="coins" :label="`Tokens transferred (${t.transfers.length})`">
+            <div style="display:grid;gap:8px">
+              <div v-for="(x, i) in t.transfers" :key="i" class="addr" style="flex-wrap:wrap">
+                <Icon name="arrowRight" class="arrow" /> From <Addr :address="x.from" /> to <Addr :address="x.to" /> for <b>{{ amount(x) }}</b> <TokenLink :token="x" />
+              </div>
+            </div>
+          </Kv>
+          <KvGap />
+          <Kv icon="coins" label="Value"><CoinMark /> <b>{{ units(t.value, 18, 18) }}</b> {{ sym() }}</Kv>
+          <Kv icon="coins" label="Transaction fee">{{ t.fee != null ? `${units(t.fee, 18, 18)} ${sym()}` : '—' }}</Kv>
+          <Kv icon="fuel" label="Gas price">{{ gwei(t.gasPrice) }}</Kv>
+          <KvGap />
+          <Kv icon="fuel" label="Gas limit and usage">
+            <template v-if="t.gasUsed != null">
+              {{ group(t.gasLimit) }} <span class="faint">|</span> {{ group(t.gasUsed) }} <span class="faint">({{ pct(t.gasUsed, t.gasLimit) }})</span>
+              <Meter :value="(Number(t.gasUsed) / Number(t.gasLimit)) * 100" />
+            </template>
+            <template v-else>{{ group(t.gasLimit) }}</template>
+          </Kv>
+          <Kv v-if="t.maxFeePerGas" icon="coins" label="Gas fees">
+            <span class="faint">Base:</span> {{ gwei(t.baseFee) }} <span class="faint">| Max:</span> {{ gwei(t.maxFeePerGas) }} <span class="faint">| Max priority:</span> {{ gwei(t.maxPriorityFeePerGas) }}
+          </Kv>
+          <Kv v-if="t.burned != null" icon="flame" label="Burnt fees">{{ units(t.burned, 18, 18) }} {{ sym() }}</Kv>
+          <KvGap />
+          <Kv icon="info" label="Other attributes">
+            <span class="badge b-neutral">Txn type: {{ typeName }}</span>
+            <span class="badge b-neutral">Nonce: {{ t.nonce }}</span>
+            <span v-if="t.index != null" class="badge b-neutral">Position in block: {{ t.index }}</span>
+          </Kv>
+          <Kv icon="code" label="Input data"><InputData :input="t.input" :decoded="t.decodedInput" /></Kv>
+        </dl>
+      </section>
+    </div>
+  </div>
+</template>

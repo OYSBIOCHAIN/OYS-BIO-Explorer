@@ -1,0 +1,27 @@
+# OysBio Explorer. Search engines are welcome on the pages; the API is for programs with a key
+# (https://explorer.oys.bio/developers/api). Crawling for AI training is not allowed.
+User-agent: GPTBot
+User-agent: ChatGPT-User
+User-agent: OAI-SearchBot
+User-agent: CCBot
+User-agent: ClaudeBot
+User-agent: Claude-Web
+User-agent: anthropic-ai
+User-agent: Bytespider
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: Amazonbot
+User-agent: Applebot-Extended
+User-agent: meta-externalagent
+User-agent: Diffbot
+User-agent: cohere-ai
+User-agent: ImagesiftBot
+User-agent: YouBot
+User-agent: PetalBot
+Disallow: /
+
+User-agent: *
+Disallow: /api/
+Disallow: /testnet/api/
+Disallow: /vendor/
+Allow: /

@@ -1,0 +1,239 @@
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, toEventSelector, getAddress } = require('viem');
+
+const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
+const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
+const RE_HASH = /^0x[0-9a-fA-F]{64}$/;
+const MAX_PENDING_PER_SAFE = 100;
+const NONCE_AHEAD = 50;
+
+function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimit, readJson, log }) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS multisig_safes (address TEXT PRIMARY KEY, block INTEGER, tx TEXT);
+    CREATE TABLE IF NOT EXISTS multisig_proposals (
+      safe_tx_hash TEXT PRIMARY KEY, safe TEXT NOT NULL, nonce INTEGER NOT NULL, tx TEXT NOT NULL,
+      proposer TEXT NOT NULL, note TEXT, created_at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS multisig_proposals_safe ON multisig_proposals(safe, nonce);
+    CREATE TABLE IF NOT EXISTS multisig_signatures (
+      safe_tx_hash TEXT NOT NULL, owner TEXT NOT NULL, signature TEXT NOT NULL, created_at INTEGER NOT NULL,
+      PRIMARY KEY (safe_tx_hash, owner));
+  `);
+  const Q = {
+    addSafe: db.prepare('INSERT OR IGNORE INTO multisig_safes (address, block, tx) VALUES (?, ?, ?)'),
+    safes: db.prepare('SELECT address, block, tx FROM multisig_safes ORDER BY block'),
+    safe: db.prepare('SELECT address, block, tx FROM multisig_safes WHERE address = ?'),
+    proposal: db.prepare('SELECT * FROM multisig_proposals WHERE safe_tx_hash = ?'),
+    proposals: db.prepare('SELECT * FROM multisig_proposals WHERE safe = ? ORDER BY nonce DESC, created_at DESC LIMIT 200'),
+    pendingCount: db.prepare('SELECT COUNT(*) AS n FROM multisig_proposals WHERE safe = ? AND nonce >= ?'),
+    addProposal: db.prepare('INSERT OR IGNORE INTO multisig_proposals (safe_tx_hash, safe, nonce, tx, proposer, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    sigs: db.prepare('SELECT owner, signature, created_at FROM multisig_signatures WHERE safe_tx_hash = ? ORDER BY created_at'),
+    addSig: db.prepare('INSERT OR REPLACE INTO multisig_signatures (safe_tx_hash, owner, signature, created_at) VALUES (?, ?, ?, ?)'),
+    tokens: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.bal != '0' AND t.kind = 'ERC-20' ORDER BY t.symbol LIMIT 50"),
+  };
+  let core = null;
+  const C = async () => core || (core = await import(CORE));
+
+  function contracts() {
+    const r = systemContracts();
+    const c = (r && r.contracts) || {};
+    const pick = (k) => (c[k] && RE_ADDR.test(c[k].address) ? c[k] : null);
+    const e = { SafeL2: pick('SafeL2'), SafeProxyFactory: pick('SafeProxyFactory'), CompatibilityFallbackHandler: pick('CompatibilityFallbackHandler'), MultiSendCallOnly: pick('MultiSendCallOnly') };
+    return { e, ok: !!(e.SafeL2 && e.SafeProxyFactory && e.CompatibilityFallbackHandler) };
+  }
+
+  async function call(to, abi, functionName, args = []) {
+    const out = await rpc('eth_call', [{ to, data: encodeFunctionData({ abi, functionName, args }) }, 'latest']);
+    return decodeFunctionResult({ abi, functionName, data: out });
+  }
+
+  async function safeState(address) {
+    const { SAFE_ABI } = await C();
+    const { e, ok } = contracts();
+    if (!ok) throw httpError(404, `Multisig is not available on ${network.name} yet.`);
+    const code = await rpc('eth_getCode', [address, 'latest']);
+    if (!code || code === '0x') return { address, isSafe: false, reason: 'No contract at this address.' };
+    const slot0 = await rpc('eth_getStorageAt', [address, '0x0', 'latest']);
+    const singleton = '0x' + String(slot0).slice(-40);
+    if (singleton.toLowerCase() !== e.SafeL2.address.toLowerCase()) return { address, isSafe: false, reason: 'This contract is not a Safe created from the OysBio Safe contracts.' };
+    const [owners, threshold, nonce, version, balance] = await Promise.all([
+      call(address, SAFE_ABI, 'getOwners'), call(address, SAFE_ABI, 'getThreshold'), call(address, SAFE_ABI, 'nonce'),
+      call(address, SAFE_ABI, 'VERSION'), rpc('eth_getBalance', [address, 'latest']),
+    ]);
+    return { address, isSafe: true, singleton, owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold), nonce: Number(nonce), version, balance: BigInt(balance).toString() };
+  }
+
+  let scanned = null;
+  let scanning = null;
+  async function scanSafes() {
+    const { FACTORY_ABI } = await C();
+    const { e, ok } = contracts();
+    if (!ok) return;
+    const head = Number(BigInt(await rpc('eth_blockNumber')));
+    if (scanned == null) {
+      const r = systemContracts();
+      for (const g of (r && r.genesisSafes) || []) if (RE_ADDR.test(g.address || '')) Q.addSafe.run(g.address.toLowerCase(), 0, null);
+      const last = Q.safes.all().at(-1);
+      scanned = Math.max((e.SafeProxyFactory.block || 0) - 1, last ? last.block : 0);
+    }
+    const topic = toEventSelector('ProxyCreation(address,address)');
+    while (scanned < head) {
+      const to = Math.min(head, scanned + 20000);
+      const logs = await rpc('eth_getLogs', [{ address: e.SafeProxyFactory.address, topics: [topic], fromBlock: '0x' + (scanned + 1).toString(16), toBlock: '0x' + to.toString(16) }]);
+      for (const l of logs) {
+        const d = decodeEventLog({ abi: FACTORY_ABI, data: l.data, topics: l.topics });
+        Q.addSafe.run(String(d.args.proxy).toLowerCase(), Number(BigInt(l.blockNumber)), l.transactionHash);
+      }
+      scanned = to;
+    }
+  }
+  const scan = () => (scanning = scanning || scanSafes().finally(() => (scanning = null)));
+
+  const ownersCache = new Map();
+  async function safesOf(owner) {
+    await scan();
+    const { SAFE_ABI } = await C();
+    const out = [];
+    for (const s of Q.safes.all().slice(-500)) {
+      let c = ownersCache.get(s.address);
+      if (!c || Date.now() - c.at > 30000) {
+        try {
+          const [owners, threshold] = await Promise.all([call(s.address, SAFE_ABI, 'getOwners'), call(s.address, SAFE_ABI, 'getThreshold')]);
+          c = { at: Date.now(), owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold) };
+        } catch {
+          c = { at: Date.now(), owners: [], threshold: 0 };
+        }
+        ownersCache.set(s.address, c);
+      }
+      if (c.owners.includes(owner)) out.push({ address: s.address, owners: c.owners.length, threshold: c.threshold, created: s.block });
+    }
+    return out;
+  }
+
+  async function history(address, fromBlock) {
+    const { SAFE_ABI } = await C();
+    const topics = ['ExecutionSuccess(bytes32,uint256)', 'ExecutionFailure(bytes32,uint256)', 'SafeMultiSigTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes,bytes)'].map((s) => toEventSelector(s));
+    const logs = await rpc('eth_getLogs', [{ address, topics: [topics], fromBlock: '0x' + Math.max(0, fromBlock).toString(16), toBlock: 'latest' }]);
+    const byTx = new Map();
+    for (const l of logs) {
+      const d = decodeEventLog({ abi: SAFE_ABI, data: l.data, topics: l.topics });
+      const h = byTx.get(l.transactionHash) || { txHash: l.transactionHash, block: Number(BigInt(l.blockNumber)) };
+      if (d.eventName === 'SafeMultiSigTransaction') {
+        const [nonce, sender] = decodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], d.args.additionalInfo);
+        Object.assign(h, { to: d.args.to.toLowerCase(), value: d.args.value.toString(), data: d.args.data, nonce: Number(nonce), executor: sender.toLowerCase() });
+      } else {
+        h.safeTxHash = d.args.txHash;
+        h.success = d.eventName === 'ExecutionSuccess';
+      }
+      byTx.set(l.transactionHash, h);
+    }
+    return [...byTx.values()].filter((h) => h.safeTxHash).sort((a, b) => b.block - a.block);
+  }
+
+  function proposalView(p, state, done) {
+    const owners = new Set(state.owners);
+    const sigs = Q.sigs.all(p.safe_tx_hash).filter((s) => owners.has(s.owner)).map((s) => ({ owner: s.owner, signature: s.signature, at: s.created_at }));
+    const ex = done.get(p.safe_tx_hash);
+    const status = ex ? (ex.success ? 'executed' : 'failed') : p.nonce < state.nonce ? 'replaced' : sigs.length >= state.threshold ? 'ready' : 'pending';
+    return {
+      safeTxHash: p.safe_tx_hash, nonce: p.nonce, tx: JSON.parse(p.tx), proposer: p.proposer, note: p.note || '', createdAt: p.created_at,
+      signatures: sigs, confirmations: sigs.length, threshold: state.threshold, status, executedTx: ex ? ex.txHash : null,
+    };
+  }
+
+  async function apiSafe(address) {
+    if (!RE_ADDR.test(address)) throw httpError(400, 'Bad Safe address.');
+    address = address.toLowerCase();
+    const state = await safeState(address);
+    if (!state.isSafe) return state;
+    await scan();
+    const row = Q.safe.get(address);
+    const { e } = contracts();
+    const hist = await history(address, row ? row.block : e.SafeProxyFactory.block || 0);
+    const done = new Map(hist.map((h) => [h.safeTxHash, h]));
+    const proposals = Q.proposals.all(address).map((p) => proposalView(p, state, done));
+    return {
+      ...state, created: row ? { block: row.block, tx: row.tx } : null,
+      tokens: Q.tokens.all(address).map((t) => ({ address: t.token, symbol: t.symbol, decimals: t.decimals, balance: t.bal })),
+      queue: proposals.filter((p) => p.status === 'pending' || p.status === 'ready').sort((a, b) => a.nonce - b.nonce || a.createdAt - b.createdAt),
+      history: hist.map((h) => ({ ...h, proposal: proposals.find((p) => p.safeTxHash === h.safeTxHash) || null })),
+      replaced: proposals.filter((p) => p.status === 'replaced').slice(0, 20),
+    };
+  }
+
+  async function checked(safe, tx, signature) {
+    const k = await C();
+    let t;
+    try {
+      t = k.normalizeTx(tx);
+    } catch (err) {
+      throw httpError(400, err.message);
+    }
+    const state = await safeState(safe);
+    if (!state.isSafe) throw httpError(400, state.reason);
+    if (t.nonce < BigInt(state.nonce)) throw httpError(409, `Nonce ${t.nonce} is already used: the Safe is at nonce ${state.nonce}.`);
+    if (t.nonce > BigInt(state.nonce + NONCE_AHEAD)) throw httpError(400, `Nonce ${t.nonce} is too far ahead of the Safe (nonce ${state.nonce}).`);
+    const onChain = await call(safe, k.SAFE_ABI, 'getTransactionHash', [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver, t.nonce]);
+    const local = k.safeTxHash({ chainId: network.chainId, safe, tx: t });
+    if (onChain.toLowerCase() !== local.toLowerCase()) throw httpError(500, 'Safe transaction hash mismatch.');
+    let signer;
+    try {
+      signer = (await k.signerOf({ chainId: network.chainId, safe, tx: t, signature })).toLowerCase();
+    } catch (err) {
+      throw httpError(400, err.message);
+    }
+    if (!state.owners.includes(signer)) throw httpError(403, `The signature is from ${getAddress(signer)}, which is not an owner of this Safe.`);
+    return { t, state, hash: local.toLowerCase(), signer, signature: k.normalizeSignature(signature) };
+  }
+  const txJson = (t) => JSON.stringify({ to: t.to, value: t.value.toString(), data: t.data, operation: 0, nonce: t.nonce.toString() });
+
+  async function apiPropose(req) {
+    rateLimit(req, 'multisig', 120, 3600);
+    const b = await readJson(req);
+    const safe = String(b.safe || '').toLowerCase();
+    if (!RE_ADDR.test(safe)) throw httpError(400, 'Bad Safe address.');
+    const note = String(b.note || '').slice(0, 200);
+    const { t, state, hash, signer, signature } = await checked(safe, b.tx || {}, b.signature);
+    if (!Q.proposal.get(hash)) {
+      if (Q.pendingCount.get(safe, state.nonce).n >= MAX_PENDING_PER_SAFE) throw httpError(429, 'This Safe already has 100 transactions waiting. Execute or replace some first.');
+      Q.addProposal.run(hash, safe, Number(t.nonce), txJson(t), signer, note, Math.floor(Date.now() / 1000));
+      log(`Multisig: transaction ${hash.slice(0, 10)} proposed for Safe ${safe} (nonce ${t.nonce}) by ${signer}`);
+    }
+    Q.addSig.run(hash, signer, signature, Math.floor(Date.now() / 1000));
+    return { ok: true, safeTxHash: hash, signer };
+  }
+
+  async function apiSign(req) {
+    rateLimit(req, 'multisig', 120, 3600);
+    const b = await readJson(req);
+    const hash = String(b.safeTxHash || '').toLowerCase();
+    if (!RE_HASH.test(hash)) throw httpError(400, 'Bad transaction hash.');
+    const p = Q.proposal.get(hash);
+    if (!p) throw httpError(404, 'Unknown proposal.');
+    const { signer, signature } = await checked(p.safe, JSON.parse(p.tx), b.signature);
+    Q.addSig.run(hash, signer, signature, Math.floor(Date.now() / 1000));
+    log(`Multisig: ${signer} menandatangani ${hash.slice(0, 10)} (Safe ${p.safe})`);
+    return { ok: true, safeTxHash: hash, signer };
+  }
+
+  function apiInfo() {
+    const { e, ok } = contracts();
+    const view = (x) => (x ? { address: x.address.toLowerCase(), verified: !!x.verified, block: x.block ?? null, deployTx: x.deployTx || null } : null);
+    return {
+      available: ok, chainId: network.chainId, symbol: network.symbol, version: '1.4.1',
+      contracts: { SafeL2: view(e.SafeL2), SafeProxyFactory: view(e.SafeProxyFactory), CompatibilityFallbackHandler: view(e.CompatibilityFallbackHandler), MultiSendCallOnly: view(e.MultiSendCallOnly) },
+      codeMatchesCanonical: ok ? !!(e.SafeL2.codeMatchesCanonical && e.SafeProxyFactory.codeMatchesCanonical) : false,
+    };
+  }
+
+  async function apiSafes(params) {
+    const owner = String(params.get('owner') || '').toLowerCase();
+    if (!RE_ADDR.test(owner)) throw httpError(400, 'Bad owner address.');
+    if (!contracts().ok) return { safes: [] };
+    return { safes: await safesOf(owner) };
+  }
+
+  return { apiInfo, apiSafes, apiSafe, apiPropose, apiSign };
+}
+
+module.exports = { createMultisig };

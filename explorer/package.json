@@ -1,0 +1,24 @@
+{
+  "name": "oysbio-explorer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OysBio Explorer backend: indexer, REST API, contract verification, wallet sign-in",
+  "type": "commonjs",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --no-warnings server.js",
+    "build:web": "npm --prefix web run build",
+    "test": "node --test --test-force-exit test/status.test.mjs test/dbsafety.test.mjs test/supply.test.mjs test/tokenmeta.test.mjs test/verify-queue.test.mjs test/approvals.test.mjs test/privacy.test.mjs test/nftmedia.test.mjs test/mining-core.test.mjs test/mining.test.mjs test/staking.test.mjs test/studio.test.mjs test/tokenlogo.test.mjs test/faucet.test.mjs test/bridge.test.mjs test/swap-core.test.mjs test/route-core.test.mjs test/intents.test.mjs test/intents-router.test.mjs test/intents-beyond.test.mjs test/xchain.test.mjs test/smart-bridge.test.mjs test/pins.test.mjs"
+  },
+  "dependencies": {
+    "poseidon-lite": "0.3.0",
+    "solc": "0.8.38",
+    "viem": "2.57.16"
+  },
+  "overrides": {
+    "tmp": "0.2.7"
+  }
+}

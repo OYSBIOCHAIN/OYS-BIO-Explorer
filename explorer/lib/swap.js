@@ -1,0 +1,364 @@
+'use strict';
+// The OysBio DEX (Swap, Trade, Liquidity) for the explorer API: every pool the factory created with its reserves and
+// price, the trades (Swap events, indexed into the database), price candles, and one wallet's balances and pool shares.
+// Read-only: the app pages build and send every transaction from the visitor's own wallet.
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector } = require('viem');
+const { decodeAbiString, decodeDecimals } = require('./tokenmeta.js');
+
+const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'swap-core.js')).href;
+const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
+const RESCAN = 64;
+const CHUNK = 2000;
+const INFO_TTL = 4000;
+// Pools are permissionless: anyone can create one. The API reads at most this many (the first ones created).
+const MAX_PAIRS = 400;
+const SEL = { getReserves: '0x0902f1ac', totalSupply: '0x18160ddd', balanceOf: '0x70a08231', name: '0x06fdde03', symbol: '0x95d89b41', decimals: '0x313ce567' };
+const word = (h, i) => BigInt('0x' + (String(h || '0x').slice(2 + i * 64, 2 + (i + 1) * 64) || '0'));
+const INTERVALS = { 300: '5m', 900: '15m', 3600: '1h', 14400: '4h', 86400: '1d' };
+const lc = (a) => String(a || '').toLowerCase();
+// Gas cap for every read into a contract: tokens and pools can be anyone's code, and a read that burns gas on
+// purpose must not cost the node more than this (normal reads use well under 50,000).
+const CALL_GAS = '0x30d40';
+// Rows read for one chart or one day of a pool; beyond this the newest are used.
+const MAX_ROWS = 20000;
+const CANDLE_TTL = 5000;
+
+function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpError, log }) {
+  db.exec(`CREATE TABLE IF NOT EXISTS swap_events (
+             pair TEXT NOT NULL, block INTEGER NOT NULL, tx TEXT NOT NULL, log_idx INTEGER NOT NULL, ts INTEGER,
+             kind TEXT NOT NULL, sender TEXT, recipient TEXT, a0in TEXT, a1in TEXT, a0out TEXT, a1out TEXT,
+             PRIMARY KEY (tx, log_idx));
+           CREATE INDEX IF NOT EXISTS swap_events_pair ON swap_events (pair, block DESC, log_idx DESC);
+           CREATE INDEX IF NOT EXISTS swap_events_ts ON swap_events (ts);`);
+  const Q = {
+    del: db.prepare('DELETE FROM swap_events WHERE block >= ?'),
+    clear: db.prepare('DELETE FROM swap_events'),
+    ins: db.prepare('INSERT OR REPLACE INTO swap_events (pair, block, tx, log_idx, ts, kind, sender, recipient, a0in, a1in, a0out, a1out) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    recent: db.prepare("SELECT * FROM swap_events WHERE pair = ? AND kind = 'swap' ORDER BY block DESC, log_idx DESC LIMIT ?"),
+    recentAll: db.prepare("SELECT * FROM swap_events WHERE kind = 'swap' ORDER BY block DESC, log_idx DESC LIMIT ?"),
+    since: db.prepare(`SELECT * FROM (SELECT * FROM swap_events WHERE pair = ? AND kind = 'swap' AND ts >= ? ORDER BY block DESC, log_idx DESC LIMIT ${MAX_ROWS}) ORDER BY block, log_idx`),
+    lastBefore: db.prepare("SELECT * FROM swap_events WHERE pair = ? AND kind = 'swap' AND ts < ? ORDER BY block DESC, log_idx DESC LIMIT 1"),
+    count: db.prepare("SELECT COUNT(*) AS n FROM swap_events WHERE kind = 'swap'"),
+    blockTs: db.prepare('SELECT ts FROM blocks WHERE number = ?'),
+    meta: db.prepare('SELECT v FROM meta WHERE k = ?'),
+    setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
+  };
+  let K = null;
+  const core = async () => K || (K = await import(CORE));
+
+  function config() {
+    const r = systemContracts();
+    const s = r && r.swap;
+    if (!s || ![s.router, s.factory, s.woys].every((a) => RE_ADDR.test(a || ''))) return null;
+    const test = new Map(Object.values(r.testTokens || {}).filter((t) => RE_ADDR.test(t.address || '')).map((t) => [lc(t.address), t]));
+    // listed = checked by OysBio: the wrapped coin, the testnet stand-ins, and any address in swap.listed of the registry
+    const listed = new Set([lc(s.woys), ...test.keys(), ...(Array.isArray(s.listed) ? s.listed.map(lc) : [])]);
+    return { router: lc(s.router), factory: lc(s.factory), woys: lc(s.woys), deployBlock: Number(s.deployBlock) || 0, feeBps: Number(s.feeBps) || 30, registry: s, test, listed };
+  }
+  async function call(to, abi, functionName, args = []) {
+    const data = encodeFunctionData({ abi, functionName, args });
+    return decodeFunctionResult({ abi, functionName, data: await rpc('eth_call', [{ to, data, gas: CALL_GAS }, 'latest']) });
+  }
+
+  // token facts, cached for the life of the process (symbol and decimals of a deployed token never change)
+  const tokenCache = new Map();
+  async function token(address) {
+    const a = lc(address);
+    if (tokenCache.has(a)) return tokenCache.get(a);
+    const c = config();
+    const [name, symbol, decimals] = await many([[a, SEL.name], [a, SEL.symbol], [a, SEL.decimals]]);
+    const dec = decodeDecimals(decimals);
+    const t = {
+      address: a, name: decodeAbiString(name, 64) || 'Unknown token', symbol: decodeAbiString(symbol, 16) || '???',
+      decimals: dec == null || dec > 36 ? 18 : dec, wrapped: !!c && a === c.woys, test: !!c && c.test.has(a), listed: !!c && c.listed.has(a),
+    };
+    tokenCache.set(a, t);
+    return t;
+  }
+
+  // the pools: list from the factory (new ones appear without a restart), reserves refreshed on demand
+  let pairList = [];
+  let pairFactory = '';
+  async function pairs() {
+    const c = config();
+    if (!c) return [];
+    const { FACTORY_ABI, PAIR_ABI } = await core();
+    if (pairFactory !== c.factory) {
+      pairList = [];
+      pairFactory = c.factory;
+      tokenCache.clear();
+    }
+    const n = Math.min(MAX_PAIRS, Number(await call(c.factory, FACTORY_ABI, 'allPairsLength')));
+    while (pairList.length < n) {
+      const address = lc(await call(c.factory, FACTORY_ABI, 'allPairs', [BigInt(pairList.length)]));
+      const [t0, t1] = await Promise.all([call(address, PAIR_ABI, 'token0'), call(address, PAIR_ABI, 'token1')]);
+      pairList.push({ address, token0: lc(t0), token1: lc(t1) });
+    }
+    return pairList;
+  }
+
+  // Swap, Mint and Burn events of every pool into swap_events
+  let scanning = null;
+  let lastScan = 0;
+  async function scan() {
+    const c = config();
+    if (!c) return;
+    const { PAIR_ABI } = await core();
+    const events = PAIR_ABI.filter((x) => x.type === 'event');
+    const topics = events.map((e) => toEventSelector(e));
+    const head = Number(BigInt(await rpc('eth_blockNumber')));
+    const list = await pairs();
+    if (!list.length) return;
+    const key = `swap_scanned:${c.factory}`;
+    const seen = Q.meta.get(key);
+    // a new factory: the events of the previous one's pools go (one factory per network)
+    if (!seen) Q.clear.run();
+    const done = Number((seen || {}).v ?? c.deployBlock - 1);
+    const from = Math.max(c.deployBlock, done - RESCAN + 1, 0);
+    const found = [];
+    for (let a = from; a <= head; a += CHUNK) {
+      const b = Math.min(head, a + CHUNK - 1);
+      const logs = await rpc('eth_getLogs', [{ fromBlock: '0x' + a.toString(16), toBlock: '0x' + b.toString(16), address: list.map((p) => p.address), topics: [topics] }]);
+      for (const l of logs || []) {
+        let d;
+        try {
+          d = decodeEventLog({ abi: events, data: l.data, topics: l.topics });
+        } catch {
+          continue;
+        }
+        found.push({ l, d });
+      }
+    }
+    const tsOf = new Map();
+    for (const { l } of found) {
+      const n = Number(BigInt(l.blockNumber));
+      if (tsOf.has(n)) continue;
+      const row = Q.blockTs.get(n);
+      if (row && row.ts) tsOf.set(n, row.ts);
+      else {
+        const blk = await rpc('eth_getBlockByNumber', ['0x' + n.toString(16), false]);
+        tsOf.set(n, blk ? Number(BigInt(blk.timestamp)) : null);
+      }
+    }
+    db.exec('BEGIN');
+    try {
+      Q.del.run(from);
+      for (const { l, d } of found) {
+        const n = Number(BigInt(l.blockNumber));
+        const x = d.args;
+        const kind = d.eventName === 'Swap' ? 'swap' : d.eventName === 'Mint' ? 'add' : 'remove';
+        const s = (v) => (v == null ? null : v.toString());
+        Q.ins.run(lc(l.address), n, lc(l.transactionHash), Number(BigInt(l.logIndex)), tsOf.get(n) ?? null, kind, lc(x.sender), lc(x.to || ''),
+          s(x.amount0In ?? x.amount0), s(x.amount1In ?? x.amount1), s(x.amount0Out ?? null), s(x.amount1Out ?? null));
+      }
+      Q.setMeta.run(key, String(head));
+      db.exec('COMMIT');
+    } catch (e) {
+      db.exec('ROLLBACK');
+      throw e;
+    }
+  }
+  async function fresh() {
+    if (Date.now() - lastScan < INFO_TTL) return;
+    if (!scanning) {
+      scanning = scan().then(() => { lastScan = Date.now(); }).catch((e) => log && log(`swap scan: ${e.message}`)).finally(() => { scanning = null; });
+    }
+    await scanning;
+  }
+
+  // eth_call for many targets in one JSON-RPC batch (one round trip), each result raw hex or null
+  async function many(calls) {
+    const list = calls.map(([to, data]) => ['eth_call', [{ to, data, gas: CALL_GAS }, 'latest']]);
+    if (rpcBatch) return rpcBatch(list, true);
+    return Promise.all(list.map(([m, p]) => rpc(m, p).catch(() => null)));
+  }
+  // pools with token facts and reserves, in the shape swap-core expects
+  async function poolViews(ps) {
+    const res = await many(ps.flatMap((p) => [[p.address, SEL.getReserves], [p.address, SEL.totalSupply]]));
+    const out = [];
+    for (let i = 0; i < ps.length; i++) {
+      const p = ps[i];
+      const [t0, t1] = [await token(p.token0), await token(p.token1)];
+      out.push({
+        address: p.address, token0: p.token0, token1: p.token1, reserve0: word(res[2 * i], 0).toString(), reserve1: word(res[2 * i], 1).toString(), totalSupply: word(res[2 * i + 1], 0).toString(),
+        token0Symbol: t0.symbol, token1Symbol: t1.symbol, token0Decimals: t0.decimals, token1Decimals: t1.decimals,
+      });
+    }
+    return out;
+  }
+  const evRow = (r) => ({ amount0In: BigInt(r.a0in || 0), amount1In: BigInt(r.a1in || 0), amount0Out: BigInt(r.a0out || 0), amount1Out: BigInt(r.a1out || 0) });
+
+  let info = null;
+  let infoPending = null;
+  // many visitors at once share one build of the answer
+  function apiInfo() {
+    const c = config();
+    if (!c) return Promise.resolve({ enabled: false, reason: 'The DEX is not deployed on this network yet.' });
+    if (info && info.factory === c.factory && Date.now() - info.at < INFO_TTL) return Promise.resolve(info.body);
+    if (!infoPending) infoPending = buildInfo(c).finally(() => { infoPending = null; });
+    return infoPending;
+  }
+  async function buildInfo(c) {
+    await fresh();
+    const K2 = await core();
+    const list = await poolViews(await pairs());
+    const { FACTORY_ABI } = K2;
+    const feeTo = lc(await call(c.factory, FACTORY_ABI, 'feeTo').catch(() => '0x' + '0'.repeat(40)));
+    const feeOn = !/^0x0{40}$/.test(feeTo);
+    const now = Math.floor(Date.now() / 1000);
+    for (const p of list) {
+      const { baseIs0 } = K2.orient(p);
+      p.base = baseIs0 ? p.token0 : p.token1;
+      p.quote = baseIs0 ? p.token1 : p.token0;
+      p.price = K2.poolPrice(p);
+      const day = Q.since.all(p.address, now - 86400);
+      let volume = 0;
+      for (const r of day) volume += K2.tradeOf(p, evRow(r)).quote;
+      const open = Q.lastBefore.get(p.address, now - 86400) || day[0];
+      const openPrice = open ? K2.tradeOf(p, evRow(open)).price : null;
+      p.volume24h = volume;
+      p.trades24h = day.length;
+      p.change24h = openPrice ? p.price / openPrice - 1 : null;
+      // depth on the quote side, counted twice (both sides hold the same value at the pool price)
+      const qRes = Number(baseIs0 ? p.reserve1 : p.reserve0) / 10 ** (baseIs0 ? p.token1Decimals : p.token0Decimals);
+      p.liquidityQuote = qRes * 2;
+    }
+    // values in US dollars where a stable coin prices them: stable-quoted pools directly, OYS-quoted pools through the
+    // deepest OYS/stable pool; anything else stays without a dollar value
+    const stable = (sym) => /^T?(USDC|USDT|USD|DAI)$/i.test(String(sym || ''));
+    const symOf = (p, a) => (a === p.token0 ? p.token0Symbol : p.token1Symbol);
+    let oysUsd = null;
+    let oysUsdToken = null;
+    let depth = 0;
+    for (const p of list) {
+      if (p.base === c.woys && stable(symOf(p, p.quote)) && p.liquidityQuote > depth) { oysUsd = p.price; oysUsdToken = p.quote; depth = p.liquidityQuote; }
+    }
+    for (const p of list) {
+      const per = stable(symOf(p, p.quote)) ? 1 : p.quote === c.woys ? oysUsd : null;
+      p.liquidityUsd = per == null ? null : p.liquidityQuote * per;
+      p.volume24hUsd = per == null ? null : p.volume24h * per;
+      p.priceUsd = per == null ? null : p.price * per;
+      // Nothing left to trade against: only the locked minimum and the protocol's small share remain after everyone
+      // withdrew. Such pools are left out of the lists (a deposit fills them again). Measured by what the pool
+      // holds: under one cent where a dollar value is known, else under 0.001 of the coin on its coin side.
+      const coin = p.token0 === c.woys ? Number(p.reserve0) / 1e18 : p.token1 === c.woys ? Number(p.reserve1) / 1e18 : null;
+      p.empty = BigInt(p.totalSupply) <= 1000n || (p.liquidityUsd != null ? p.liquidityUsd < 0.01 : coin != null && coin < 0.001);
+    }
+    const tokens = new Map();
+    tokens.set(K2.NATIVE, { address: K2.NATIVE, name: network.name.replace(/ (Chain )?(Testnet|Mainnet)$/i, '') + ' coin', symbol: network.symbol, decimals: 18, native: true, listed: true, logo: '/brand/oys-coin.svg' });
+    const add = async (a) => {
+      const t = await token(a);
+      if (!tokens.has(t.address)) tokens.set(t.address, { ...t, logo: (logos && (await logos.get(t.address).catch(() => null))) || null });
+    };
+    // always in the list, with or without a pool: the wrapped coin and the tokens OysBio has checked
+    for (const a of c.listed) await add(a);
+    // and the tokens of every pool that has something in it (a token left in an emptied pool can still be pasted)
+    for (const p of list) if (!p.empty) { await add(p.token0); await add(p.token1); }
+    const body = {
+      enabled: true, chainId: network.chainId, symbol: network.symbol, testnet: !!network.testnet,
+      name: c.registry.name || 'OysBio DeFi', router: c.router, factory: c.factory, woys: c.woys, feeBps: c.feeBps,
+      // read from the factory: when feeTo is set, one sixth of the 0.30% fee (0.05%) is minted to it as pool tokens
+      protocolFee: feeOn ? 'on' : 'off', feeTo: feeOn ? feeTo : null, lpFeeBps: feeOn ? 25 : 30, protocolFeeBps: feeOn ? 5 : 0, maxPairs: MAX_PAIRS,
+      lp: c.registry.lp || null, engine: c.registry.engine || '', note: c.registry.note || '',
+      pairs: list, tokens: [...tokens.values()], trades: Q.count.get().n, oysUsd, oysUsdToken, updatedAt: now,
+    };
+    info = { at: Date.now(), factory: c.factory, body };
+    return body;
+  }
+
+  async function pairFrom(params) {
+    const want = lc(params.get('pair'));
+    const body = await apiInfo();
+    if (!body.enabled) throw httpError(404, body.reason);
+    const p = want ? body.pairs.find((x) => x.address === want) : body.pairs[0];
+    if (!p) throw httpError(404, 'No such pool.');
+    return p;
+  }
+  async function apiTrades(params) {
+    const K2 = await core();
+    const limit = Math.min(100, Math.max(1, Math.floor(Number(params.get('limit'))) || 50));
+    if (!params.get('pair')) {
+      const body = await apiInfo();
+      if (!body.enabled) return { trades: [] };
+      const byAddr = new Map(body.pairs.map((p) => [p.address, p]));
+      return { trades: Q.recentAll.all(limit).filter((r) => byAddr.has(r.pair)).map((r) => ({ pair: r.pair, ...shape(K2, byAddr.get(r.pair), r) })) };
+    }
+    const p = await pairFrom(params);
+    return { pair: p.address, trades: Q.recent.all(p.address, limit).map((r) => shape(K2, p, r)) };
+  }
+  function shape(K2, p, r) {
+    const t = K2.tradeOf(p, evRow(r));
+    return { tx: r.tx, block: r.block, ts: r.ts, side: t.side, base: t.base, quote: t.quote, price: t.price, trader: r.recipient || r.sender };
+  }
+  const candleCache = new Map();
+  async function apiCandles(params) {
+    const K2 = await core();
+    const p = await pairFrom(params);
+    const interval = Object.hasOwn(INTERVALS, String(params.get('interval'))) ? Number(params.get('interval')) : 3600;
+    const limit = Math.min(500, Math.max(10, Math.floor(Number(params.get('limit'))) || 120));
+    const ck = `${p.address}:${interval}:${limit}`;
+    const hit = candleCache.get(ck);
+    if (hit && Date.now() - hit.at < CANDLE_TTL) return hit.body;
+    if (candleCache.size > 500) candleCache.clear();
+    const now = Math.floor(Date.now() / 1000);
+    const start = (Math.floor(now / interval) - limit + 1) * interval;
+    const rows = Q.since.all(p.address, start);
+    const prev = Q.lastBefore.get(p.address, start);
+    let last = prev ? K2.tradeOf(p, evRow(prev)).price : null;
+    const buckets = new Map();
+    for (const r of rows) {
+      const t = K2.tradeOf(p, evRow(r));
+      if (!(t.price > 0)) continue;
+      const k = Math.floor(r.ts / interval) * interval;
+      const b = buckets.get(k) || { t: k, o: last ?? t.price, h: -Infinity, l: Infinity, c: t.price, v: 0, n: 0 };
+      b.h = Math.max(b.h, t.price, b.o);
+      b.l = Math.min(b.l, t.price, b.o);
+      b.c = t.price;
+      b.v += t.quote;
+      b.n++;
+      buckets.set(k, b);
+      last = t.price;
+    }
+    // empty intervals carry the last price forward, so the chart is continuous
+    const out = [];
+    let carry = prev ? K2.tradeOf(p, evRow(prev)).price : null;
+    for (let k = start; k <= now; k += interval) {
+      const b = buckets.get(k);
+      if (b) { out.push(b); carry = b.c; } else if (carry != null) out.push({ t: k, o: carry, h: carry, l: carry, c: carry, v: 0, n: 0 });
+    }
+    const body = { pair: p.address, interval, candles: out, price: p.price };
+    candleCache.set(ck, { at: Date.now(), body });
+    return body;
+  }
+
+  async function apiAccount(addr) {
+    if (!RE_ADDR.test(addr)) throw httpError(400, 'Bad address.');
+    const a = lc(addr);
+    const body = await apiInfo();
+    if (!body.enabled) return { enabled: false, balances: {}, positions: [] };
+    const { NATIVE } = await core();
+    const balances = {};
+    balances[NATIVE] = BigInt(await rpc('eth_getBalance', [a, 'latest'])).toString();
+    const data = SEL.balanceOf + a.slice(2).padStart(64, '0');
+    const toks = body.tokens.filter((t) => !t.native);
+    const res = await many([...toks.map((t) => [t.address, data]), ...body.pairs.map((p) => [p.address, data])]);
+    toks.forEach((t, i) => { balances[t.address] = word(res[i], 0).toString(); });
+    const positions = [];
+    body.pairs.forEach((p, i) => {
+      const lp = word(res[toks.length + i], 0);
+      if (lp === 0n) return;
+      const supply = BigInt(p.totalSupply);
+      positions.push({
+        pair: p.address, lp: lp.toString(), share: supply > 0n ? Number((lp * 1000000n) / supply) / 1e6 : 0,
+        amount0: supply > 0n ? ((lp * BigInt(p.reserve0)) / supply).toString() : '0', amount1: supply > 0n ? ((lp * BigInt(p.reserve1)) / supply).toString() : '0',
+      });
+    });
+    return { enabled: true, address: a, balances, positions };
+  }
+
+  return { apiInfo, apiTrades, apiCandles, apiAccount, config };
+}
+
+module.exports = { createSwap };

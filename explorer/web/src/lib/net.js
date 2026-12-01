@@ -1,0 +1,83 @@
+export const net = { key: '', path: '', api: '', list: [], appUrl: '', nftUrl: '', dexUrl: '', explorerUrl: '', explorerPath: '' };
+
+// Pages served on the app host (app.oys.bio) when the server has APP_URL; everything else is the explorer.
+// Verify contract, network status and governance stay on the explorer.
+export const APP_PAGES = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'multisig', 'multisend', 'mining', 'earn', 'staking', 'faucet', 'privacy', 'private', 'supply', 'create', 'docs', 'team']);
+// On the app host these are readable before a wallet is connected: the guide, the team and the bridge status.
+export const OPEN_PAGES = new Set(['docs', 'team', 'bridge']);
+export const needsWallet = (name) => APP_PAGES.has(name) && !OPEN_PAGES.has(name);
+const sameHost = (url) => {
+  try {
+    return !!url && location.host === new URL(url).host;
+  } catch {
+    return false;
+  }
+};
+export const onAppHost = () => sameHost(net.appUrl);
+// The NFT market site (nft.oys.bio, NFT_URL on the server): its own pages, served by the same build.
+export const onNftHost = () => sameHost(net.nftUrl);
+// The exchange site (dex.oys.bio, DEX_URL on the server): Trade, Swap, Bridge and Liquidity.
+export const DEX_PAGES = new Set(['trade', 'swap', 'bridge', 'liquidity']);
+export const onDexHost = () => sameHost(net.dexUrl);
+// A host that serves the tools of a network from another site (the app host, the NFT host, the DEX host): remote
+// networks live under /<key>/ there and their pages read that network's explorer API.
+export const onToolHost = () => onAppHost() || onNftHost() || onDexHost();
+
+export async function resolveNetwork() {
+  let j = {};
+  try {
+    const r = await fetch('/api/networks', { credentials: 'same-origin' });
+    if (r.ok) j = await r.json();
+  } catch {
+  }
+  net.list = j.networks || [];
+  net.appUrl = j.appUrl || '';
+  net.nftUrl = j.nftUrl || '';
+  net.dexUrl = j.dexUrl || '';
+  net.explorerUrl = j.explorerUrl || '';
+  const app = sameHost(net.appUrl) || sameHost(net.nftUrl) || sameHost(net.dexUrl);
+  // Every network's explorer, and on the app host the path its tools live under: a remote network
+  // (the testnet on another server) is served here under /<key>/ and its pages read the remote API.
+  for (const n of net.list) {
+    if (n.remote) n.explorer = n.path;
+    else n.explorer = (app ? net.explorerUrl : '') + n.path;
+    if (app && n.appPath) n.path = n.appPath;
+  }
+  const p = location.pathname;
+  const hit =
+    net.list.find((n) => n.path && n.path.startsWith('/') && (p === n.path || p.startsWith(n.path + '/'))) ||
+    net.list.find((n) => !n.path);
+  if (hit) {
+    net.key = hit.key;
+    net.path = hit.path;
+    net.api = app && hit.api ? hit.api : '';
+    if (app && hit.remote) {
+      net.explorerUrl = hit.explorer;
+      net.explorerPath = '';
+    } else net.explorerPath = hit.path;
+  }
+  return net;
+}
+
+export const apiBase = () => net.api || net.path + '/api';
+export const appBase = () => net.path + '/';
+// A page on this network's explorer (from the app host the explorer is another site).
+export const explorerHref = (p = '/') => (onToolHost() ? net.explorerUrl + net.explorerPath : net.path) + p;
+// The NFT market (on the NFT host when there is one, else this site's old market page).
+// A page of another site of this network (the NFT host, the DEX host): a remote network on this host is under /<key>/
+// there too; else the path the server's URL carries.
+const siteHref = (url, p) => {
+  const u = new URL(url);
+  const cur = net.list.find((n) => n.key === net.key);
+  const prefix = cur && cur.remote ? '/' + cur.key : '';
+  return u.origin + (prefix || u.pathname.replace(/\/$/, '')) + p;
+};
+export const nftHref = (p = '/') => (net.nftUrl ? siteHref(net.nftUrl, p) : net.path + (p === '/' ? '/market' : p));
+// The exchange (on the DEX host when there is one, else this site's own pages).
+export const dexHref = (p = '/swap') => (net.dexUrl ? siteHref(net.dexUrl, p) : net.path + p);
+// The app host (tools) for this network; from the NFT or DEX host, the same network path there.
+export const appHref = (p = '/') => {
+  if (!net.appUrl) return net.path + p;
+  const u = new URL(net.appUrl);
+  return u.origin + (onNftHost() || onDexHost() ? net.path : u.pathname.replace(/\/$/, '')) + p;
+};

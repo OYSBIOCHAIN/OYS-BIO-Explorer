@@ -1,0 +1,17 @@
+node_modules/
+dist/
+out/
+cache/
+artifacts/
+broadcast/
+results/
+/bin/
+contracts/foundry/lib/
+templates/foundry/lib/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+keys/
+nodes/

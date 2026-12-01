@@ -1,0 +1,277 @@
+<script setup>
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import Icon from '../components/Icon.vue';
+import Addr from '../components/Addr.vue';
+import Ago from '../components/Ago.vue';
+import SearchBox from '../components/SearchBox.vue';
+import AddToWallet from '../components/AddToWallet.vue';
+import { BlockLink, TxLink } from '../components/Links.js';
+import { MethodBadge } from '../components/Badges.js';
+import { EmptyState } from '../components/Ui.js';
+import { api } from '../lib/api.js';
+import { store, onBlock, onReorg, sym, chainName, isTestnet } from '../lib/store.js';
+import { areaChart, barChart } from '../lib/charts.js';
+import { burned, compact, dayLabel, group, gwei, pct, units } from '../lib/format.js';
+
+const stats = ref(null);
+const blocks = ref([]);
+const txs = ref([]);
+const charts = ref(null);
+const error = ref(null);
+const newBlocks = ref(new Set());
+const newTxs = ref(new Set());
+const flash = ref(false);
+const dailyMode = ref('chart');
+const btimeMode = ref('chart');
+const dailyEl = ref(null);
+const btimeEl = ref(null);
+const fieldEl = ref(null);
+let field = null;
+let timers = [];
+let statTimer = 0;
+
+async function loadAll() {
+  const [s, bl, tx, ch] = await Promise.all([api('/stats'), api('/blocks?limit=8'), api('/txs?limit=8'), api('/charts')]);
+  store.stats = s;
+  stats.value = s;
+  blocks.value = bl.blocks;
+  txs.value = tx.txs;
+  charts.value = ch;
+}
+
+function drawCharts() {
+  const ch = charts.value;
+  if (!ch) return;
+  if (dailyEl.value && dailyMode.value === 'chart') {
+    areaChart(dailyEl.value, ch.daily.map((d) => ({
+      label: dayLabel(d.day), value: d.count, tipLabel: dayLabel(d.day, true),
+      tipValue: `${group(d.count)} transaction${d.count === 1 ? '' : 's'}`,
+    })), { label: 'Transactions per day, last 14 days', xLabelEvery: 2 });
+  }
+  if (btimeEl.value && btimeMode.value === 'chart') {
+    barChart(btimeEl.value, ch.blocks.map((b) => ({
+      label: '#' + b.number, value: b.blockTime, tipLabel: `Block #${group(b.number)} · ${b.txCount} txn${b.txCount === 1 ? '' : 's'}`,
+      tipValue: `${b.blockTime} s`,
+    })), { label: 'Seconds between blocks, last 60 blocks', ref: { value: ch.target, label: `${ch.target} s target` }, xLabelEvery: 15 });
+  }
+}
+watch([charts, dailyMode, btimeMode], () => nextTick(drawCharts));
+
+const chartMeta = computed(() => {
+  const ch = charts.value;
+  if (!ch) return null;
+  const times = ch.blocks.map((b) => b.blockTime);
+  return {
+    total: ch.daily.reduce((s, d) => s + d.count, 0),
+    today: ch.daily[ch.daily.length - 1].count,
+    avg: times.length ? times.reduce((s, v) => s + v, 0) / times.length : 0,
+    slow: times.filter((t) => t > ch.target).length,
+    n: times.length,
+  };
+});
+
+function mark(set, key) {
+  set.value.add(key);
+  setTimeout(() => set.value.delete(key), 900);
+}
+
+onMounted(async () => {
+  try {
+    await loadAll();
+  } catch (e) {
+    error.value = e.message;
+    return;
+  }
+  await nextTick();
+  drawCharts();
+  timers.push(setInterval(async () => {
+    try {
+      charts.value = await api('/charts');
+    } catch {
+    }
+  }, 15000));
+  try {
+    // the ledger field behind the hero; a ring of light on every new block
+    const mod = await import('../lib/field3d.js');
+    if (fieldEl.value) field = mod.createField(fieldEl.value, { variant: 'forest', origin: [8, -10], fogFrom: ['--band-1', '--band-2', 0.62] });
+  } catch (e) {
+    console.warn('3D background unavailable:', e);
+  }
+});
+
+const offBlock = onBlock((b) => {
+  if (!stats.value) return;
+  if (field) field.pulse(Math.min(1, 0.55 + b.txs.length * 0.15));
+  blocks.value = [b, ...blocks.value.filter((x) => x.number < b.number)].slice(0, 8);
+  mark(newBlocks, b.hash);
+  if (b.txs.length) {
+    txs.value = [...b.txs.slice().reverse(), ...txs.value].slice(0, 8);
+    b.txs.forEach((t) => mark(newTxs, t.hash));
+  }
+  clearTimeout(statTimer);
+  statTimer = setTimeout(async () => {
+    try {
+      const st = await api('/stats');
+      store.stats = st;
+      stats.value = st;
+      flash.value = false;
+      await nextTick();
+      flash.value = true;
+    } catch {
+    }
+  }, 400);
+});
+const offReorg = onReorg(() => loadAll().catch(() => {}));
+
+onBeforeUnmount(() => {
+  offBlock();
+  offReorg();
+  timers.forEach(clearInterval);
+  clearTimeout(statTimer);
+  if (field) field.dispose();
+});
+
+const c = computed(() => (stats.value ? stats.value.consensus : null));
+</script>
+
+<template>
+  <section class="hero">
+    <!-- The logo's two linked rings, drawn as one fine line over the ledger field. -->
+    <svg class="hero-rings" viewBox="11 17 98 66" aria-hidden="true" focusable="false">
+      <defs>
+        <mask id="xr-a" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="100"><rect width="120" height="100" fill="#fff" /><path d="M 66.73 78.53 A 30 30 0 0 1 54.42 70.84" fill="none" stroke="#000" stroke-width="8" /></mask>
+        <mask id="xr-b" maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="100"><rect width="120" height="100" fill="#fff" /><path d="M 53.27 21.47 A 30 30 0 0 1 65.58 29.16" fill="none" stroke="#000" stroke-width="8" /></mask>
+      </defs>
+      <circle cx="44" cy="50" r="30" mask="url(#xr-a)" />
+      <circle cx="76" cy="50" r="30" mask="url(#xr-b)" />
+    </svg>
+    <div ref="fieldEl" class="hero-field" aria-hidden="true" />
+    <div class="wrap">
+      <div class="hero-inner">
+        <p class="eyebrow" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }} <span aria-hidden="true">·</span> Block <b>{{ store.liveBlock != null ? group(store.liveBlock) : '…' }}</b></p>
+        <h1>{{ chainName() }} <em>Explorer.</em></h1>
+        <p class="lead">The public ledger of {{ chainName() }}: every block, transaction, token and verified contract, open for anyone to read. Blocks are sealed every {{ store.stats ? store.stats.network.blockPeriod : 3 }} seconds.</p>
+        <SearchBox id="hero-q" />
+        <AddToWallet />
+        <dl class="facts">
+          <div class="fact"><dt>Chain ID</dt><dd class="num">{{ store.stats ? store.stats.network.chainId : '…' }}</dd></div>
+          <div class="fact"><dt>Native coin</dt><dd>{{ sym() }}</dd></div>
+          <div class="fact"><dt>Consensus</dt><dd>Proof of Authority</dd></div>
+          <div class="fact"><dt>Runs</dt><dd>Solidity, MetaMask, viem</dd></div>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <div v-if="error" class="wrap section"><div class="notice err"><b>{{ error }}</b><p style="margin:6px 0 0">The explorer cannot reach the chain right now. It retries on its own; reload in a moment.</p></div></div>
+  <div v-else-if="!stats" class="wrap"><div class="statbar"><div v-for="i in 6" :key="i" class="s"><div class="skeleton" style="width:60%" /><div class="skeleton" style="width:80%;height:22px;margin-top:10px" /></div></div></div>
+  <template v-else>
+    <div class="wrap">
+      <div class="statbar">
+        <div class="s">
+          <div class="s-k">Block height</div>
+          <div class="s-v" :class="{ flash }">{{ group(stats.head) }}</div>
+          <div class="s-sub">{{ stats.avgBlockTime ? `${stats.avgBlockTime.toFixed(2)} s average block time` : 'Waiting for blocks' }}</div>
+        </div>
+        <div class="s">
+          <div class="s-k">Transactions</div>
+          <div class="s-v">{{ compact(stats.txCount) }}</div>
+          <div class="s-sub">{{ group(stats.internalCount) }} internal · {{ group(stats.pending ?? 0) }} pending</div>
+        </div>
+        <div class="s">
+          <div class="s-k">Accounts</div>
+          <div class="s-v">{{ compact(stats.accountCount) }}</div>
+          <div class="s-sub">{{ group(stats.tokenCount) }} token contract{{ stats.tokenCount === 1 ? '' : 's' }}</div>
+        </div>
+        <div class="s">
+          <div class="s-k">Base fee</div>
+          <div class="s-v">{{ gwei(stats.baseFee) }}</div>
+          <div class="s-sub">per gas unit, burned</div>
+        </div>
+        <div class="s">
+          <div class="s-k">Burned</div>
+          <div class="s-v">{{ burned(stats.burnedWei) }}</div>
+          <div class="s-sub">{{ sym() }}, of <RouterLink to="/supply">{{ compact(stats.network.totalSupply) }} fixed supply</RouterLink></div>
+        </div>
+        <RouterLink class="s s-link" to="/validators">
+          <div class="s-k">Validators</div>
+          <div class="s-v">
+            <template v-if="c && c.validators">{{ c.active }}<small> / {{ c.validators }} online</small></template>
+            <template v-else>{{ stats.signers ? stats.signers.length : '—' }}</template>
+          </div>
+          <div class="s-sub" :class="{ warn: c && c.mode === 'fallback' }">{{ c && c.mode === 'fallback' ? 'Fallback mode, slower blocks' : 'Proof of Authority' }}</div>
+        </RouterLink>
+      </div>
+
+      <div v-if="charts && chartMeta" class="grid2 section">
+        <section class="card">
+          <div class="card-h">
+            <h2>Daily transactions</h2>
+            <div class="seg">
+              <button type="button" :class="{ on: dailyMode === 'chart' }" @click="dailyMode = 'chart'">Chart</button>
+              <button type="button" :class="{ on: dailyMode === 'table' }" @click="dailyMode = 'table'">Table</button>
+            </div>
+          </div>
+          <div class="chart-meta"><div><b>{{ group(chartMeta.total) }}</b>last 14 days</div><div><b>{{ group(chartMeta.today) }}</b>today, UTC</div></div>
+          <div v-show="dailyMode === 'chart'" ref="dailyEl" />
+          <div v-if="dailyMode === 'table'" class="chart-table">
+            <table>
+              <thead><tr><th>Date (UTC)</th><th class="r">Transactions</th></tr></thead>
+              <tbody><tr v-for="d in [...charts.daily].reverse()" :key="d.day"><td>{{ dayLabel(d.day, true) }}</td><td class="r">{{ group(d.count) }}</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="card">
+          <div class="card-h">
+            <h2>Block time</h2>
+            <div class="seg">
+              <button type="button" :class="{ on: btimeMode === 'chart' }" @click="btimeMode = 'chart'">Chart</button>
+              <button type="button" :class="{ on: btimeMode === 'table' }" @click="btimeMode = 'table'">Table</button>
+            </div>
+          </div>
+          <div class="chart-meta"><div><b>{{ chartMeta.avg.toFixed(2) }} s</b>average, last {{ chartMeta.n }} blocks</div><div><b>{{ chartMeta.slow }}</b>slower than the {{ charts.target }} s target</div></div>
+          <div v-show="btimeMode === 'chart'" ref="btimeEl" />
+          <div v-if="btimeMode === 'table'" class="chart-table">
+            <table>
+              <thead><tr><th>Block</th><th class="r">Block time</th><th class="r">Txns</th></tr></thead>
+              <tbody><tr v-for="b in [...charts.blocks].reverse()" :key="b.number"><td><BlockLink :n="b.number" /></td><td class="r">{{ b.blockTime }} s</td><td class="r">{{ b.txCount }}</td></tr></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid2 section">
+        <section class="card">
+          <div class="card-h"><h2>Latest blocks</h2><span class="sub">Updates live</span></div>
+          <TransitionGroup tag="ul" class="feed" name="feed">
+            <li v-for="b in blocks" :key="b.hash" :class="{ new: newBlocks.has(b.hash) }">
+              <div class="main">
+                <div class="t1"><BlockLink :n="b.number" /><span class="faint" style="font-size:12.5px"><Ago :ts="b.timestamp" /></span></div>
+                <div class="t2">Sealed by <Addr :address="b.signer" /></div>
+              </div>
+              <div class="end">
+                <span class="end-v">{{ b.txCount }} txn{{ b.txCount === 1 ? '' : 's' }}</span>
+                <span class="faint" style="font-size:12px">{{ pct(b.gasUsed, b.gasLimit, 2) }} gas</span>
+              </div>
+            </li>
+          </TransitionGroup>
+          <div class="card-f"><RouterLink to="/blocks">View all blocks</RouterLink></div>
+        </section>
+        <section class="card">
+          <div class="card-h"><h2>Latest transactions</h2><span class="sub">{{ group(stats.txCount) }} total</span></div>
+          <ul v-if="txs.length" class="feed">
+            <li v-for="t in txs" :key="t.hash" :class="{ new: newTxs.has(t.hash) }">
+              <div class="main">
+                <div class="t1"><TxLink :hash="t.hash" /><span class="faint" style="font-size:12.5px"><Ago :ts="t.timestamp" /></span></div>
+                <div class="t2"><Addr :address="t.from" /> <Icon name="arrowRight" class="arrow" /> <Addr v-if="t.to" :address="t.to" /><span v-else class="faint">New contract</span></div>
+              </div>
+              <div class="end"><span class="end-v">{{ units(t.value, 18, 4) }} {{ sym() }}</span><MethodBadge :tx="t" /></div>
+            </li>
+          </ul>
+          <EmptyState v-else title="No transactions yet" :sub="`Send ${sym()} from any wallet and it shows up here within a block.`" />
+          <div class="card-f"><RouterLink to="/txs">View all transactions</RouterLink></div>
+        </section>
+      </div>
+    </div>
+  </template>
+</template>

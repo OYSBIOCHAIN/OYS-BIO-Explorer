@@ -1,0 +1,110 @@
+{
+  "name": "OysBio Chain Testnet",
+  "chainId": 69798,
+  "symbol": "tOYS",
+  "testnet": true,
+  "blockPeriodSeconds": 3,
+  "epoch": 30000,
+  "fallbackDelaySeconds": 6,
+  "extraSigners": [],
+  "gasLimit": 30000000,
+  "totalSupply": 100000000,
+  "ports": {
+    "p2p": 31303,
+    "rpcP2p": 31304,
+    "http": 9545,
+    "ws": 9546,
+    "authrpc": 9551,
+    "explorer": 4001
+  },
+  "allocations": [
+    {
+      "key": "ecosystem",
+      "label": "Ecosystem incentives",
+      "percent": 30,
+      "address": "0x7f0Ef8Ac264687b72001a09c53bCcd7b083c2f40",
+      "schedule": {
+        "months": [
+          1,
+          48
+        ],
+        "offsetDays": 0
+      }
+    },
+    {
+      "key": "treasury",
+      "label": "Treasury and core development",
+      "percent": 20,
+      "address": "0xE32B2217E513f18156F9E808EFE113D817C3f7Ff",
+      "schedule": {
+        "months": [
+          1,
+          36
+        ],
+        "offsetDays": 2
+      }
+    },
+    {
+      "key": "team",
+      "label": "Team and advisors",
+      "percent": 15,
+      "address": "0xf01d1231927011C193301aF78da0546009B835B7",
+      "schedule": {
+        "months": [
+          7,
+          30
+        ],
+        "offsetDays": 19
+      }
+    },
+    {
+      "key": "private",
+      "label": "Private allocation",
+      "percent": 15,
+      "address": "0xeDd810af3e143f8f8226220BE02B5Ee946D06FF8",
+      "schedule": {
+        "months": [
+          4,
+          15
+        ],
+        "offsetDays": 4
+      }
+    },
+    {
+      "key": "liquidity",
+      "label": "Liquidity and market operations",
+      "percent": 10,
+      "address": "0x1aD81FdF1C10dCF67D1EB8C3c49Ac114fE3DC490",
+      "schedule": {
+        "atLaunchPercent": 100
+      }
+    },
+    {
+      "key": "public",
+      "label": "Public sale",
+      "percent": 5,
+      "schedule": {
+        "months": [
+          1,
+          6
+        ],
+        "offsetDays": 9,
+        "atLaunchPercent": 25
+      },
+      "address": "0xF635fD72EE865e881026f7322FFE2d8113f01773"
+    },
+    {
+      "key": "airdrop",
+      "label": "Early user airdrop",
+      "percent": 5,
+      "schedule": {
+        "months": [
+          1,
+          12
+        ],
+        "offsetDays": 14
+      },
+      "address": "0x4Cfd1BF01b0E0e4A415AFE1b8409a3B96Fc14f47"
+    }
+  ]
+}

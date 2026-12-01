@@ -1,0 +1,107 @@
+/* Stake & earn, validator staking and mining: the pieces the three program pages share.
+   The term cards themselves live in components/TermPicker.vue. */
+.pg-wrap { display: grid; gap: 20px; }
+.pg-wrap > * { min-width: 0; }
+
+/* A card that leads with a choice: heading, short line, the picker, then a summary of the choice. */
+.pg-pick { display: grid; gap: 24px; padding: 30px; }
+.pg-pick > * { min-width: 0; }
+.pg-pick-h { display: flex; justify-content: space-between; align-items: flex-end; gap: 14px 28px; flex-wrap: wrap; }
+.pg-pick-h > div { min-width: 0; }
+.pg-pick-h h2 { margin: 0 0 6px; font: 600 26px/1.12 var(--display); letter-spacing: -0.04em; text-wrap: balance; }
+.pg-pick-h p { margin: 0; max-width: 64ch; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+.pg-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font: 600 12.5px/1.3 var(--font); }
+.pg-chip i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--leaf); box-shadow: 0 0 0 3px var(--leaf-soft); }
+
+/* Figures for the chosen term, under the picker. */
+.pg-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 28px; padding-top: 22px; border-top: 1px solid var(--border); }
+.pg-sum > div { display: grid; align-content: start; gap: 5px; min-width: 0; }
+.pg-sum span { color: var(--text-3); font: 600 12.5px var(--font); }
+.pg-sum b { font: 600 23px/1.15 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pg-sum b i { font: 500 13px var(--font); font-style: normal; letter-spacing: -0.01em; color: var(--text-3); }
+
+/* Stat line: one card, cells split by hairlines (each cell draws its own left and top line). */
+.pg-stats { --cols: 4; display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); overflow: hidden; }
+.pg-stats.six { --cols: 3; }
+.pg-stat { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 20px 22px 22px; box-shadow: -1px 0 0 var(--border), 0 -1px 0 var(--border); }
+.pg-stat > span { color: var(--text-2); font: 600 13px var(--font); letter-spacing: -0.005em; }
+.pg-stat > b { font: 600 25px/1.12 var(--display); letter-spacing: -0.045em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pg-stat > b i { margin-left: 1px; font: 500 13.5px var(--font); font-style: normal; letter-spacing: -0.01em; color: var(--text-3); }
+.pg-stat > small { color: var(--text-3); font-size: 12.5px; line-height: 1.4; }
+.pg-meter { display: block; height: 4px; margin: 4px 0 2px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.pg-meter i { display: block; height: 100%; min-width: 3px; border-radius: 4px; background: linear-gradient(90deg, var(--teal), var(--leaf)); transition: width .4s ease; }
+
+/* Compact term chips inside a form. */
+.pg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pg-chips button { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 600 13.5px var(--font); letter-spacing: -0.01em; cursor: pointer; transition: background-color .15s, border-color .15s, color .15s; }
+.pg-chips button b { font-weight: 600; color: var(--brand); }
+.pg-chips button:hover { border-color: var(--brand); }
+.pg-chips button.on { background: var(--chip-on); border-color: var(--chip-on); color: var(--chip-on-fg); }
+.pg-chips button.on b { color: inherit; }
+
+/* A large amount field with the coin symbol inside. */
+.pg-amount { display: flex; align-items: center; gap: 8px; height: 60px; padding: 0 20px 0 6px; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+.pg-amount:focus-within { border-color: var(--teal); box-shadow: 0 0 0 4px rgba(43, 179, 154, .16); }
+.pg-amount input { flex: 1 1 auto; min-width: 0; height: 100%; padding: 0 14px; border: 0; border-radius: 14px; background: transparent; color: var(--text); font: 600 26px var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.pg-amount input:focus, .pg-amount input:focus-visible { border: 0; box-shadow: none; outline: none; }
+.pg-amount input::-webkit-outer-spin-button, .pg-amount input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.pg-amount input::placeholder { color: var(--text-3); opacity: .6; }
+.pg-amount em { flex: none; color: var(--text-3); font: 600 15px var(--font); font-style: normal; letter-spacing: -0.01em; }
+
+.pg-cta { height: 52px; padding: 0 26px; font-size: 15px; justify-content: center; }
+.pg-cta[disabled] { cursor: not-allowed; }
+.pg-link { padding: 0; border: 0; background: none; color: var(--brand); font: 600 12.5px var(--font); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.pg-msg { margin: 0; padding: 10px 14px; border-radius: 14px; background: var(--surface-2); color: var(--text-2); font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+
+/* Card heading row used by the lists. */
+.pg-h { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 18px; flex-wrap: wrap; padding: 22px 26px 18px; }
+.pg-h h2 { margin: 0; display: flex; align-items: center; gap: 10px; font: 600 20px/1.2 var(--display); letter-spacing: -0.035em; }
+.pg-h h2 .icon { width: 19px; height: 19px; color: var(--teal); }
+.pg-h .sub { color: var(--text-3); font-size: 13px; }
+
+/* "How it works" and rules. */
+.pg-help { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 44px; padding: 30px; }
+.pg-help h3 { margin: 0 0 14px; font: 600 17px var(--display); letter-spacing: -0.03em; }
+.pg-help ol, .pg-help ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.pg-help ol { counter-reset: pg; }
+.pg-help ol li { position: relative; padding-left: 40px; counter-increment: pg; }
+.pg-help ol li::before { content: counter(pg); position: absolute; left: 0; top: -1px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--chip-on); color: var(--chip-on-fg); font: 700 12.5px/1 var(--font); }
+.pg-help ul li { position: relative; padding-left: 20px; }
+.pg-help ul li::before { content: ""; position: absolute; left: 3px; top: .62em; width: 6px; height: 6px; border-radius: 50%; background: var(--leaf); }
+.pg-help b { color: var(--text); font-weight: 600; }
+.pg-help code { font-size: 12.5px; }
+.pg-foot { grid-column: 1 / -1; margin: 0; padding-top: 18px; border-top: 1px solid var(--border); color: var(--text-3); font-size: 13px; line-height: 1.6; }
+
+/* A program that is not running here. */
+.pg-na { display: flex; gap: 18px; align-items: flex-start; padding: 30px; }
+.pg-na > .icon { flex: none; width: 46px; height: 46px; padding: 12px; border-radius: 14px; background: var(--surface-2); color: var(--brand); }
+.pg-na h3 { margin: 0 0 8px; font: 600 20px/1.2 var(--display); letter-spacing: -0.035em; }
+.pg-na p { margin: 0 0 16px; max-width: 64ch; color: var(--text-2); line-height: 1.6; }
+
+.pg-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font: 600 12px var(--font); white-space: nowrap; }
+.pg-badge.ok { background: var(--ok-soft); color: var(--ok); }
+.pg-badge.warn { background: var(--warn-soft); color: var(--warn); }
+.pg-badge.bad { background: var(--bad-soft); color: var(--bad); }
+.pg-badge.info { background: var(--brand-soft); color: var(--brand); }
+
+@media (max-width: 900px) {
+  .pg-stats, .pg-stats.six { --cols: 2; }
+  .pg-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pg-help { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
+  .pg-pick, .pg-help, .pg-na { padding: 22px 18px; }
+  .pg-pick { gap: 20px; }
+  .pg-pick-h h2 { font-size: 22px; }
+  .pg-h { padding: 18px 18px 14px; }
+  .pg-stat { padding: 16px 18px 18px; }
+  .pg-stat > b { font-size: 21px; }
+  .pg-sum b { font-size: 20px; }
+  .pg-na { flex-direction: column; gap: 14px; }
+}
+@media (max-width: 400px) {
+  .pg-stat > b { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-meter i { transition: none; }
+}
