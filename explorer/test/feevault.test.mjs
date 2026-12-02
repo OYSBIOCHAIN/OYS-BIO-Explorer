@@ -7,9 +7,9 @@ const { feeVaultOf, paysVault, burnedWei } = require('../lib/feevault.js');
 const testnet = require('../../chain/testnet/network.json');
 const mainnet = require('../../chain/mainnet/network.json');
 
-test('network.json: the testnet has the fee vault, the mainnet does not', () => {
+test('network.json: both networks have their fee vault', () => {
   assert.deepEqual(feeVaultOf(testnet), { block: 289000, address: '0xe6063c83766d29dc35956c3389674b00a92c64ea' });
-  assert.equal(feeVaultOf(mainnet), null);
+  assert.deepEqual(feeVaultOf(mainnet), { block: 184000, address: '0x842f1b0b10b44e374d8a80dd9fac17542908794c' });
 });
 
 test('burned before the fee vault block, nothing from it on', () => {
