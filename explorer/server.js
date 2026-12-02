@@ -9,6 +9,7 @@ const { createAuth } = require('./lib/auth.js');
 const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
 const { createFaucet } = require('./lib/faucet.js');
+const { crossOriginFor, parseFaucetOrigin } = require('./lib/cross-origin.js');
 const { createStatus, commonAncestor } = require('./lib/status.js');
 const { createGovernance } = require('./lib/governance.js');
 const { createSupply } = require('./lib/supply.js');
@@ -138,8 +139,17 @@ if (DEX_URL && (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?(\/[a-z0-9-]+)?$/i.test(DEX_
 const DEX_HOST = DEX_URL ? new URL(DEX_URL).host.toLowerCase() : '';
 const DEX_ORIGIN = DEX_URL ? new URL(DEX_URL).origin : '';
 const DEX_PAGE = /^\/(trade|swap|bridge|liquidity)\/?$/;
-// origins of the tool sites whose pages call this explorer's API from the browser (POST with CORS)
-const CROSS_ORIGINS = new Set([APP_ORIGIN, DEX_ORIGIN].filter(Boolean));
+// origins of the tool sites whose pages call this explorer's API from the browser (POST with CORS): the app host and
+// the DEX host for every POST but sign-in, the testnet faucet site (FAUCET_ORIGIN, e.g. https://faucet.oys.bio) for
+// POST /api/faucet only (lib/cross-origin.js).
+let FAUCET_ORIGIN = '';
+try {
+  FAUCET_ORIGIN = parseFaucetOrigin(process.env.FAUCET_ORIGIN);
+} catch (e) {
+  console.error(e.message);
+  process.exit(2);
+}
+const crossAppPost = crossOriginFor({ origins: [APP_ORIGIN, DEX_ORIGIN], faucetOrigin: FAUCET_ORIGIN });
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MAX_BODY = 10 * 1024 * 1024;
 // quotes, deposit reports and relayed withdrawals are a few kilobytes at most
@@ -2265,13 +2275,8 @@ const networksView = () => ({
 // chains, which OysBio Wallet asks for from its own extension page (30 November 2026, the bridge inside the wallet).
 // The answer is NEAR Intents' signed quote, which the asker checks itself; the rate limit of the endpoint still applies.
 const OPEN_POST = new Set(['/xchain/quote']);
-// A POST from the app host or the DEX host of another server: the origin to answer with (CORS), else ''.
-function crossAppPost(req, p) {
-  const origin = String(req.headers.origin || '');
-  if (!origin || !CROSS_ORIGINS.has(origin) || String(p).startsWith('/auth')) return '';
-  const host = String(req.headers.host || '').toLowerCase();
-  return host === new URL(origin).host.toLowerCase() ? '' : origin;
-}
+// crossAppPost(req, p): a POST from the app host, the DEX host or the faucet site on another origin: the origin to
+// answer with (CORS), else '' (defined above, from lib/cross-origin.js).
 function redirect(res, to) {
   res.writeHead(302, { location: '/' + to.replace(/^\/+/, ''), 'cache-control': 'no-store', ...SECURITY_HEADERS });
   res.end();
