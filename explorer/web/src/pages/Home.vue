@@ -9,12 +9,16 @@ import { BlockLink, TxLink } from '../components/Links.js';
 import { MethodBadge } from '../components/Badges.js';
 import { EmptyState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
-import { store, onBlock, onReorg, sym, chainName, isTestnet } from '../lib/store.js';
+import { store, onBlock, onReorg, sym, chainName, isTestnet, labelOf } from '../lib/store.js';
 import { areaChart, barChart } from '../lib/charts.js';
 import { burned, compact, dayLabel, group, gwei, pct, units } from '../lib/format.js';
 
+const TAPE = 24;
 const stats = ref(null);
 const blocks = ref([]);
+// The live seal panel in the hero: the newest blocks as a tape (oldest on the left), who sealed the latest one and
+// who is in turn next. Clique hands block n to signers[n % count], signers sorted by address.
+const tape = ref([]);
 const txs = ref([]);
 const charts = ref(null);
 const error = ref(null);
@@ -31,10 +35,11 @@ let timers = [];
 let statTimer = 0;
 
 async function loadAll() {
-  const [s, bl, tx, ch] = await Promise.all([api('/stats'), api('/blocks?limit=8'), api('/txs?limit=8'), api('/charts')]);
+  const [s, bl, tx, ch] = await Promise.all([api('/stats'), api(`/blocks?limit=${TAPE}`), api('/txs?limit=8'), api('/charts')]);
   store.stats = s;
   stats.value = s;
-  blocks.value = bl.blocks;
+  tape.value = bl.blocks.slice(0, TAPE);
+  blocks.value = bl.blocks.slice(0, 8);
   txs.value = tx.txs;
   charts.value = ch;
 }
@@ -103,6 +108,7 @@ const offBlock = onBlock((b) => {
   if (!stats.value) return;
   if (field) field.pulse(Math.min(1, 0.55 + b.txs.length * 0.15));
   blocks.value = [b, ...blocks.value.filter((x) => x.number < b.number)].slice(0, 8);
+  tape.value = [{ ...b, txCount: b.txCount ?? b.txs.length }, ...tape.value.filter((x) => x.number < b.number)].slice(0, TAPE);
   mark(newBlocks, b.hash);
   if (b.txs.length) {
     txs.value = [...b.txs.slice().reverse(), ...txs.value].slice(0, 8);
@@ -132,6 +138,22 @@ onBeforeUnmount(() => {
 });
 
 const c = computed(() => (stats.value ? stats.value.consensus : null));
+
+const head = computed(() => tape.value[0] || null);
+const period = computed(() => (store.stats ? store.stats.network.blockPeriod : 3));
+const safeHead = computed(() => (c.value ? c.value.safeHead : null));
+const tapeAsc = computed(() => [...tape.value].reverse());
+const signers = computed(() => (stats.value && stats.value.signers ? [...stats.value.signers].map((a) => a.toLowerCase()).sort() : []));
+const nextSigner = computed(() => (head.value && signers.value.length ? signers.value[(head.value.number + 1) % signers.value.length] : null));
+const validators = computed(() => {
+  const online = new Set(((c.value && c.value.activeSigners) || []).map((a) => a.toLowerCase()));
+  return signers.value
+    .map((a) => ({ address: a, label: labelOf(a) || `${a.slice(0, 6)}…${a.slice(-4)}`, online: online.has(a) }))
+    .sort((x, y) => x.label.localeCompare(y.label, 'en', { numeric: true }));
+});
+const signerName = (a) => (a ? labelOf(a.toLowerCase()) || `${a.slice(0, 6)}…${a.slice(-4)}` : '');
+// Taller tiles for blocks that carry transactions; an empty block is a low tile.
+const tileH = (b) => (b.txCount ? Math.min(1, 0.62 + Math.log2(b.txCount + 1) * 0.12) : 0.42).toFixed(2);
 </script>
 
 <template>
@@ -146,20 +168,58 @@ const c = computed(() => (stats.value ? stats.value.consensus : null));
       <circle cx="76" cy="50" r="30" mask="url(#xr-b)" />
     </svg>
     <div ref="fieldEl" class="hero-field" aria-hidden="true" />
-    <div class="wrap">
+    <div class="wrap hero-grid">
       <div class="hero-inner">
-        <p class="eyebrow" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }} <span aria-hidden="true">·</span> Block <b>{{ store.liveBlock != null ? group(store.liveBlock) : '…' }}</b></p>
+        <p class="eyebrow" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }} <span aria-hidden="true">·</span> Chain ID <b>{{ store.stats ? store.stats.network.chainId : '…' }}</b></p>
         <h1>{{ chainName() }} <em>Explorer.</em></h1>
-        <p class="lead">The public ledger of {{ chainName() }}: every block, transaction, token and verified contract, open for anyone to read. Blocks are sealed every {{ store.stats ? store.stats.network.blockPeriod : 3 }} seconds.</p>
-        <SearchBox id="hero-q" />
+        <p class="lead">Every block, transaction, token and verified contract on {{ chainName() }}, open for anyone to read.</p>
+        <SearchBox id="hero-q" hint="Address, ENS name, tx hash, block or token" short="Address, tx hash or block" />
         <AddToWallet />
-        <dl class="facts">
-          <div class="fact"><dt>Chain ID</dt><dd class="num">{{ store.stats ? store.stats.network.chainId : '…' }}</dd></div>
-          <div class="fact"><dt>Native coin</dt><dd>{{ sym() }}</dd></div>
-          <div class="fact"><dt>Consensus</dt><dd>Proof of Authority</dd></div>
-          <div class="fact"><dt>Runs</dt><dd>Solidity, MetaMask, viem</dd></div>
-        </dl>
       </div>
+
+      <aside class="seal" :class="{ test: isTestnet() }" aria-label="The chain right now" data-test="live-seal">
+        <div class="seal-top">
+          <span class="seal-k"><i />Latest block</span>
+          <span class="seal-k soft">A new block every {{ period }} s</span>
+        </div>
+        <RouterLink v-if="head" class="seal-num" :to="`/block/${head.number}`">{{ group(head.number) }}</RouterLink>
+        <div v-else class="seal-num" aria-hidden="true"><span class="seal-ph" /></div>
+        <p class="seal-by">
+          <template v-if="head">Sealed by <b>{{ signerName(head.signer) }}</b> <span aria-hidden="true">·</span> {{ head.txCount }} txn{{ head.txCount === 1 ? '' : 's' }} <span aria-hidden="true">·</span> <Ago :ts="head.timestamp" /></template>
+          <template v-else>Reading the chain…</template>
+        </p>
+        <div class="seal-bar" aria-hidden="true"><i v-if="head" :key="head.number" :style="{ animationDuration: period + 's' }" /></div>
+
+        <div class="seal-sec">
+          <div class="seal-h">
+            <span>Last {{ tape.length || TAPE }} blocks</span>
+            <span class="seal-legend"><i class="lg-safe" />Safe<i class="lg-wait" />Becoming safe</span>
+          </div>
+          <ol v-if="!tape.length" class="tape" aria-hidden="true"><li v-for="i in TAPE" :key="i" class="ghost" /></ol>
+          <ol v-else class="tape">
+            <li v-for="b in tapeAsc" :key="b.hash" :class="{ newest: head && b.number === head.number, safe: safeHead != null && b.number <= safeHead }" :style="{ '--h': tileH(b) }">
+              <RouterLink :to="`/block/${b.number}`" :aria-label="`Block ${group(b.number)}, ${b.txCount} transactions, sealed by ${signerName(b.signer)}`" :title="`#${group(b.number)} · ${b.txCount} txn${b.txCount === 1 ? '' : 's'} · ${signerName(b.signer)}`" />
+            </li>
+          </ol>
+        </div>
+
+        <div class="seal-sec">
+          <div class="seal-h">
+            <span>Validators</span>
+            <RouterLink to="/validators">{{ c ? `${c.active} of ${c.validators} online` : '…' }}</RouterLink>
+          </div>
+          <ul v-if="!validators.length" class="vals" aria-hidden="true">
+            <li v-for="i in 3" :key="i" class="ghost"><span class="v-dot" /><span class="v-name"><span class="seal-ph" /></span><span class="v-tag"><span class="seal-ph" /></span></li>
+          </ul>
+          <ul v-else class="vals">
+            <li v-for="v in validators" :key="v.address" :class="{ sealed: head && v.address === head.signer.toLowerCase(), next: v.address === nextSigner, off: !v.online }">
+              <span class="v-dot" aria-hidden="true" />
+              <span class="v-name">{{ v.label }}</span>
+              <span class="v-tag">{{ head && v.address === head.signer.toLowerCase() ? 'sealed it' : v.address === nextSigner ? 'next in turn' : v.online ? 'online' : 'offline' }}</span>
+            </li>
+          </ul>
+        </div>
+      </aside>
     </div>
   </section>
 

@@ -58,7 +58,8 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
     <div class="atw-row">
       <button class="btn atw-main" type="button" :disabled="busy || !n" :aria-expanded="wallets.length > 1 ? picker : undefined" @click="onAdd">
         <img src="/brand/oys-coin.svg" alt="" width="18" height="18" />
-        <span>{{ busy ? 'Check your wallet…' : `Add ${chainName()} to wallet` }}</span>
+        <span v-if="busy">Check your wallet…</span>
+        <span v-else>Add <span class="atw-name">{{ chainName() + ' ' }}</span>to wallet</span>
       </button>
       <button class="btn atw-ghost" type="button" :aria-expanded="details" @click="details = !details">
         Network details<Icon name="chevD" :class="{ flip: details }" />
