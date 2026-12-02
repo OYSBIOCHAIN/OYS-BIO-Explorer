@@ -8,6 +8,12 @@
   "fallbackDelaySeconds": 6,
   "extraSigners": [],
   "gasLimit": 30000000,
+  "feeVault": {
+    "block": 289000,
+    "address": "0xe6063c83766d29dc35956c3389674b00a92c64ea",
+    "contract": "OysBioFeeVault 1.0.0",
+    "note": "From this block all gas fees (base fee and tip) go to this contract; only its owner can withdraw. Node release 189c46e."
+  },
   "totalSupply": 100000000,
   "ports": {
     "p2p": 31303,

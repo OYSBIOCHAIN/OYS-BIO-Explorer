@@ -8,14 +8,14 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { group, gwei, pct, units } from '../lib/format.js';
-import { store, sym } from '../lib/store.js';
+import { store, sym, feeVaultAt } from '../lib/store.js';
 
 const { data: d, error } = useLoad((route) =>
   api('/blocks?limit=25' + (route.query.before ? '&before=' + Number(route.query.before) : ''))
 );
 const first = computed(() => d.value && d.value.blocks[0]);
 const last = computed(() => d.value && d.value.blocks[d.value.blocks.length - 1]);
-const burnt = (b) => (BigInt(b.baseFee || 0) * BigInt(b.gasUsed)).toString();
+const burnt = (b) => (feeVaultAt(b.number) ? '0' : (BigInt(b.baseFee || 0) * BigInt(b.gasUsed)).toString());
 </script>
 
 <template>

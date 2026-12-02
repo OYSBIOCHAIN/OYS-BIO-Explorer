@@ -15,7 +15,7 @@ import { PageHead, Kv, KvGap, Tabs, Meter, EmptyState, Loading, ErrorState } fro
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { group, gwei, pct, plain, short, units, utc } from '../lib/format.js';
-import { sym } from '../lib/store.js';
+import { sym, feeVaultAt } from '../lib/store.js';
 
 const route = useRoute();
 const hash = computed(() => route.params.hash);
@@ -133,7 +133,8 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
           <Kv v-if="t.maxFeePerGas" icon="coins" label="Gas fees">
             <span class="faint">Base:</span> {{ gwei(t.baseFee) }} <span class="faint">| Max:</span> {{ gwei(t.maxFeePerGas) }} <span class="faint">| Max priority:</span> {{ gwei(t.maxPriorityFeePerGas) }}
           </Kv>
-          <Kv v-if="t.burned != null" icon="flame" label="Burnt fees">{{ units(t.burned, 18, 18) }} {{ sym() }}</Kv>
+          <Kv v-if="t.toFeeVault != null" icon="wallet" label="To the fee vault">{{ units(t.toFeeVault, 18, 18) }} {{ sym() }} <Addr v-if="feeVaultAt(t.block)" :address="feeVaultAt(t.block).address" /></Kv>
+          <Kv v-else-if="t.burned != null" icon="flame" label="Burnt fees">{{ units(t.burned, 18, 18) }} {{ sym() }}</Kv>
           <KvGap />
           <Kv icon="info" label="Other attributes">
             <span class="badge b-neutral">Txn type: {{ typeName }}</span>

@@ -22,6 +22,13 @@ export async function loadStats() {
 }
 
 export const sym = () => (store.stats ? store.stats.network.symbol : 'OYS');
+// Fee vault (from 2 December 2026): from network.feeVault.block on, all gas fees go to the vault contract and nothing
+// is burned. feeVaultAt(n): the vault ({ block, address }) when block n pays it, otherwise null.
+export const feeVault = () => (store.stats && store.stats.network.feeVault) || null;
+export const feeVaultAt = (n) => {
+  const f = feeVault();
+  return f && n != null && Number(n) >= f.block ? f : null;
+};
 export const chainName = () => (store.stats ? store.stats.network.name : 'OysBio Chain');
 export const isTestnet = () =>
   store.stats ? !!store.stats.network.testnet : !!(net.list.find((n) => n.key === net.key) || {}).testnet;

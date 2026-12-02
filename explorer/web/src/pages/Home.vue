@@ -9,7 +9,7 @@ import { BlockLink, TxLink } from '../components/Links.js';
 import { MethodBadge } from '../components/Badges.js';
 import { EmptyState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
-import { store, onBlock, onReorg, sym, chainName, isTestnet, labelOf } from '../lib/store.js';
+import { store, onBlock, onReorg, sym, chainName, isTestnet, labelOf, feeVaultAt } from '../lib/store.js';
 import { areaChart, barChart } from '../lib/charts.js';
 import { burned, compact, dayLabel, group, gwei, pct, units } from '../lib/format.js';
 
@@ -246,7 +246,7 @@ const tileH = (b) => (b.txCount ? Math.min(1, 0.62 + Math.log2(b.txCount + 1) * 
         <div class="s">
           <div class="s-k">Base fee</div>
           <div class="s-v">{{ gwei(stats.baseFee) }}</div>
-          <div class="s-sub">per gas unit, burned</div>
+          <div class="s-sub">{{ feeVaultAt(stats.head) ? 'per gas unit, to the fee vault' : 'per gas unit, burned' }}</div>
         </div>
         <div class="s">
           <div class="s-k">Burned</div>

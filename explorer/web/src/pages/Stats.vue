@@ -9,7 +9,7 @@ import Addr from '../components/Addr.vue';
 import { Loading } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { net } from '../lib/net.js';
-import { sym, chainName, isTestnet } from '../lib/store.js';
+import { sym, chainName, isTestnet, feeVault } from '../lib/store.js';
 import { areaChart, stackChart } from '../lib/charts.js';
 import { dayLabel, group } from '../lib/format.js';
 
@@ -66,7 +66,7 @@ const tiles = computed(() => (s.value ? [
   ['Block time', blockTimeText.value, 'last 200 blocks'],
   ['Addresses', group(s.value.totals.addresses), 'seen on the chain'],
   ['Contracts', group(s.value.totals.contracts), `${group(s.value.totals.verified)} verified`],
-  [`${sym()} burned`, coin(s.value.totals.burned).replace(` ${sym()}`, ''), 'base fees since block 0'],
+  [`${sym()} burned`, coin(s.value.totals.burned).replace(` ${sym()}`, ''), feeVault() ? `base fees before block ${group(feeVault().block)}` : 'base fees since block 0'],
 ] : []));
 
 // charts
@@ -164,7 +164,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
             <div :ref="host('burned')" class="st-chart"></div>
           </section>
         </div>
-        <p class="st-note">A plain {{ sym() }} transfer cost {{ s.sums.transferCost ? coin(s.sums.transferCost) : '—' }} on average over the window. The base fee of every block is burned: it leaves the supply.</p>
+        <p class="st-note">A plain {{ sym() }} transfer cost {{ s.sums.transferCost ? coin(s.sums.transferCost) : '—' }} on average over the window. <template v-if="feeVault()">Before block {{ group(feeVault().block) }} the base fee of every block is burned; from that block on every gas fee, base fee and tip, goes to the <RouterLink :to="`/address/${feeVault().address}`">fee vault</RouterLink> and nothing is burned.</template><template v-else>The base fee of every block is burned: it leaves the supply.</template></p>
 
         <h2 id="st-gas" class="st-h">Gas <small>{{ winText }}</small></h2>
         <div class="st-gas">

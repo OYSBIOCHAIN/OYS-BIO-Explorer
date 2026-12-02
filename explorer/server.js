@@ -28,6 +28,7 @@ const { createMining } = require('./lib/mining.js');
 const { createStudio } = require('./lib/studio.js');
 const { createTokenLogos } = require('./lib/tokenlogo.js');
 const { createStaking } = require('./lib/staking.js');
+const { feeVaultOf, paysVault, burnedWei } = require('./lib/feevault.js');
 const { createEarn } = require('./lib/earn.js');
 const { createSwap } = require('./lib/swap.js');
 const { createMarket } = require('./lib/market.js');
@@ -255,6 +256,8 @@ function createNetwork(NETWORK, prefix) {
   }
   const TOTAL_SUPPLY_WEI = genesisSupplyWei > 0n ? genesisSupplyWei : BigInt(network.totalSupply) * 10n ** 18n;
   const TOTAL_SUPPLY = Number(TOTAL_SUPPLY_WEI / 10n ** 18n);
+  const FEE_VAULT = feeVaultOf(network); // null on a network without the fee vault rule
+  if (FEE_VAULT) labels[FEE_VAULT.address] = 'Fee vault';
 
   let rpcId = 0;
   async function rpc(method, params = []) {
@@ -576,6 +579,11 @@ function createNetwork(NETWORK, prefix) {
   const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson, clientIp, log });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
   const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log });
+  if (FEE_VAULT) {
+    // Rows indexed from the fee vault block on by an explorer that did not know the rule yet: nothing was burned there.
+    const fixed = db.prepare("UPDATE txs SET burned = '0' WHERE block >= ? AND burned IS NOT NULL AND burned <> '0'").run(FEE_VAULT.block).changes;
+    log(`fee vault from block ${FEE_VAULT.block} to ${FEE_VAULT.address}${fixed ? `; burned set to 0 on ${fixed} transactions indexed earlier` : ''}`);
+  }
   const supply = createSupply({ rpcBatch, network, totalSupplyWei: TOTAL_SUPPLY_WEI, burnedWei: () => Q.burned.get().b });
   if (dbRecovery) {
     try {
@@ -899,7 +907,7 @@ function createNetwork(NETWORK, prefix) {
             };
             const fresh = !Q.hasTx.get(row.hash);
             Q.insTx.run(row.hash, row.block, row.index, ts, row.from, row.to, row.value, row.status,
-              row.contract, row.gasUsed, row.fee, (gasUsed * baseFee).toString(), row.method);
+              row.contract, row.gasUsed, row.fee, burnedWei(FEE_VAULT, row.block, gasUsed, baseFee).toString(), row.method);
             [row.from, row.to, row.contract].forEach((a) => touch(a, fresh ? 1 : 0));
             list.push(row);
             txCount++;
@@ -1236,7 +1244,7 @@ function createNetwork(NETWORK, prefix) {
         key: NETWORK, testnet: !!network.testnet, path: prefix,
         name: network.name, chainId: network.chainId, chainIdHex: hex(network.chainId),
         symbol: network.symbol, totalSupply: TOTAL_SUPPLY, publicRpcUrl: PUBLIC_RPC_URLS[0] || PUBLIC_RPC_URL, publicRpcUrls: PUBLIC_RPC_URLS,
-        blockPeriod: network.blockPeriodSeconds, gasLimit: network.gasLimit,
+        blockPeriod: network.blockPeriodSeconds, gasLimit: network.gasLimit, feeVault: FEE_VAULT,
       },
       head,
       indexed,
@@ -1390,7 +1398,8 @@ function createNetwork(NETWORK, prefix) {
       contract: r && r.contractAddress ? r.contractAddress.toLowerCase() : null,
       value: big(tx.value).toString(),
       fee: gasUsed != null ? (gasUsed * price).toString() : null,
-      burned: gasUsed != null && baseFee != null ? (gasUsed * baseFee).toString() : null,
+      burned: gasUsed != null && baseFee != null ? burnedWei(FEE_VAULT, num(tx.blockNumber), gasUsed, baseFee).toString() : null,
+      toFeeVault: gasUsed != null && paysVault(FEE_VAULT, num(tx.blockNumber)) ? (gasUsed * price).toString() : null,
       gasUsed: gasUsed != null ? gasUsed.toString() : null,
       gasLimit: big(tx.gas).toString(),
       gasPrice: price.toString(),
