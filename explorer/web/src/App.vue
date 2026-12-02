@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './components/Icon.vue';
 import BrandLogo from './components/BrandLogo.vue';
@@ -19,7 +19,6 @@ const route = useRoute();
 const router = useRouter();
 const menuOpen = ref(false);
 const scrolled = ref(false);
-const navSearch = ref(null);
 // On the app host (app.oys.bio) the header shows the apps and a link back to the explorer. The DEX host (dex.oys.bio)
 // is the same shell with the exchange only: Trade, Swap, Bridge and Liquidity, open before a wallet is connected.
 const dex = onDexHost();
@@ -53,18 +52,37 @@ mq.addEventListener('change', (e) => {
 });
 
 const onScroll = () => (scrolled.value = window.scrollY >= 40);
+// Search from anywhere (2 December 2026): Ctrl K or Cmd K opens the search panel of the header; / goes to a search box
+// on the page when there is one, else opens the panel too.
+const searchOpen = ref(false);
+const searchBox = ref(null);
+async function openSearch() {
+  searchOpen.value = true;
+  openDd.value = null;
+  toolsOpen.value = false;
+  await nextTick();
+  if (searchBox.value) searchBox.value.focus();
+}
 const onKey = (e) => {
-  if (e.key !== '/' || /input|textarea|select/i.test(document.activeElement.tagName)) return;
-  const input = [...document.querySelectorAll('[data-search] input')].find((i) => i.offsetParent !== null);
-  if (input) {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k') {
     e.preventDefault();
-    input.focus();
+    if (searchOpen.value) searchOpen.value = false;
+    else openSearch();
+    return;
   }
+  if (e.key !== '/' || /input|textarea|select/i.test(document.activeElement.tagName)) return;
+  e.preventDefault();
+  const input = [...document.querySelectorAll('main [data-search] input')].find((i) => i.offsetParent !== null);
+  if (input) input.focus();
+  else openSearch();
 };
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 watch(() => route.fullPath, () => {
   menuOpen.value = false;
   netOpen.value = false;
   toolsOpen.value = false;
+  openDd.value = null;
+  searchOpen.value = false;
 });
 
 const netOpen = ref(false);
@@ -77,9 +95,13 @@ const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/')
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
   if (toolsOpen.value && toolsEl.value && !toolsEl.value.contains(e.target)) toolsOpen.value = false;
+  if (openDd.value && !e.target.closest('.dd')) openDd.value = null;
 };
 const onEsc = (e) => {
-  if (e.key === 'Escape') netOpen.value = toolsOpen.value = false;
+  if (e.key === 'Escape') {
+    netOpen.value = toolsOpen.value = searchOpen.value = false;
+    openDd.value = null;
+  }
 };
 
 async function onAddNetwork() {
@@ -143,10 +165,9 @@ const appTools = computed(() => [
   ['/supply', 'Supply & unlocks', 'supply', 'Where the supply is, when it unlocks'],
   ...(isTestnet() ? [['/faucet', 'Testnet faucet', 'faucet', 'Free test coins'], ['/private', 'Private', 'private', 'Send, swap and bridge from a private balance'], ['/privacy', 'Private transactions', 'privacy', 'Pool deposits in detail, reports for an auditor']] : []),
 ]);
+// network status and governance are in the Explorer menu (2 December 2026)
 const explorerTools = [
   ['/verify', 'Verify contract', 'verify', 'Publish a contract\'s source'],
-  ['/status', 'Network status', 'status', 'Live health of the network'],
-  ['/governance', 'Governance', 'governance', 'Proposals, timelock, treasury'],
   ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
 ];
 const tools = computed(() => {
@@ -171,6 +192,29 @@ function help() {
 }
 const toolsOpen = ref(false);
 const toolsEl = ref(null);
+// The explorer's menu in groups (2 December 2026): Explorer and Tokens open a list, Stats and Developers are links,
+// Tools keeps verify, token approvals and the links to the app and the DEX.
+const openDd = ref(null);
+const groups = computed(() => [
+  {
+    key: 'explorer', label: 'Explorer',
+    items: [
+      ['/', 'Overview', 'home'], ['/blocks', 'Blocks', 'blocks'], ['/txs', 'Transactions', 'txs'], ['/pending', 'Pending transactions', 'pending'],
+      ['/accounts', 'Accounts', 'accounts'], ['/validators', 'Validators', 'validators'], ['/contracts', 'Verified contracts', 'contracts'],
+      '-',
+      ['/supply', 'Supply & unlocks', 'supply'], ['/status', 'Network status', 'status'], ['/governance', 'Governance', 'governance'],
+    ],
+  },
+  {
+    key: 'tokens', label: 'Tokens',
+    items: [['/tokens', 'All tokens', 'tokens'], ...(net.nftUrl ? [{ href: nftHref('/'), label: 'NFT market' }] : [])],
+  },
+]);
+const groupActive = (g) => g.items.some((it) => Array.isArray(it) && it[2] !== 'home' && route.name === it[2]);
+const toggleDd = (k) => {
+  openDd.value = openDd.value === k ? null : k;
+  toolsOpen.value = false;
+};
 const toolsActive = computed(() => tools.value.some(([, , n]) => route.name === n));
 const activeFor = (name) =>
   route.name === name || (name === 'txs' && route.name === 'pending') || (name === 'contracts' && route.name === 'verify');
@@ -199,8 +243,22 @@ const activeFor = (name) =>
         </div>
       </div>
       <span v-else-if="isTestnet()" class="net-pill" title="Testnet coins have no value">Testnet</span>
-      <nav v-if="!app || dex || wallet.account" class="menu" :class="{ open: menuOpen }" aria-label="Main">
-        <template v-for="[to, label, name] in menu" :key="to">
+      <nav v-if="!app || dex || wallet.account" class="menu" :class="{ open: menuOpen, grouped: !app }" aria-label="Main">
+        <template v-if="!app">
+          <div v-for="g in groups" :key="g.key" class="dd" :class="{ open: openDd === g.key }">
+            <button type="button" class="tools-btn dd-btn" :class="{ active: groupActive(g) }" aria-haspopup="true" :aria-expanded="openDd === g.key" :data-test="`nav-${g.key}`" @click="toggleDd(g.key)">{{ g.label }}<Icon name="chevD" /></button>
+            <div class="dd-pop">
+              <span class="dd-h">{{ g.label }}</span>
+              <template v-for="(it, i) in g.items" :key="i">
+                <hr v-if="it === '-'" />
+                <a v-else-if="!Array.isArray(it)" :href="it.href">{{ it.label }} <span aria-hidden="true">↗</span></a>
+                <RouterLink v-else :to="it[0]" :class="{ active: route.name === it[2] }">{{ it[1] }}</RouterLink>
+              </template>
+            </div>
+          </div>
+          <RouterLink to="/stats" :class="{ active: route.name === 'stats' }">Stats</RouterLink>
+        </template>
+        <template v-for="[to, label, name] in (app ? menu : [])" :key="to">
           <a v-if="name === 'market' && net.nftUrl" :href="nftHref('/')" data-test="nav-nft">NFT</a>
           <a v-else-if="toDex(name)" :href="dexHref(to)" :data-test="`nav-dex-${name}`">{{ label }}</a>
           <RouterLink v-else :to="to" :class="{ active: activeFor(name) }">{{ label }}</RouterLink>
@@ -218,6 +276,9 @@ const activeFor = (name) =>
         <RouterLink v-else to="/developers" :class="{ active: route.name === 'developers' }">Developers</RouterLink>
       </nav>
       <div class="nav-right">
+        <button v-if="!app" class="hsearch" type="button" :aria-label="`Search (${isMac ? 'Command' : 'Control'} K)`" data-test="nav-search" @click="openSearch">
+          <Icon name="search" /><span class="hs-t">Search</span><kbd>{{ isMac ? '⌘' : 'Ctrl' }} K</kbd>
+        </button>
         <span class="live" :class="{ on: store.connected }" :title="`Live connection to ${chainName()}`">
           <i /><span class="lbl-text">Block</span> <b>{{ store.liveBlock != null ? group(store.liveBlock) : '…' }}</b>
         </span>
@@ -236,7 +297,14 @@ const activeFor = (name) =>
       </div>
     </div>
   </header>
-  <div v-if="!isHome && !app" class="band"><div class="wrap band-search"><SearchBox id="nav-q" ref="navSearch" /></div></div>
+  <!-- inner pages: the band behind the header, without a search of its own (the header has one since 2 Dec 2026) -->
+  <div v-if="!isHome && !app" class="band band-thin" aria-hidden="true"></div>
+  <div v-if="searchOpen" class="skp" role="dialog" aria-modal="true" aria-label="Search" data-test="search-panel" @click.self="searchOpen = false">
+    <div class="skp-in">
+      <SearchBox id="nav-q" ref="searchBox" />
+      <p class="skp-hint">An address, ENS name, transaction hash, block number or token symbol on {{ chainName() }}. <kbd>Esc</kbd> closes.</p>
+    </div>
+  </div>
 
   <main :class="{ sheet: !plainMain }">
     <RouterView v-slot="{ Component }">

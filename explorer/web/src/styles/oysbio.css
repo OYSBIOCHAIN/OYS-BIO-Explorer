@@ -385,8 +385,8 @@ footer.site { position: relative; isolation: isolate; overflow: hidden; margin-t
   .menu a.active::after { left: 8px; right: 8px; }
   .tools-btn.active::after { left: 8px; right: 24px; }
 }
-/* With the full menu on one line there is room for the symbol, not the whole logo (it returns once the menu folds). */
-@media (min-width: 1181px) and (max-width: 1599px) {
+/* The grouped menu (2 December 2026) leaves room for the live block number from 1280 px; below that it gives way. */
+@media (min-width: 1181px) and (max-width: 1279px) {
   html:not(.apphost) .nav-right .live { display: none; }
 }
 @media (min-width: 1600px) {
@@ -479,3 +479,71 @@ footer.site { position: relative; isolation: isolate; overflow: hidden; margin-t
 .feed li { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 22px; }
 .feed .end-v { color: var(--text); font: 500 13px var(--mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) { .feed li { padding: 12px 16px; } }
+
+/* Explorer header, 2 December 2026: grouped menus (Explorer, Tokens), a search panel opened from the header (Ctrl K),
+   and a thinner band on inner pages now that the search left it. */
+.dd { position: relative; }
+.dd-btn .icon { width: 14px; height: 14px; transition: transform .15s; }
+.dd.open .dd-btn { color: #ffffff; }
+.dd.open .dd-btn .icon { transform: rotate(180deg); }
+.dd-btn.active::after { right: 26px; }
+.dd-pop { display: none; position: absolute; top: calc(100% + 18px); left: 0; z-index: 60; min-width: 240px; padding: 8px; border-radius: 22px; border: 1px solid var(--border); background: var(--surface); box-shadow: var(--shadow); }
+.dd.open .dd-pop { display: grid; }
+.dd-pop .dd-h { display: none; }
+.dd-pop a { display: block; padding: 10px 12px; border-radius: 14px; color: var(--text); font: 500 14.5px var(--font); letter-spacing: -0.01em; white-space: nowrap; }
+.dd-pop a span { color: var(--text-3); }
+.dd-pop a:hover, .dd-pop a.active { background: var(--surface-2); }
+.dd-pop a.active { font-weight: 600; }
+.dd-pop hr { border: 0; border-top: 1px solid var(--border); margin: 6px 10px; }
+.hsearch { display: inline-flex; align-items: center; gap: 10px; height: 42px; padding: 0 8px 0 14px; border-radius: 999px; border: 1px solid var(--glass-line); background: rgba(232, 246, 236, .06); color: var(--on-band-2); font: 500 14px var(--font); cursor: pointer; transition: background .15s, border-color .15s; }
+.hsearch:hover { background: rgba(232, 246, 236, .14); border-color: rgba(232, 246, 236, .3); color: #ffffff; }
+.hsearch:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
+.hsearch .icon { width: 16px; height: 16px; }
+.hsearch .hs-t { min-width: 64px; text-align: left; }
+.hsearch kbd { font: 600 11px var(--font); padding: 3px 7px; border-radius: 7px; border: 1px solid var(--glass-line); color: var(--on-band-3); background: rgba(232, 246, 236, .06); }
+.band.band-thin { padding: 88px 0 56px; }
+.skp { position: fixed; inset: 0; z-index: 90; display: grid; justify-items: center; align-content: start; padding: 14vh max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); background: rgba(3, 20, 18, .66); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: skp-in .14s ease-out; }
+.skp-in { width: min(720px, 100%); display: grid; gap: 12px; }
+.skp .search { height: 62px; border: 0; background: #ffffff; padding-left: 24px; box-shadow: 0 30px 60px -24px rgba(0, 0, 0, .6); }
+.skp .search input { color: #072e2b; font-size: 16px; }
+.skp .search input::placeholder, .skp .search .icon { color: #687c74; }
+.skp .search kbd { display: none; }
+.skp .search button { background: #072e2b; color: #ffffff; box-shadow: none; }
+.skp-hint { margin: 0 18px; color: #f3f7ee; font-size: 13px; }
+.skp-hint kbd { font: 600 11px var(--font); padding: 2px 6px; border-radius: 6px; border: 1px solid rgba(232, 246, 236, .3); }
+@keyframes skp-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .skp { animation: none; } }
+@media (max-width: 1520px) { .hsearch .hs-t { display: none; } .hsearch { padding: 0 10px 0 13px; } }
+@media (max-width: 1180px) {
+  .menu.grouped { gap: 2px; }
+  .menu .dd-btn { display: none; }
+  .menu .dd-pop { display: grid; position: static; min-width: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; }
+  .menu .dd-pop .dd-h { display: block; padding: 10px 8px 2px; color: var(--text-3); font: 600 11px var(--font); letter-spacing: .14em; text-transform: uppercase; }
+  .menu .dd-pop a { padding: 7px 8px; color: var(--text-2); font-size: 15px; }
+  .menu .dd-pop hr { display: none; }
+}
+@media (max-width: 720px) {
+  .hsearch { width: 42px; padding: 0; justify-content: center; }
+  .hsearch kbd { display: none; }
+  .band.band-thin { padding: 80px 0 52px; }
+  .skp { padding-top: 76px; }
+}
+/* the lists sit inside .menu, whose link rules (light text on the band, a lime underline) must not reach them */
+.menu .dd-pop a, .nav.over .menu .dd-pop a { position: static; color: var(--text) !important; padding: 10px 12px; border-radius: 14px; font: 500 14.5px var(--font); background: none !important; }
+.menu .dd-pop a:hover, .nav.over .menu .dd-pop a:hover { background: var(--surface-2) !important; }
+.menu .dd-pop a.active { background: var(--surface-2) !important; font-weight: 600; }
+.menu .dd-pop a.active::after { display: none; }
+@media (max-width: 1180px) {
+  .menu .dd-pop a, .nav.over .menu .dd-pop a { padding: 7px 8px; color: var(--text-2) !important; font-size: 15px; }
+  .menu .dd-pop a.active { color: var(--text) !important; }
+}
+/* phone and tablet: the lists open flat in the dark menu panel, like its other links */
+@media (max-width: 1180px) {
+  .menu .dd-pop a, .nav.over .menu .dd-pop a, .nav.over .menu.open .dd-pop a { color: var(--on-band) !important; padding: 12px 14px; font: 500 15.5px var(--font); }
+  .menu .dd-pop a:hover { background: rgba(232, 246, 236, .06) !important; }
+  .menu .dd-pop a.active { color: #ffffff !important; background: rgba(185, 240, 85, .1) !important; font-weight: 500; }
+  .menu .dd-pop a span { color: var(--on-band-3); }
+  .menu .dd-pop .dd-h { padding: 12px 14px 4px; color: var(--on-band-3); }
+  .menu .dd + .dd .dd-pop .dd-h, .menu .dd + a { margin-top: 4px; }
+}
+.hsearch, .hsearch kbd { white-space: nowrap; flex: none; }
