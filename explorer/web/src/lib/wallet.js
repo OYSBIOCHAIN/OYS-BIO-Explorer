@@ -45,6 +45,12 @@ const eth = () => {
   return hit ? hit.provider : window.oysbio || window.ethereum;
 };
 export const hasWallet = () => !!eth();
+// Requests to the wallet carry plain copies of their parameters. MetaMask passes a request to its extension with
+// window.postMessage, which cannot copy Vue's reactive objects (the network list is one): Add to wallet failed with
+// "could not be cloned" (2 December 2026). Arrays and plain objects are copied; numbers, strings and bigints stay.
+const plain = (x) => (Array.isArray(x) ? x.map(plain)
+  : x && typeof x === 'object' && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)])) : x);
+const ask = (args) => eth().request(plain(args));
 const NO_WALLET = 'No browser wallet found. Install MetaMask (or another EVM wallet), then try again.';
 
 export async function refreshSession() {
@@ -80,13 +86,13 @@ const unknownChain = (e) =>
 export async function addNetwork(target) {
   if (!eth()) throw new Error(NO_WALLET);
   const params = target ? chainParams(target, target.path) : chainParams(await network());
-  await eth().request({ method: 'wallet_addEthereumChain', params: [params] });
+  await ask({ method: 'wallet_addEthereumChain', params: [params] });
 }
 
 export async function addOrSwitch(target) {
   if (!eth()) throw new Error(NO_WALLET);
   const params = target ? chainParams(target, target.path) : chainParams(await network());
-  const toSwitch = () => eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: params.chainId }] });
+  const toSwitch = () => ask({ method: 'wallet_switchEthereumChain', params: [{ chainId: params.chainId }] });
   try {
     await toSwitch();
     return 'switched';
@@ -102,7 +108,7 @@ export async function addOrSwitch(target) {
       }
     } else if (!unknownChain(e)) throw e;
   }
-  await eth().request({ method: 'wallet_addEthereumChain', params: [params] });
+  await ask({ method: 'wallet_addEthereumChain', params: [params] });
   return 'added';
 }
 
@@ -143,10 +149,10 @@ export async function connect() {
 
 export async function ensureChain() {
   const n = await network();
-  const current = await eth().request({ method: 'eth_chainId' });
+  const current = await ask({ method: 'eth_chainId' });
   if (parseInt(current, 16) === n.chainId) return;
   try {
-    await eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: n.chainIdHex }] });
+    await ask({ method: 'wallet_switchEthereumChain', params: [{ chainId: n.chainIdHex }] });
   } catch (e) {
     if (unknownChain(e)) await addNetwork();
     else throw e;
@@ -171,7 +177,7 @@ export async function signIn() {
       expirationTime: new Date(Date.now() + 10 * 60 * 1000),
     });
     // personal_sign takes the message as hex (EIP-1474); every wallet accepts that form.
-    const signature = await eth().request({ method: 'personal_sign', params: [stringToHex(message), account] });
+    const signature = await ask({ method: 'personal_sign', params: [stringToHex(message), account] });
     const r = await post('/auth/login', { message, signature });
     wallet.session = r.address;
     return r.address;
@@ -188,7 +194,7 @@ export async function signOut() {
 export async function sendTransaction({ to, data, value = 0n, gas }) {
   const from = await connect();
   await ensureChain();
-  return eth().request({
+  return ask({
     method: 'eth_sendTransaction',
     params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}), ...(gas ? { gas: numberToHex(gas) } : {}) }],
   });
@@ -198,18 +204,18 @@ export async function sendTransaction({ to, data, value = 0n, gas }) {
 // chain first, or the chain is added; ensureChain() switches back. A wallet that only knows OysBio Chain refuses.
 export async function switchToChain(chain) {
   const id = '0x' + Number(chain.chainId).toString(16);
-  const current = await eth().request({ method: 'eth_chainId' });
+  const current = await ask({ method: 'eth_chainId' });
   if (parseInt(current, 16) === Number(chain.chainId)) return;
   try {
-    await eth().request({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] });
+    await ask({ method: 'wallet_switchEthereumChain', params: [{ chainId: id }] });
   } catch (e) {
     if (!unknownChain(e)) throw e;
-    await eth().request({
+    await ask({
       method: 'wallet_addEthereumChain',
       params: [{ chainId: id, chainName: chain.name, nativeCurrency: { name: chain.symbol, symbol: chain.symbol, decimals: 18 }, rpcUrls: [chain.walletRpc], ...(chain.explorer ? { blockExplorerUrls: [chain.explorer] } : {}) }],
     });
   }
-  const now = await eth().request({ method: 'eth_chainId' });
+  const now = await ask({ method: 'eth_chainId' });
   if (parseInt(now, 16) !== Number(chain.chainId)) throw new Error(`Your wallet did not switch to ${chain.name}.`);
 }
 
@@ -217,14 +223,14 @@ export async function switchToChain(chain) {
 export async function callOnChain(chain, { to, data }) {
   await connect();
   await switchToChain(chain);
-  return eth().request({ method: 'eth_call', params: [{ to, data }, 'latest'] });
+  return ask({ method: 'eth_call', params: [{ to, data }, 'latest'] });
 }
 
 export async function sendOnChain(chain, { to, data, value = 0n, gas }) {
   const from = await connect();
   await switchToChain(chain);
   const limit = gas === 'estimate' ? await estimateWithMargin({ from, to, data, value }) : gas;
-  return eth().request({
+  return ask({
     method: 'eth_sendTransaction',
     params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}), ...(limit ? { gas: numberToHex(limit) } : {}) }],
   });
@@ -233,25 +239,25 @@ export async function sendOnChain(chain, { to, data, value = 0n, gas }) {
 // Gas limit from the chain the wallet is on now, with room for state that changes before the transaction is mined
 // (a bridge message, for example, costs more when it opens a new level of the message tree).
 export async function estimateWithMargin({ from, to, data, value = 0n }) {
-  const est = BigInt(await eth().request({ method: 'eth_estimateGas', params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}) }] }));
+  const est = BigInt(await ask({ method: 'eth_estimateGas', params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}) }] }));
   return (est * 13n) / 10n + 50_000n;
 }
 
 export async function signTypedData(json) {
   const from = await connect();
   await ensureChain();
-  return eth().request({ method: 'eth_signTypedData_v4', params: [from, json] });
+  return ask({ method: 'eth_signTypedData_v4', params: [from, json] });
 }
 
 export async function rpcCall(method, params = []) {
   if (!eth()) throw new Error(NO_WALLET);
-  return eth().request({ method, params });
+  return ask({ method, params });
 }
 
 export async function waitForReceipt(hash, { timeoutMs = 180000, intervalMs = 1500, isStopped } = {}) {
   const end = Date.now() + timeoutMs;
   while (Date.now() < end) {
-    const r = await eth().request({ method: 'eth_getTransactionReceipt', params: [hash] }).catch(() => null);
+    const r = await ask({ method: 'eth_getTransactionReceipt', params: [hash] }).catch(() => null);
     if (r && r.blockNumber) return r;
     if (isStopped && isStopped()) return null;
     await new Promise((res) => setTimeout(res, intervalMs));
