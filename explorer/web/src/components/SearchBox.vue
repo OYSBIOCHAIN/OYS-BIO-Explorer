@@ -28,7 +28,7 @@ defineExpose({ focus: () => input.value && input.value.focus() });
 <template>
   <form class="search" role="search" data-search @submit.prevent="submit">
     <Icon name="search" />
-    <input :id="id" ref="input" v-model="q" placeholder="Search by address, tx hash, block or token symbol" aria-label="Search" autocomplete="off">
+    <input :id="id" ref="input" v-model="q" placeholder="Search by address, ENS name, tx hash, block or token symbol" aria-label="Search" autocomplete="off">
     <kbd>/</kbd>
     <button type="submit">Search</button>
   </form>

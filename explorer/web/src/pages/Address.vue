@@ -18,6 +18,7 @@ import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { avatarStyle, group, units, utc } from '../lib/format.js';
 import { sym } from '../lib/store.js';
+import { ensNames, wantEns } from '../lib/ens.js';
 
 const TABS = ['txs', 'internal', 'transfers', 'holdings', 'contract'];
 const tabOf = (route) => (TABS.includes(route.query.tab) ? route.query.tab : 'txs');
@@ -25,6 +26,12 @@ const page = (route) => Math.max(1, Number(route.query.page) || 1);
 const { data: a, error } = useLoad((route) => {
   const tab = tabOf(route) === 'contract' ? 'code' : tabOf(route);
   return api(`/address/${encodeURIComponent(route.params.addr)}?tab=${tab}&page=${page(route)}`);
+});
+// the primary ENS name of the address (chosen by its owner on Ethereum), when it has no OysBio label
+const ensName = computed(() => {
+  if (!a.value || a.value.label) return null;
+  wantEns(a.value.address);
+  return ensNames[String(a.value.address).toLowerCase()] || null;
 });
 const kind = computed(() => (!a.value ? '' : a.value.isContract ? (a.value.token ? 'Token contract' : 'Contract') : 'Address'));
 const tabItems = computed(() => {
@@ -52,6 +59,7 @@ const tabItems = computed(() => {
           <h1>
             {{ kind }}
             <span v-if="a.label" class="lbl" style="font-size:13px">{{ a.label }}</span>
+            <span v-else-if="ensName" class="lbl" style="font-size:13px" data-test="ens-name" title="ENS name chosen by the owner of this address on Ethereum">{{ ensName }}</span>
             <span v-if="a.isValidator" class="badge b-ok">Validator</span>
             <MatchBadge v-if="a.verified" :match="a.verified.match" />
           </h1>
@@ -90,6 +98,7 @@ const tabItems = computed(() => {
           <template v-else>
             <div class="row"><span>Token holdings</span><div><RouterLink v-if="a.holdings.length" :to="{ query: { tab: 'holdings' } }">{{ a.holdings.length }} token{{ a.holdings.length === 1 ? '' : 's' }}</RouterLink><span v-else class="faint">None</span></div></div>
             <div class="row"><span>Token transfers</span><div>{{ group(a.counts.transfers) }}</div></div>
+            <div class="row"><span>Token approvals</span><div><RouterLink :to="{ path: '/revoke', query: { address: a.address } }" data-test="approvals-link">Check and revoke</RouterLink></div></div>
           </template>
         </div></section>
       </div>

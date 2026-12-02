@@ -106,7 +106,7 @@ try {
   // the NFT market is "NFT", a link to its own site, when the server has one (NFT_URL), else the old Market page
   check('after connecting: the header lists the DeFi apps, More and the explorer', await until(`/^Trade\\|Swap\\|Bridge\\|(NFT|Market)\\|Liquidity\\|More\\|Explorer$/.test(${menuText}) && (!document.querySelector('[data-test=nav-nft]') || /^https?:\\/\\/nft[.]/.test(document.querySelector('[data-test=nav-nft]').href)) &&[...document.querySelectorAll('nav.menu > a')].pop().href.startsWith(${JSON.stringify(EXP)})`), await ev(menuText));
   await ev("document.querySelector('[data-test=tools-btn]').click()");
-  check('More holds Portfolio, Create, staking, mining, multisig, Multi-Send and Supply & unlocks', await until(`${popText} === 'Portfolio|Create|Stake & earn|Mining|Validator staking|Multisig|Multi-Send|Supply & unlocks'`), await ev(popText));
+  check('More holds Portfolio, Token approvals, Create, staking, mining, multisig, Multi-Send and Supply & unlocks', await until(`${popText} === 'Portfolio|Token approvals|Create|Stake & earn|Mining|Validator staking|Multisig|Multi-Send|Supply & unlocks'`), await ev(popText));
   await go(APP + '/');
   check('connected home shows the account', await until("(document.querySelector('[data-test=gate-account]')?.textContent || '').startsWith('0x7a3f')"));
   await ev("document.querySelector('[data-test=app-staking]').click()");
@@ -126,7 +126,12 @@ try {
   check('Supply & unlocks moved to the app host too', await until(`location.href === ${JSON.stringify(APP + '/supply')} && document.title.startsWith('Supply')`), await ev('location.href'));
   await go(EXP + '/');
   await until("document.querySelector('[data-test=tools-app]')");
-  check('the explorer Tools menu keeps verify, network status and governance and links to the app (and the DEX when it has its own site)', await ev(`/^(OysBio DEX ↗\\|)?OysBio App ↗\\|Verify contract\\|Network status\\|Governance$/.test(${popText}) && document.querySelector('[data-test=tools-app]').href === ${JSON.stringify(APP + '/')} && (!DEXSITE || document.querySelector('[data-test=tools-dex]')?.href === DEXSITE + '/swap')`.replace(/DEXSITE/g, JSON.stringify(DEX))), await ev(popText));
+  check('the explorer Tools menu keeps verify, network status and governance, offers Token approvals, and links to the app (and the DEX when it has its own site)', await ev(`/^(OysBio DEX ↗\\|)?OysBio App ↗\\|Verify contract\\|Network status\\|Governance\\|Token approvals$/.test(${popText}) && document.querySelector('[data-test=tools-app]').href === ${JSON.stringify(APP + '/')} && (!DEXSITE || document.querySelector('[data-test=tools-dex]')?.href === DEXSITE + '/swap')`.replace(/DEXSITE/g, JSON.stringify(DEX))), await ev(popText));
+  // Token approvals (2 Dec 2026): opens without a wallet on the app host, checks any address, revokes only for its owner
+  await go(APP + '/revoke?address=0x000000000000000000000000000000000000dEaD');
+  check('Token approvals opens without a wallet and checks any address', await until("!!document.querySelector('[data-test=rv-stats]') && /^\\d+$/.test(document.querySelector('[data-test=rv-active]')?.textContent || '')", 20000), await ev("(document.querySelector('main') || document.body).innerText.slice(0, 160)"));
+  await go(EXP + '/');
+  await until("document.querySelector('[data-test=tools-app]')");
   await routerPush('/earn');
   check('in-page navigation from the explorer to Stake & earn goes to the app host', await until(`location.href === ${JSON.stringify(APP + '/earn')}`), await ev('location.href'));
   await go(APP + '/staking');

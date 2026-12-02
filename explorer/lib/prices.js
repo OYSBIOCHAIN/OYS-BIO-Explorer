@@ -9,6 +9,9 @@ const ASSETS = require('../web/src/lib/market-assets.json');
 
 const API = 'https://api.coingecko.com/api/v3';
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+// a price change in percent: a price cannot fall by 100% or more and stay listed, and the pages divide by (1 + change),
+// so anything at or below -100 (or absurdly high) is treated as unknown
+const change = (v) => { const x = num(v); return x != null && x > -100 && x < 1e6 ? x : null; };
 
 function createPrices({ log = () => {}, oysUsd = () => null, fetchImpl = fetch, now = Date.now, ttlMs = 60000, fxTtlMs = 600000, retryMs = 60000 } = {}) {
   const ids = Object.values(ASSETS.coins);
@@ -31,7 +34,7 @@ function createPrices({ log = () => {}, oysUsd = () => null, fetchImpl = fetch, 
       const k = c && byId[c.id];
       const usd = num(c && c.current_price);
       if (!k || usd == null || usd <= 0) continue;
-      coins[k] = { usd, change24h: num(c.price_change_percentage_24h_in_currency ?? c.price_change_percentage_24h), change7d: num(c.price_change_percentage_7d_in_currency) };
+      coins[k] = { usd, change24h: change(c.price_change_percentage_24h_in_currency ?? c.price_change_percentage_24h), change7d: change(c.price_change_percentage_7d_in_currency) };
     }
     if (!Object.keys(coins).length) throw new Error('no prices in the answer');
     return coins;

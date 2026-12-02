@@ -20,6 +20,9 @@ const { createIntents } = require('./lib/intents.js');
 const { createXchain } = require('./lib/xchain.js');
 const { createPrices } = require('./lib/prices.js');
 const { createPortfolio } = require('./lib/portfolio.js');
+const { createChainStats } = require('./lib/chainstats.js');
+const { createEns } = require('./lib/ens.js');
+const { createSourcifyApi } = require('./lib/sourcify-api.js');
 const { createNftMedia } = require('./lib/nftmedia.js');
 const { createMining } = require('./lib/mining.js');
 const { createStudio } = require('./lib/studio.js');
@@ -101,7 +104,7 @@ const APP_HOST = APP_URL ? new URL(APP_URL).host.toLowerCase() : '';
 const APP_ORIGIN = APP_URL ? new URL(APP_URL).origin : '';
 const EXPLORER_BASE = EXPLORER_URL.replace(/\/+$/, '');
 // Tools served on the app host. Verify contract, network status and governance stay on the explorer.
-const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|supply|create|docs|team|portfolio)(\/|$)/;
+const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|supply|create|docs|team|portfolio|revoke)(\/|$)/;
 // Remote networks whose tools this app host also serves, under /<key>/ (APP_REMOTE=testnet). Their pages
 // call the remote explorer's API directly, so the CSP allows it.
 const APP_REMOTE = new Set(String(process.env.APP_REMOTE || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -566,6 +569,10 @@ function createNetwork(NETWORK, prefix) {
       return { balance: balance ? BigInt(balance).toString() : '0', holdings };
     },
   });
+  // the Stats page: the network now, totals, a row per day and top lists, from this explorer's index
+  // ENS names of addresses (read on Ethereum) and ENS names in the search
+  const ens = createEns({ log });
+  const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [] });
   const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson, clientIp, log });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
   const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log });
@@ -581,6 +588,18 @@ function createNetwork(NETWORK, prefix) {
     setMeta('db_recovered_reason', dbRecovery.reason + (dbRecovery.backup ? '' : ' (no good backup: user data lost)') + (dbRecovery.snapshot ? '; index restored from snapshot' : '; index rebuilt from block 0'));
   }
   const backups = startBackups({ db, dir: DATA_DIR, log, canSnapshot: () => lastHeadSeen != null && indexed >= lastHeadSeen - 5 });
+  // Sourcify's verification API (v2) for Foundry and Hardhat, on this explorer's verifier (lib/sourcify-api.js)
+  const sourcify = createSourcifyApi({
+    chainId: network.chainId, rpc, verify: (a) => verifier.verify(a), getContract: (a) => Q.contract.get(a), readJson: (r) => readJson(r), rateLimit, log,
+    getCreatorTx: (a) => { const c = Q.creator.get(a); if (c) return c.hash; const i = Q.internalCreator.get(a); return i ? i.tx : null; },
+    save: (r) => {
+      Q.saveContract.run(r.address, r.name, r.file, r.compiler, r.optimizer ? 1 : 0, r.runs, r.evmVersion, r.viaIR ? 1 : 0,
+        r.match, JSON.stringify(r.abi), JSON.stringify(r.sources), JSON.stringify(r.settings),
+        r.constructorArgs, r.constructorDecoded ? JSON.stringify(r.constructorDecoded) : null, r.license, 'sourcify-api', Math.floor(Date.now() / 1000));
+      abiCache.delete(r.address);
+      backups.touch();
+    },
+  });
 
   const REGISTRY_FILE = path.join(CHAIN_DIR, 'validators.json');
   let registryCache = { mtime: -1, list: [] };
@@ -1392,14 +1411,35 @@ function createNetwork(NETWORK, prefix) {
   }
 
   const approvalsCache = new Map();
-  async function apiApprovals(addr, req) {
+  const UINT_HALF = 1n << 255n;
+  const addrWord = (a) => a.slice(2).toLowerCase().padStart(64, '0');
+  // What an address lets contracts spend (Approval and ApprovalForAll events since block 0), each with what is
+  // allowed now (allowance or isApprovedForAll, read at the head), the token and the spender, for OysBio Wallet's
+  // permissions and the Token approvals page of the app (2 December 2026). ?fresh=1 reads
+  // again at once, after a revoke; it counts against the same limit.
+  async function apiApprovals(addr, req, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address (0x followed by 40 hex characters).');
     const owner = addr.toLowerCase();
+    const fresh = params && params.get('fresh') === '1';
     const hit = approvalsCache.get(owner);
-    if (hit && Date.now() - hit.at < 30000) return hit.body;
+    if (!fresh && hit && Date.now() - hit.at < 30000) return hit.body;
     rateLimit(req, 'approvals', 20, 60);
     const head = num(await rpc('eth_blockNumber'));
-    const body = { owner, head, ...(await scanApprovals({ rpc, owner, head })) };
+    const scan = await scanApprovals({ rpc, owner, head });
+    const now = await rpcBatch(scan.approvals.map((a) => ['eth_call', [{ to: a.token, data: (a.kind === 'token' ? '0xdd62ed3e' : '0xe985e9c5') + addrWord(owner) + addrWord(a.spender) }, 'latest']]), true);
+    const approvals = scan.approvals.map((a, i) => {
+      const r = typeof now[i] === 'string' && /^0x[0-9a-fA-F]{64}$/.test(now[i]) ? BigInt(now[i]) : null;
+      const t = Q.token.get(a.token) || {};
+      const c = Q.contractBrief.get(a.spender);
+      const sc = a.kind === 'token' && r != null ? { allowance: r.toString(), unlimited: r >= UINT_HALF, active: r > 0n } : a.kind === 'all' && r != null ? { approved: r !== 0n, active: r !== 0n } : { active: null };
+      return {
+        ...a, ...sc,
+        tokenName: t.name ? String(t.name).slice(0, 60) : null, tokenSymbol: t.symbol ? String(t.symbol).slice(0, 20) : null,
+        tokenDecimals: Number.isInteger(t.decimals) ? t.decimals : null, tokenKind: t.kind || null,
+        spenderName: labelFor(a.spender, null) || (c && c.name ? String(c.name).slice(0, 60) : null), spenderVerified: !!(c && c.match),
+      };
+    });
+    const body = { owner, head, ...scan, approvals };
     if (approvalsCache.size > 2000) approvalsCache.clear();
     approvalsCache.set(owner, { at: Date.now(), body });
     return body;
@@ -1749,7 +1789,12 @@ function createNetwork(NETWORK, prefix) {
     }
     const t = q && Q.tokenBySymbol.get(q, q);
     if (t) return { type: 'token', id: t.address };
-    throw httpError(404, 'Nothing on OysBio Chain matches that. Try a block number, a 0x address, a transaction hash or a token symbol.');
+    // an ENS name (vitalik.eth): the address it points to on Ethereum, which the same key controls here
+    if (ens.looksLikeName(q)) {
+      const r = await ens.resolve(q).catch(() => null);
+      if (r && r.address) return { type: 'address', id: r.address, ens: r.name };
+    }
+    throw httpError(404, 'Nothing on OysBio Chain matches that. Try a block number, a 0x address, a transaction hash, a token symbol or an ENS name.');
   }
 
   async function apiHealth() {
@@ -1941,6 +1986,18 @@ function createNetwork(NETWORK, prefix) {
       return prices.apiPrices();
     }
     if (p === '/portfolio') return portfolio.apiPortfolio(req, params);
+    if (p === '/ens/names') {
+      rateLimit(req, 'ens', 120, 60);
+      return ens.apiNames(params);
+    }
+    if (p === '/ens/resolve') {
+      rateLimit(req, 'ens-resolve', 60, 60);
+      return ens.apiResolve(params);
+    }
+    if (p === '/chainstats') {
+      rateLimit(req, 'chainstats', 60, 60);
+      return chainstats.apiChainStats(params);
+    }
     if (p === '/xchain') return xchain.apiInfo();
     if (p === '/xchain/estimate') return xchain.apiEstimate(req, params);
     if (p === '/xchain/status') return xchain.apiStatus(req, params);
@@ -2006,7 +2063,7 @@ function createNetwork(NETWORK, prefix) {
       rateLimit(req, 'nft', 120, 60);
       return nftMedia.media(m[1], m[2]);
     }
-    if ((m = p.match(/^\/address\/([^/]+)\/approvals$/))) return apiApprovals(m[1], req);
+    if ((m = p.match(/^\/address\/([^/]+)\/approvals$/))) return apiApprovals(m[1], req, params);
     if ((m = p.match(/^\/address\/([^/]+)$/))) return apiAddress(m[1], params);
     if ((m = p.match(/^\/token\/([^/]+)$/))) return apiToken(m[1], params);
     throw httpError(404, 'Unknown endpoint');
@@ -2090,6 +2147,7 @@ function createNetwork(NETWORK, prefix) {
   return {
     key: NETWORK, prefix, network, publicRpcUrl: PUBLIC_RPC_URLS[0] || PUBLIC_RPC_URL, publicRpcUrls: PUBLIC_RPC_URLS, log, api, apiPost, live, start, close, metrics, picture,
     csv: apiAddressCsv,
+    sourcify: (req, sub, params) => sourcify.handle(req, sub, params),
     get ready() {
       return ready;
     },
@@ -2338,6 +2396,21 @@ const server = http.createServer(async (req, res) => {
   }
   try {
     if (p === '/api/networks') return send(res, 200, JSON.stringify(networksView()), 'application/json');
+    // Sourcify's API v2 (Foundry, Hardhat): any origin, no cookies, its own status codes and error shape
+    if (p.startsWith('/api/sourcify/')) {
+      const cors = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600' };
+      if (req.method === 'OPTIONS') {
+        res.writeHead(204, cors);
+        return res.end();
+      }
+      try {
+        const r = await net.sourcify(req, p.slice('/api/sourcify'.length), url.searchParams);
+        return send(res, r.status, JSON.stringify(r.body), 'application/json', cors);
+      } catch (e) {
+        const status = e.status || 500;
+        return send(res, status, JSON.stringify(e.body || { customCode: status === 429 ? 'too_many_requests' : 'internal_error', message: status === 500 ? 'Internal error.' : e.message, errorId: require('node:crypto').randomUUID() }), 'application/json', cors);
+      }
+    }
     if (req.method === 'OPTIONS' && p.startsWith('/api/')) {
       // CORS preflight for POSTs from the app host or the DEX host on another server (JSON bodies need one).
       const from = crossAppPost(req, p.slice(4));

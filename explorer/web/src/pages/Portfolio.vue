@@ -5,7 +5,7 @@
 // CoinGecko through the explorer (GET /api/prices is part of the same answer). Nothing is signed here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Icon from '../components/Icon.vue';
-import { PageHead, Loading, ErrorState } from '../components/Ui.js';
+import { PageHead, Loading } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, walletError } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
@@ -104,7 +104,7 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
       </section>
 
       <Loading v-else-if="!data && !error" />
-      <ErrorState v-else-if="error && !data" :message="error" />
+      <div v-else-if="error && !data" class="notice err" role="alert" data-test="page-error"><b>Could not read this just now.</b> {{ error }} Try again in a moment.</div>
 
       <template v-else>
         <section class="card pf-hero" data-test="pf-hero">

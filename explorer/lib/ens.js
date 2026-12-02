@@ -1,0 +1,108 @@
+'use strict';
+// ENS names (2 December 2026), as other EVM explorers show them:
+// the primary ENS name an address chose on Ethereum is shown next to it on OysBio Chain, the same key controls the same
+// address on every EVM chain, and a name such as vitalik.eth can be searched. Read on Ethereum Mainnet through ENS's
+// Universal Resolver, which only returns a primary name that resolves back to the same address. Answers are kept in
+// memory (a name a day, "no name" six hours), lookups run a few at a time with a limit for all visitors together, so
+// the public Ethereum RPC is not flooded through this server. Nothing is stored on disk.
+const { createPublicClient, http } = require('viem');
+const { mainnet } = require('viem/chains');
+const { normalize } = require('viem/ens');
+const ASSETS = require('../web/src/lib/market-assets.json');
+
+const RE_ADDR = /^0x[0-9a-f]{40}$/;
+const HIT_MS = 24 * 3600 * 1000;
+const MISS_MS = 6 * 3600 * 1000;
+const MAX_CACHE = 20000;
+const PARALLEL = 6;
+const MAX_LOOKUPS_PER_MIN = 600;
+
+function createEns({ rpcUrl = (ASSETS.chains.find((c) => c.key === 'ethereum') || {}).rpc, client, now = Date.now, log = () => {} } = {}) {
+  const eth = client || createPublicClient({ chain: mainnet, transport: http(rpcUrl, { timeout: 8000, retryCount: 1 }) });
+  const names = new Map(); // address -> { at, name }
+  const addrs = new Map(); // name -> { at, address }
+  const budget = { start: 0, n: 0 };
+  const inflight = new Map();
+  const fresh = (e) => e && now() - e.at < (e.name || e.address ? HIT_MS : MISS_MS);
+  const put = (m, k, v) => { m.delete(k); m.set(k, v); while (m.size > MAX_CACHE) m.delete(m.keys().next().value); };
+  const spend = () => {
+    const t = now();
+    if (t - budget.start >= 60000) { budget.start = t; budget.n = 0; }
+    if (budget.n >= MAX_LOOKUPS_PER_MIN) return false;
+    budget.n++;
+    return true;
+  };
+
+  async function reverse(a) {
+    const hit = names.get(a);
+    if (fresh(hit)) return hit.name;
+    if (inflight.has(a)) return inflight.get(a);
+    if (!spend()) return hit ? hit.name : null;
+    const p = (async () => {
+      try {
+        const n = await eth.getEnsName({ address: a });
+        // only a name already in ENS normal form (ENSIP-15): no mixed scripts, invisible or look-alike characters
+        let name = typeof n === 'string' && n.length <= 255 ? n : null;
+        try { if (name && normalize(name) !== name) name = null; } catch { name = null; }
+        put(names, a, { at: now(), name });
+        if (name) put(addrs, name, { at: now(), address: a });
+        return name;
+      } catch (e) {
+        log(`ENS: reverse lookup failed (${(e.shortMessage || e.message || '').slice(0, 120)})`);
+        return hit ? hit.name : null;
+      } finally {
+        inflight.delete(a);
+      }
+    })();
+    inflight.set(a, p);
+    return p;
+  }
+
+  // names of up to 50 addresses (lowercase 0x addresses), a few lookups at a time
+  async function apiNames(params) {
+    const list = [...new Set(String((params && params.get('addresses')) || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean))];
+    if (!list.length) return { names: {} };
+    if (list.length > 50) { const e = new Error('Ask for at most 50 addresses at once.'); e.status = 400; throw e; }
+    for (const a of list) if (!RE_ADDR.test(a)) { const e = new Error('addresses must be 0x addresses separated by commas.'); e.status = 400; throw e; }
+    const out = {};
+    let i = 0;
+    const worker = async () => { while (i < list.length) { const a = list[i++]; out[a] = await reverse(a); } };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, list.length) }, worker));
+    return { names: out };
+  }
+
+  // the address of an ENS name, or null; throws 400 for a name ENS cannot hold
+  async function resolve(raw) {
+    let name;
+    try {
+      name = normalize(String(raw || '').trim());
+    } catch {
+      const e = new Error('That is not a valid ENS name.'); e.status = 400; throw e;
+    }
+    if (!name.includes('.') || name.length > 255) { const e = new Error('That is not a valid ENS name.'); e.status = 400; throw e; }
+    const hit = addrs.get(name);
+    if (fresh(hit)) return { name, address: hit.address };
+    if (!spend()) return { name, address: hit ? hit.address : null };
+    try {
+      const a = await eth.getEnsAddress({ name });
+      const address = typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a) ? a.toLowerCase() : null;
+      put(addrs, name, { at: now(), address });
+      return { name, address };
+    } catch (e) {
+      log(`ENS: resolve failed (${(e.shortMessage || e.message || '').slice(0, 120)})`);
+      return { name, address: hit ? hit.address : null };
+    }
+  }
+
+  async function apiResolve(params) {
+    const r = await resolve(params && params.get('name'));
+    if (!r.address) { const e = new Error(`${r.name} does not point to an address on Ethereum.`); e.status = 404; throw e; }
+    return r;
+  }
+
+  const looksLikeName = (q) => /^[^\s/?#]{1,250}\.[^\s/?#.]{2,}$/u.test(String(q || '').trim()) && !/^0x[0-9a-fA-F]*$/.test(String(q).trim());
+
+  return { apiNames, apiResolve, resolve, reverse, looksLikeName };
+}
+
+module.exports = { createEns };

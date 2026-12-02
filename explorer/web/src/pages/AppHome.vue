@@ -57,6 +57,7 @@ const moreTools = computed(() => [
   ...(isTestnet() ? [] : [
     { key: 'portfolio', to: '/portfolio', title: 'Portfolio', text: 'Your assets on OysBio Chain, Ethereum, Base, Arbitrum, BNB Chain and more, valued in your currency, with the 24-hour and 7-day move.' },
   ]),
+  { key: 'revoke', to: '/revoke', title: 'Token approvals', text: 'See which contracts may spend your tokens and NFTs, and revoke the ones you no longer use.' },
   { key: 'supply', to: '/supply', title: 'Supply & unlocks', text: 'Where the supply is today and when each allocation unlocks.' },
   ...(isTestnet() ? [] : [
     { key: 'xchain', to: '/bridge', title: 'Bridge between chains', text: 'Compare what arrives, the cost and the time across Relay, Across, deBridge and NEAR Intents, or send privately.' },

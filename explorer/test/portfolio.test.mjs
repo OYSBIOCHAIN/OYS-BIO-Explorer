@@ -76,6 +76,19 @@ test('prices: one request a minute for many visitors; the last good answer is se
   assert.equal(q.assets.eth.usd, 3000);
 });
 
+test('prices: a change of -100% or less, or an absurd one, is unknown, so no page divides by zero (eighth audit)', async () => {
+  const odd = [
+    { id: 'ethereum', current_price: 3000, price_change_percentage_24h_in_currency: -100, price_change_percentage_7d_in_currency: -250 },
+    { id: 'binancecoin', current_price: 600, price_change_percentage_24h_in_currency: 1e9, price_change_percentage_7d_in_currency: -99.5 },
+  ];
+  const fetchImpl = async (url) => (String(url).includes('/coins/markets') ? json(odd) : json(RATES));
+  const p = await createPrices({ fetchImpl }).apiPrices();
+  assert.deepEqual(p.assets.eth, { usd: 3000, change24h: null, change7d: null });
+  assert.deepEqual(p.assets.bnb, { usd: 600, change24h: null, change7d: -99.5 });
+  const s = C.summarize([{ amount: 1, price: 'eth' }, { amount: 1, price: 'bnb' }], p, 'usd');
+  assert.ok(Number.isFinite(s.total) && Number.isFinite(s.change7d.value), 'the totals stay finite');
+});
+
 test('prices: no OYS price on the Testnet or before a pool exists', async () => {
   const P = createPrices({ fetchImpl: gecko().fetchImpl, oysUsd: async () => null });
   assert.equal((await P.apiPrices()).assets.oys.usd, null);

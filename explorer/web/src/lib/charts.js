@@ -18,10 +18,10 @@ function frame(host, inner, label) {
   return { svg: host.querySelector('svg'), tip: host.querySelector('.tip'), wrap: host.querySelector('.chart') };
 }
 
-function yAxis(max, y) {
+function yAxis(max, y, f = fmt) {
   const ticks = [0, max / 2, max];
   return `<g class="grid">${ticks.map((t) => `<line x1="${PAD.l}" x2="${W - PAD.r}" y1="${y(t)}" y2="${y(t)}"/>`).join('')}</g>
-    <g class="axis">${ticks.map((t) => `<text x="${PAD.l - 8}" y="${y(t) + 3.5}" text-anchor="end">${fmt(t)}</text>`).join('')}</g>`;
+    <g class="axis">${ticks.map((t) => `<text x="${PAD.l - 8}" y="${y(t) + 3.5}" text-anchor="end">${f(t)}</text>`).join('')}</g>`;
 }
 
 function showTip(ctx, px, py, value, label) {
@@ -63,9 +63,10 @@ function bindHover(ctx, n, xOf, onIndex) {
   });
 }
 
-export function areaChart(host, points, { label = 'Chart', xLabelEvery = 2 } = {}) {
+// floor: the smallest top of the scale (1 by default; a tiny floor lets fees of a few thousandths fill the chart)
+export function areaChart(host, points, { label = 'Chart', xLabelEvery = 2, fmtY = fmt, floor = 1 } = {}) {
   const n = points.length;
-  const max = niceCeil(Math.max(...points.map((p) => p.value), 1));
+  const max = niceCeil(Math.max(...points.map((p) => p.value), floor));
   const x = (i) => PAD.l + (n === 1 ? 0 : (i * (W - PAD.l - PAD.r)) / (n - 1));
   const y = (v) => PAD.t + (H - PAD.t - PAD.b) * (1 - v / max);
   const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`).join(' ');
@@ -77,7 +78,7 @@ export function areaChart(host, points, { label = 'Chart', xLabelEvery = 2 } = {
       <stop offset="0" style="stop-color:var(--chart);stop-opacity:.2"/>
       <stop offset="1" style="stop-color:var(--chart);stop-opacity:0"/>
     </linearGradient></defs>
-    ${yAxis(max, y)}
+    ${yAxis(max, y, fmtY)}
     <g class="axis">${points.map((p, i) => (i % xLabelEvery === (n - 1) % xLabelEvery ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${p.label}</text>` : '')).join('')}</g>
     <path d="${area}" style="fill:url(#${gid})"/>
     <path d="${line}" style="fill:none;stroke:var(--chart);stroke-width:2;stroke-linejoin:round;stroke-linecap:round"/>
@@ -127,5 +128,43 @@ export function barChart(host, points, { label = 'Chart', ref = null, xLabelEver
     if (i < 0) return;
     const p = points[i];
     showTip(ctx, x(i), y(p.value), p.tipValue, p.tipLabel);
+  });
+}
+
+// Stacked bars, one per day (the Stats page, 2 December 2026): points [{ label, tipLabel, values: { key: number } }],
+// series [{ key, label, color }] drawn bottom up. The tooltip lists every series of the hovered day and the total.
+export function stackChart(host, points, { series, label = 'Chart', xLabelEvery = 5, fmtY = fmt } = {}) {
+  const n = points.length;
+  const tot = (p) => series.reduce((s, x) => s + (Number(p.values[x.key]) || 0), 0);
+  const max = niceCeil(Math.max(...points.map(tot), 1));
+  const band = (W - PAD.l - PAD.r) / Math.max(n, 1);
+  const bw = Math.max(2, Math.min(band - 2, band * 0.66));
+  const x = (i) => PAD.l + i * band + band / 2;
+  const y = (v) => PAD.t + (H - PAD.t - PAD.b) * (1 - v / max);
+  const base = y(0);
+  const col = (p, i) => {
+    let acc = 0;
+    return series.map((s) => {
+      const v = Number(p.values[s.key]) || 0;
+      if (v <= 0) return '';
+      const y0 = y(acc);
+      acc += v;
+      const y1 = y(acc);
+      return `<rect data-i="${i}" x="${(x(i) - bw / 2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0.5, y0 - y1).toFixed(1)}" style="fill:${s.color}"/>`;
+    }).join('');
+  };
+  const inner = `
+    ${yAxis(max, y, fmtY)}
+    <g class="axis">${points.map((p, i) => (i % xLabelEvery === (n - 1) % xLabelEvery ? `<text x="${x(i)}" y="${H - 8}" text-anchor="middle">${p.label}</text>` : '')).join('')}</g>
+    <g class="bars">${points.map(col).join('')}</g>
+    <line x1="${PAD.l}" x2="${W - PAD.r}" y1="${base}" y2="${base}" style="stroke:var(--border-strong);stroke-width:1"/>`;
+  const ctx = frame(host, inner, label);
+  const rects = [...ctx.svg.querySelectorAll('.bars rect')];
+  bindHover(ctx, n, x, (i) => {
+    for (const r of rects) r.style.opacity = i < 0 || Number(r.dataset.i) === i ? 1 : 0.4;
+    if (i < 0) return;
+    const p = points[i];
+    const parts = series.filter((s) => Number(p.values[s.key]) > 0).map((s) => `${s.label} ${fmtY(Number(p.values[s.key]))}`);
+    showTip(ctx, x(i), y(tot(p)), `${fmtY(tot(p))} total`, `${p.tipLabel}${parts.length ? ' · ' + parts.join(' · ') : ''}`);
   });
 }
