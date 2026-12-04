@@ -30,6 +30,7 @@ Your stakes appear under **Your stakes**, with the reward so far, a lock progres
 
 ## On mainnet
 
-Stake & earn is deployed on mainnet but closed until Network Launch (target Q3 2027), after its reward
-pool is funded through a 48-hour public timelock. Until then the page shows the plans and says that
+Stake & earn is deployed on mainnet but closed. It opens only after an independent audit and a legal
+opinion, and after its reward pool is funded through a 48-hour public timelock; it is not promised at
+Network Launch (1 July 2027). Until it opens, the page shows the plans and says that
 nothing can be staked yet. Try it on the testnet in the meantime.

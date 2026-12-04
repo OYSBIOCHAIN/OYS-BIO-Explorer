@@ -8,7 +8,7 @@ const { createVerifier, toPlain } = require('./lib/verify.js');
 const { createAuth } = require('./lib/auth.js');
 const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
-const { createFaucet } = require('./lib/faucet.js');
+const { createFaucet, ipKey } = require('./lib/faucet.js');
 const { crossOriginFor, parseFaucetOrigin } = require('./lib/cross-origin.js');
 const { createStatus, commonAncestor } = require('./lib/status.js');
 const { createGovernance } = require('./lib/governance.js');
@@ -154,6 +154,8 @@ const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MAX_BODY = 10 * 1024 * 1024;
 // quotes, deposit reports and relayed withdrawals are a few kilobytes at most
 const SMALL_BODY = 64 * 1024;
+// /call carries at most 32 KB of call data (64 KB of hex); only contract verification needs MAX_BODY (tenth audit, C6)
+const CALL_BODY = 256 * 1024;
 
 const TOPIC = {
   Transfer: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
@@ -192,8 +194,9 @@ let liveTotal = 0;
 const rankKey = (v) => (v > 0n ? v.toString().padStart(80, '0') : null);
 
 const hits = new Map();
+// limits count an IPv6 /64 as one client, as the faucet, mining and privacy limits do (audit 3 Dec 2026, E6)
 function rateLimit(req, bucket, max, windowSec) {
-  const ip = clientIp(req);
+  const ip = ipKey(clientIp(req));
   const key = bucket + '|' + ip;
   const t = Math.floor(Date.now() / 1000 / windowSec);
   const h = hits.get(key);
@@ -546,10 +549,11 @@ function createNetwork(NETWORK, prefix) {
   setMeta('schema', SCHEMA);
 
   const vstats = createValidatorStats({ db, rpc, rpcBatch, hex, clique, log });
-  const msig = createMultisig({ db, rpc, systemContracts: () => systemContracts(), network, httpError, rateLimit, readJson, log });
-  const studio = createStudio({ db, Q, rpc, rateLimit, readJson, httpError, log });
+  // bodies sized to what each API needs (audit 3 Dec 2026, E2): a Safe transaction carries at most 64 KB of call data
+  const msig = createMultisig({ db, rpc, systemContracts: () => systemContracts(), network, httpError, rateLimit, readJson: (r) => readJson(r, 512 * 1024), log });
+  const studio = createStudio({ db, Q, rpc, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), httpError, log });
   const logos = createTokenLogos({ rpc });
-  const faucet = createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson, clientIp, log, logos });
+  const faucet = createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log, logos });
   const nftMedia = createNftMedia({ rpc, gateway: envFor('NFT_IPFS_GATEWAY', NETWORK) || 'https://ipfs.io', log });
   const privacy = createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
   const staking = createStaking({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError, getSigners: () => getSigners(), log });
@@ -563,7 +567,7 @@ function createNetwork(NETWORK, prefix) {
     return d ? { type: d[1].toLowerCase(), body: Buffer.from(d[2], 'base64') } : null;
   }
   const bridge = createBridge({ db, rpc, systemContracts: () => systemContracts(), network, httpError, log });
-  const intents = createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log, swap, bridge });
+  const intents = createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log, swap, bridge, clientKey: (r) => ipKey(clientIp(r)) });
   // the private bridge between other chains (NEAR Intents 1Click): quotes and their state, no funds held here
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
   // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on
@@ -586,7 +590,7 @@ function createNetwork(NETWORK, prefix) {
   // ENS names of addresses (read on Ethereum) and ENS names in the search
   const ens = createEns({ log });
   const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [] });
-  const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson, clientIp, log });
+  const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
   const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log });
   if (FEE_VAULT) {
@@ -649,12 +653,23 @@ function createNetwork(NETWORK, prefix) {
   const regEntry = (a) => registry().find((v) => v.address === a) || null;
 
   const liveClients = new Set();
+  // a reader that stops reading is dropped once 1 MB waits for it, instead of the process holding its backlog without
+  // a limit (audit 3 Dec 2026, E9); the browser reconnects on its own
+  const LIVE_BACKLOG = Number(process.env.LIVE_BACKLOG) || 1024 * 1024;
+  function liveWrite(res, msg) {
+    if (res.writableLength > LIVE_BACKLOG) {
+      liveClients.delete(res);
+      res.destroy();
+      return;
+    }
+    res.write(msg);
+  }
   function broadcast(event, data) {
     const msg = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
-    for (const res of liveClients) res.write(msg);
+    for (const res of liveClients) liveWrite(res, msg);
   }
   setInterval(() => {
-    for (const res of liveClients) res.write(': ping\n\n');
+    for (const res of liveClients) liveWrite(res, ': ping\n\n');
   }, 20000);
 
   async function fetchTokenMeta(addr) {
@@ -1569,7 +1584,17 @@ function createNetwork(NETWORK, prefix) {
     };
   }
 
-  async function apiPending() {
+  // the whole pool is read at most once every 2 seconds, however many visitors ask (audit 3 Dec 2026, E11)
+  let pendingCache = null;
+  function apiPending() {
+    const now = Date.now();
+    if (pendingCache && now - pendingCache.at < 2000) return pendingCache.p;
+    const p = readPending();
+    pendingCache = { at: now, p };
+    p.catch(() => { if (pendingCache && pendingCache.p === p) pendingCache = null; });
+    return p;
+  }
+  async function readPending() {
     const content = await rpc('txpool_content');
     const out = [];
     for (const [state, byAddr] of Object.entries(content || {})) {
@@ -1866,7 +1891,11 @@ function createNetwork(NETWORK, prefix) {
       creationInput = tx ? tx.input : null;
     }
     const r = await verifier.verify({ address, code, creationInput, request: body });
-    if (existing && existing.match === 'partial' && r.match === 'partial') {
+    // read again after the compile (which waits in a queue): another request may have saved a match meanwhile, and an
+    // exact match must never be replaced by a partial one (audit 3 Dec 2026, E7)
+    const now = Q.contract.get(address);
+    if (now && now.match === 'exact') throw httpError(409, 'This contract is already verified with an exact match.');
+    if (now && now.match === 'partial' && r.match === 'partial') {
       throw httpError(409, 'This contract already has a partial match. Only an exact match can replace it.');
     }
     Q.saveContract.run(address, r.name, r.file, r.compiler, r.optimizer ? 1 : 0, r.runs, r.evmVersion, r.viaIR ? 1 : 0,
@@ -1880,7 +1909,7 @@ function createNetwork(NETWORK, prefix) {
 
   async function apiCall(req) {
     rateLimit(req, 'call', 240, 60);
-    const body = await readJson(req);
+    const body = await readJson(req, CALL_BODY);
     const to = String(body.to || '').toLowerCase();
     const data = String(body.data || '');
     if (!RE_ADDR.test(to)) throw httpError(400, 'Bad contract address.');
@@ -1900,7 +1929,7 @@ function createNetwork(NETWORK, prefix) {
     if (!ready) throw notReady();
     if (p === '/auth/login') {
       rateLimit(req, 'auth', 30, 60);
-      return auth.login(req, await readJson(req));
+      return auth.login(req, await readJson(req, SMALL_BODY));
     }
     if (p === '/auth/logout') return { body: { ok: true }, cookie: auth.logout(req) };
     if (p === '/call') return { body: await apiCall(req) };
@@ -2089,7 +2118,7 @@ function createNetwork(NETWORK, prefix) {
   }
 
   function live(req, res) {
-    const ip = clientIp(req);
+    const ip = ipKey(clientIp(req));
     const mine = liveByIp.get(ip) || 0;
     if (liveTotal >= LIVE_MAX || mine >= LIVE_PER_IP) {
       return send(res, 429, 'Too many live connections. Close other explorer tabs or wait a moment.', 'text/plain; charset=utf-8', { 'retry-after': '30' });
@@ -2251,7 +2280,9 @@ const REMOTE = String(process.env.REMOTE_NETWORKS || '').split(',').map((s) => s
   const K = key.toUpperCase().replace(/-/g, '_');
   const pubs = String(process.env[`PUBLIC_RPC_URLS_${K}`] || process.env[`PUBLIC_RPC_URL_${K}`] || '').split(',').map((s) => s.trim()).filter(Boolean);
   return {
-    key, name: n.name || key, chainId: n.chainId || null, symbol: n.symbol || '', testnet: n.testnet != null ? !!n.testnet : key !== 'mainnet',
+    // without chain/<key>/network.json the chain id still comes from the environment or the two known OysBio chains:
+    // an "Add network" button must never offer chain 0x0 (audit 3 Dec 2026)
+    key, name: n.name || key, chainId: n.chainId || Number(process.env[`CHAIN_ID_${K}`]) || { mainnet: 69797, testnet: 69798 }[key] || null, symbol: n.symbol || '', testnet: n.testnet != null ? !!n.testnet : key !== 'mainnet',
     path: url, ready: true, remote: true, publicRpcUrl: pubs[0] || '', publicRpcUrls: pubs,
   };
 });
@@ -2391,7 +2422,15 @@ function explorerMetrics() {
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://localhost');
+  let url;
+  try {
+    url = new URL(req.url, 'http://localhost');
+  } catch {
+    // a request target that is no path ("//", "//%/", "//@/") must not reach the code below: new URL throws there,
+    // and a throw outside the try below ended the whole process (audit 3 Dec 2026, E1)
+    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS });
+    return res.end('Bad request\n');
+  }
   const seg = url.pathname.split('/')[1] || '';
   let net = byKey.get(seg);
   let p = url.pathname;
@@ -2520,6 +2559,9 @@ server.on('error', (e) => {
   logLine(`The explorer cannot use port ${PORT}: ${e.message}`);
   process.exit(1);
 });
+// Safety net: an error that escapes a request handler is logged; it must not end the process that serves every
+// network and host (audit 3 Dec 2026, E1).
+process.on('unhandledRejection', (e) => logLine(`unhandled error: ${(e && e.stack) || e}`));
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
   process.on(sig, () => {

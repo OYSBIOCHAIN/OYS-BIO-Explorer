@@ -8,7 +8,7 @@ import { encodeDeployData, encodeFunctionData, decodeFunctionResult, parseUnits,
 import Icon from '../components/Icon.vue';
 import { PageHead } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
-import { wallet, sendTransaction, waitForReceipt, walletError, rpcCall } from '../lib/wallet.js';
+import { wallet, sendTransaction, waitForReceipt, walletError, rpcCall, ensureChain } from '../lib/wallet.js';
 import { isTestnet, sym, copy, toast, chainName } from '../lib/store.js';
 import { explorerHref } from '../lib/net.js';
 import { short, group, avatarStyle } from '../lib/format.js';
@@ -437,6 +437,8 @@ async function run() {
 
 async function addToWallet(r) {
   try {
+    // the token lives on this network: the wallet is on it first, or the token is added to another chain (audit 3 Dec 2026)
+    await ensureChain();
     const options = { address: r.address, symbol: r.symbol, decimals: r.decimals };
     // Some wallets refuse a data: picture; then add the token without it.
     try {

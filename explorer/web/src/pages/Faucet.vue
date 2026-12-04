@@ -5,7 +5,7 @@ import CoinMark from '../components/CoinMark.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { net } from '../lib/net.js';
-import { wallet, hasWallet, connect, restoreAccount, walletError, rpcCall } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, ensureChain, restoreAccount, walletError, rpcCall } from '../lib/wallet.js';
 import { chainName, isTestnet, toast } from '../lib/store.js';
 import { short } from '../lib/format.js';
 
@@ -24,6 +24,9 @@ const num = (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 6 
 const sentTokens = computed(() => (result.value && (result.value.tokens || (result.value.token ? [result.value.token] : []))) || []);
 async function addToWallet(t) {
   try {
+    // the token belongs to this network: the wallet is connected and on it first, or the token lands on another chain
+    await connect();
+    await ensureChain();
     const options = { address: t.address, symbol: t.symbol, decimals: t.decimals };
     try {
       await rpcCall('wallet_watchAsset', { type: 'ERC20', options: t.logo ? { ...options, image: t.logo } : options });

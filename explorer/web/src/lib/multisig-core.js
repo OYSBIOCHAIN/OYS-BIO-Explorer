@@ -100,19 +100,28 @@ export function predictSafeAddress({ factory, singleton, initializer, saltNonce,
   return getContractAddress({ opcode: 'CREATE2', from: getAddress(factory), salt, bytecode });
 }
 
+// A number from a request body: a bigint, a safe integer, or a decimal / 0x hex string of at most 78 digits. BigInt() on a
+// string of millions of digits blocks the server for seconds (audit 3 Dec 2026, E2).
+function big(v, what) {
+  if (typeof v === 'bigint') return v;
+  if (typeof v === 'number' && Number.isSafeInteger(v)) return BigInt(v);
+  if (typeof v === 'string' && /^(0x[0-9a-fA-F]{1,64}|[0-9]{1,78})$/.test(v)) return BigInt(v);
+  throw new Error(`Bad ${what}.`);
+}
+
 export function normalizeTx(tx) {
   const to = String(tx.to || '');
   if (!isAddress(to, { strict: false })) throw new Error('Enter the recipient address (0x followed by 40 hex characters).');
   const data = tx.data && tx.data !== '' ? String(tx.data) : '0x';
   if (!/^0x([0-9a-fA-F]{2})*$/.test(data)) throw new Error('The call data must be hex (0x...).');
   if (data.length > 2 + 2 * 65536) throw new Error('The call data is larger than 64 KB.');
-  const value = BigInt(tx.value ?? 0);
+  const value = big(tx.value ?? 0, 'amount');
   if (value < 0n) throw new Error('The amount cannot be negative.');
   const operation = Number(tx.operation ?? 0);
   if (operation !== 0) throw new Error('Only plain calls are supported (no delegatecall).');
-  const nonce = BigInt(tx.nonce);
+  const nonce = big(tx.nonce, 'nonce');
   if (nonce < 0n) throw new Error('Bad nonce.');
-  for (const k of ['safeTxGas', 'baseGas', 'gasPrice']) if (BigInt(tx[k] ?? 0) !== 0n) throw new Error(`${k} must be 0 (gas refunds are not used).`);
+  for (const k of ['safeTxGas', 'baseGas', 'gasPrice']) if (big(tx[k] ?? 0, k) !== 0n) throw new Error(`${k} must be 0 (gas refunds are not used).`);
   for (const k of ['gasToken', 'refundReceiver']) if (String(tx[k] ?? zeroAddress).toLowerCase() !== zeroAddress) throw new Error(`${k} must be the zero address.`);
   return { to: getAddress(to), value, data: data.toLowerCase(), operation: 0, safeTxGas: 0n, baseGas: 0n, gasPrice: 0n, gasToken: zeroAddress, refundReceiver: zeroAddress, nonce };
 }

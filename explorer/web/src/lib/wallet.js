@@ -48,8 +48,14 @@ export const hasWallet = () => !!eth();
 // Requests to the wallet carry plain copies of their parameters. MetaMask passes a request to its extension with
 // window.postMessage, which cannot copy Vue's reactive objects (the network list is one): Add to wallet failed with
 // "could not be cloned" (2 December 2026). Arrays and plain objects are copied; numbers, strings and bigints stay.
-const plain = (x) => (Array.isArray(x) ? x.map(plain)
-  : x && typeof x === 'object' && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)])) : x);
+// A bigint becomes a 0x quantity (wallets pass requests on as JSON); a function is a mistake and is refused here
+// rather than by the wallet with a message nobody can act on.
+const plain = (x) => {
+  if (typeof x === 'bigint') return '0x' + x.toString(16);
+  if (typeof x === 'function') throw new Error('A wallet request cannot carry a function.');
+  if (Array.isArray(x)) return x.map(plain);
+  return x && typeof x === 'object' && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)])) : x;
+};
 const ask = (args) => eth().request(plain(args));
 const NO_WALLET = 'No browser wallet found. Install MetaMask (or another EVM wallet), then try again.';
 
@@ -66,6 +72,7 @@ async function network() {
 }
 
 export function chainParams(n, path = onToolHost() ? net.explorerUrl + net.explorerPath : net.path) {
+  if (!(Number(n.chainId) > 0)) throw new Error('This network has no chain id here. Reload the page and try again.');
   const p = {
     chainId: '0x' + Number(n.chainId).toString(16),
     chainName: n.name,
@@ -114,12 +121,18 @@ export async function addOrSwitch(target) {
 
 // Providers are remembered here, not marked: OysBio Wallet freezes its provider object so pages
 // cannot tamper with it, and writing a property to a frozen object throws.
+// Only the wallet in use speaks: with two wallets installed and both connected, an account change in the other one
+// must not become the account this page shows, estimates from or bridges to (audit 3 Dec 2026).
 const watched = new WeakSet();
 function watch(p) {
   if (p.on && !watched.has(p)) {
     watched.add(p);
-    p.on('accountsChanged', (a) => (wallet.account = a && a[0] ? a[0].toLowerCase() : null));
-    p.on('chainChanged', (id) => (wallet.chainId = parseInt(id, 16)));
+    p.on('accountsChanged', (a) => {
+      if (p === eth()) wallet.account = a && a[0] ? a[0].toLowerCase() : null;
+    });
+    p.on('chainChanged', (id) => {
+      if (p === eth()) wallet.chainId = parseInt(id, 16);
+    });
   }
 }
 
@@ -147,16 +160,21 @@ export async function connect() {
   return wallet.account;
 }
 
+// The wallet on this explorer's chain, or an error. Adding a network does not always switch to it (MetaMask lets the
+// user add without switching), so the chain is read again afterwards (audit 3 Dec 2026).
 export async function ensureChain() {
   const n = await network();
   const current = await ask({ method: 'eth_chainId' });
-  if (parseInt(current, 16) === n.chainId) return;
+  if (parseInt(current, 16) === n.chainId) return n;
   try {
     await ask({ method: 'wallet_switchEthereumChain', params: [{ chainId: n.chainIdHex }] });
   } catch (e) {
     if (unknownChain(e)) await addNetwork();
     else throw e;
   }
+  const now = await ask({ method: 'eth_chainId' });
+  if (parseInt(now, 16) !== n.chainId) throw new Error(`Your wallet is not on ${n.name}. Switch it to ${n.name}, then try again.`);
+  return n;
 }
 
 export async function signIn() {
@@ -193,10 +211,11 @@ export async function signOut() {
 
 export async function sendTransaction({ to, data, value = 0n, gas }) {
   const from = await connect();
-  await ensureChain();
+  const n = await ensureChain();
+  // chainId in the request: the wallet refuses it if the user changed network after the check above
   return ask({
     method: 'eth_sendTransaction',
-    params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}), ...(gas ? { gas: numberToHex(gas) } : {}) }],
+    params: [{ from, to, data, chainId: '0x' + Number(n.chainId).toString(16), ...(value > 0n ? { value: numberToHex(value) } : {}), ...(gas ? { gas: numberToHex(gas) } : {}) }],
   });
 }
 
@@ -232,7 +251,7 @@ export async function sendOnChain(chain, { to, data, value = 0n, gas }) {
   const limit = gas === 'estimate' ? await estimateWithMargin({ from, to, data, value }) : gas;
   return ask({
     method: 'eth_sendTransaction',
-    params: [{ from, to, data, ...(value > 0n ? { value: numberToHex(value) } : {}), ...(limit ? { gas: numberToHex(limit) } : {}) }],
+    params: [{ from, to, data, chainId: '0x' + Number(chain.chainId).toString(16), ...(value > 0n ? { value: numberToHex(value) } : {}), ...(limit ? { gas: numberToHex(limit) } : {}) }],
   });
 }
 
@@ -268,9 +287,9 @@ export async function waitForReceipt(hash, { timeoutMs = 180000, intervalMs = 15
 export function walletError(e) {
   if (!e) return 'Something went wrong.';
   if (e.code === 4001 || /User (rejected|denied)/i.test(e.message || '')) return 'You cancelled the request in your wallet.';
+  if (e.code === -32002) return 'Your wallet already has a request from this site waiting. Open the wallet and answer it first.';
+  if (e.code === 4100) return 'Connect your wallet to this site first, then try again.';
   return e.shortMessage || e.message || String(e);
 }
 
-if (window.ethereum && window.ethereum.on) {
-  window.ethereum.on('accountsChanged', (a) => (wallet.account = a && a[0] ? a[0].toLowerCase() : null));
-}
+// (no listener on window.ethereum here: watch() listens to the wallet in use only, audit 3 Dec 2026)

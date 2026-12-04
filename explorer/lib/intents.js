@@ -102,7 +102,11 @@ function loadKey(dir, log) {
 }
 
 // solverKey: a private key given directly (tests only); otherwise the keystore in <key dir>/intents-solver
-function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, swap, bridge, solverKey = null }) {
+function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, swap, bridge, solverKey = null, clientKey = null }) {
+  // quotes kept per client (an IPv4 address or an IPv6 /64) until their deadline: a few clients cannot fill the cap
+  // over all clients and so stop private payments for everyone (audit 3 Dec 2026, E10)
+  const openByClient = new Map();
+  const openOf = (who, at) => (openByClient.get(who) || []).filter((t) => t > at);
   const keyBase = envFor('INTENTS_KEY_DIR', NETWORK) || envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
   const solver = solverKey ? privateKeyToAccount(solverKey) : loadKey(path.join(keyBase, 'intents-solver'), log);
 
@@ -185,6 +189,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       minValue: RE_UINT.test(String(c.minValue || '')) ? BigInt(c.minValue) : 50_000_000_000_000_000n,
       // quotes waiting for a deposit at one time, over all clients
       maxOpen: Number.isInteger(c.maxOpenQuotes) ? c.maxOpenQuotes : 5000,
+      maxOpenPerClient: Number.isInteger(c.maxOpenQuotesPerClient) ? c.maxOpenQuotesPerClient : 20,
     };
   }
   const enabled = () => !!(config() && solver && config().solver === lc(solver.address));
@@ -292,6 +297,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     if (!b.dry) {
       rateLimit(req, 'intents-quote-open', 12, 60);
       if (Q.pending.get().n >= c.maxOpen) throw httpError(503, 'Too many quotes are waiting for their deposit right now. Try again in a few minutes.');
+      if (clientKey && openOf(clientKey(req), Math.floor(Date.now() / 1000)).length >= c.maxOpenPerClient) throw httpError(429, `You have ${c.maxOpenPerClient} quotes waiting for their deposit. Pay one, or wait until they expire.`);
     }
     let to = ZERO;
     let destination = 0;
@@ -464,6 +470,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     }
     if (!b.dry) {
       Q.ins.run(quoteId, depositAddress, JSON.stringify(out.terms), now, deadline, kIn, kOut, amountIn.toString(), amountOut.toString(), minAmountOut.toString(), action, now);
+      const who = clientKey ? clientKey(req) : null;
+      if (who) openByClient.set(who, [...openOf(who, now), deadline]);
+      if (openByClient.size > 50000) for (const [k, v] of openByClient) if (!v.some((t) => t > now)) openByClient.delete(k);
       if (leg) Q.remote.run(leg.far.id, leg.deposit, JSON.stringify(R.stringify(leg.terms)), JSON.stringify({ ...leg.info, symbol: leg.far.symbol, decimals: leg.far.decimals, txUrl: leg.far.txUrl }), quoteId);
     }
     return out;

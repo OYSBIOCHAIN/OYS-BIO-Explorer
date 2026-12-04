@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const { standardPins, routersFor, relayQuote, acrossQuote, debridgeQuote, fromNear, rank, routeStatus, addressHex, approveData } = await import('../web/src/lib/smart-bridge.js');
-const { encodeFunctionData, parseAbi } = await import(new URL('../web/node_modules/viem/_esm/index.js', import.meta.url).href);
+const { encodeFunctionData, encodeAbiParameters, parseAbi, parseAbiParameters } = await import(new URL('../web/node_modules/viem/_esm/index.js', import.meta.url).href);
 
 const sp = standardPins(69797);
 const SENDER = '0x1234567890abcdef1234567890abcdef12345678';
@@ -85,64 +85,144 @@ test('Relay: refused when the API answers with anything else', async () => {
 });
 
 // ---- Across ----
-function acrossAnswer({ to = PERIPHERY, value = '10000000000000000', data, inAddr = Z, outAddr = Z, outChain = 42161, chainId = 8453, approvals = null } = {}) {
+// Encoded as Across's API encoded them on 3 December 2026 (audit 3 Dec 2026: every transaction is decoded and read in
+// full; data that does not decode is refused). OysBio's fee is paid on the destination chain by Across's
+// MulticallHandler, so the deposit's recipient is the handler and its message holds the instructions.
+const ACROSS = parseAbi([
+  'struct AcrossFees { uint256 amount; address recipient; }',
+  'struct BaseDepositData { address inputToken; bytes32 outputToken; uint256 outputAmount; address depositor; bytes32 recipient; uint256 destinationChainId; bytes32 exclusiveRelayer; uint32 quoteTimestamp; uint32 fillDeadline; uint32 exclusivityParameter; bytes message; }',
+  'struct SwapAndDepositData { AcrossFees submissionFees; BaseDepositData depositData; address swapToken; address exchange; uint8 transferType; uint256 swapTokenAmount; uint256 minExpectedInputTokenAmount; bytes routerCalldata; bool enableProportionalAdjustment; address spokePool; uint256 nonce; }',
+  'function swapAndBridge(SwapAndDepositData swapAndDepositData)',
+  'function depositNative(address spokePool, address depositor, bytes32 recipient, address inputToken, uint256 inputAmount, bytes32 outputToken, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
+  'function deposit(bytes32 depositor, bytes32 recipient, bytes32 inputToken, bytes32 outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
+]);
+const HANDLER_ABI = parseAbi(['function drainLeftoverTokens(address token, address destination)', 'function makeCallWithBalance(address target, bytes callData, uint256 value, (address token, uint256 offset)[] replacement)', 'function transfer(address to, uint256 amount)', 'function withdraw(uint256 amount)']);
+const b32 = (a) => '0x' + a.slice(2).toLowerCase().padStart(64, '0');
+const BASE_SPOKE = '0x09aea4b2242abc8bb4bb78d537a67a245a7bec64';
+const HANDLER = '0x0f7ae28de1c8532170ad4ee566b5801485c13a0e';
+const ARB_WETH = '0x82af49447d8a07e3bd95bd0d56f35241523fbab1';
+const ETH_USDT = '0xdac17f958d2ee523a2206206994597c13d831ec7';
+const LOGGER = '0xbf75133b48b0a42ab9374027902e83c5e2949034';
+const FEE = sp.feeRecipient;
+const EVIL = '0x' + 'ee'.repeat(20);
+const OUT = 9_989_000_000_000_000n;
+const call = (target, functionName, args, value = 0n) => ({ target, callData: functionName ? encodeFunctionData({ abi: HANDLER_ABI, functionName, args }) : '0x', value });
+// what Across's handler does for the coin: unwrap WETH, pay OysBio 2%, hand the rest to the recipient, log
+const coinCalls = (over = {}) => [
+  call(HANDLER, 'makeCallWithBalance', [ARB_WETH, encodeFunctionData({ abi: HANDLER_ABI, functionName: over.innerFn || 'withdraw', args: over.innerFn === 'transfer' ? [EVIL, OUT] : [OUT] }), 0n, [{ token: ARB_WETH, offset: 4n }]]),
+  call(over.feeTo || FEE, null, [], over.fee ?? (OUT * 2n) / 100n),
+  call(HANDLER, 'drainLeftoverTokens', [Z, over.drainTo || RCPT]),
+  call(HANDLER, 'drainLeftoverTokens', [ARB_WETH, over.drainTo || RCPT]),
+  call(LOGGER, null, [], 0n),
+];
+const instructions = (calls, fallback = Z) => encodeAbiParameters(parseAbiParameters('((address target, bytes callData, uint256 value)[] calls, address fallbackRecipient)'), [{ calls, fallbackRecipient: fallback }]);
+const native = (over = {}) => encodeFunctionData({ abi: ACROSS, functionName: 'depositNative', args: [over.pool || BASE_SPOKE, over.payer || SENDER, b32(over.to || HANDLER), '0x4200000000000000000000000000000000000006', over.amount ?? 10000000000000000n, b32(over.outToken || ARB_WETH), over.out ?? OUT, over.chain ?? 42161n, b32(Z), 1, 2, 3, over.message ?? instructions(coinCalls(over), over.fallback)] });
+function acrossAnswer({ to = PERIPHERY, value = '10000000000000000', data, inAddr = Z, outAddr = Z, outChain = 42161, chainId = 8453, approvals = null, inputAmount } = {}) {
   return {
-    inputToken: { chainId: 8453, address: inAddr }, outputToken: { chainId: outChain, address: outAddr }, inputAmount: inAddr === Z ? '10000000000000000' : '20000000',
+    inputToken: { chainId: 8453, address: inAddr }, outputToken: { chainId: outChain, address: outAddr }, inputAmount: inputAmount || (inAddr === Z ? '10000000000000000' : '20000000'),
     expectedOutputAmount: '9788000000000000', minOutputAmount: '9788000000000000', expectedFillTime: 1,
     fees: { total: { amountUsd: '0.3436', pct: '21000000000000000' } },
     approvalTxns: approvals,
-    swapTx: { chainId, to, value, data: data ?? `0x609ea081${pad(SENDER)}${pad(RCPT)}${'0'.repeat(64)}` },
+    swapTx: { chainId, to, value, data: data ?? native() },
   };
 }
 const acrossAsk = (over = {}) => ({ sp, from: 'base-eth', to: 'arb-eth', amount: '10000000000000000', sender: SENDER, recipient: RCPT, ...over });
+// a token straight into Base's SpokePool, USDC to USDT on Ethereum: the handler pays the fee in USDT and hands the rest on
+const usdtCalls = (over = {}) => [
+  call(ETH_USDT, 'transfer', [over.feeTo || FEE, over.fee ?? 390_000n]),
+  call(HANDLER, 'drainLeftoverTokens', [ETH_USDT, over.drainTo || RCPT]),
+  call(LOGGER, null, [], 0n),
+];
+const token = (over = {}) => encodeFunctionData({ abi: ACROSS, functionName: 'deposit', args: [b32(over.payer || SENDER), b32(over.to || HANDLER), b32(over.inToken || USDC), b32(ETH_USDT), over.amount ?? 20000000n, over.out ?? 19_900_000n, over.chain ?? 1n, b32(Z), 1, 2, 0, over.message ?? instructions(usdtCalls(over), over.fallback)] });
+const tokenAnswer = (data) => ({ ...acrossAnswer({ to: BASE_SPOKE, value: '0', inAddr: USDC, outAddr: ETH_USDT, outChain: 1, data }), minOutputAmount: '19500000', expectedOutputAmount: '19500000' });
+const tokenAsk = { from: 'base-usdc', to: 'eth-usdt', amount: '20000000' };
 
 test('Across: accepted as asked (periphery or the chain\'s SpokePool); refused for another contract, value, chain or a missing recipient', async () => {
   const a = await acrossQuote({ ...acrossAsk(), fetchImpl: json(acrossAnswer()) });
   assert.equal(a.plan.tx.to, PERIPHERY);
   assert.equal(a.timeSec, 1);
   assert.ok(Math.abs(a.inUsd - 16.36) < 0.01, 'the value in, from the fee and its share');
-  const spoke = '0x09aea4b2242abc8bb4bb78d537a67a245a7bec64';
-  const t = await acrossQuote({ ...acrossAsk({ from: 'base-usdc', amount: '20000000' }), fetchImpl: json(acrossAnswer({ to: spoke, value: '0', inAddr: USDC, approvals: [{ to: USDC, data: approveData(spoke, (2n ** 256n - 1n).toString()) }] })) });
-  assert.deepEqual(t.plan.approve, { token: USDC, spender: spoke, amount: '20000000' }, 'an unlimited approval in the answer becomes one of exactly the amount');
+  const t = await acrossQuote({ ...acrossAsk(tokenAsk), fetchImpl: json({ ...tokenAnswer(token()), approvalTxns: [{ to: USDC, data: approveData(BASE_SPOKE, (2n ** 256n - 1n).toString()) }] }) });
+  assert.deepEqual(t.plan.approve, { token: USDC, spender: BASE_SPOKE, amount: '20000000' }, 'an unlimited approval in the answer becomes one of exactly the amount');
   const bad = async (answer, why, over = {}) => assert.rejects(acrossQuote({ ...acrossAsk(over), fetchImpl: json(answer) }), why);
   await bad(acrossAnswer({ to: '0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5' }), /contract this page does not know/, {}); // Ethereum's SpokePool is not one for Base
   await bad(acrossAnswer({ value: '1' }), /another amount/);
   await bad(acrossAnswer({ chainId: 1 }), /another chain/);
-  await bad(acrossAnswer({ data: `0x609ea081${pad(SENDER)}${pad('0x' + '88'.repeat(20))}` }), /without your address or the recipient/);
+  await bad(acrossAnswer({ data: native({ drainTo: EVIL }) }), /without your address or the recipient/);
   await bad(acrossAnswer({ outChain: 10 }), /another asset to deliver/);
-  await bad(acrossAnswer({ to: spoke, value: '0', inAddr: USDC, approvals: [{ to: USDC, data: approveData('0x' + '99'.repeat(20), '20000000') }] }), /approval for another contract/, { from: 'base-usdc', amount: '20000000' });
+  await bad({ ...tokenAnswer(token()), approvalTxns: [{ to: USDC, data: approveData('0x' + '99'.repeat(20), '20000000') }] }, /approval for another contract/, tokenAsk);
+  // what the API used to be allowed to send without being read: data with the right selector and both addresses in it
+  await bad(acrossAnswer({ data: `0x609ea081${pad(SENDER)}${pad(RCPT)}${'0'.repeat(64)}` }), /cannot read/);
+  await bad(acrossAnswer({ data: `0x12345678${pad(SENDER)}${pad(RCPT)}` }), /cannot read/);
 });
 
-test('Across: the usual deposits are read in full: the destination chain, the payer, the amount and the pool', async () => {
-  const ACROSS = parseAbi([
-    'function depositNative(address spokePool, address depositor, bytes32 recipient, address inputToken, uint256 inputAmount, bytes32 outputToken, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
-    'function deposit(bytes32 depositor, bytes32 recipient, bytes32 inputToken, bytes32 outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
-  ]);
-  const b32 = (a) => '0x' + a.slice(2).toLowerCase().padStart(64, '0');
-  const BASE_SPOKE = '0x09aea4b2242abc8bb4bb78d537a67a245a7bec64';
-  // the message carries the recipient (Across pays the app fee and then the recipient from its handler)
-  const msg = '0x' + pad(RCPT);
-  const native = (over = {}) => encodeFunctionData({ abi: ACROSS, functionName: 'depositNative', args: [over.pool || BASE_SPOKE, over.payer || SENDER, b32('0x0f7ae28de1c8532170ad4ee566b5801485c13a0e'), '0x4200000000000000000000000000000000000006', over.amount ?? 10000000000000000n, b32('0x82af49447d8a07e3bd95bd0d56f35241523fbab1'), 9_789_000_000_000_000n, over.chain ?? 42161n, b32(Z), 1, 2, 3, msg] });
+test('Across: the deposit is read in full: chain, payer, amount, pool, asset, amount delivered and every instruction on the destination', async () => {
   const ok = await acrossQuote({ ...acrossAsk(), fetchImpl: json(acrossAnswer({ data: native() })) });
   assert.equal(ok.plan.tx.to, PERIPHERY);
+  // straight to the recipient, without the handler (no message): accepted too
+  assert.equal((await acrossQuote({ ...acrossAsk(), fetchImpl: json(acrossAnswer({ data: native({ to: RCPT, message: '0x' }) })) })).plan.tx.to, PERIPHERY);
   const bad = async (data, why) => assert.rejects(acrossQuote({ ...acrossAsk(), fetchImpl: json(acrossAnswer({ data })) }), why);
   await bad(native({ chain: 10n }), /another chain, payer or amount/);
   await bad(native({ amount: 1n }), /another chain, payer or amount/);
   await bad(native({ payer: '0x' + '77'.repeat(20) }), /another chain, payer or amount|without your address/);
   await bad(native({ pool: '0x' + '55'.repeat(20) }), /pool this page does not know/);
-  const token = (over = {}) => encodeFunctionData({ abi: ACROSS, functionName: 'deposit', args: [b32(over.payer || SENDER), b32(RCPT), b32(USDC), b32('0xdac17f958d2ee523a2206206994597c13d831ec7'), over.amount ?? 20000000n, 19_400_000n, over.chain ?? 1n, b32(Z), 1, 2, 0, '0x'] });
-  const tk = (data) => acrossQuote({ ...acrossAsk({ from: 'base-usdc', to: 'eth-usdt', amount: '20000000' }), fetchImpl: json({ ...acrossAnswer({ to: BASE_SPOKE, value: '0', inAddr: USDC, outAddr: '0xdac17f958d2ee523a2206206994597c13d831ec7', outChain: 1, data }), inputAmount: '20000000' }) });
+  await bad(native({ out: 9_000_000_000_000_000n }), /less than the amount shown/);
+  await bad(native({ outToken: '0x' + '44'.repeat(20) }), /delivers another asset/);
+  // the recipient: another address directly, another handler, or the handler told to hand the asset elsewhere
+  await bad(native({ to: EVIL, message: '0x' }), /another recipient|without your address/);
+  await bad(native({ to: EVIL }), /another recipient/);
+  await bad(native({ drainTo: EVIL, fallback: RCPT }), /hand the asset to someone else/);
+  await bad(native({ fallback: EVIL }), /fallback recipient/);
+  await bad(native({ feeTo: EVIL }), /move coins elsewhere/);
+  await bad(native({ fee: OUT / 10n }), /move coins elsewhere/);
+  await bad(native({ innerFn: 'transfer' }), /call this page does not accept/);
+  await bad(native({ message: instructions([call(HANDLER, 'drainLeftoverTokens', [ARB_WETH, RCPT]), call(ARB_WETH, 'transfer', [EVIL, OUT])]) }), /hand the asset to someone else/);
+  await bad(native({ message: instructions([call(LOGGER, null, [], 0n)], RCPT) }), /never hand the asset to the recipient/);
+  await bad(native({ message: '0x1234' }), /instructions this page cannot read|without your address/);
+  // a token into the SpokePool
+  const tk = (data) => acrossQuote({ ...acrossAsk(tokenAsk), fetchImpl: json(tokenAnswer(data)) });
   assert.equal((await tk(token())).plan.tx.to, BASE_SPOKE);
   await assert.rejects(tk(token({ chain: 42161n })), /another chain, payer or amount/);
   await assert.rejects(tk(token({ amount: 1n })), /another chain, payer or amount/);
+  await assert.rejects(tk(token({ inToken: '0x' + '33'.repeat(20) })), /another asset/);
+  await assert.rejects(tk(token({ fee: 2_000_000n })), /fee above OysBio/);
+  await assert.rejects(tk(token({ feeTo: EVIL })), /hand the asset to someone else/);
+  await assert.rejects(tk(token({ drainTo: EVIL, fallback: RCPT })), /hand the asset to someone else/);
+});
+
+test('Across: a swap on the origin chain before the bridge (swapAndBridge) is read in full too', async () => {
+  const swap = (over = {}) => encodeFunctionData({ abi: ACROSS, functionName: 'swapAndBridge', args: [{
+    submissionFees: { amount: over.subFee ?? 0n, recipient: over.subFee ? EVIL : Z },
+    depositData: { inputToken: '0x4200000000000000000000000000000000000006', outputToken: b32(ARB_WETH), outputAmount: OUT, depositor: over.payer || SENDER, recipient: b32(HANDLER), destinationChainId: 42161n, exclusiveRelayer: b32(Z), quoteTimestamp: 1, fillDeadline: 2, exclusivityParameter: 3, message: instructions(coinCalls(over), over.fallback) },
+    swapToken: over.swapToken || USDC, exchange: '0x0000000000001ff3684f28c67538d4d072c22734', transferType: 0, swapTokenAmount: over.amount ?? 20000000n, minExpectedInputTokenAmount: over.minIn ?? 10_000_000_000_000_000n, routerCalldata: '0x1234', enableProportionalAdjustment: true, spokePool: over.pool || BASE_SPOKE, nonce: 0n,
+  }] });
+  const sw = (data) => acrossQuote({ ...acrossAsk({ from: 'base-usdc', amount: '20000000' }), fetchImpl: json(acrossAnswer({ value: '0', inAddr: USDC, inputAmount: '20000000', data })) });
+  assert.equal((await sw(swap())).plan.tx.to, PERIPHERY);
+  await assert.rejects(sw(swap({ subFee: 5_000_000n })), /fee or a pool/);
+  await assert.rejects(sw(swap({ minIn: 0n })), /fee or a pool/);
+  await assert.rejects(sw(swap({ pool: '0x' + '55'.repeat(20) })), /fee or a pool/);
+  await assert.rejects(sw(swap({ amount: 1n })), /another asset or amount/);
+  await assert.rejects(sw(swap({ swapToken: '0x' + '33'.repeat(20) })), /another asset or amount/);
+  await assert.rejects(sw(swap({ drainTo: EVIL, fallback: RCPT })), /hand the asset to someone else/);
 });
 
 // ---- deBridge ----
+const DLN_ABI = parseAbi([
+  'function createSaltedOrder((address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) _orderCreation, uint64 _salt, bytes _affiliateFee, uint32 _referralCode, bytes _permitEnvelope, bytes _metadata)',
+  'function strictlySwapAndCall(address _srcTokenIn, uint256 _srcAmountIn, bytes _srcTokenInPermitEnvelope, address _srcSwapRouter, bytes _srcSwapCalldata, address _srcTokenOut, uint256 _srcTokenExpectedAmountOut, address _srcTokenRefundRecipient, address _target, bytes _targetData)',
+]);
+const FORWARDER = '0x663dc15d3c1ac63ff12e45ab68fea3f0a883c251';
+const affiliate = (to, amt) => to + amt.toString(16).padStart(64, '0');
+const order = (over = {}) => encodeFunctionData({ abi: DLN_ABI, functionName: 'createSaltedOrder', args: [{
+  giveTokenAddress: over.give || Z, giveAmount: over.giveAmount ?? 10000000000000000n, takeTokenAddress: over.take || Z, takeAmount: over.takeAmount ?? 9667000000000000n, takeChainId: over.chain ?? 42161n,
+  receiverDst: over.receiver || RCPT, givePatchAuthoritySrc: over.patch || SENDER, orderAuthorityAddressDst: over.authority || over.receiver || RCPT, allowedTakerDst: '0x555ce236c0220695b68341bc48c68d52210cc35b',
+  externalCall: over.externalCall || '0x', allowedCancelBeneficiarySrc: over.cancel || '0x',
+}, 1796248821522n, over.affiliate ?? affiliate(FEE, (over.giveAmount ?? 10000000000000000n) * 2n / 100n), 0, over.permit || '0x', '0x0101'] });
 function dlnAnswer({ to = DLN, value = '11000000000000000', fix = '1000000000000000', data, outAddr = Z, outChain = 42161, inAmount = '10000000000000000', orderId = '0x' + '42'.repeat(32) } = {}) {
   return {
     estimation: { srcChainTokenIn: { chainId: 8453, address: Z, amount: inAmount, approximateUsdValue: 16.3 }, dstChainTokenOut: { chainId: outChain, address: outAddr, amount: '9667000000000000', approximateUsdValue: 15.76 } },
     fixFee: fix, order: { approximateFulfillmentDelay: 2 }, orderId,
-    tx: { to, value, data: data ?? `0xb9303701${pad(SENDER)}${pad(RCPT)}` },
+    tx: { to, value, data: data ?? order() },
   };
 }
 const dlnAsk = (over = {}) => ({ sp, from: 'base-eth', to: 'arb-eth', amount: '10000000000000000', sender: SENDER, recipient: RCPT, ...over });
@@ -159,10 +239,37 @@ test('deBridge: the fixed fee is added to the value and shown apart; refused whe
   await bad(dlnAnswer({ inAmount: '9000000000000000' }), /another asset or amount/);
   await bad(dlnAnswer({ outAddr: '0x' + '11'.repeat(20) }), /another asset to deliver/);
   await bad(dlnAnswer({ orderId: 'x' }), /no order id/);
-  // a Solana recipient is found in the transaction by its key's bytes
-  const solData = `0xb9303701${pad(SENDER)}${addressHex(SOL)}`;
-  const s = await debridgeQuote({ ...dlnAsk({ to: 'sol', recipient: SOL }), fetchImpl: json(dlnAnswer({ outChain: 7565164, outAddr: '11111111111111111111111111111111', data: solData })) });
+  // a Solana recipient is found in the order by its key's bytes
+  const solKey = '0x' + addressHex(SOL);
+  const s = await debridgeQuote({ ...dlnAsk({ to: 'sol', recipient: SOL }), fetchImpl: json(dlnAnswer({ outChain: 7565164, outAddr: '11111111111111111111111111111111', data: order({ take: '0x' + '00'.repeat(32), chain: 7565164n, receiver: solKey }) })) });
   assert.equal(s.plan.tx.to, DLN);
+});
+
+test('deBridge: the order is read in full (audit 3 Dec 2026): what is given and taken, where, by whom, the fee', async () => {
+  const bad = async (data, why) => assert.rejects(debridgeQuote({ ...dlnAsk(), fetchImpl: json(dlnAnswer({ data })) }), why);
+  // the old check only looked for both addresses somewhere in the data: here the recipient is only the order authority
+  await bad(order({ receiver: EVIL, authority: RCPT }), /another recipient/);
+  await bad(order({ authority: EVIL }), /another recipient/);
+  await bad(order({ chain: 10n }), /another asset, chain/);
+  await bad(order({ take: '0x' + '44'.repeat(20) }), /another asset, chain/);
+  await bad(order({ takeAmount: 1n }), /less than the amount shown/);
+  await bad(order({ giveAmount: 1n }), /another asset or amount/);
+  await bad(order({ patch: EVIL, cancel: SENDER }), /change or cancel/);
+  await bad(order({ cancel: EVIL }), /change or cancel/);
+  await bad(order({ externalCall: '0x1234' }), /call this page does not accept/);
+  await bad(order({ permit: '0x1234' }), /call this page does not accept/);
+  await bad(order({ affiliate: affiliate(EVIL, 200000000000000n) }), /fee to someone else/);
+  await bad(order({ affiliate: affiliate(FEE, 1000000000000000n) }), /above OysBio/);
+  await bad(`0xb9303701${pad(SENDER)}${pad(RCPT)}`, /cannot read/);
+  // the forwarder: a swap first (the coin to USDC), then the order with the swap's result
+  const fwd = (over = {}) => encodeFunctionData({ abi: DLN_ABI, functionName: 'strictlySwapAndCall', args: [over.tin || Z, over.ain ?? 10000000000000000n, '0x', '0xc87de04e2ec1f4282dff2933a2d58199f688fc3d', '0x1234', USDC, 16513502n, '0x502ea3d95122b5914850e7a4a4cb9e96cf75a35f', over.target || DLN, order({ give: USDC, giveAmount: 16513502n, ...over })] });
+  const f = (data) => debridgeQuote({ ...dlnAsk(), fetchImpl: json(dlnAnswer({ to: FORWARDER, data })) });
+  assert.equal((await f(fwd())).plan.tx.to, FORWARDER);
+  await assert.rejects(f(fwd({ ain: 1n })), /swap of another asset or amount/);
+  await assert.rejects(f(fwd({ tin: USDC })), /swap of another asset or amount/);
+  await assert.rejects(f(fwd({ target: EVIL })), /contract this page does not know/);
+  await assert.rejects(f(fwd({ target: FORWARDER })), /contract this page does not know/);
+  await assert.rejects(f(fwd({ receiver: EVIL, authority: RCPT })), /another recipient/);
 });
 
 test('ranking: cost in dollars (deBridge\'s fixed fee priced in the coin), best price and fastest, too costly set apart, failures last', () => {

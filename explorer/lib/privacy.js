@@ -403,6 +403,8 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     let scope;
     let proof;
     let relay;
+    // a decimal field element at most (tenth audit, C12): BigInt of a long string costs time before any check
+    if (!/^\d{1,78}$/.test(String(body.scope))) throw httpError(400, 'Bad request: scope must be a decimal number.');
     try {
       scope = BigInt(body.scope);
       proof = K.proofFromJson(body.proof, K.WITHDRAW_SIGNALS.length);

@@ -234,6 +234,29 @@
         "explorer": "https://explorer.oys.bio/address/0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
         "match": "exact"
       }
+    },
+    "OysBioFeeVault": {
+      "address": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
+      "version": "1.0.0",
+      "deployTx": "0x8a38539eb44e8eed42232b64a8b2fc68898e07e4770bbeade04b1fefa8880cd8",
+      "block": 181497,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-02T14:32:57.082Z",
+      "gasUsed": 486275,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioFeeVault.sol",
+      "runtimeCodeKeccak": "0x3f99c85df2c62716812fa02318f3d5511b2569c3046954ef22643e8c3c3b4e83",
+      "owner": "0x8676360a25584b0e6a1e4ac765c41e2e8b16f26c",
+      "feeVaultBlock": null,
+      "verified": true,
+      "review": "Internal review only (Foundry 13 tests, 15/15 mutants killed, lab fork test). Independent security review outstanding.",
+      "approval": "Approved by OysBio, 2 December 2026: deploy the mainnet fee vault now, with owner 0x8676…F26c",
+      "verifiedAt": "2026-12-02T14:33:06.551Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x842f1b0b10b44e374d8a80dd9fac17542908794c",
+        "match": "exact"
+      }
     }
   },
   "genesisSafes": [
@@ -1318,7 +1341,7 @@
       }
     ]
   },
-  "updated": "2026-12-01T08:45:56.367Z",
+  "updated": "2026-12-03T00:02:28.911Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,
@@ -1652,6 +1675,93 @@
         "near"
       ],
       "since": "2026-11-30"
+    }
+  },
+  "standard": {
+    "DeterministicDeployer": {
+      "address": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+      "deployTx": "0xeddf9e61fb9d8f5111840daef55e5fde0041f5702856532cdbb5a02998033d26",
+      "block": 192869,
+      "gasUsed": 68131,
+      "runtimeCodeKeccak": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+      "ethereumRuntimeKeccak": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+      "match": "identical to Ethereum",
+      "signer": "0x3fAB184622Dc19b6109349B94811493BF2a45362",
+      "source": "Ethereum transaction 0xeddf9e61fb9d8f5111840daef55e5fde0041f5702856532cdbb5a02998033d26 (rebuilt, hash checked)"
+    },
+    "Multicall3": {
+      "address": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "deployTx": "0x07471adfe8f4ec553c1199f495be97fc8be8e0626ae307281c22534460184ed1",
+      "block": 192873,
+      "gasUsed": 872776,
+      "runtimeCodeKeccak": "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891",
+      "ethereumRuntimeKeccak": "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891",
+      "match": "identical to Ethereum",
+      "signer": "0x05f32B3cC3888453ff71B01135B34FF8e41263F2",
+      "source": "https://github.com/mds1/multicall3 README \"Below is the signed transaction\""
+    },
+    "CreateX": {
+      "address": "0xba5Ed099633D3B313e4D5F7bdc1305d3c28ba5Ed",
+      "deployTx": "0xb6274b80bc7cda162df89894c7748a5cb7ba2eaa6004183c41a1837c3b072f1e",
+      "block": 192877,
+      "gasUsed": 2580148,
+      "runtimeCodeKeccak": "0xbd8a7ea8cfca7b4e5f5041d7d4b17bc317c5ce42cfbc42066a00cf26b43eb53f",
+      "ethereumRuntimeKeccak": "0xbd8a7ea8cfca7b4e5f5041d7d4b17bc317c5ce42cfbc42066a00cf26b43eb53f",
+      "match": "identical to Ethereum",
+      "signer": "0xeD456e05CaAb11d66C4c797dD6c1D6f9A7F352b5",
+      "source": "https://github.com/pcaversaccio/createx scripts/presigned-createx-deployment-transactions (3,000,000 gas)"
+    },
+    "Permit2": {
+      "address": "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+      "deployTx": "0x9738566c8108bafaf46be73350f8999ba3d85c8c465c4a8a387bff07d00d88b5",
+      "block": 192879,
+      "gasUsed": 2025144,
+      "runtimeCodeKeccak": "0xc89a7bc630d2d0465862635281d5694f6574b094c59a4ffc0b7d75f53df90629",
+      "ethereumRuntimeKeccak": "0xc67d1657868aa5146eaf24fb879fb1fdec3d2d493b3683a61c9c2f4fb2851131",
+      "match": "same as Ethereum except 2 chain-id/domain-separator immutable(s)",
+      "salt": "0x0000000000000000000000000000000000000000d3af2663da51c10215000000",
+      "initCodeKeccak": "0xe2be1e05eedf35dacd66c65c862f8150ff9ab4b6b24b9bbe62be71b6b16cf0f8",
+      "ethereumTx": "0xf2f1fe96c16ee674bb7fcee166be52465a418927d124f5f1d231b36eae65d377",
+      "via": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+    },
+    "EntryPointV06": {
+      "address": "0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789",
+      "deployTx": "0x65175e1486125c46474125f6c21ab75074a8c4d927e0a33b36205371cb934d63",
+      "block": 192882,
+      "gasUsed": 5316874,
+      "runtimeCodeKeccak": "0xc93c806e738300b5357ecdc2e971d6438d34d8e4e17b99b758b1f9cac91c8e70",
+      "ethereumRuntimeKeccak": "0xc93c806e738300b5357ecdc2e971d6438d34d8e4e17b99b758b1f9cac91c8e70",
+      "match": "identical to Ethereum",
+      "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "initCodeKeccak": "0x7af81bb089cbbd117f52b96bebd684df6da9f4085c8d924358272f2506fe836b",
+      "ethereumTx": "0x2635de77fc9fc90cea0eca67fff403cafb34b9d8d3303b5276e45a09de463d8b",
+      "via": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+    },
+    "EntryPointV07": {
+      "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "deployTx": "0x0837c28356daa08c4523d710db2ddb789fa3dc551d4f4346c949f2037272b98e",
+      "block": 192884,
+      "gasUsed": 3649137,
+      "runtimeCodeKeccak": "0x8db5ff695839d655407cc8490bb7a5d82337a86a6b39c3f0258aa6c3b582fc58",
+      "ethereumRuntimeKeccak": "0x8db5ff695839d655407cc8490bb7a5d82337a86a6b39c3f0258aa6c3b582fc58",
+      "match": "identical to Ethereum",
+      "salt": "0x90d8084deab30c2a37c45e8d47f49f2f7965183cb6990a98943ef94940681de3",
+      "initCodeKeccak": "0x30516d9cdbeabfaf62ea32d081a10ee3b95b92e5549cfc86353bbe85741c1404",
+      "ethereumTx": "0x5c81ea86f6c54481d3e21c78675b4f1d985c1fa62b678dcdfdf7934ddd6e127e",
+      "via": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
+    },
+    "EntryPointV08": {
+      "address": "0x4337084D9E255Ff0702461CF8895CE9E3b5Ff108",
+      "deployTx": "0xb697021e87fa15f775aad61afe16ff71290c68abb9eea02ec0e8dbf9cee7c5d5",
+      "block": 192886,
+      "gasUsed": 5033174,
+      "runtimeCodeKeccak": "0x42ac8844c6b61b6d71804a8d88d9236be713ad9b75a654af6ba8a710a6068c60",
+      "ethereumRuntimeKeccak": "0x44e632a24c6f2600cbd5b5b8b4c2d372359112c8b5774297f5fd0a9e64f11f86",
+      "match": "same as Ethereum except 2 chain-id/domain-separator immutable(s)",
+      "salt": "0x0a59dbff790c23c976a548690c27297883cc66b4c67024f9117b0238995e35e9",
+      "initCodeKeccak": "0x2a7c999e10f113d5f71f2abb9069a95091852afbd016309139559b9e47bb59dd",
+      "ethereumTx": "0xae4eafd1fd17e03b5200f6e2ecad4f669b41d9ba3a4fa0018e92cde985b33129",
+      "via": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
     }
   }
 }

@@ -62,8 +62,9 @@ wallet of yours signs it or pays its gas. Swaps and bridge transfers go through 
 asks for a quote, checks that the one-time deposit address really belongs to that quote, and only then
 sends the withdrawal to it. That address can only swap at or above the quoted minimum and deliver as the
 quote says; if it cannot settle within 30 minutes, the t{{BASE_SYMBOL}} goes to the receiver's address on
-this chain instead, never back to your wallet. Costs: the relayer fee of 5%, the solver's spread of 0.5%
-and the pool fee of 0.3% per pool on the way.
+this chain instead, never back to your wallet. The deposit address swaps through the OysBio DeFi pools
+itself, at the pools' price: there is no solver inventory and no spread. Costs: the relayer fee of 5% and
+the pool fee of 0.3% per pool on the way.
 
 > **One payment spends one deposit.** The most you can send in one go is your largest approved deposit;
 > what is left of it stays in your private balance.

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
+import { computed, ref, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import Icon from './Icon.vue';
 import { wallets, pickWallet, addOrSwitch, hasWallet, walletError } from '../lib/wallet.js';
 import { store, toast, copy, chainName } from '../lib/store.js';
@@ -37,26 +37,71 @@ async function run(target) {
     busy.value = false;
   }
 }
+// The wallet list is drawn on <body>, placed under (or, near the bottom of the window, over) the button. Inside the
+// home hero it was cut off: the hero clips its content and the stats bar is stacked above it (3 Dec 2026).
+const main = ref(null);
+const pick = ref(null);
+const pos = ref({});
+function place() {
+  if (!picker.value || !main.value) return;
+  const r = main.value.getBoundingClientRect();
+  const h = pick.value ? pick.value.offsetHeight : 0;
+  const w = pick.value ? pick.value.offsetWidth : 250;
+  const gap = 8;
+  const below = window.innerHeight - r.bottom - gap;
+  const up = h > below && r.top - gap > below;
+  const left = Math.max(gap, Math.min(r.left, window.innerWidth - w - gap));
+  pos.value = up
+    ? { left: `${left}px`, top: 'auto', bottom: `${window.innerHeight - r.top + gap}px` }
+    : { left: `${left}px`, top: `${r.bottom + gap}px`, bottom: 'auto' };
+}
+function close() {
+  picker.value = false;
+  window.removeEventListener('scroll', place, true);
+  window.removeEventListener('resize', place);
+}
+async function open() {
+  picker.value = true;
+  await nextTick();
+  place();
+  window.addEventListener('scroll', place, { capture: true, passive: true });
+  window.addEventListener('resize', place, { passive: true });
+}
 function onAdd() {
-  if (wallets.length > 1) picker.value = !picker.value;
+  if (wallets.length > 1) (picker.value ? close() : open());
   else run();
 }
 function choose(w) {
-  picker.value = false;
+  close();
   pickWallet(w.uuid);
   run();
 }
 const outside = (e) => {
-  if (picker.value && root.value && !root.value.contains(e.target)) picker.value = false;
+  if (!picker.value) return;
+  if ((root.value && root.value.contains(e.target)) || (pick.value && pick.value.contains(e.target))) return;
+  close();
 };
-onMounted(() => document.addEventListener('click', outside));
-onBeforeUnmount(() => document.removeEventListener('click', outside));
+const onKey = (e) => {
+  if (picker.value && e.key === 'Escape') {
+    close();
+    if (main.value) main.value.focus();
+  }
+};
+onMounted(() => {
+  document.addEventListener('click', outside);
+  document.addEventListener('keydown', onKey);
+});
+onBeforeUnmount(() => {
+  close();
+  document.removeEventListener('click', outside);
+  document.removeEventListener('keydown', onKey);
+});
 </script>
 
 <template>
   <div ref="root" class="atw">
     <div class="atw-row">
-      <button class="btn atw-main" type="button" :disabled="busy || !n" :aria-expanded="wallets.length > 1 ? picker : undefined" @click="onAdd">
+      <button ref="main" class="btn atw-main" type="button" :disabled="busy || !n" :aria-expanded="wallets.length > 1 ? picker : undefined" aria-haspopup="menu" @click="onAdd">
         <img src="/brand/oys-coin.svg" alt="" width="18" height="18" />
         <span v-if="busy">Check your wallet…</span>
         <span v-else>Add <span class="atw-name">{{ chainName() + ' ' }}</span>to wallet</span>
@@ -65,12 +110,14 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
         Network details<Icon name="chevD" :class="{ flip: details }" />
       </button>
     </div>
-    <div v-if="picker" class="atw-pick" role="menu">
-      <span class="atw-h">Choose a wallet</span>
-      <button v-for="w in wallets" :key="w.uuid" type="button" role="menuitem" @click="choose(w)">
-        <img v-if="w.icon" :src="w.icon" alt="" width="20" height="20" /><span>{{ w.name }}</span>
-      </button>
-    </div>
+    <Teleport to="body">
+      <div v-if="picker" ref="pick" class="atw-pick atw-pick-float" role="menu" aria-label="Choose a wallet" :style="pos">
+        <span class="atw-h">Choose a wallet</span>
+        <button v-for="w in wallets" :key="w.uuid" type="button" role="menuitem" @click="choose(w)">
+          <img v-if="w.icon" :src="w.icon" alt="" width="20" height="20" /><span>{{ w.name }}</span>
+        </button>
+      </div>
+    </Teleport>
     <div v-if="details" class="atw-details">
       <p>The button adds the network in one step. A wallet that only takes a network by hand needs these values:</p>
       <dl>

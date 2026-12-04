@@ -211,6 +211,8 @@ h1, h2, h3 { text-wrap: balance; }
 .atw-pick button { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; background: none; border-radius: 8px; font: 600 13.5px var(--font); color: inherit; cursor: pointer; text-align: left; }
 .atw-pick button:hover { background: rgba(11, 13, 14, .07); }
 .atw-pick img { width: 20px; height: 20px; border-radius: 5px; }
+/* drawn on <body> beside the button (AddToWallet.vue places it); under the sticky header (z-index 30) */
+.atw-pick.atw-pick-float { position: fixed; z-index: 25; max-height: calc(100vh - 16px); overflow-y: auto; }
 .atw-details { margin-top: 14px; max-width: 560px; padding: 14px 16px; border: 1px solid rgba(238, 235, 228, .14); border-radius: 12px; background: rgba(11, 13, 14, .95); }
 .atw-details p { margin: 0 0 10px; font-size: 13px; color: #a8aba7; }
 .atw-details dl { margin: 0; display: grid; }

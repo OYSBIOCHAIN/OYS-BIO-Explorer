@@ -1,0 +1,12 @@
+version: 2
+# Once a week, one grouped pull request for the CI actions (pinned to full commit SHAs).
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 2
+    groups:
+      actions:
+        patterns: ['*']

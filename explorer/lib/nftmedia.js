@@ -370,7 +370,13 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
   }
 
   function remember(key, value) {
-    const size = value.image ? value.image.length : 200;
+    // what the entry really holds: the picture and the metadata (traits, links and description can be several KB each),
+    // so entries without a picture cannot grow the cache far past its byte cap (audit 3 Dec 2026, E5)
+    let rest = 200;
+    try {
+      rest += JSON.stringify({ ...value, image: undefined }).length;
+    } catch {}
+    const size = (value.image ? value.image.length : 0) + rest;
     const old = cache.get(key);
     if (old) {
       cacheBytes -= old.size;

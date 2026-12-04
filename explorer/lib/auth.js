@@ -32,6 +32,8 @@ function createAuth({ db, rpcUrl, chain, explorerUrl, appUrl = '', cookieName = 
       rpcUrls: { default: { http: [rpcUrl] } },
     },
     transport: http(rpcUrl, { timeout: 10000 }),
+    // sign-in checks never follow an offchain lookup (EIP-3668) to a URL a contract names (tenth audit, I9)
+    ccipRead: false,
   });
   const fixed = explorerUrl ? new URL(explorerUrl) : null;
   // The app host (APP_URL, e.g. https://app.oys.bio) is served by this same process: a sign-in there is

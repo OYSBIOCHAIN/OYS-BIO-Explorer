@@ -12,7 +12,7 @@
 //     sender and the recipient, and the value. A router that answered otherwise is refused.
 //   NEAR Intents: through the OysBio server (its partner key stays there), without the confidential setting; the page
 //     checks the signed quote as for the private bridge (xchain-client.js) and shows a deposit address.
-import { decodeFunctionData, encodeFunctionData, parseAbi } from 'viem';
+import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, parseAbi, parseAbiParameters } from 'viem';
 import { base58 } from '@scure/base';
 import { PINS } from './pins.js';
 
@@ -21,12 +21,28 @@ export const PLACEHOLDER = '0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e';
 const Z = '0x0000000000000000000000000000000000000000';
 export const ERC20 = parseAbi(['function approve(address spender, uint256 amount) returns (bool)', 'function allowance(address owner, address spender) view returns (uint256)']);
 const RELAY_DEPOSIT = parseAbi(['function depositNative(address depositor, bytes32 id)', 'function depositErc20(address depositor, address token, uint256 amount, bytes32 id)']);
-// Across's two usual entry points, read in full when the answer uses them (audit 1 Dec 2026): the coin through the
-// SpokePoolPeriphery, a token straight into the chain's SpokePool. Others (a swap before the bridge) keep the checks above.
+// Across's entry points, read in full (audit 1 Dec 2026; since 3 Dec 2026 every one the API uses, and nothing else is
+// signed): the coin through the SpokePoolPeriphery, a token straight into the chain's SpokePool, a swap on the origin
+// chain before the bridge (swapAndBridge).
 const ACROSS_DEPOSIT = parseAbi([
+  'struct AcrossFees { uint256 amount; address recipient; }',
+  'struct BaseDepositData { address inputToken; bytes32 outputToken; uint256 outputAmount; address depositor; bytes32 recipient; uint256 destinationChainId; bytes32 exclusiveRelayer; uint32 quoteTimestamp; uint32 fillDeadline; uint32 exclusivityParameter; bytes message; }',
+  'struct SwapAndDepositData { AcrossFees submissionFees; BaseDepositData depositData; address swapToken; address exchange; uint8 transferType; uint256 swapTokenAmount; uint256 minExpectedInputTokenAmount; bytes routerCalldata; bool enableProportionalAdjustment; address spokePool; uint256 nonce; }',
+  'function swapAndBridge(SwapAndDepositData swapAndDepositData)',
   'function depositNative(address spokePool, address depositor, bytes32 recipient, address inputToken, uint256 inputAmount, bytes32 outputToken, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
   'function deposit(bytes32 depositor, bytes32 recipient, bytes32 inputToken, bytes32 outputToken, uint256 inputAmount, uint256 outputAmount, uint256 destinationChainId, bytes32 exclusiveRelayer, uint32 quoteTimestamp, uint32 fillDeadline, uint32 exclusivityParameter, bytes message)',
 ]);
+// The instructions Across's MulticallHandler runs on the destination chain (OysBio's fee is paid there).
+const ACROSS_INSTRUCTIONS = parseAbiParameters('((address target, bytes callData, uint256 value)[] calls, address fallbackRecipient)');
+const ACROSS_HANDLER_CALLS = parseAbi(['function drainLeftoverTokens(address token, address destination)', 'function makeCallWithBalance(address target, bytes callData, uint256 value, (address token, uint256 offset)[] replacement)']);
+const TOKEN_CALLS = parseAbi(['function transfer(address to, uint256 amount)', 'function withdraw(uint256 amount)']);
+// Across's MulticallHandler per destination chain (read from Across's answers, 3 Dec 2026)
+const ACROSS_HANDLERS = { 4663: '0xa8ad2e87e2043711d8bec77e8bc3e2683c0ab6bd', default: '0x0f7ae28de1c8532170ad4ee566b5801485c13a0e' };
+// the wrapped coin Across delivers when the coin itself is asked for
+const WRAPPED_NATIVE = { 1: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', 10: '0x4200000000000000000000000000000000000006', 56: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 4663: '0x0bd7d308f8e1639fab988df18a8011f41eacad73', 8453: '0x4200000000000000000000000000000000000006', 42161: '0x82af49447d8a07e3bd95bd0d56f35241523fbab1' };
+// deBridge's forwarder: a swap on the origin chain, then the order with what the swap gave (an asset deBridge carries)
+const DLN_FORWARDER = parseAbi(['function strictlySwapAndCall(address _srcTokenIn, uint256 _srcAmountIn, bytes _srcTokenInPermitEnvelope, address _srcSwapRouter, bytes _srcSwapCalldata, address _srcTokenOut, uint256 _srcTokenExpectedAmountOut, address _srcTokenRefundRecipient, address _target, bytes _targetData)']);
+const DLN_ORDER = parseAbi(['function createSaltedOrder((address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) _orderCreation, uint64 _salt, bytes _affiliateFee, uint32 _referralCode, bytes _permitEnvelope, bytes _metadata)']);
 const lc = (a) => String(a == null ? '' : a).toLowerCase();
 const isEvm = (a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || ''));
 const same = (a, b) => (isEvm(a) || isEvm(b) ? lc(a) === lc(b) : String(a) === String(b));
@@ -160,15 +176,25 @@ export async function acrossQuote({ sp, from, to, amount, sender, recipient, fet
   if (!carries(s.data, sender) || !carries(s.data, rcpt)) refuse('across', 'a transaction without your address or the recipient');
   let dep = null;
   try { dep = decodeFunctionData({ abi: ACROSS_DEPOSIT, data: s.data }); } catch {}
-  if (dep) {
-    const a = dep.args;
-    const native = dep.functionName === 'depositNative';
-    const payer = native ? lc(a[1]) : '0x' + lc(a[0]).slice(-40);
-    const into = a[4];
-    const chain = native ? a[7] : a[6];
-    if (native && !allowed.includes(lc(a[0]))) refuse('across', 'a deposit into a pool this page does not know');
-    if (payer !== lc(sender) || into !== big(amount) || chain !== BigInt(tc)) refuse('across', 'a deposit for another chain, payer or amount');
+  if (!dep) refuse('across', 'a transaction this page cannot read');
+  const a = dep.args;
+  let d;
+  if (dep.functionName === 'swapAndBridge') {
+    // a swap on the origin chain first: the user's asset and amount go in, nothing is paid to anyone on the way
+    const w = a[0];
+    d = w.depositData;
+    if (!(lc(w.swapToken) === lc(fcur) || (fcur === Z && value === big(amount))) || w.swapTokenAmount !== big(amount)) refuse('across', 'a swap of another asset or amount');
+    if (w.submissionFees.amount !== 0n || w.minExpectedInputTokenAmount <= 0n || !allowed.includes(lc(w.spokePool))) refuse('across', 'a swap with a fee or a pool this page does not accept');
+    d = { payer: lc(d.depositor), recipient: d.recipient, outputToken: d.outputToken, outputAmount: d.outputAmount, chain: d.destinationChainId, message: d.message, into: big(amount) };
+  } else if (dep.functionName === 'depositNative') {
+    if (!allowed.includes(lc(a[0]))) refuse('across', 'a deposit into a pool this page does not know');
+    d = { payer: lc(a[1]), recipient: a[2], outputToken: a[5], outputAmount: a[6], chain: a[7], message: a[12], into: a[4] };
+  } else {
+    if (!lc(a[2]).endsWith(lc(fcur).slice(2))) refuse('across', 'a deposit of another asset');
+    d = { payer: '0x' + lc(a[0]).slice(-40), recipient: a[1], outputToken: a[3], outputAmount: a[5], chain: a[6], message: a[11], into: a[4] };
   }
+  if (d.payer !== lc(sender) || d.into !== big(amount) || d.chain !== BigInt(tc)) refuse('across', 'a deposit for another chain, payer or amount');
+  acrossDelivery({ d, tc, tcur, rcpt, minOut: out.minOut, feeRecipient: sp.feeRecipient, feeBps: sp.feeBps });
   for (const a of j.approvalTxns || []) {
     let d;
     try { d = decodeFunctionData({ abi: ERC20, data: a.data }); } catch { refuse('across', 'an approval this page cannot read'); }
@@ -176,6 +202,77 @@ export async function acrossQuote({ sp, from, to, amount, sender, recipient, fet
   }
   out.plan = { chainId: fc, approve: fcur === Z ? null : { token: lc(fcur), spender: lc(s.to), amount: String(amount) }, tx: { to: lc(s.to), data: s.data, value: value.toString() } };
   return out;
+}
+
+// What the deposit delivers on the destination chain, and to whom. The recipient is the user's address, or Across's
+// MulticallHandler with instructions that pay OysBio's fee, may unwrap the delivered coin, and hand the rest to the
+// recipient. A swap on the destination chain (which hands the asset to a router first) is refused: another route can
+// carry that pair.
+function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
+  const outTok = '0x' + lc(d.outputToken).slice(-40);
+  const want = tcur === Z ? WRAPPED_NATIVE[tc] : lc(tcur);
+  if (!want || outTok !== want) refuse('across', 'a deposit that delivers another asset');
+  if (d.outputAmount < big(minOut)) refuse('across', 'less than the amount shown');
+  const to = '0x' + lc(d.recipient).slice(-40);
+  if (!d.message || d.message === '0x') {
+    if (to !== lc(rcpt) || lc(d.recipient).slice(2, 26) !== '0'.repeat(24)) refuse('across', 'a deposit to another recipient');
+    return;
+  }
+  const handler = ACROSS_HANDLERS[tc] || ACROSS_HANDLERS.default;
+  if (to !== handler) refuse('across', 'a deposit to another recipient');
+  let ins;
+  try { [ins] = decodeAbiParameters(ACROSS_INSTRUCTIONS, d.message); } catch { refuse('across', 'instructions this page cannot read'); }
+  if (![Z, lc(rcpt)].includes(lc(ins.fallbackRecipient))) refuse('across', 'instructions with another fallback recipient');
+  // OysBio's fee, with a margin for rounding; anything above it is not a fee
+  const cap = (d.outputAmount * BigInt(feeBps + 50)) / 10000n;
+  const fee = lc(feeRecipient);
+  let drains = 0;
+  for (const c of ins.calls) {
+    const target = lc(c.target);
+    let x = null;
+    if (target === handler) {
+      try { x = decodeFunctionData({ abi: ACROSS_HANDLER_CALLS, data: c.callData }); } catch { refuse('across', 'instructions this page cannot read'); }
+      if (c.value !== 0n) refuse('across', 'instructions that move coins elsewhere');
+      if (x.functionName === 'drainLeftoverTokens') {
+        if (lc(x.args[1]) !== lc(rcpt)) refuse('across', 'instructions that hand the asset to someone else');
+        drains++;
+      } else {
+        let inner = null;
+        try { inner = decodeFunctionData({ abi: TOKEN_CALLS, data: x.args[1] }); } catch {}
+        if (lc(x.args[0]) !== outTok || !inner || inner.functionName !== 'withdraw' || x.args[2] !== 0n) refuse('across', 'instructions with a call this page does not accept');
+      }
+    } else if (target === outTok) {
+      try { x = decodeFunctionData({ abi: TOKEN_CALLS, data: c.callData }); } catch { refuse('across', 'instructions this page cannot read'); }
+      if (x.functionName !== 'transfer' || c.value !== 0n) refuse('across', 'instructions with a call this page does not accept');
+      if (lc(x.args[0]) === fee) { if (x.args[1] > cap) refuse('across', 'a fee above OysBio\'s'); } else if (lc(x.args[0]) !== lc(rcpt)) refuse('across', 'instructions that hand the asset to someone else');
+    } else if (c.value > 0n) {
+      if (target !== fee || (c.callData && c.callData !== '0x') || c.value > cap) refuse('across', 'instructions that move coins elsewhere');
+    }
+    // any other call carries no value and is not to the delivered asset: it cannot move what the handler holds
+  }
+  if (!drains) refuse('across', 'instructions that never hand the asset to the recipient');
+}
+
+// deBridge's order, read in full: given asset and amount, taken asset, chain and at least the amount shown, the
+// recipient (who may also cancel on the destination), no external call, no permit, and OysBio's affiliate fee only.
+function dlnOrder({ data, sender, recipient, fcur, tc, tcur, amount, minOut, feeRecipient, feeBps }) {
+  let dec = null;
+  try { dec = decodeFunctionData({ abi: DLN_ORDER, data }); } catch {}
+  if (!dec) refuse('debridge', 'a transaction this page cannot read');
+  const [o, , aff, , permit] = dec.args;
+  const bytesOf = (a) => { const h = addressHex(a); return h ? '0x' + h : null; };
+  if (lc(o.giveTokenAddress) !== lc(fcur) || o.giveAmount !== big(amount)) refuse('debridge', 'an order for another asset or amount');
+  if (o.takeChainId !== BigInt(tc) || lc(o.takeTokenAddress) !== bytesOf(tcur) || o.takeAmount < big(minOut)) refuse('debridge', 'an order for another asset, chain or less than the amount shown');
+  const rcpt = bytesOf(recipient);
+  if (!rcpt || lc(o.receiverDst) !== rcpt || lc(o.orderAuthorityAddressDst) !== rcpt) refuse('debridge', 'an order for another recipient');
+  if (lc(o.givePatchAuthoritySrc) !== lc(sender) || ![ '0x', lc(sender)].includes(lc(o.allowedCancelBeneficiarySrc))) refuse('debridge', 'an order someone else can change or cancel');
+  if (o.externalCall !== '0x' || permit !== '0x') refuse('debridge', 'an order with a call this page does not accept');
+  if (aff && aff !== '0x') {
+    const h = lc(aff).slice(2);
+    const who = '0x' + h.slice(0, 40);
+    const fee = h.length === 104 ? BigInt('0x' + h.slice(40)) : -1n;
+    if (who !== lc(feeRecipient) || fee < 0n || fee > (big(amount) * BigInt(feeBps)) / 10000n + 1n) refuse('debridge', 'a fee to someone else or above OysBio\'s');
+  }
 }
 
 export async function debridgeQuote({ sp, from, to, amount, sender, recipient, fetchImpl = fetch }) {
@@ -212,6 +309,16 @@ export async function debridgeQuote({ sp, from, to, amount, sender, recipient, f
   const value = big(tx.value);
   if (value !== fix + (fcur === Z ? big(amount) : 0n)) refuse('debridge', 'another amount to pay');
   if (!carries(tx.data, sender) || !carries(tx.data, recipient)) refuse('debridge', 'a transaction without your address or the recipient');
+  let fwd = null;
+  try { fwd = decodeFunctionData({ abi: DLN_FORWARDER, data: tx.data }); } catch {}
+  if (fwd) {
+    // the user's asset and amount go into the swap; the order is placed with the swap's result in the DLN contract.
+    // What the swap gives above the expected amount goes to the refund address deBridge names: at most that excess.
+    const [tin, ain, permitIn, , , tout, expOut, , target, inner] = fwd.args;
+    if (lc(tin) !== lc(fcur) || ain !== big(amount) || permitIn !== '0x') refuse('debridge', 'a swap of another asset or amount');
+    if (lc(target) === lc(tx.to) || !sp.debridge.contracts.includes(lc(target))) refuse('debridge', 'an order in a contract this page does not know');
+    dlnOrder({ data: inner, sender, recipient, fcur: tout, tc, tcur, amount: expOut.toString(), minOut: out.minOut, feeRecipient: sp.feeRecipient, feeBps: sp.feeBps });
+  } else dlnOrder({ data: tx.data, sender, recipient, fcur, tc, tcur, amount, minOut: out.minOut, feeRecipient: sp.feeRecipient, feeBps: sp.feeBps });
   if (!/^0x[0-9a-f]{64}$/i.test(String(j.orderId || ''))) refuse('debridge', 'no order id');
   out.plan = { chainId: fc, approve: fcur === Z ? null : { token: lc(fcur), spender: lc(tx.to), amount: String(amount) }, tx: { to: lc(tx.to), data: tx.data, value: value.toString() } };
   out.track = { orderId: j.orderId };

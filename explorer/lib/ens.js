@@ -17,8 +17,30 @@ const MAX_CACHE = 20000;
 const PARALLEL = 6;
 const MAX_LOOKUPS_PER_MIN = 600;
 
+// CCIP-Read (EIP-3668): a name resolved off-chain makes the explorer fetch a URL that the name's owner chose. Without a
+// guard that URL may point at this server or its private network (127.0.0.1, 10.x, 169.254.169.254). Only public https
+// hosts, through the NFT media guard (pinned DNS, private and own addresses refused, redirects checked again), GET
+// gateways only, small answers (audit 3 Dec 2026, E3).
+async function ccipRequest({ data, sender, urls }) {
+  const { fetchChecked } = require('./nftmedia.js');
+  let last = new Error('no gateway this explorer may call');
+  for (const u of urls || []) {
+    if (typeof u !== 'string' || !u.includes('{data}')) continue;
+    const url = u.replace('{sender}', String(sender).toLowerCase()).replace('{data}', data);
+    try {
+      const r = await fetchChecked(url, { maxBytes: 64 * 1024, accept: 'application/json' });
+      const j = JSON.parse(r.body.toString('utf8'));
+      if (j && typeof j.data === 'string' && /^0x([0-9a-fA-F]{2})*$/.test(j.data)) return j.data;
+      last = new Error('the gateway answer has no data');
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
+
 function createEns({ rpcUrl = (ASSETS.chains.find((c) => c.key === 'ethereum') || {}).rpc, client, now = Date.now, log = () => {} } = {}) {
-  const eth = client || createPublicClient({ chain: mainnet, transport: http(rpcUrl, { timeout: 8000, retryCount: 1 }) });
+  const eth = client || createPublicClient({ chain: mainnet, transport: http(rpcUrl, { timeout: 8000, retryCount: 1 }), ccipRead: { request: ccipRequest } });
   const names = new Map(); // address -> { at, name }
   const addrs = new Map(); // name -> { at, address }
   const budget = { start: 0, n: 0 };
@@ -105,4 +127,4 @@ function createEns({ rpcUrl = (ASSETS.chains.find((c) => c.key === 'ethereum') |
   return { apiNames, apiResolve, resolve, reverse, looksLikeName };
 }
 
-module.exports = { createEns };
+module.exports = { ccipRequest, createEns };

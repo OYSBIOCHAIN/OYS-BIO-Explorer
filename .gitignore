@@ -5,9 +5,8 @@ cache/
 artifacts/
 broadcast/
 results/
-/bin/
-contracts/foundry/lib/
-templates/foundry/lib/
+# the index the explorer builds from the chain
+explorer/data/
 .env
 .env.*
 !.env.example

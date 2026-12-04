@@ -315,6 +315,9 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     let epoch;
     let nonce;
     try {
+      // at most 78 digits before BigInt (audit 3 Dec 2026, E2)
+      const ok = (v) => (typeof v === 'number' && Number.isSafeInteger(v)) || (typeof v === 'string' && /^(0x[0-9a-fA-F]{1,64}|[0-9]{1,78})$/.test(v));
+      if (!ok(body.epoch) || !ok(body.nonce)) throw new Error('bad');
       epoch = BigInt(body.epoch);
       nonce = BigInt(body.nonce);
     } catch {
