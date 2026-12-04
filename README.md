@@ -18,61 +18,107 @@
 
 <br>
 
-**OysBio Explorer** is the block explorer of **OYS BIO CHAIN**: blocks, transactions, accounts, tokens, NFTs,
-validators, Safe finality and contract verification, with a public API and live updates. It is the code that runs
-[explorer.oys.bio](https://explorer.oys.bio) (Mainnet, chain ID `69797`) and
-[explorer-testnet.oys.bio](https://explorer-testnet.oys.bio) (Testnet, chain ID `69798`). Point it at your own
-OysBio node and you have your own copy, indexed from block 0.
+<p align="center">
+  <b>The block explorer of OYS BIO CHAIN.</b><br>
+  The code behind <a href="https://explorer.oys.bio">explorer.oys.bio</a> and <a href="https://explorer-testnet.oys.bio">explorer-testnet.oys.bio</a>.
+  Point it at your own OysBio node and you have your own copy, indexed from block 0.
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><sub>MAINNET</sub><br><b><code>69797</code></b></td>
+    <td align="center"><sub>TESTNET</sub><br><b><code>69798</code></b></td>
+    <td align="center"><sub>BLOCK TIME</sub><br><b>3 s</b></td>
+    <td align="center"><sub>FINALITY</sub><br><b>Safe badge on every block</b></td>
+    <td align="center"><sub>INDEX</sub><br><b>One SQLite file</b></td>
+    <td align="center"><sub>KEYS NEEDED</sub><br><b>None</b></td>
+  </tr>
+</table>
+
+<br>
+
+<p align="center">
+  <a href="https://explorer.oys.bio"><img src=".github/assets/oysbio-explorer-screens.jpg" alt="OysBio Explorer screens: a transaction with its Safe badge, the validators page, a verified contract and the chain statistics" width="100%"></a>
+</p>
 
 ## What it shows
 
-| Area | What you get |
-| :-- | :-- |
-| **Chain** | Blocks with the validator that sealed them, transactions with decoded calls and logs, internal transactions, and whether a block is Safe yet |
-| **Accounts and tokens** | Balances, transfers, holders and supply for ERC-20, ERC-721 and ERC-1155; ENS names; token permissions you can revoke |
-| **Contracts** | Verification from Solidity sources or Foundry and Hardhat build info (`paris`, `shanghai`, `cancun`), read and write tabs, a Sourcify-compatible API |
-| **Network** | Validators online and in turn, block time, base fee, fees to the fee vault, supply, daily charts |
-| **Tools** | Multi-Send, Safe multisig, governance (timelock), and on the Testnet the faucet |
-| **API** | REST endpoints for every page and new blocks as Server-Sent Events; see the [API documentation](https://docs.oys.bio/api) or use [`@oysbio/sdk`](https://github.com/OYSBIOCHAIN/OYS-BIO-SDK) |
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <b>Blocks and transactions</b><br>
+      <sub>The validator that sealed each block and whether it is Safe yet. Decoded calls and logs, internal transactions, fees to the fee vault.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <b>Accounts and tokens</b><br>
+      <sub>Balances, transfers, holders and supply for ERC-20, ERC-721 and ERC-1155. ENS names. Token permissions, and revoking them.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <b>Verified contracts</b><br>
+      <sub>Verification from Solidity sources or Foundry and Hardhat build info (<code>paris</code>, <code>shanghai</code>, <code>cancun</code>). Read and write tabs. A Sourcify-compatible API.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="33%" valign="top">
+      <b>Validators and network</b><br>
+      <sub>Who is online and in turn, uptime, sealed blocks, block time, base fee, supply and daily charts.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <b>Tools</b><br>
+      <sub>Multi-Send, Safe multisig and governance (timelock). On the Testnet, the faucet.</sub>
+    </td>
+    <td width="33%" valign="top">
+      <b>API and live data</b><br>
+      <sub>REST endpoints behind every page, new blocks as Server-Sent Events. See the <a href="https://docs.oys.bio/api">API docs</a> or use <a href="https://github.com/OYSBIOCHAIN/OYS-BIO-SDK"><code>@oysbio/sdk</code></a>.</sub>
+    </td>
+  </tr>
+</table>
 
-## Requirements
+## How it works
 
-- **Node.js 22.13 or later** (the index uses the built-in `node:sqlite`).
-- **An OysBio node** for the network you index, with its HTTP RPC open to the explorer (`eth`, `net`, `web3`,
-  `txpool`, `clique`). Download it from the [node releases](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases).
-  Run it with `--gcmode archive` if the explorer should show balances at older blocks. For internal transactions the
-  explorer also reads the node's IPC socket (`debug_traceBlockByNumber`); without it, everything else still works.
-- A little disk: the Mainnet index was about 120 MB on 1 December 2026, and it grows with the chain.
-
-## Install
-
-```bash
-git clone https://github.com/OYSBIOCHAIN/OYS-BIO-Explorer.git
-cd OYS-BIO-Explorer
-npm ci --prefix explorer
-npm ci --prefix explorer/web
-npm run build --prefix explorer/web
+```mermaid
+flowchart LR
+  node["OysBio node<br/>HTTP RPC + IPC"] -->|blocks, receipts, traces| idx["explorer/server.js<br/>indexer"]
+  idx --> db[("SQLite index<br/>explorer/data")]
+  db --> api["REST API<br/>+ live events"]
+  api --> web["Web app<br/>Vue 3"]
+  api --> sdk["@oysbio/sdk<br/>and your apps"]
 ```
 
-## Run
+One Node.js process reads the chain from your node, keeps its own index in a single SQLite file, and serves the API
+and the web app. The index can always be rebuilt from the chain.
+
+## Quick start
+
+You need **Node.js 22.13 or later** and an **OysBio node** for the network you index (download it from the
+[node releases](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)).
 
 ```bash
+# 1. get the code and build the web app
+git clone https://github.com/OYSBIOCHAIN/OYS-BIO-Explorer.git && cd OYS-BIO-Explorer
+npm ci --prefix explorer && npm ci --prefix explorer/web && npm run build --prefix explorer/web
+
+# 2. start it against your node
 NETWORK=mainnet RPC_URL=http://127.0.0.1:8545 IPC_PATH=/path/to/your/node/geth.ipc \
   node --no-warnings explorer/server.js
+
+# 3. open http://127.0.0.1:4000 (Testnet: 4001)
 ```
 
-The explorer listens on `http://127.0.0.1:4000` (Mainnet) or `:4001` (Testnet) and indexes from block 0. The first
-pass takes a while; after that it follows the chain within a block. Both networks in one process:
+The first pass from block 0 takes a while; after that the explorer follows the chain within a block. Both networks in
+one process: `NETWORKS=mainnet,testnet RPC_URL_MAINNET=… RPC_URL_TESTNET=…`.
 
-```bash
-NETWORKS=mainnet,testnet RPC_URL_MAINNET=http://127.0.0.1:8545 RPC_URL_TESTNET=http://127.0.0.1:9545 \
-  node --no-warnings explorer/server.js
-```
+> [!TIP]
+> Run the node with `--gcmode archive` if the explorer should show balances at older blocks. Without the IPC socket
+> there are no internal transactions (`debug_traceBlockByNumber`); everything else still works. The Mainnet index
+> was about 120 MB on 1 December 2026.
 
-## Settings
+<details>
+<summary><b>Settings</b> (environment variables)</summary>
 
-Every setting is an environment variable. With several networks, add `_MAINNET` or `_TESTNET` to the per-network
-ones.
+<br>
+
+With several networks, add `_MAINNET` or `_TESTNET` to the per-network ones.
 
 | Variable | Default | Meaning |
 | :-- | :-- | :-- |
@@ -89,7 +135,12 @@ ones.
 No key is needed to browse or verify. Services that sign (the Testnet faucet and the relayers) start only when their
 key folders exist, and are meant for OysBio's own servers.
 
-## Production
+</details>
+
+<details>
+<summary><b>Production</b> (reverse proxy and systemd)</summary>
+
+<br>
 
 Put a reverse proxy with HTTPS in front (nginx or Caddy), forward it to the explorer's port, and set
 `TRUST_PROXY=1`. Keep the node's RPC and IPC on `127.0.0.1`. A systemd unit keeps it running:
@@ -103,8 +154,9 @@ Restart=always
 User=oysbio-explorer
 ```
 
-The index lives in `explorer/data/<network>/`. It can always be rebuilt from the chain: stop the explorer, remove the
-folder, start it again.
+To rebuild the index: stop the explorer, remove `explorer/data/<network>/`, start it again.
+
+</details>
 
 ## Repository
 
