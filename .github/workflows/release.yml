@@ -1,0 +1,99 @@
+name: Release
+
+# Publishes a GitHub release of the explorer:
+#
+#   - a pushed tag v<version> (for example v1.0.0), or
+#   - by hand: Actions, Release, Run workflow, version 1.0.0 (the tag v1.0.0 is then made on main).
+#
+# The version must be the one in explorer/package.json, and release-notes/<version>.md must exist: it becomes the text
+# of the release. The unit tests run and the web app is built here; the release gets
+#
+#   - oysbio-explorer-<version>.tar.gz: the repository at that commit with the web app already built
+#     (explorer/web/dist), so a server needs only `npm ci --omit=dev --prefix explorer` before starting;
+#   - SHA256SUMS of that file.
+#
+# No secret is used. Running it again for the same version replaces the file and the notes.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Explorer version, for example 1.0.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Test, build and publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+
+      - name: Version and notes
+        id: v
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then v="$INPUT_VERSION"; else v="${GITHUB_REF_NAME#v}"; fi
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::Not a version: $v"; exit 1; fi
+          pkg=$(node -p "require('./explorer/package.json').version")
+          if [ "$pkg" != "$v" ]; then echo "::error::explorer/package.json says $pkg, not $v: change the version first"; exit 1; fi
+          notes="release-notes/$v.md"
+          if [ ! -f "$notes" ]; then echo "::error::$notes is missing: write the notes first"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "notes=$notes" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests and web build
+        run: |
+          npm ci --prefix explorer
+          npm ci --prefix explorer/web
+          npm test --prefix explorer
+          npm run build --prefix explorer/web
+
+      - name: Package
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          name="oysbio-explorer-$V"
+          mkdir -p out stage
+          git archive --format=tar --prefix="$name/" HEAD | tar -x -C stage
+          rm -rf "stage/$name/.github"
+          mkdir -p "stage/$name/explorer/web"
+          cp -r explorer/web/dist "stage/$name/explorer/web/dist"
+          tar -C stage --owner=0 --group=0 --sort=name -czf "out/$name.tar.gz" "$name"
+          cd out
+          sha256sum "$name.tar.gz" > SHA256SUMS
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.v.outputs.version }}
+          NOTES: ${{ steps.v.outputs.notes }}
+        run: |
+          tag="v$V"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" out/* --clobber
+            gh release edit "$tag" --title "OysBio Explorer $V" --notes-file "$NOTES" --draft=false --latest
+            echo "Release $tag updated" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh release create "$tag" out/* --title "OysBio Explorer $V" --notes-file "$NOTES" --target "$GITHUB_SHA" --latest
+            echo "Release $tag published" >> "$GITHUB_STEP_SUMMARY"
+          fi
