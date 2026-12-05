@@ -3,6 +3,7 @@
 // (CoinGecko, with Coinbase and Binance as backups; lib/prices.js on the server). OYS shows the pool price of an
 // OysBio DeFi pool once one with a listed stablecoin prices it, until then the reference price OysBio sets, marked as
 // such. The same prices are on the RPC (oys_getPrices). Display only: nothing here signs or settles anything.
+// In US dollars only (5 December 2026: the IDR switch was removed).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import CoinMark from './CoinMark.vue';
 import { api } from '../lib/api.js';
@@ -16,10 +17,8 @@ const COINS = [
   { key: 'sol', name: 'Solana' },
   { key: 'bnb', name: 'BNB' },
 ];
-const KEY = 'oysbio.market.currency';
 const data = ref(null);
 const failed = ref(false);
-const code = ref((() => { try { return localStorage.getItem(KEY) === 'idr' ? 'idr' : 'usd'; } catch { return 'usd'; } })());
 const nowTs = ref(Math.floor(Date.now() / 1000));
 let timer = 0;
 let clock = 0;
@@ -32,10 +31,6 @@ async function load() {
     failed.value = !data.value;
   }
 }
-function setCode(c) {
-  code.value = c;
-  try { localStorage.setItem(KEY, c); } catch {}
-}
 onMounted(() => {
   load();
   timer = setInterval(load, 60000);
@@ -46,21 +41,19 @@ onBeforeUnmount(() => {
   clearInterval(clock);
 });
 
-const fiat = computed(() => fiatOf(data.value, code.value));
-const rate = computed(() => (data.value && data.value.fiat && data.value.fiat[code.value]) || (code.value === 'usd' ? 1 : null));
-const inFiat = (usd) => (usd == null || rate.value == null ? null : usd * rate.value);
+const fiat = computed(() => fiatOf(data.value, 'usd'));
 const dir = (p) => (p == null ? '' : p > 0 ? 'up' : p < 0 ? 'down' : '');
 
 const oys = computed(() => {
   const a = data.value && data.value.assets && data.value.assets.oys;
   if (isTestnet()) return { price: null, note: 'Testnet coins have no value', kind: 'none' };
-  if (a && a.usd) return { price: inFiat(a.usd), change: a.change24h, note: 'OysBio DeFi pool price', kind: 'pool' };
-  if (a && a.referenceUsd) return { price: inFiat(a.referenceUsd), note: 'Reference price, no market yet', kind: 'reference' };
+  if (a && a.usd) return { price: a.usd, change: a.change24h, note: 'OysBio DeFi pool price', kind: 'pool' };
+  if (a && a.referenceUsd) return { price: a.referenceUsd, note: 'Reference price, no market yet', kind: 'reference' };
   return { price: null, note: 'No market price yet', kind: 'none' };
 });
 const rows = computed(() => COINS.map((c) => {
   const a = data.value && data.value.assets && data.value.assets[c.key];
-  return { ...c, price: a ? inFiat(a.usd) : null, change: a ? a.change24h : null };
+  return { ...c, price: a ? a.usd : null, change: a ? a.change24h : null };
 }));
 const updated = computed(() => (data.value && data.value.updatedAt ? ago(data.value.updatedAt, nowTs.value * 1000) : null));
 </script>
@@ -74,10 +67,6 @@ const updated = computed(() => (data.value && data.value.updatedAt ? ago(data.va
         <template v-else-if="failed">Prices are not available right now</template>
         <template v-else>Reading prices…</template>
       </span>
-      <div class="seg" role="group" aria-label="Currency">
-        <button type="button" :class="{ on: code === 'usd' }" :aria-pressed="code === 'usd'" @click="setCode('usd')">USD</button>
-        <button type="button" :class="{ on: code === 'idr' }" :aria-pressed="code === 'idr'" @click="setCode('idr')">IDR</button>
-      </div>
     </div>
     <ul class="mkt-row">
       <li class="mkt-c mkt-oys" :class="oys.kind" data-test="market-oys">
@@ -93,7 +82,7 @@ const updated = computed(() => (data.value && data.value.updatedAt ? ago(data.va
         <span class="mkt-s"><span :class="dir(r.change)">{{ pct(r.change) }}</span> 24h</span>
       </li>
     </ul>
-    <p class="mkt-f">For display only. Also on the RPC: <code>oys_getPrices</code>, <code>oys_getPrice</code>.</p>
+    <p class="mkt-f">In US dollars, for display only. Also on the RPC: <code>oys_getPrices</code>, <code>oys_getPrice</code>.</p>
   </section>
 </template>
 
