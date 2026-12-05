@@ -1,21 +1,26 @@
 name: Release
 
-# Publishes a GitHub release of the explorer:
+# Publishes a GitHub release of the explorer by itself when the version is new: raise "version" in
+# explorer/package.json, push to main, and this workflow tests, builds and publishes release v<version> (the tag is
+# made on that commit). A push that does not change the version, or whose version already has a release, publishes
+# nothing. Also, for an older version or to redo one:
 #
 #   - a pushed tag v<version> (for example v1.0.0), or
-#   - by hand: Actions, Release, Run workflow, version 1.0.0 (the tag v1.0.0 is then made on main).
+#   - by hand: Actions, Release, Run workflow, version 1.0.0.
 #
-# The version must be the one in explorer/package.json, and release-notes/<version>.md must exist: it becomes the text
-# of the release. The unit tests run and the web app is built here; the release gets
+# The text of the release is release-notes/<version>.md when that file exists; without it GitHub writes the notes
+# from the commits since the previous release. The unit tests run and the web app is built here; the release gets
 #
 #   - oysbio-explorer-<version>.tar.gz: the repository at that commit with the web app already built
 #     (explorer/web/dist), so a server needs only `npm ci --omit=dev --prefix explorer` before starting;
 #   - SHA256SUMS of that file.
 #
-# No secret is used. Running it again for the same version replaces the file and the notes.
+# No secret is used. Running it again by tag or by hand for the same version replaces the file and the notes.
 
 on:
   push:
+    branches: [main]
+    paths: [explorer/package.json]
     tags: ['v*']
   workflow_dispatch:
     inputs:
@@ -49,18 +54,31 @@ jobs:
       - name: Version and notes
         id: v
         env:
+          GH_TOKEN: ${{ github.token }}
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then v="$INPUT_VERSION"; else v="${GITHUB_REF_NAME#v}"; fi
-          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::Not a version: $v"; exit 1; fi
           pkg=$(node -p "require('./explorer/package.json').version")
+          case "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" in
+            workflow_dispatch:*) v="$INPUT_VERSION" ;;
+            push:tag) v="${GITHUB_REF_NAME#v}" ;;
+            *) v="$pkg" ;;
+          esac
+          if ! printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then echo "::error::Not a version: $v"; exit 1; fi
           if [ "$pkg" != "$v" ]; then echo "::error::explorer/package.json says $pkg, not $v: change the version first"; exit 1; fi
+          new=true
+          # a push to main publishes only a version that has no release yet
+          if [ "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" = push:branch ] && gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$v already exists: nothing to publish" | tee -a "$GITHUB_STEP_SUMMARY"
+            new=false
+          fi
           notes="release-notes/$v.md"
-          if [ ! -f "$notes" ]; then echo "::error::$notes is missing: write the notes first"; exit 1; fi
+          [ -f "$notes" ] || notes=""
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "notes=$notes" >> "$GITHUB_OUTPUT"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
 
       - name: Unit tests and web build
+        if: steps.v.outputs.new == 'true'
         run: |
           npm ci --prefix explorer
           npm ci --prefix explorer/web
@@ -68,6 +86,7 @@ jobs:
           npm run build --prefix explorer/web
 
       - name: Package
+        if: steps.v.outputs.new == 'true'
         env:
           V: ${{ steps.v.outputs.version }}
         run: |
@@ -83,6 +102,7 @@ jobs:
           cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish
+        if: steps.v.outputs.new == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           V: ${{ steps.v.outputs.version }}
@@ -91,9 +111,11 @@ jobs:
           tag="v$V"
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" out/* --clobber
-            gh release edit "$tag" --title "OysBio Explorer $V" --notes-file "$NOTES" --draft=false --latest
+            if [ -n "$NOTES" ]; then gh release edit "$tag" --notes-file "$NOTES"; fi
+            gh release edit "$tag" --title "OysBio Explorer $V" --draft=false --latest
             echo "Release $tag updated" >> "$GITHUB_STEP_SUMMARY"
           else
-            gh release create "$tag" out/* --title "OysBio Explorer $V" --notes-file "$NOTES" --target "$GITHUB_SHA" --latest
+            if [ -n "$NOTES" ]; then text=(--notes-file "$NOTES"); else text=(--generate-notes); fi
+            gh release create "$tag" out/* --title "OysBio Explorer $V" "${text[@]}" --target "$GITHUB_SHA" --latest
             echo "Release $tag published" >> "$GITHUB_STEP_SUMMARY"
           fi
