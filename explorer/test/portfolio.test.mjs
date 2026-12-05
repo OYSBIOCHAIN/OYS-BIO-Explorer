@@ -17,6 +17,8 @@ const MARKETS = [
   { id: 'binancecoin', current_price: 600, price_change_percentage_24h_in_currency: -1, price_change_percentage_7d_in_currency: 3 },
   { id: 'usd-coin', current_price: 1, price_change_percentage_24h_in_currency: 0, price_change_percentage_7d_in_currency: 0 },
   { id: 'tether', current_price: 0.999, price_change_percentage_24h_in_currency: 0.01, price_change_percentage_7d_in_currency: null },
+  { id: 'bitcoin', current_price: 98000, price_change_percentage_24h_in_currency: -0.5, price_change_percentage_7d_in_currency: 3 },
+  { id: 'solana', current_price: 210, price_change_percentage_24h_in_currency: 2, price_change_percentage_7d_in_currency: 4 },
   { id: 'not-ours', current_price: 5 },
   { id: 'dai', current_price: 'x' },
 ];
@@ -52,7 +54,9 @@ test('prices: coins in dollars with their 24-hour and 7-day change, rates to the
   assert.equal(p.fiat.xyz, undefined, 'only the offered currencies');
   assert.equal(p.fiats.length, ASSETS.fiats.length);
   const ids = new URL(g.calls.find((u) => u.includes('markets'))).searchParams.get('ids').split(',');
-  assert.deepEqual(ids.sort(), Object.values(ASSETS.coins).sort());
+  assert.deepEqual(ids.sort(), [...Object.values(ASSETS.coins), 'bitcoin', 'solana'].sort(), 'the wallet coins plus BTC and SOL for the RPC (5 Dec 2026)');
+  assert.deepEqual(p.assets.btc, { usd: 98000, change24h: -0.5, change7d: 3 });
+  assert.equal(p.assets.sol.usd, 210);
   assert.ok(g.calls.every((u) => !/0x[0-9a-f]{40}/i.test(u)), 'no address goes to CoinGecko');
 });
 
@@ -94,6 +98,60 @@ test('prices: no OYS price on the Testnet or before a pool exists', async () => 
   assert.equal((await P.apiPrices()).assets.oys.usd, null);
   const Q = createPrices({ fetchImpl: gecko().fetchImpl, oysUsd: async () => { throw new Error('no pools'); } });
   assert.equal((await Q.apiPrices()).assets.oys.usd, null);
+});
+
+test('prices: backup sources when CoinGecko rate-limits (429): Coinbase prices and rates, Binance 24-hour change; CoinGecko rests 5 minutes (5 Dec 2026)', async () => {
+  const CB = { data: { currency: 'USD', rates: { BTC: '0.00002', ETH: '0.0004', SOL: '0.005', BNB: '0.002', USDC: '1', USDT: '1.0016', DAI: '1', WBTC: '0.0000201', IDR: '18392.4', EUR: '0.92', XYZ: '5' } } };
+  const BN = [
+    { symbol: 'BTCUSDT', lastPrice: '50100.5', priceChangePercent: '-15.266' }, { symbol: 'ETHUSDT', lastPrice: '2501', priceChangePercent: '2.1' },
+    { symbol: 'SOLUSDT', lastPrice: '201', priceChangePercent: '-150' }, { symbol: 'BNBUSDT', lastPrice: '499', priceChangePercent: '0.5' },
+  ];
+  const calls = [];
+  let geckoStatus = 429;
+  let cbDown = false;
+  let t = 5_000_000;
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    calls.push(u);
+    if (u.includes('coingecko')) return geckoStatus === 200 ? json(u.includes('/coins/markets') ? MARKETS : RATES) : json({}, geckoStatus);
+    if (u.includes('coinbase')) return cbDown ? json({}, 503) : json(CB);
+    if (u.includes('binance')) return json(BN);
+    return json({}, 404);
+  };
+  const logs = [];
+  const P = createPrices({ fetchImpl, now: () => t, log: (m) => logs.push(m) });
+  const p = await P.apiPrices();
+  assert.equal(p.source, 'Coinbase + Binance');
+  assert.equal(p.stale, false);
+  assert.deepEqual(p.assets.btc, { usd: 50000, change24h: -15.266, change7d: null });
+  assert.equal(p.assets.eth.usd, 2500);
+  assert.equal(p.assets.sol.change24h, null, 'an impossible change is unknown');
+  assert.equal(p.assets.usdc.usd, 1);
+  assert.equal(p.assets.wbtc.change24h, null, 'no Binance pair: no change');
+  assert.equal(p.fiat.idr, 18392.4, 'currency rates from Coinbase too');
+  assert.equal(p.fiat.xyz, undefined);
+  const bin = calls.find((u) => u.includes('api.binance.com'));
+  assert.deepEqual(JSON.parse(decodeURIComponent(new URL(bin).searchParams.get('symbols'))), ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
+  // CoinGecko said 429: it is not asked again for five minutes
+  const gecko1 = calls.filter((u) => u.includes('coingecko')).length;
+  t += 61_000;
+  await P.apiPrices();
+  assert.equal(calls.filter((u) => u.includes('coingecko')).length, gecko1, 'CoinGecko rests after a 429');
+  // Coinbase down too: Binance alone
+  cbDown = true;
+  t += 61_000;
+  const b = await P.apiPrices();
+  assert.equal(b.source, 'Binance');
+  assert.equal(b.assets.btc.usd, 50100.5);
+  assert.equal(b.assets.usdc.usd, 1, 'a coin Binance does not price keeps its last price');
+  // after the rest CoinGecko is asked again and is the source once it answers
+  geckoStatus = 200;
+  t += 300_000;
+  const g = await P.apiPrices();
+  assert.equal(g.source, 'CoinGecko');
+  assert.equal(g.assets.eth.usd, 3000);
+  assert.equal(g.assets.eth.change7d, -4);
+  assert.ok(logs.some((m) => /source now CoinGecko/.test(m)));
 });
 
 // a stand-in for the chains' RPCs: balances per chain and per token, and some nodes that refuse batches or are down
@@ -236,4 +294,30 @@ test('portfolio: fresh reads for all visitors together are capped per minute; ca
   await assert.rejects(P.apiPortfolio(req, new URLSearchParams({ address: addr(22) })), (e) => e.status === 429);
   t += 60_000;
   await P.apiPortfolio(req, new URLSearchParams({ address: addr(22) }));
+});
+
+test('prices: the OYS reference price has its own field; "usd" stays the market price, so holdings are not valued at it (5 Dec 2026)', async () => {
+  const P = createPrices({ fetchImpl: gecko().fetchImpl, oysUsd: async () => null, oysReferenceUsd: '0.30' });
+  const p = await P.apiPrices();
+  assert.equal(p.assets.oys.usd, null);
+  assert.equal(p.assets.oys.referenceUsd, 0.3);
+  const Q = createPrices({ fetchImpl: gecko().fetchImpl, oysUsd: async () => 0.41, oysReferenceUsd: 0.3 });
+  const q = await Q.apiPrices();
+  assert.equal(q.assets.oys.usd, 0.41, 'a pool price is the market price');
+  const logs = [];
+  const R = createPrices({ fetchImpl: gecko().fetchImpl, oysReferenceUsd: 'abc', log: (m) => logs.push(m) });
+  assert.equal((await R.apiPrices()).assets.oys.referenceUsd, undefined);
+  assert.ok(logs.some((m) => /not a positive number/.test(m)));
+});
+
+test('prices: a broken source price (1e300 dollars) is dropped, not served (audit 5 Dec 2026)', async () => {
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes('coingecko')) return json({}, 429);
+    if (u.includes('coinbase')) return json({ data: { rates: { BTC: '0.00002', SOL: '1e-300', IDR: '18000' } } });
+    return json({}, 503);
+  };
+  const p = await createPrices({ fetchImpl }).apiPrices();
+  assert.equal(p.assets.btc.usd, 50000);
+  assert.equal(p.assets.sol, undefined);
 });

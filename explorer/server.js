@@ -572,7 +572,8 @@ function createNetwork(NETWORK, prefix) {
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
   // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on
   // Mainnet only (Testnet coins have no value), and what one address holds across chains for the Portfolio page
-  const prices = createPrices({ log, oysUsd: async () => (network.testnet ? null : ((await swap.apiInfo()) || {}).oysUsd) });
+  // OYS_REFERENCE_USD_<NETWORK>: the OYS reference price shown while no pool prices OYS (Mainnet: $0.30, 5 Dec 2026)
+  const prices = createPrices({ log, oysUsd: async () => (network.testnet ? null : ((await swap.apiInfo()) || {}).oysUsd), oysReferenceUsd: network.testnet ? null : envFor('OYS_REFERENCE_USD', NETWORK) || null });
   const portfolio = createPortfolio({
     network: { ...network, name: network.name || 'OysBio Chain' }, prices, httpError, rateLimit, log,
     own: async (a) => {

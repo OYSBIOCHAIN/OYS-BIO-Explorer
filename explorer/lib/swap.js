@@ -226,17 +226,23 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
       p.liquidityQuote = qRes * 2;
     }
     // values in US dollars where a stable coin prices them: stable-quoted pools directly, OYS-quoted pools through the
-    // deepest OYS/stable pool; anything else stays without a dollar value
-    const stable = (sym) => /^T?(USDC|USDT|USD|DAI)$/i.test(String(sym || ''));
+    // deepest OYS/stable pool; anything else stays without a dollar value.
+    // A stable coin must be a token OysBio checked (c.listed: swap.listed of the registry, testnet stand-ins), not just
+    // a symbol: anyone can deploy a token called "USDC" and pair it with WOYS at any price (5 Dec 2026). The OYS price
+    // also needs MIN_OYS_PRICE_DEPTH dollars of depth on Mainnet, so a dust pool cannot set it. The RPC (oys_getPrice),
+    // the wallet and the Portfolio page all read this one price.
+    const stable = (sym, a) => /^T?(USDC|USDT|USD|DAI)$/i.test(String(sym || '')) && c.listed.has(a);
     const symOf = (p, a) => (a === p.token0 ? p.token0Symbol : p.token1Symbol);
+    const depthEnv = Number(process.env.OYS_PRICE_MIN_DEPTH_USD);
+    const MIN_OYS_PRICE_DEPTH = network.testnet ? 0 : process.env.OYS_PRICE_MIN_DEPTH_USD && Number.isFinite(depthEnv) && depthEnv >= 0 ? depthEnv : 1000;
     let oysUsd = null;
     let oysUsdToken = null;
     let depth = 0;
     for (const p of list) {
-      if (p.base === c.woys && stable(symOf(p, p.quote)) && p.liquidityQuote > depth) { oysUsd = p.price; oysUsdToken = p.quote; depth = p.liquidityQuote; }
+      if (p.base === c.woys && stable(symOf(p, p.quote), p.quote) && p.liquidityQuote >= MIN_OYS_PRICE_DEPTH && p.liquidityQuote > depth) { oysUsd = p.price; oysUsdToken = p.quote; depth = p.liquidityQuote; }
     }
     for (const p of list) {
-      const per = stable(symOf(p, p.quote)) ? 1 : p.quote === c.woys ? oysUsd : null;
+      const per = stable(symOf(p, p.quote), p.quote) ? 1 : p.quote === c.woys ? oysUsd : null;
       p.liquidityUsd = per == null ? null : p.liquidityQuote * per;
       p.volume24hUsd = per == null ? null : p.volume24h * per;
       p.priceUsd = per == null ? null : p.price * per;

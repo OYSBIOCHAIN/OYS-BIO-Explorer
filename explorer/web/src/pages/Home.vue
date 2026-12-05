@@ -5,6 +5,7 @@ import Addr from '../components/Addr.vue';
 import Ago from '../components/Ago.vue';
 import SearchBox from '../components/SearchBox.vue';
 import AddToWallet from '../components/AddToWallet.vue';
+import MarketStrip from '../components/MarketStrip.vue';
 import { BlockLink, TxLink } from '../components/Links.js';
 import { MethodBadge } from '../components/Badges.js';
 import { EmptyState } from '../components/Ui.js';
@@ -262,6 +263,8 @@ const tileH = (b) => (b.txCount ? Math.min(1, 0.62 + Math.log2(b.txCount + 1) * 
           <div class="s-sub" :class="{ warn: c && c.mode === 'fallback' }">{{ c && c.mode === 'fallback' ? 'Fallback mode, slower blocks' : 'Proof of Authority' }}</div>
         </RouterLink>
       </div>
+
+      <MarketStrip />
 
       <div v-if="charts && chartMeta" class="grid2 section">
         <section class="card">
