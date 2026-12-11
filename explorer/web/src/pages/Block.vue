@@ -15,6 +15,14 @@ import { sym, feeVaultAt } from '../lib/store.js';
 const { data: b, error } = useLoad((route) => api('/block/' + encodeURIComponent(route.params.id)));
 const vault = computed(() => (b.value ? feeVaultAt(b.value.number) : null));
 const burnt = computed(() => (b.value && !vault.value ? (BigInt(b.value.baseFee || 0) * BigInt(b.value.gasUsed)).toString() : '0'));
+// Hybrid validator seal (node release 1.1.0, Testnet from block 568,000): an ML-DSA-44 seal of 2,420 bytes sits
+// between the vanity (and signer list) and the 65-byte secp256k1 seal. Read from the extra-data length.
+const hybrid = computed(() => {
+  const x = b.value?.extraData;
+  if (!x || !b.value.number) return false;
+  const rest = (x.length - 2) / 2 - 32 - 65;
+  return rest >= 2420 && (rest - 2420) % 20 === 0;
+});
 </script>
 
 <template>
@@ -50,6 +58,10 @@ const burnt = computed(() => (b.value && !vault.value ? (BigInt(b.value.baseFee 
           <Kv icon="tx" label="Transactions"><b>{{ b.txCount }}</b> transaction{{ b.txCount === 1 ? '' : 's' }} in this block<span v-if="b.txCount" class="faint">(listed below)</span></Kv>
           <KvGap />
           <Kv icon="user" label="Sealed by"><Addr :address="b.signer" full copy /></Kv>
+          <Kv v-if="b.number > 0" icon="shield" label="Validator seal">
+            <template v-if="hybrid">secp256k1 and ML-DSA-44 <span class="faint">(FIPS 204, 2,420 bytes; every node checks both)</span></template>
+            <template v-else>secp256k1</template>
+          </Kv>
           <Kv icon="gauge" label="Difficulty">
             {{ b.difficulty }}
             <span v-if="b.difficulty === 2" class="badge b-ok">In turn</span>
@@ -73,7 +85,7 @@ const burnt = computed(() => (b.value && !vault.value ? (BigInt(b.value.baseFee 
             <RouterLink v-if="b.number > 0" class="mono" :to="`/block/${b.parentHash}`">{{ b.parentHash }}</RouterLink><template v-else>—</template>
           </Kv>
           <Kv icon="hash" label="State root"><span class="mono">{{ b.stateRoot }}</span></Kv>
-          <Kv icon="code" label="Extra data"><pre class="code" title="32-byte vanity, signer list on checkpoints, 65-byte seal">{{ b.extraData }}</pre></Kv>
+          <Kv icon="code" label="Extra data"><pre class="code" title="32-byte vanity, signer list on checkpoints, 65-byte seal (on the Testnet from block 568,000 a 2,420-byte ML-DSA-44 seal comes before it)">{{ b.extraData }}</pre></Kv>
         </dl>
       </section>
       <section v-if="b.txCount" class="card">
