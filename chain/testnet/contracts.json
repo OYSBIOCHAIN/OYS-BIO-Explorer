@@ -392,9 +392,65 @@
         "explorer": "https://explorer-testnet.oys.bio/address/0xe6063c83766d29dc35956c3389674b00a92c64ea",
         "match": "exact"
       }
+    },
+    "OysBioQuantumVault": {
+      "address": "0xc28b2757d7002e2ebef7abcf7dcc74480a6d753e",
+      "version": "0.1.1",
+      "deployTx": "0x263c43ba3a57e430a2c660888c0ed2d2b6a8fc50505766f04667bff2bc6cf995",
+      "block": 489859,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-09T15:10:48.732Z",
+      "gasUsed": 737107,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioQuantumVault.sol",
+      "runtimeCodeKeccak": "0xf76e689802e3637b42515bed70a84442f0904830f3fedbe974d94d149a7a4065",
+      "salt": "0x9cf525a3e2ee9fb7d901b9796e48c44b1bab6358882e467412a257dafb90ca4a",
+      "note": "Post-quantum vault trial (Winternitz one-time keys over keccak256); the master secret is kept offline by OysBio; not audited",
+      "previous": [
+        {
+          "address": "0xd284910271129321944c171049121b3caedaba2f",
+          "version": "0.1.0",
+          "deployTx": "0x984cbf7093c6582380113d47d8d977617aade64a9397ee25defb3f0deee31c36",
+          "block": 480855,
+          "retiredAt": "2026-12-09T15:10:48.736Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/address/0xd284910271129321944c171049121b3caedaba2f",
+            "match": "exact"
+          },
+          "note": "0.1.0 copied the call return data (a callee could block a signed call); emptied and retired 9 Dec 2026"
+        }
+      ],
+      "verified": true,
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0xc28b2757d7002e2ebef7abcf7dcc74480a6d753e",
+        "match": "exact"
+      }
+    },
+    "OysBioQuantumGuard": {
+      "address": "0x32ce168ed28702bf45f5335fa951d6f508d6a66b",
+      "version": "0.1.0",
+      "deployTx": "0x9f6c3f6f46b9375dd354c3e8c8723e0650f83f14b1ae0a94e3767bb0e4ab8aed",
+      "block": 494821,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-09T19:18:51.054Z",
+      "gasUsed": 1428923,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioQuantumGuard.sol",
+      "runtimeCodeKeccak": "0xfdcff75f4f05ebbabf7b1a92eb3abbf683473ad4a012a3a44065182c5fcf07fa",
+      "removalDelay": 86400,
+      "note": "Safe 1.4.1 guard: each Safe transaction needs the approval of the Safe's quantum vault (OysBioQuantumVault); no owner; not audited",
+      "verified": true,
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x32ce168ed28702bf45f5335fa951d6f508d6a66b",
+        "match": "exact",
+        "matchId": "1796843939",
+        "verifiedAt": "2026-12-09T19:18:59.000Z"
+      }
     }
   },
-  "updated": "2026-12-02T23:35:32.752Z",
+  "updated": "2026-12-09T19:18:51.056Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
@@ -843,25 +899,41 @@
       "address": "0x20c1beccd633be9d4973703f8fb29d7bf6e818cd",
       "deployBlock": 87056,
       "replacedAt": "2026-11-25T16:00:05.862Z",
-      "note": "Earlier testnet version; superseded."
+      "note": "Earlier testnet version; superseded.",
+      "paused": true,
+      "pausedTx": "0x160ad5da2a430c28f82fd08ff49ae72b326d43e5e8186404f7fc046a2cc6d17c",
+      "pausedAt": "2026-12-12",
+      "pausedBy": "Testnet guardian Safe (OYS-306)"
     },
     {
       "address": "0xaeec5deb33dd07d41ca71ced98f1459125882631",
       "deployBlock": 87648,
       "replacedAt": "2026-11-25T19:15:25.519Z",
-      "note": "Earlier testnet version; superseded."
+      "note": "Earlier testnet version; superseded.",
+      "paused": true,
+      "pausedTx": "0xf854a01062f9ed61f8b76eac67623d194f8c33cf8594027a98ddee26812be2a9",
+      "pausedAt": "2026-12-12",
+      "pausedBy": "Testnet guardian Safe (OYS-306)"
     },
     {
       "address": "0x04db8f1d166c259e472e5f9e78242656ba3d9e5f",
       "deployBlock": 91551,
       "replacedAt": "2026-11-25T19:23:52.794Z",
-      "note": "Earlier testnet version; superseded."
+      "note": "Earlier testnet version; superseded.",
+      "paused": true,
+      "pausedTx": "0xd4602ef90dc5244d75f6cc4d5a05fa30bdcf8f93e2f62d86798436ed77a3d738",
+      "pausedAt": "2026-12-12",
+      "pausedBy": "Testnet guardian Safe (OYS-306)"
     },
     {
       "address": "0x07846af72a8290b4e42bc4b9a13c61ac48983a55",
       "deployBlock": 91720,
       "replacedAt": "2026-11-26T13:59:57.033Z",
-      "note": "Earlier testnet version; superseded."
+      "note": "Earlier testnet version; superseded.",
+      "paused": true,
+      "pausedTx": "0x1cbbe9d20592f39cd1e5767fd4dcd21457db4ad78127cfaf2fa52fd655e482c6",
+      "pausedAt": "2026-12-12",
+      "pausedBy": "Testnet guardian Safe (OYS-306)"
     }
   ],
   "staking": {
@@ -1476,5 +1548,28 @@
       "ethereumTx": "0xae4eafd1fd17e03b5200f6e2ecad4f669b41d9ba3a4fa0018e92cde985b33129",
       "via": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
     }
-  }
+  },
+  "boosterShopPrevious": [
+    {
+      "address": "0x3dF580Acc207D0F35c96e56aad990f24aa9Fe1D1",
+      "paused": true,
+      "pausedTx": "0x95244063f1a4161c87d685718ee130f4842c558407f7dc7f92f81e894dbe1a01",
+      "pausedAt": "2026-12-12",
+      "note": "Earlier testnet version; superseded; paused by its operator (OYS-306)."
+    },
+    {
+      "address": "0xF3722F1fe5A6ed21B0CaddAc2317BA52C96F8e08",
+      "paused": true,
+      "pausedTx": "0xd12dfb604998c6155a52f4f9a791ec63fcab713ca65f6ad2d752e9428faf057c",
+      "pausedAt": "2026-12-12",
+      "note": "Earlier testnet version; superseded; paused by its operator (OYS-306)."
+    },
+    {
+      "address": "0x5c2dc1C79676E6F0dE3D2C72b3938343310143F8",
+      "paused": true,
+      "pausedTx": "0xb987d1dd49cc0ed88891e92fb7ea4a96acf76ebeb74a69ea3ff68affa624af69",
+      "pausedAt": "2026-12-12",
+      "note": "Earlier testnet version; superseded; paused by its operator (OYS-306)."
+    }
+  ]
 }

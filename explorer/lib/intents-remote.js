@@ -1,4 +1,5 @@
 'use strict';
+const { sharedKeyBudget } = require('./key-budget.js');
 // OysBio Intents beyond the one chain the OysBio bridge connects to (the owner, 30 November 2026: into OysBio Chain only
 // through OysBio's own bridge; out to Ethereum, Robinhood Chain and the like through a router; every transfer through
 // the private bridge). The bridge links OysBio Chain with Base; for another destination a remote deposit address
@@ -125,7 +126,7 @@ function parseTerms(json) {
   return t;
 }
 
-function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '' }) {
+function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', keyBudget = sharedKeyBudget() }) {
   const rrpc = (method, params = []) => bridge.remoteRpc(method, params);
   async function rcall(to, abi, functionName, args = []) {
     const out = await rrpc('eth_call', [{ to, data: encodeFunctionData({ abi, functionName, args }) }, 'latest']);
@@ -191,7 +192,9 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '' }) 
   }
 
   // ---- NEAR Intents 1Click (1click.chaindefuser.com), read from this server ----
-  async function near(r, method, p, body) {
+  // kind: 'estimate' (dry quote), 'quote' or 'status'; with the partner key the shared budget applies (OYS-313)
+  async function near(r, method, p, body, kind = 'status') {
+    if (nearKey && !keyBudget.take(kind)) throw new Error('NEAR Intents: many requests right now, try again in a minute.');
     const headers = { accept: 'application/json', 'user-agent': 'oysbio-explorer', ...(body ? { 'content-type': 'application/json' } : {}), ...(nearKey ? { 'x-api-key': nearKey } : {}) };
     const res = await fetchImpl(`${r.near.api}${p}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
     let j = null;
@@ -214,7 +217,7 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '' }) 
       destinationAsset: d.asset, amount: String(amount), refundTo, refundType: 'ORIGIN_CHAIN', recipient, recipientType: 'DESTINATION_CHAIN',
       deadline: new Date(deadline * 1000).toISOString(),
     };
-    const j = await near(r, 'POST', '/v0/quote', req);
+    const j = await near(r, 'POST', '/v0/quote', req, dry ? 'estimate' : 'quote');
     const q = j.quote || {};
     const qr = j.quoteRequest || {};
     for (const k of ['originAsset', 'destinationAsset', 'recipient', 'refundTo', 'swapType', 'depositType', 'recipientType', 'refundType']) {

@@ -20,10 +20,11 @@
 //   { status, router, api, confidentiality, feeBps, feeRecipient, slippageBps, maxLossBps, quoteTtlSec,
 //     assets: [{ id, chain, symbol, decimals, asset, evm, chainId?, token?, addressRe, addressHint, sample, txUrl }],
 //     standard: { status: 'live', routers: ['relay', 'across', 'debridge', 'near'] } }
+const { sharedKeyBudget } = require('./key-budget.js');
 const RE_UINT = /^[0-9]{1,40}$/;
 const RE_EVM = /^0x[0-9a-fA-F]{40}$/;
 
-function createXchain({ NETWORK, network, systemContracts, envFor, httpError, rateLimit, readJson, log, fetchImpl = fetch }) {
+function createXchain({ NETWORK, network, systemContracts, envFor, httpError, rateLimit, readJson, log, fetchImpl = fetch, keyBudget = sharedKeyBudget() }) {
   const key = envFor('INTENTS_NEAR_KEY', NETWORK) || '';
 
   function config() {
@@ -52,7 +53,9 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     };
   }
 
-  async function near(c, method, p, body) {
+  // kind: 'estimate' (a dry quote anyone may ask for), 'quote' or 'status'; with the partner key the shared budget applies (OYS-313)
+  async function near(c, method, p, body, kind = 'status') {
+    if (key && !keyBudget.take(kind)) throw httpError(503, kind === 'estimate' ? 'Many estimates are being asked for right now. Try again in a minute.' : 'The bridge is busy right now. Try again in a minute.');
     const headers = { accept: 'application/json', 'user-agent': 'oysbio-explorer', ...(body ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-api-key': key } : {}) };
     const res = await fetchImpl(`${c.api}${p}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
     let j = null;
@@ -128,7 +131,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     const hit = cache.get(k);
     if (hit && Date.now() - hit.at < 20000) return hit.v;
     const r = request(c, ask, true);
-    const v = checked(c, ask, r, await near(c, 'POST', '/v0/quote', r));
+    const v = checked(c, ask, r, await near(c, 'POST', '/v0/quote', r, 'estimate'));
     if (cache.size > 500) cache.clear();
     cache.set(k, { at: Date.now(), v });
     return v;
@@ -140,7 +143,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     if (!c) throw httpError(404, 'The private bridge between chains is not open on this network.');
     const ask = parseAsk(c, await readJson(req), true);
     const r = request(c, ask, false);
-    const j = await near(c, 'POST', '/v0/quote', r);
+    const j = await near(c, 'POST', '/v0/quote', r, 'quote');
     const v = checked(c, ask, r, j);
     const q = j.quote || {};
     if (!q.depositAddress || typeof q.depositAddress !== 'string' || q.depositAddress.length > 128) throw httpError(502, 'NEAR Intents gave no deposit address.');

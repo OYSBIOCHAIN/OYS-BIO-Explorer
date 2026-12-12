@@ -1341,7 +1341,7 @@
       }
     ]
   },
-  "updated": "2026-12-03T00:02:28.911Z",
+  "updated": "2026-12-12T12:58:44.776Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,
@@ -1763,5 +1763,85 @@
       "ethereumTx": "0xae4eafd1fd17e03b5200f6e2ecad4f669b41d9ba3a4fa0018e92cde985b33129",
       "via": "0x4e59b44847b379578588920cA78FbF26c0B4956C"
     }
+  },
+  "hyperlaneCore": {
+    "name": "Hyperlane core (@hyperlane-xyz/core 12.3.0)",
+    "status": "deployed; no routes and no open bridge on the mainnet",
+    "localDomain": 69797,
+    "compiler": "solc 0.8.33, optimizer 10000 runs, evmVersion cancun",
+    "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+    "ownerName": "Treasury timelock (48 h)",
+    "handover": {
+      "finding": "OYS-292",
+      "date": "2026-12-12",
+      "from": "0xC27778155C0F0bfC075ab5Fd3022D8f5CC3c53FF"
+    },
+    "contracts": {
+      "Mailbox": {
+        "address": "0xc8b79585e38E9CC87E70b713729507A72bA7DA3f",
+        "name": "Mailbox (proxy)",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "handoverTx": "0x10e1990235ef8df44a6ece6e4f6a1b37e1ec6f580e6aaa7b5b33647706e5f18e",
+        "handoverBlock": 467393,
+        "verified": "exact_match",
+        "implementation": "0x2cb41016152c9b288e0ece86a61fe10186fc506a",
+        "proxyAdmin": "0xFD07CF08141FdBA0CA05A7a74f401e600260d885",
+        "defaultIsm": "0xFE25EaF790f54972bCaef31C800ccF08695209F6",
+        "defaultHook": "0xE225792B903438C34478229c1099cE593A7250DC",
+        "requiredHook": "0xe44701B9790d3df6596B47E9F3044876EbD744Da"
+      },
+      "ProxyAdmin": {
+        "address": "0xFD07CF08141FdBA0CA05A7a74f401e600260d885",
+        "name": "ProxyAdmin (Mailbox proxy)",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "handoverTx": "0x562bc7de3aeeadc00ad2e383c1c4493056191e6e634c1c1dbeaf3fd829130060",
+        "handoverBlock": 467396,
+        "verified": "exact_match"
+      },
+      "InterchainAccountRouter": {
+        "address": "0x85ec2580F2De6C6bE72e1C0a87907Dbf55aA9e30",
+        "name": "InterchainAccountRouter",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "handoverTx": "0x94c239ea91808fb8dc2c04bee96d17879b645b1d7c8873885542e53d2973cc6f",
+        "handoverBlock": 467399,
+        "verified": "exact_match"
+      },
+      "ProtocolFee": {
+        "address": "0xe44701B9790d3df6596B47E9F3044876EbD744Da",
+        "name": "ProtocolFee (required hook, fee 0)",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "handoverTx": "0xc1c3da3e861acaa9a535b3a55fcd7c7742659cefe96ea2b9036cf5c531047f60",
+        "handoverBlock": 467402,
+        "verified": "exact_match",
+        "beneficiary": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "beneficiaryTx": "0x7f2e8eb890c5e04b1bdded9d7c9f8bc52333894adac0c1dec5497b96f9c8926b",
+        "beneficiaryBlock": 467390
+      },
+      "MerkleTreeHook": {
+        "address": "0xE225792B903438C34478229c1099cE593A7250DC",
+        "name": "MerkleTreeHook (default hook)",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "handoverTx": "0x05c4b8d52391bdf10a30366665d0ccf394f908631c121e1aa5c68facde9958c8",
+        "handoverBlock": 467405,
+        "verified": "exact_match"
+      },
+      "ValidatorAnnounce": {
+        "address": "0xb1ae3499816a386ECC91370192EeC325A010EB38",
+        "name": "ValidatorAnnounce",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "handoverTx": "0x2af4eade54e423c768cca318dd53301f299dcc55d05c5b188f5a912a5b8ecb91",
+        "handoverBlock": 467408,
+        "verified": "exact_match"
+      },
+      "TestRecipient": {
+        "address": "0xd54b4e8AE101ABc1Ca0f8a3d12D2cE4b2D0bDd2c",
+        "name": "TestRecipient",
+        "owner": "0x20577897632DE626241F02151f685e9ff420F5Ee",
+        "handoverTx": "0x41098a0f97665f9c61caf86bf5cf1407d7beba2f47361818ae44def58a85583c",
+        "handoverBlock": 467411,
+        "verified": "exact_match"
+      }
+    },
+    "defaultIsmNote": "Message-ID multisig module (type 5), 2 of 2 validators 0x7C2036F5F24Ed64Aff143D1800F394C087A89aB3 and 0x7c8Cc7b6A4620240DE3B3d137D7bfFE57f7d4051; a fixed clone with no owner"
   }
 }

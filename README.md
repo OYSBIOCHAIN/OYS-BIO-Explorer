@@ -133,6 +133,8 @@ With several networks, add `_MAINNET` or `_TESTNET` to the per-network ones.
 | `APP_URL`, `NFT_URL`, `DEX_URL` | none | Serve the OysBio app, NFT market or DEX on their own host names from this process |
 | `CALL_PER_CLIENT`, `CALL_TOTAL` | `4`, `16` | Contract calls (`/api/call`) that run at once, per client and per network |
 | `CALL_MS_PER_MIN`, `CALL_TIMEOUT_MS` | `15000`, `10000` | Node time a client gets per minute, and when one call gives up, in milliseconds |
+| `OYS_PRICE_TWAP_SECONDS` | `1800` (Mainnet), `0` (Testnet) | The OYS price from a pool is its average over this many seconds; `0` uses the current pool price |
+| `INTENTS_NEAR_KEY_ESTIMATES_PER_MIN`, `INTENTS_NEAR_KEY_CALLS_PER_MIN` | `60`, `300` | Requests a minute that may use the NEAR Intents partner key, all callers together: dry quotes, and all requests |
 
 No key is needed to browse or verify. Services that sign (the Testnet faucet and the relayers) start only when their
 key folders exist, and are meant for OysBio's own servers.

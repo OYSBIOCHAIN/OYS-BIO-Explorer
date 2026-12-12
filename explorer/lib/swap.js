@@ -6,6 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector } = require('viem');
 const { decodeAbiString, decodeDecimals } = require('./tokenmeta.js');
+const { cumulativeAt, createTwapBook } = require('./twap.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'swap-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -14,7 +15,7 @@ const CHUNK = 2000;
 const INFO_TTL = 4000;
 // Pools are permissionless: anyone can create one. The API reads at most this many (the first ones created).
 const MAX_PAIRS = 400;
-const SEL = { getReserves: '0x0902f1ac', totalSupply: '0x18160ddd', balanceOf: '0x70a08231', name: '0x06fdde03', symbol: '0x95d89b41', decimals: '0x313ce567' };
+const SEL = { price0CumulativeLast: '0x5909c0d5', price1CumulativeLast: '0x5a3d5493', getReserves: '0x0902f1ac', totalSupply: '0x18160ddd', balanceOf: '0x70a08231', name: '0x06fdde03', symbol: '0x95d89b41', decimals: '0x313ce567' };
 const word = (h, i) => BigInt('0x' + (String(h || '0x').slice(2 + i * 64, 2 + (i + 1) * 64) || '0'));
 const INTERVALS = { 300: '5m', 900: '15m', 3600: '1h', 14400: '4h', 86400: '1d' };
 const lc = (a) => String(a || '').toLowerCase();
@@ -182,13 +183,33 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
       const p = ps[i];
       const [t0, t1] = [await token(p.token0), await token(p.token1)];
       out.push({
-        address: p.address, token0: p.token0, token1: p.token1, reserve0: word(res[2 * i], 0).toString(), reserve1: word(res[2 * i], 1).toString(), totalSupply: word(res[2 * i + 1], 0).toString(),
+        address: p.address, token0: p.token0, token1: p.token1, reserve0: word(res[2 * i], 0).toString(), reserve1: word(res[2 * i], 1).toString(), tsLast: Number(word(res[2 * i], 2)), totalSupply: word(res[2 * i + 1], 0).toString(),
         token0Symbol: t0.symbol, token1Symbol: t1.symbol, token0Decimals: t0.decimals, token1Decimals: t1.decimals,
       });
     }
     return out;
   }
   const evRow = (r) => ({ amount0In: BigInt(r.a0in || 0), amount1In: BigInt(r.a1in || 0), amount0Out: BigInt(r.a0out || 0), amount1Out: BigInt(r.a1out || 0) });
+
+  // OYS-332: on the Mainnet the published OYS price is the pool's time-weighted average over OYS_PRICE_TWAP_SECONDS
+  // (30 minutes by default; 0 = the current pool price, as on the Testnet), read from the pool's own price accumulators.
+  const twapEnv = Number(process.env.OYS_PRICE_TWAP_SECONDS);
+  const TWAP_SECONDS = network.testnet ? 0 : process.env.OYS_PRICE_TWAP_SECONDS && Number.isFinite(twapEnv) && twapEnv >= 0 ? Math.floor(twapEnv) : 1800;
+  const twapBook = createTwapBook({ windowSec: TWAP_SECONDS, keepSec: Math.max(2 * TWAP_SECONDS, 3600) });
+  async function twapOf(p, K2) {
+    const [c0, c1] = await many([[p.address, SEL.price0CumulativeLast], [p.address, SEL.price1CumulativeLast]]);
+    if (c0 == null || c1 == null) return null;
+    const t = Math.max(Math.floor(Date.now() / 1000), p.tsLast);
+    const now = cumulativeAt({ cum0: word(c0, 0), cum1: word(c1, 0), r0: p.reserve0, r1: p.reserve1, tsLast: p.tsLast }, t);
+    twapBook.add(p.address, now);
+    return twapBook.price(p.address, now, { baseIs0: K2.orient(p).baseIs0, dec0: p.token0Decimals, dec1: p.token1Decimals });
+  }
+
+  // a reading a minute even when nobody asks, so the window is always covered
+  if (TWAP_SECONDS > 0) {
+    const t = setInterval(() => { if (config()) apiInfo().catch(() => {}); }, 60000);
+    if (t.unref) t.unref();
+  }
 
   let info = null;
   let infoPending = null;
@@ -238,9 +259,17 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     let oysUsd = null;
     let oysUsdToken = null;
     let depth = 0;
+    let oysUsdSpot = null;
+    let oysUsdPool = null;
     for (const p of list) {
-      if (p.base === c.woys && stable(symOf(p, p.quote), p.quote) && p.liquidityQuote >= MIN_OYS_PRICE_DEPTH && p.liquidityQuote > depth) { oysUsd = p.price; oysUsdToken = p.quote; depth = p.liquidityQuote; }
+      if (p.base === c.woys && stable(symOf(p, p.quote), p.quote)) {
+        // every OYS/stable pool keeps its readings, so a pool that becomes the deepest already has a full window
+        if (TWAP_SECONDS > 0) p.twap = await twapOf(p, K2).catch(() => null);
+        if (p.liquidityQuote >= MIN_OYS_PRICE_DEPTH && p.liquidityQuote > depth) { oysUsdSpot = p.price; oysUsdToken = p.quote; oysUsdPool = p; depth = p.liquidityQuote; }
+      }
     }
+    // with a TWAP window the price is the average over the window, or none until a full window has been seen
+    oysUsd = oysUsdPool ? (TWAP_SECONDS > 0 ? oysUsdPool.twap ?? null : oysUsdSpot) : null;
     for (const p of list) {
       const per = stable(symOf(p, p.quote), p.quote) ? 1 : p.quote === c.woys ? oysUsd : null;
       p.liquidityUsd = per == null ? null : p.liquidityQuote * per;
@@ -268,7 +297,7 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
       // read from the factory: when feeTo is set, one sixth of the 0.30% fee (0.05%) is minted to it as pool tokens
       protocolFee: feeOn ? 'on' : 'off', feeTo: feeOn ? feeTo : null, lpFeeBps: feeOn ? 25 : 30, protocolFeeBps: feeOn ? 5 : 0, maxPairs: MAX_PAIRS,
       lp: c.registry.lp || null, engine: c.registry.engine || '', note: c.registry.note || '',
-      pairs: list, tokens: [...tokens.values()], trades: Q.count.get().n, oysUsd, oysUsdToken, updatedAt: now,
+      pairs: list, tokens: [...tokens.values()], trades: Q.count.get().n, oysUsd, oysUsdToken, oysUsdSpot, oysUsdTwapSeconds: TWAP_SECONDS || null, updatedAt: now,
     };
     info = { at: Date.now(), factory: c.factory, body };
     return body;

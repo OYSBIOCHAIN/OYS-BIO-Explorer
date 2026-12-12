@@ -81,8 +81,11 @@ function createVerifier({ dataDir, log = () => {} }) {
     const build = list.builds.find((b) => 'v' + b.longVersion === (version.startsWith('v') ? version : 'v' + version));
     if (!build) throw verifyError(`Unknown compiler version ${version}.`);
     const file = path.join(solcDir, path.basename(build.path));
-    const want = String(build.sha256 || '').replace(/^0x/, '');
-    const ok = (buf) => !want || crypto.createHash('sha256').update(buf).digest('hex') === want;
+    // A build is used only with the SHA-256 of the official compiler list (OYS-312, 12 Dec 2026): before, a list
+    // entry without a checksum was accepted unchecked.
+    const want = String(build.sha256 || '').replace(/^0x/, '').toLowerCase();
+    if (!/^[0-9a-f]{64}$/.test(want)) throw Object.assign(new Error(`The compiler list has no SHA-256 for solc ${version}; it is not used.`), { status: 503 });
+    const ok = (buf) => crypto.createHash('sha256').update(buf).digest('hex') === want;
     if (fs.existsSync(file) && ok(fs.readFileSync(file))) return file;
     log(`Mengunduh compiler ${version} ...`);
     const r = await fetchRetry(BIN_URL + build.path, 120000);

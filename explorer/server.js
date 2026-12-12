@@ -1237,8 +1237,24 @@ function createNetwork(NETWORK, prefix) {
       return null;
     }
   }
+  // the standard contracts every chain has at the same address (chain/<network>/contracts.json "standard"), named as on
+  // oys.bio/contracts (OYS-307, 12 December 2026)
+  const STANDARD_NAMES = {
+    DeterministicDeployer: 'Deterministic deployment proxy (Arachnid)', Multicall3: 'Multicall3', CreateX: 'CreateX', Permit2: 'Permit2 (Uniswap)',
+    EntryPointV06: 'ERC-4337 EntryPoint v0.6', EntryPointV07: 'ERC-4337 EntryPoint v0.7', EntryPointV08: 'ERC-4337 EntryPoint v0.8',
+  };
+  function standardLabel(a) {
+    let reg = null;
+    try { reg = systemContracts(); } catch { return null; } // not before the registry reader exists (start-up)
+    const st = reg && reg.standard;
+    if (!st || typeof st !== 'object') return null;
+    for (const [k, v] of Object.entries(st)) if (STANDARD_NAMES[k] && v && typeof v.address === 'string' && v.address.toLowerCase() === a) return STANDARD_NAMES[k];
+    return null;
+  }
   function labelFor(a, signers) {
     if (labels[a]) return labels[a];
+    const sl = standardLabel(a);
+    if (sl) return sl;
     const gl = govern.labelOf(a);
     if (gl) return gl;
     const r = regEntry(a);
