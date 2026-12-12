@@ -450,7 +450,7 @@
       }
     }
   },
-  "updated": "2026-12-09T19:18:51.056Z",
+  "updated": "2026-12-12T15:11:15.250Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
@@ -1370,12 +1370,14 @@
     "name": "OysBio Intents (testnet)",
     "status": "live",
     "mode": "router",
-    "design": "Private payments without an inventory: one-time deposit addresses (1Click style) that swap through the OysBio DeFi pools themselves and pay out, bridge to Sepolia or shield into the privacy pool; OysBio only executes them and pays the gas.",
-    "deposits": "0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
+    "design": "Private payments without an inventory: one-time deposit addresses (1Click style) that swap through the OysBio DeFi pools themselves and pay out, bridge to Sepolia or shield into the privacy pool; only the OysBio relayer key executes them, close to the price of that moment, and it pays the gas.",
+    "deposits": "0xa49582aabd5ef4124bc058aa4a7e9d72df6fdd34",
     "router": "0xe685e20e8565891f4dd34823c32005df10e7b945",
     "wrappedNative": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
-    "deployBlock": 228471,
+    "deployBlock": 576260,
     "solver": "0xa26498bf3c49e095a3c19df49ea3f31fc8479519",
+    "relayer": "0xa26498bf3c49e095a3c19df49ea3f31fc8479519",
+    "executionSlippageBps": 50,
     "spreadBps": 0,
     "quoteTtlSec": 1800,
     "tokens": [
@@ -1420,12 +1422,12 @@
     "review": "Testnet. Internal review and tests only; not for Mainnet before an independent audit and a legal opinion.",
     "contracts": {
       "OysBioRouterDeposits": {
-        "address": "0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
-        "block": 228471,
+        "address": "0xa49582aabd5ef4124bc058aa4a7e9d72df6fdd34",
+        "block": 576260,
         "verified": true,
-        "verifiedAt": "2026-11-30T18:47:37.958Z",
+        "verifiedAt": "2026-12-12T15:11:15.249Z",
         "verification": {
-          "explorer": "https://explorer-testnet.oys.bio/address/0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
+          "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xa49582aabd5ef4124bc058aa4a7e9d72df6fdd34",
           "match": "exact"
         }
       }
@@ -1455,6 +1457,26 @@
             "verifiedAt": "2026-11-29T11:22:57.944Z",
             "verification": {
               "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x9f6800c77850b4b4454d4dae5568ceb006311aa5",
+              "match": "exact"
+            }
+          }
+        }
+      },
+      {
+        "mode": "router",
+        "router": "0xe685e20e8565891f4dd34823c32005df10e7b945",
+        "wrappedNative": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",
+        "deposits": "0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
+        "deployBlock": 228471,
+        "until": "2026-12-12T15:10:54.955Z",
+        "contracts": {
+          "OysBioRouterDeposits": {
+            "address": "0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
+            "block": 228471,
+            "verified": true,
+            "verifiedAt": "2026-11-30T18:47:37.958Z",
+            "verification": {
+              "explorer": "https://explorer-testnet.oys.bio/address/0x4d07dee542ff60b877c2a182ad5f0252f4d3392e",
               "match": "exact"
             }
           }

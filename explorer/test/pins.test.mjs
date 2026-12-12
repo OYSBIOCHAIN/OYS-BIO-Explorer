@@ -76,7 +76,8 @@ test('every network whose registry has a privacy pool or OysBio Intents is pinne
       } else {
         assert.equal(p.intents.verifier, lc(r.intents.verifier), `${net} OysBio Intents ledger`);
       }
-      assert.deepEqual((p.intentsLegacy || []).map((l) => [l.verifier, l.deposits]), (r.intents.legacy || []).map((l) => [lc(l.verifier), lc(l.deposits)]), `${net} earlier deployments`);
+      const one = (l) => (l.mode === 'router' ? ['router', lc(l.router), lc(l.wrappedNative), lc(l.deposits)] : ['solver', lc(l.verifier), lc(l.deposits)]);
+      assert.deepEqual((p.intentsLegacy || []).map(one), (r.intents.legacy || []).map(one), `${net} earlier deployments`);
       assert.equal(p.intents.deposits, lc(r.intents.deposits), `${net} OysBio Intents deposit factory`);
       assert.equal(p.intents.route, lc(r.intents.bridge.route), `${net} bridge route of OysBio Intents`);
       assert.equal(p.intents.destination, r.intents.bridge.destination, `${net} bridge destination`);

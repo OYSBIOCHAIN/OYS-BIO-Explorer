@@ -10,8 +10,9 @@
 // or from a private withdrawal of the privacy pool, can only be swapped at or above the quoted minimum and delivered as
 // the terms say (paid out here, bridged to Sepolia, or shielded into the privacy pool), or sent back to the refund
 // address after the deadline. This server holds the keeper (solver) key: it quotes, executes (in solver mode it also
-// signs the solver's side of each swap) and refunds, and pays the gas. It cannot change where a deposit goes. Quotes of
-// an earlier factory (registry "intents.legacy") are only refunded after their deadline.
+// signs the solver's side of each swap) and refunds, and pays the gas. It cannot change where a deposit goes. Only this
+// key may execute (the factory's `relayer`): an open caller could settle at exactly the quoted minimum and keep the
+// difference to the market (OYS-267); a refund after the deadline is open to anyone. Quotes of an earlier factory (registry "intents.legacy") are only refunded after their deadline.
 //
 // Beyond the chain the OysBio bridge reaches (Base), a bridge transfer goes on through Across from a remote deposit
 // address on Base (lib/intents-remote.js, registry "intents.remote"): to Ethereum, Robinhood Chain, Arbitrum.
@@ -53,6 +54,7 @@ const DEPOSITS = parseAbi([
   ...STRUCTS,
   'function addressOf(DepositTerms t) view returns (address)',
   'function execute(DepositTerms t, Signed solver) payable returns (address)',
+  'function relayer() view returns (address)',
   'function refund(DepositTerms t) returns (address)',
 ]);
 const VERIFIER = parseAbi([
@@ -68,7 +70,7 @@ const ERC20 = parseAbi(['function balanceOf(address) view returns (uint256)']);
 // router mode (contracts/src/intents/OysBioRouterDeposits.sol)
 const ROUTER_DEPOSITS = parseAbi([
   ...STRUCTS,
-  'function execute(DepositTerms t, address[] path) payable returns (address)',
+  'function execute(DepositTerms t, address[] path, uint256 minOut) payable returns (address)',
 ]);
 const ROUTER_ACCOUNT = parseAbi(['event Executed(bytes32 indexed termsHash, address indexed caller, uint256 amountIn, uint256 amountOut, bytes32 messageId)']);
 const WARP = parseAbi(['struct Quote { address token; uint256 amount; }', 'function quoteTransferRemote(uint32 destination, bytes32 recipient, uint256 amount) view returns (Quote[])']);
@@ -183,6 +185,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       deposits: lc(c.deposits), legacy, deployBlock: Number(c.deployBlock || 0), tokens, bridge: b, privacy: p,
       remote: rm && rm.domain === b.destination ? rm : null,
       // router mode: the price is the pools' price (no spread unless the registry sets one)
+      // router mode: how far below the pools' price of this moment the swap may settle (never below the quote's minimum);
+      // a swap placed around it can take no more than this, not the whole slippage of the quote
+      executionSlippageBps: BigInt(Number.isInteger(c.executionSlippageBps) && c.executionSlippageBps >= 0 && c.executionSlippageBps <= 500 ? c.executionSlippageBps : 50),
       spreadBps: BigInt(Number.isInteger(c.spreadBps) ? c.spreadBps : mode === 'router' ? 0 : 50), ttl: Number.isInteger(c.quoteTtlSec) ? c.quoteTtlSec : 1800,
       solver: RE_ADDR.test(c.solver || '') ? lc(c.solver) : null,
       // the smallest trade worth a quote, in the native coin (the solver pays the gas of every settlement and refund)
@@ -201,6 +206,13 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   async function call(to, abi, functionName, args = []) {
     const out = await rpc('eth_call', [{ to, data: encodeFunctionData({ abi, functionName, args }) }, 'latest']);
     return decodeFunctionResult({ abi, functionName, data: out });
+  }
+  // A deposit is only worth quoting when this server may execute it: the factory answers to one relayer, fixed at its
+  // deployment. Asked of the factory once; an answer that could not be read is asked again.
+  const relayers = new Map();
+  async function relayerOf(c) {
+    if (!relayers.has(c.deposits)) relayers.set(c.deposits, lc(await call(c.deposits, DEPOSITS, 'relayer')));
+    return relayers.get(c.deposits);
   }
   const ledger = (c, account, k) => call(c.verifier, VERIFIER, 'balanceOf', [getAddress(account), tokenAddr(k)]);
   const heldAt = async (at, k) => (k === 'native' ? BigInt(await rpc('eth_getBalance', [at, 'latest'])) : call(getAddress(k), ERC20, 'balanceOf', [getAddress(at)]));
@@ -274,6 +286,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     rateLimit(req, 'intents-quote', 30, 60);
     const c = config();
     if (!enabled()) throw httpError(503, offReason());
+    const relayer = await relayerOf(c).catch(() => null);
+    if (relayer !== lc(solver.address)) throw httpError(503, 'The deposit contract does not answer to this server, so no quote can be settled. Nothing was quoted.');
     const b = await readJson(req);
     const kIn = String(b.tokenIn || '').toLowerCase();
     const kOut = String(b.tokenOut || '').toLowerCase();
@@ -676,8 +690,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   }
 
   // Router mode: the deposit address swaps what it holds through the OysBio DeFi pools along the best path at this
-  // moment and delivers it; the contract refuses anything below the quote's minimum, so a moved pool only means waiting
-  // (and, past the deadline, the refund). This server pays the gas and, for a bridge transfer, the route's fee.
+  // moment and delivers it; the contract refuses anything below the limit sent here (close to that price, never below the
+  // quote's minimum), so a moved pool only means waiting and, past the deadline, the refund. This server pays the gas and, for a bridge transfer, the route's fee.
   async function settleThroughRouter(c, q, terms, held, now) {
     const kIn = keyOf(terms.tokenIn);
     const kOut = keyOf(terms.tokenOut);
@@ -700,6 +714,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       Q.set.run('PROCESSING', 'The pools give less than the quoted minimum right now; waiting for the price until the deadline.', now, q.id);
       return;
     }
+    // the limit of this moment: close to the price just read, never below the terms
+    const near = (expected * (10000n - c.executionSlippageBps)) / 10000n;
+    const limit = near > BigInt(terms.minAmountOut) ? near : BigInt(terms.minAmountOut);
     let fee = 0n;
     if (terms.action === 1) {
       try {
@@ -712,7 +729,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     }
     let r;
     try {
-      r = await sendTx(c.deposits, encodeFunctionData({ abi: ROUTER_DEPOSITS, functionName: 'execute', args: [terms, path] }), fee);
+      r = await sendTx(c.deposits, encodeFunctionData({ abi: ROUTER_DEPOSITS, functionName: 'execute', args: [terms, path, limit] }), fee);
     } catch (e) {
       Q.set.run('PROCESSING', `Execution refused: ${reasonOf(e)}`, now, q.id);
       return;

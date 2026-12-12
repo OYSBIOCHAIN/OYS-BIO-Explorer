@@ -4,7 +4,7 @@
 // terms: whatever reaches it can only go where the terms say, or back to the refund address.
 import { encodeAbiParameters, keccak256, getContractAddress, concatHex, getAddress, pad } from 'viem';
 import { api, post } from './api.js';
-import { ACCOUNT_CREATION_CODE, ROUTER_ACCOUNT_CREATION_CODE, REMOTE_ACCOUNT_CREATION_CODE } from './intents-account.js';
+import { ACCOUNT_CREATION_CODE, ROUTER_ACCOUNT_CREATION_CODE, ACCOUNT_CREATION_CODE_1, ROUTER_ACCOUNT_CREATION_CODE_1, REMOTE_ACCOUNT_CREATION_CODE } from './intents-account.js';
 import { PINS, pinMismatch } from './pins.js';
 
 export const ACTIONS = { pay: 0, bridge: 1, shield: 2 };
@@ -38,27 +38,30 @@ export const termsArgs = typed;
 /**
  * The deposit address of these terms, computed here. Router mode (info.mode "router"): the account of
  * OysBioRouterDeposits, made with the router, its wrapped coin and the privacy pool; otherwise the account of
- * OysBioIntentDeposits, made with the OysBio Intents ledger and the privacy pool.
+ * OysBioIntentDeposits, made with the OysBio Intents ledger and the privacy pool. `code`: the creation code of the account,
+ * the one of today's contracts unless an earlier factory is meant.
  */
-export function depositAddressOf(t, info) {
+export function depositAddressOf(t, info, code = info.mode === 'router' ? ROUTER_ACCOUNT_CREATION_CODE : ACCOUNT_CREATION_CODE) {
   const h = termsHash(t);
   const router = info.mode === 'router';
   const args = router
     ? encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'address' }, { type: 'address' }, { type: 'bytes32' }], [getAddress(info.router), getAddress(info.wrappedNative), getAddress(info.privacy.entrypoint), getAddress(info.privacy.pool), h])
     : encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'address' }, { type: 'bytes32' }], [getAddress(info.verifier), getAddress(info.privacy.entrypoint), getAddress(info.privacy.pool), h]);
-  return getContractAddress({ opcode: 'CREATE2', from: getAddress(info.deposits), salt: h, bytecode: concatHex([router ? ROUTER_ACCOUNT_CREATION_CODE : ACCOUNT_CREATION_CODE, args]) }).toLowerCase();
+  return getContractAddress({ opcode: 'CREATE2', from: getAddress(info.deposits), salt: h, bytecode: concatHex([code, args]) }).toLowerCase();
 }
 
 /**
  * True when `depositor` is the deposit address of these terms, under the contracts the API names now or under an
- * earlier deployment built into this page (pins[chainId].intentsLegacy, solver mode). An earlier deposit address is
+ * earlier deployment built into this page (pins[chainId].intentsLegacy, solver or router mode). An earlier deposit address is
  * still the depositor of what it shielded, so taking such a deposit back must keep working after a switch.
  */
 export function isDepositAddressOf(t, info, depositor, pins = PINS) {
   const d = String(depositor || '').toLowerCase();
   if (depositAddressOf(t, info) === d) return true;
   const legacy = (pins[Number(info && info.chainId)] || {}).intentsLegacy || [];
-  return legacy.some((l) => depositAddressOf(t, { ...info, mode: 'solver', verifier: l.verifier, deposits: l.deposits }) === d);
+  return legacy.some((l) => (l.mode === 'router'
+    ? depositAddressOf(t, { ...info, mode: 'router', router: l.router, wrappedNative: l.wrappedNative, deposits: l.deposits }, ROUTER_ACCOUNT_CREATION_CODE_1)
+    : depositAddressOf(t, { ...info, mode: 'solver', verifier: l.verifier, deposits: l.deposits }, ACCOUNT_CREATION_CODE_1)) === d);
 }
 
 /**
