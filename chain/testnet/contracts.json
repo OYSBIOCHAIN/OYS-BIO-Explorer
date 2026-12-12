@@ -221,7 +221,7 @@
     },
     "OysBioMining": {
       "address": "0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "deployTx": "0x5721a27cb6cdf3a2e9809f4f904e6b630ca44cde7be240d922c6f480dc9cfa5d",
       "block": 114039,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
@@ -387,7 +387,7 @@
       "source": "contracts/src/OysBioFeeVault.sol",
       "runtimeCodeKeccak": "0x3f99c85df2c62716812fa02318f3d5511b2569c3046954ef22643e8c3c3b4e83",
       "owner": "0x764041203dd122d7236d958f44aa0a89f5464d31",
-      "feeVaultBlock": null,
+      "feeVaultBlock": 289000,
       "verified": true,
       "review": "Internal review only (Foundry 13 tests, 15/15 mutants killed, lab fork test). Independent security review outstanding.",
       "verifiedAt": "2026-12-02T13:55:32.043Z",
@@ -727,7 +727,7 @@
     "config": {
       "minimumDeposit": "10000000000000000",
       "vettingFeeBPS": 0,
-      "maxRelayFeeBPS": 100
+      "maxRelayFeeBPS": 500
     },
     "source": {
       "upstream": "https://github.com/0xbow-io/privacy-pools-core",
@@ -1627,5 +1627,11 @@
       "pausedAt": "2026-12-12",
       "note": "Earlier testnet version; superseded; paused by its operator (OYS-306)."
     }
-  ]
+  ],
+  "faucet": {
+    "name": "Testnet faucet",
+    "address": "0x6dfa67716d6e4dde1b7335d22a47b00659155006",
+    "type": "wallet",
+    "page": "https://faucet.oys.bio"
+  }
 }

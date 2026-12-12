@@ -10,12 +10,13 @@ import { BlockLink, TxLink } from '../components/Links.js';
 import { MethodBadge } from '../components/Badges.js';
 import { EmptyState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
-import { store, onBlock, onReorg, sym, chainName, isTestnet, labelOf, feeVaultAt } from '../lib/store.js';
+import { store, onBlock, onReorg, sym, chainName, isTestnet, labelOf, feeVault, feeVaultAt } from '../lib/store.js';
 import { areaChart, barChart } from '../lib/charts.js';
 import { burned, compact, dayLabel, group, gwei, pct, units } from '../lib/format.js';
 
 const TAPE = 24;
 const stats = ref(null);
+const vaultWei = ref(null); // balance of the fee vault; null until read (and on a network without one)
 const blocks = ref([]);
 // The live seal panel in the hero: the newest blocks as a tape (oldest on the left), who sealed the latest one and
 // who is in turn next. Clique hands block n to signers[n % count], signers sorted by address.
@@ -35,6 +36,16 @@ let field = null;
 let timers = [];
 let statTimer = 0;
 
+async function loadVault() {
+  const f = feeVault();
+  if (!f) return;
+  try {
+    vaultWei.value = (await api(`/address/${f.address}`)).balance;
+  } catch {
+    // the card keeps the last balance it read
+  }
+}
+
 async function loadAll() {
   const [s, bl, tx, ch] = await Promise.all([api('/stats'), api(`/blocks?limit=${TAPE}`), api('/txs?limit=8'), api('/charts')]);
   store.stats = s;
@@ -43,6 +54,7 @@ async function loadAll() {
   blocks.value = bl.blocks.slice(0, 8);
   txs.value = tx.txs;
   charts.value = ch;
+  loadVault();
 }
 
 function drawCharts() {
@@ -121,6 +133,7 @@ const offBlock = onBlock((b) => {
       const st = await api('/stats');
       store.stats = st;
       stats.value = st;
+      if (b.txs.length) loadVault();
       flash.value = false;
       await nextTick();
       flash.value = true;
@@ -249,7 +262,12 @@ const tileH = (b) => (b.txCount ? Math.min(1, 0.62 + Math.log2(b.txCount + 1) * 
           <div class="s-v">{{ gwei(stats.baseFee) }}</div>
           <div class="s-sub">{{ feeVaultAt(stats.head) ? 'per gas unit, to the fee vault' : 'per gas unit, burned' }}</div>
         </div>
-        <div class="s">
+        <RouterLink v-if="feeVaultAt(stats.head)" class="s s-link" :to="`/address/${feeVault().address}`" data-test="fee-vault">
+          <div class="s-k">Fee vault</div>
+          <div class="s-v">{{ vaultWei == null ? '—' : units(vaultWei, 18, 4) }}</div>
+          <div class="s-sub">{{ sym() }}, every gas fee goes here</div>
+        </RouterLink>
+        <div v-else class="s">
           <div class="s-k">Burned</div>
           <div class="s-v">{{ burned(stats.burnedWei) }}</div>
           <div class="s-sub">{{ sym() }}, of <RouterLink to="/supply">{{ compact(stats.network.totalSupply) }} fixed supply</RouterLink></div>
