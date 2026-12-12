@@ -131,6 +131,8 @@ With several networks, add `_MAINNET` or `_TESTNET` to the per-network ones.
 | `TRUST_PROXY` | off | `1` when a reverse proxy in front sets `X-Forwarded-For` |
 | `EXPLORER_URL` | none | The public address of this explorer, needed only with the hosts below |
 | `APP_URL`, `NFT_URL`, `DEX_URL` | none | Serve the OysBio app, NFT market or DEX on their own host names from this process |
+| `CALL_PER_CLIENT`, `CALL_TOTAL` | `4`, `16` | Contract calls (`/api/call`) that run at once, per client and per network |
+| `CALL_MS_PER_MIN`, `CALL_TIMEOUT_MS` | `15000`, `10000` | Node time a client gets per minute, and when one call gives up, in milliseconds |
 
 No key is needed to browse or verify. Services that sign (the Testnet faucet and the relayers) start only when their
 key folders exist, and are meant for OysBio's own servers.

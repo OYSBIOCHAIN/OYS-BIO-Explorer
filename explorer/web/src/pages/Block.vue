@@ -15,7 +15,7 @@ import { sym, feeVaultAt } from '../lib/store.js';
 const { data: b, error } = useLoad((route) => api('/block/' + encodeURIComponent(route.params.id)));
 const vault = computed(() => (b.value ? feeVaultAt(b.value.number) : null));
 const burnt = computed(() => (b.value && !vault.value ? (BigInt(b.value.baseFee || 0) * BigInt(b.value.gasUsed)).toString() : '0'));
-// Hybrid validator seal (node release 1.1.0, Testnet from block 568,000): an ML-DSA-44 seal of 2,420 bytes sits
+// Hybrid validator seal (Mainnet since block 457,750, Testnet since 555,000): an ML-DSA-44 seal of 2,420 bytes sits
 // between the vanity (and signer list) and the 65-byte secp256k1 seal. Read from the extra-data length.
 const hybrid = computed(() => {
   const x = b.value?.extraData;
@@ -85,7 +85,7 @@ const hybrid = computed(() => {
             <RouterLink v-if="b.number > 0" class="mono" :to="`/block/${b.parentHash}`">{{ b.parentHash }}</RouterLink><template v-else>—</template>
           </Kv>
           <Kv icon="hash" label="State root"><span class="mono">{{ b.stateRoot }}</span></Kv>
-          <Kv icon="code" label="Extra data"><pre class="code" title="32-byte vanity, signer list on checkpoints, 65-byte seal (on the Testnet from block 568,000 a 2,420-byte ML-DSA-44 seal comes before it)">{{ b.extraData }}</pre></Kv>
+          <Kv icon="code" label="Extra data"><pre class="code" title="32-byte vanity, signer list on checkpoints, 65-byte seal (since Mainnet block 457,750 and Testnet block 555,000 a 2,420-byte ML-DSA-44 seal comes before it)">{{ b.extraData }}</pre></Kv>
         </dl>
       </section>
       <section v-if="b.txCount" class="card">

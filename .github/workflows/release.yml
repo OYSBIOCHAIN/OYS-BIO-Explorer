@@ -70,6 +70,10 @@ jobs:
           if [ "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" = push:branch ] && gh release view "v$v" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release v$v already exists: nothing to publish" | tee -a "$GITHUB_STEP_SUMMARY"
             new=false
+          # the tag was pushed together with main: the run of the tag publishes, so the file is built once
+          elif [ "$GITHUB_EVENT_NAME:$GITHUB_REF_TYPE" = push:branch ] && gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$v" >/dev/null 2>&1; then
+            echo "Tag v$v exists: its own run publishes the release" | tee -a "$GITHUB_STEP_SUMMARY"
+            new=false
           fi
           notes="release-notes/$v.md"
           [ -f "$notes" ] || notes=""
