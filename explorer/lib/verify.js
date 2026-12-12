@@ -34,9 +34,16 @@ function createVerifier({ dataDir, log = () => {} }) {
   const solcDir = path.join(dataDir, 'solc');
   fs.mkdirSync(solcDir, { recursive: true });
   let listCache = { at: 0, list: null };
-  let queue = Promise.resolve();
   let waiting = 0;
   const maxWaiting = Number(process.env.VERIFY_MAX_WAITING) || 8;
+  // OYS-245/246 (audit 3 Dec 2026): the Sourcify API verifies without sign-in, so its callers may fill at most
+  // `maxAnon` of the places (the rest stay free for signed-in users of the Verify page), and every caller (a wallet
+  // address, or for the API an IP) has at most `perCaller` verifications waiting or compiling at once.
+  const maxAnon = Number(process.env.VERIFY_MAX_ANON) || Math.max(1, Math.floor(maxWaiting / 2));
+  const perCaller = Number(process.env.VERIFY_PER_CALLER) || 2;
+  const anonCompileMs = Number(process.env.VERIFY_ANON_COMPILE_MS) || 60000;
+  let anonWaiting = 0;
+  const byCaller = new Map();
 
   async function solcList() {
     if (listCache.list && Date.now() - listCache.at < 3600e3) return listCache.list;
@@ -87,7 +94,7 @@ function createVerifier({ dataDir, log = () => {} }) {
     return file;
   }
 
-  function compile(soljson, input) {
+  function compile(soljson, input, timeoutMs = COMPILE_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
       const w = new Worker(path.join(__dirname, 'compile-worker.js'), {
         workerData: { soljson, input: JSON.stringify(input) },
@@ -95,8 +102,9 @@ function createVerifier({ dataDir, log = () => {} }) {
       });
       const timer = setTimeout(() => {
         w.terminate();
-        reject(verifyError(`Compilation took longer than ${COMPILE_TIMEOUT_MS / 1000} s and was stopped.`));
-      }, COMPILE_TIMEOUT_MS);
+        const more = timeoutMs < COMPILE_TIMEOUT_MS ? ` The Verify page of the explorer (after sign-in) allows ${COMPILE_TIMEOUT_MS / 1000} s.` : '';
+        reject(verifyError(`Compilation took longer than ${timeoutMs / 1000} s and was stopped.${more}`));
+      }, timeoutMs);
       w.once('message', (m) => {
         clearTimeout(timer);
         w.terminate();
@@ -149,24 +157,85 @@ function createVerifier({ dataDir, log = () => {} }) {
     return { language: 'Solidity', sources, settings };
   }
 
-  function verify(args) {
-    if (waiting >= maxWaiting) {
-      return Promise.reject(Object.assign(new Error('The verifier is busy with other contracts. Try again in a minute.'), { status: 503 }));
+  const callersOf = (who) => [...new Set([].concat(who.callers || [], who.caller || []).filter(Boolean))];
+
+  // null when a verification of this caller would be accepted now, else the error it would get
+  function refusal(who = {}) {
+    const busy = (msg) => Object.assign(new Error(msg), { status: 503 });
+    if (waiting >= maxWaiting) return busy('The verifier is busy with other contracts. Try again in a minute.');
+    if (who.anonymous && anonWaiting >= maxAnon) {
+      return busy('The verifier is busy with other contracts. Try again in a minute, or sign in on the Verify page of the explorer.');
     }
-    waiting++;
-    const run = queue.then(() => verifyNow(args)).finally(() => {
-      waiting--;
-    });
-    queue = run.catch(() => {});
-    return run;
+    if (callersOf(who).some((c) => (byCaller.get(c) || 0) >= perCaller)) {
+      return Object.assign(new Error(`You already have ${perCaller} verifications waiting. Try again when they are done.`), { status: 429 });
+    }
+    return null;
   }
 
-  async function verifyNow({ address, code, creationInput, request }) {
+  // takes a place in the queue at once (throws the refusal); release() gives it back, once. The Sourcify API reserves
+  // when it accepts a request, before its RPC reads, so a refused caller never gets a job (review 12 Dec 2026).
+  function reserve(who = {}) {
+    const no = refusal(who);
+    if (no) throw no;
+    const callers = callersOf(who);
+    const anonymous = !!who.anonymous;
+    waiting++;
+    if (anonymous) anonWaiting++;
+    for (const c of callers) byCaller.set(c, (byCaller.get(c) || 0) + 1);
+    let done = false;
+    return {
+      release() {
+        if (done) return;
+        done = true;
+        waiting--;
+        if (anonymous) anonWaiting--;
+        for (const c of callers) {
+          const n = (byCaller.get(c) || 1) - 1;
+          if (n > 0) byCaller.set(c, n);
+          else byCaller.delete(c);
+        }
+      },
+    };
+  }
+
+  // one compile at a time; a signed-in job starts before API jobs that have not started yet, so API callers cannot
+  // keep a Verify page user waiting behind a long line (review 12 Dec 2026)
+  const line = [];
+  let compiling = false;
+  function pump() {
+    if (compiling || !line.length) return;
+    let i = line.findIndex((j) => !j.anonymous);
+    if (i < 0) i = 0;
+    const job = line.splice(i, 1)[0];
+    compiling = true;
+    Promise.resolve().then(job.fn).then(job.resolve, job.reject).finally(() => {
+      compiling = false;
+      pump();
+    });
+  }
+
+  function verify(args, who = {}, ticket = null) {
+    let t = ticket;
+    try {
+      if (!t) t = reserve(who);
+    } catch (e) {
+      return Promise.reject(e);
+    }
+    const anonymous = !!who.anonymous;
+    // API jobs compile at most VERIFY_ANON_COMPILE_MS (the Verify page keeps the full limit)
+    const timeoutMs = anonymous ? Math.min(COMPILE_TIMEOUT_MS, anonCompileMs) : COMPILE_TIMEOUT_MS;
+    return new Promise((resolve, reject) => {
+      line.push({ anonymous, fn: () => verifyNow(args, timeoutMs), resolve, reject });
+      pump();
+    }).finally(() => t.release());
+  }
+
+  async function verifyNow({ address, code, creationInput, request }, timeoutMs = COMPILE_TIMEOUT_MS) {
     if (!code || code === '0x') throw verifyError('There is no contract at this address.');
     const input = buildInput(request);
     const soljson = await soljsonPath(String(request.compilerVersion || ''));
     const started = Date.now();
-    const out = await compile(soljson, input);
+    const out = await compile(soljson, input, timeoutMs);
     const errors = (out.errors || []).filter((e) => e.severity === 'error');
     if (errors.length) {
       throw verifyError('Compilation failed:\n' + errors.slice(0, 5).map((e) => e.formattedMessage || e.message).join('\n'));
@@ -215,7 +284,7 @@ function createVerifier({ dataDir, log = () => {} }) {
     );
   }
 
-  return { versions, verify, buildInput, queued: () => waiting };
+  return { versions, verify, refusal, reserve, buildInput, queued: () => waiting };
 }
 
 function splice(hex, start, length, fill) {

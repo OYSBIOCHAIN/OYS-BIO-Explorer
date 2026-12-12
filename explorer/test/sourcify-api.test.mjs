@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 
 const require = createRequire(import.meta.url);
 const { createSourcifyApi } = require('../lib/sourcify-api.js');
+const { createVerifier } = require('../lib/verify.js');
 const ADDR = '0x00000000000000000000000000000000000c0de1';
 const req = (method, body) => Object.assign(Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []), { method, headers: {} });
 const readJson = (r) => new Promise((resolve) => { const c = []; r.on('data', (d) => c.push(d)); r.on('end', () => resolve(JSON.parse(Buffer.concat(c).toString() || '{}'))); });
@@ -77,4 +78,55 @@ test('sourcify api: bad input, other chains and unknown jobs', async () => {
   await assert.rejects(api.handle(req('GET'), '/v2/verify/00000000-0000-0000-0000-000000000000'), (e) => e.status === 404);
   await assert.rejects(api.handle(req('GET'), '/v1/whatever'), (e) => e.status === 404);
   await assert.rejects(api.handle(req('DELETE'), `/v2/contract/69797/${ADDR}`), (e) => e.status === 405);
+});
+
+test('sourcify api: the verifier queue refuses an API caller -> 429/503 at once with too_many_requests, no job (OYS-246)', async () => {
+  const seenWho = [];
+  const api = createSourcifyApi({
+    chainId: 69797,
+    rpc: async (m) => (m === 'eth_getCode' ? '0x6080' : null),
+    verify: async ({ address }, who) => { seenWho.push(who); return { address, match: 'exact', name: 'C', file: 'src/C.sol', compiler: 'v0.8.38', abi: [], sources: {}, settings: {} }; },
+    refusal: (who) => (who.caller === 'ip:1.2.3.4' ? Object.assign(new Error('You already have 2 verifications waiting.'), { status: 429 }) : null),
+    callerKey: (r) => r.headers['x-test-ip'],
+    getContract: () => null, getCreatorTx: () => null, save: () => {}, readJson, rateLimit: () => {},
+  });
+  const busy = req('POST', GOOD);
+  busy.headers['x-test-ip'] = '1.2.3.4';
+  await assert.rejects(api.handle(busy, `/v2/verify/69797/${ADDR}`), (e) => e.status === 429 && e.body.customCode === 'too_many_requests');
+  const ok = req('POST', GOOD);
+  ok.headers['x-test-ip'] = '5.6.7.8';
+  const sub = await api.handle(ok, `/v2/verify/69797/${ADDR}`);
+  assert.equal(sub.status, 202);
+  await until(api, sub.body.verificationId);
+  assert.deepEqual(seenWho, [{ caller: 'ip:5.6.7.8', anonymous: true }], 'the job reaches the verifier as an anonymous caller keyed by its IP');
+});
+
+test('sourcify api: five submits at once from one IP make two jobs; three get 429 and no job (review 12 Dec 2026)', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const v = createVerifier({ dataDir: fs.mkdtempSync(path.join(os.tmpdir(), 'oys-verify-')) });
+  let open;
+  const hold = new Promise((r) => { open = r; });
+  let jobs = 0;
+  const api = createSourcifyApi({
+    chainId: 69797,
+    rpc: async (m) => (m === 'eth_getCode' ? '0x6080' : null),
+    verify: async ({ address }, who, ticket) => { jobs++; await hold; if (ticket) ticket.release(); return { address, match: 'exact', name: 'C', file: 'src/C.sol', compiler: 'v0.8.38', abi: [], sources: {}, settings: {} }; },
+    refusal: (w) => v.refusal(w), reserve: (w) => v.reserve(w), callerKey: (r) => r.headers['x-test-ip'],
+    getContract: () => null, getCreatorTx: () => null, save: () => {}, readJson, rateLimit: () => {},
+  });
+  const one = () => {
+    const r = req('POST', GOOD);
+    r.headers['x-test-ip'] = '7.7.7.7';
+    return api.handle(r, `/v2/verify/69797/${ADDR}`).then((s) => ({ status: s.status, id: s.body.verificationId }), (e) => ({ status: e.status, code: e.body.customCode }));
+  };
+  const res = await Promise.all(Array.from({ length: 5 }, one));
+  assert.deepEqual(res.map((x) => x.status).sort(), [202, 202, 429, 429, 429]);
+  assert.ok(res.filter((x) => x.status === 429).every((x) => x.code === 'too_many_requests'));
+  assert.equal(v.queued(), 2, 'two places taken, by the two accepted jobs');
+  open();
+  for (const x of res.filter((y) => y.status === 202)) await until(api, x.id);
+  assert.equal(jobs, 2, 'only the accepted requests reached the verifier');
+  assert.equal(v.queued(), 0, 'both places given back');
 });

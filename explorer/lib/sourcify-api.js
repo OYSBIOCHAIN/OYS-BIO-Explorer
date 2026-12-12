@@ -8,8 +8,9 @@
 //   GET  /api/sourcify/v2/verify/{verificationId}      the job: isJobCompleted, contract, error
 //   GET  /api/sourcify/v2/contract/{chainId}/{address} match, creationMatch, runtimeMatch (404 when not verified)
 // Matches: an exact match here (metadata included) is Sourcify's "exact_match", a partial one its "match". The creation
-// bytecode is not compared, so creationMatch is null. No sign-in: the same limits as the Verify page apply per address
-// of the caller, and the verifier queue is shared.
+// bytecode is not compared, so creationMatch is null. No sign-in: 20 requests an hour per IP, at most 2 jobs per IP
+// waiting at once, and these jobs may fill at most half of the shared verifier queue (the rest is kept for signed-in
+// users of the Verify page).
 const crypto = require('crypto');
 
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -18,7 +19,7 @@ const RE_COMPILER = /^v?\d{1,2}\.\d{1,2}\.\d{1,3}\+commit\.[0-9a-f]{8}$/;
 const JOB_TTL_MS = 24 * 3600 * 1000;
 const MAX_JOBS = 2000;
 
-function createSourcifyApi({ chainId, rpc, verify, getContract, getCreatorTx, save, readJson, rateLimit, log = () => {}, now = Date.now }) {
+function createSourcifyApi({ chainId, rpc, verify, refusal = () => null, reserve = null, callerKey = () => '', getContract, getCreatorTx, save, readJson, rateLimit, log = () => {}, now = Date.now }) {
   const jobs = new Map();
   const iso = (ms) => new Date(ms).toISOString();
   const errorBody = (customCode, message) => ({ customCode, message, errorId: crypto.randomUUID() });
@@ -52,7 +53,7 @@ function createSourcifyApi({ chainId, rpc, verify, getContract, getCreatorTx, sa
     return { status: 200, body: out };
   }
 
-  async function run(job, address, body) {
+  async function run(job, address, body, who, ticket) {
     const started = now();
     try {
       const code = await rpc('eth_getCode', [address, 'latest']);
@@ -66,7 +67,7 @@ function createSourcifyApi({ chainId, rpc, verify, getContract, getCreatorTx, sa
       const r = await verify({
         address, code, creationInput,
         request: { mode: 'standard-json', standardJson: body.stdJsonInput, compilerVersion: String(body.compilerVersion), contractName: String(body.contractIdentifier || '') },
-      });
+      }, who, ticket);
       const prev = getContract(address);
       if (prev && prev.match === 'exact') throw fail(409, 'already_verified', 'The contract is already verified with an exact match.');
       if (prev && prev.match === 'partial' && r.match === 'partial') throw fail(409, 'already_verified', 'The contract already has a partial match. Only an exact match can replace it.');
@@ -75,9 +76,10 @@ function createSourcifyApi({ chainId, rpc, verify, getContract, getCreatorTx, sa
       log(`Contract ${address} verified (${r.match}) as ${r.name} through the Sourcify API`);
     } catch (e) {
       const msg = String(e.message || 'Verification failed.').slice(0, 2000);
-      job.error = e.body || errorBody(/does not match/.test(msg) ? 'no_match' : /Compilation failed/.test(msg) ? 'compiler_error' : e.status === 503 ? 'too_many_requests' : 'internal_error', msg);
+      job.error = e.body || errorBody(/does not match/.test(msg) ? 'no_match' : /Compilation failed/.test(msg) ? 'compiler_error' : e.status === 503 || e.status === 429 ? 'too_many_requests' : 'internal_error', msg);
       job.contract = lookup(address, getContract(address));
     } finally {
+      if (ticket) ticket.release();
       job.isJobCompleted = true;
       job.jobFinishTime = iso(now());
       job.compilationTime = String(now() - started);
@@ -89,6 +91,11 @@ function createSourcifyApi({ chainId, rpc, verify, getContract, getCreatorTx, sa
     let m;
     if (req.method === 'POST' && (m = sub.match(/^\/v2\/verify\/(\d{1,12})\/(0x[0-9a-fA-F]{40})$/))) {
       checkChain(m[1]);
+      // no sign-in here: these callers share at most half of the verifier queue, at most 2 jobs each (OYS-246); a
+      // request the queue would refuse anyway is answered before it counts against the hourly limit
+      const who = { caller: 'ip:' + callerKey(req), anonymous: true };
+      const pre = refusal(who);
+      if (pre) throw fail(pre.status || 503, 'too_many_requests', pre.message);
       rateLimit(req, 'sourcify-verify', 20, 3600);
       const body = await readJson(req);
       if (!body || typeof body !== 'object') throw fail(400, 'invalid_parameter', 'Send a JSON body.');
@@ -99,11 +106,20 @@ function createSourcifyApi({ chainId, rpc, verify, getContract, getCreatorTx, sa
       const address = m[2].toLowerCase();
       const prev = getContract(address);
       if (prev && prev.match === 'exact') throw fail(409, 'already_verified', 'The contract is already verified with an exact match.');
+      // the place is taken now, before the RPC reads of the job, so parallel requests cannot all pass the check
+      let ticket = null;
+      try {
+        ticket = reserve ? reserve(who) : null;
+        const no = reserve ? null : refusal(who);
+        if (no) throw no;
+      } catch (e) {
+        throw fail(e.status || 503, 'too_many_requests', e.message);
+      }
       prune();
       const id = crypto.randomUUID();
       const job = { created: now(), verificationId: id, isJobCompleted: false, jobStartTime: iso(now()), jobFinishTime: null, compilationTime: null, contract: lookup(address, prev), error: undefined };
       jobs.set(id, job);
-      run(job, address, body);
+      run(job, address, body, who, ticket);
       return { status: 202, body: { verificationId: id } };
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw fail(405, 'method_not_allowed', 'Method not allowed.');

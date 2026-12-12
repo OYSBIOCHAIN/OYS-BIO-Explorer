@@ -34,6 +34,7 @@ const { createEarn } = require('./lib/earn.js');
 const { createSwap } = require('./lib/swap.js');
 const { createMarket } = require('./lib/market.js');
 const { createBridge } = require('./lib/bridge.js');
+const { createCallGuard } = require('./lib/callguard.js');
 const { decodeFunctionData, decodeEventLog, toFunctionSelector, toEventSelector } = require('viem');
 const { formatAbiItem } = require('viem/utils');
 
@@ -156,6 +157,15 @@ const MAX_BODY = 10 * 1024 * 1024;
 const SMALL_BODY = 64 * 1024;
 // /call carries at most 32 KB of call data (64 KB of hex); only contract verification needs MAX_BODY (tenth audit, C6)
 const CALL_BODY = 256 * 1024;
+// /api/call: node time per client a minute and calls at once (OYS-245); see lib/callguard.js. Each network has its own
+// guard (createNetwork), so a flood on one network does not slow the other; a node call that hangs gives up after
+// CALL_TIMEOUT_MS so it cannot hold the slots (review 12 Dec 2026).
+const CALL_GUARD_OPTS = {
+  msPerMinute: Number(process.env.CALL_MS_PER_MIN) || 15000,
+  perClient: Number(process.env.CALL_PER_CLIENT) || 4,
+  total: Number(process.env.CALL_TOTAL) || 16,
+};
+const CALL_TIMEOUT_MS = Number(process.env.CALL_TIMEOUT_MS) || 10000;
 
 const TOPIC = {
   Transfer: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
@@ -272,12 +282,14 @@ function createNetwork(NETWORK, prefix) {
   const FEE_VAULT = feeVaultOf(network); // null on a network without the fee vault rule
   if (FEE_VAULT) labels[FEE_VAULT.address] = 'Fee vault';
 
+  const callGuard = createCallGuard(CALL_GUARD_OPTS);
   let rpcId = 0;
-  async function rpc(method, params = []) {
+  async function rpc(method, params = [], { timeoutMs = 0 } = {}) {
     const res = await fetch(RPC_URL, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
     });
     const j = await res.json();
     if (j.error) throw Object.assign(new Error(`${method}: ${j.error.message}`), { code: j.error.code, data: j.error.data });
@@ -613,7 +625,7 @@ function createNetwork(NETWORK, prefix) {
   const backups = startBackups({ db, dir: DATA_DIR, log, canSnapshot: () => lastHeadSeen != null && indexed >= lastHeadSeen - 5 });
   // Sourcify's verification API (v2) for Foundry and Hardhat, on this explorer's verifier (lib/sourcify-api.js)
   const sourcify = createSourcifyApi({
-    chainId: network.chainId, rpc, verify: (a) => verifier.verify(a), getContract: (a) => Q.contract.get(a), readJson: (r) => readJson(r), rateLimit, log,
+    chainId: network.chainId, rpc, verify: (a, w, t) => verifier.verify(a, w, t), refusal: (w) => verifier.refusal(w), reserve: (w) => verifier.reserve(w), callerKey: (r) => ipKey(clientIp(r)), getContract: (a) => Q.contract.get(a), readJson: (r) => readJson(r), rateLimit, log,
     getCreatorTx: (a) => { const c = Q.creator.get(a); if (c) return c.hash; const i = Q.internalCreator.get(a); return i ? i.tx : null; },
     save: (r) => {
       Q.saveContract.run(r.address, r.name, r.file, r.compiler, r.optimizer ? 1 : 0, r.runs, r.evmVersion, r.viaIR ? 1 : 0,
@@ -1891,7 +1903,9 @@ function createNetwork(NETWORK, prefix) {
       const tx = await rpc('eth_getTransactionByHash', [c.hash]);
       creationInput = tx ? tx.input : null;
     }
-    const r = await verifier.verify({ address, code, creationInput, request: body });
+    // per wallet and per IP: sign-in is free, so one IP with several wallets is still one caller (review 12 Dec 2026)
+    const r = await verifier.verify({ address, code, creationInput, request: body },
+      { callers: ['addr:' + String(session.address).toLowerCase(), 'ip:' + ipKey(clientIp(req))] });
     // read again after the compile (which waits in a queue): another request may have saved a match meanwhile, and an
     // exact match must never be replaced by a partial one (audit 3 Dec 2026, E7)
     const now = Q.contract.get(address);
@@ -1916,11 +1930,14 @@ function createNetwork(NETWORK, prefix) {
     if (!RE_ADDR.test(to)) throw httpError(400, 'Bad contract address.');
     if (!/^0x([0-9a-fA-F]{2}){4,32768}$/.test(data)) throw httpError(400, 'Bad call data.');
     const from = RE_ADDR.test(String(body.from || '')) ? body.from : undefined;
-    try {
-      return { result: await rpc('eth_call', [{ to, data, from, gas: '0x1c9c380' }, 'latest']) };
-    } catch (e) {
-      return { error: e.message };
-    }
+    return callGuard.run(ipKey(clientIp(req)), async () => {
+      try {
+        return { result: await rpc('eth_call', [{ to, data, from, gas: '0x1c9c380' }, 'latest'], { timeoutMs: CALL_TIMEOUT_MS }) };
+      } catch (e) {
+        if (e && e.name === 'TimeoutError') return { error: `The node did not answer within ${CALL_TIMEOUT_MS / 1000} s. Try again.` };
+        return { error: e.message };
+      }
+    });
   }
 
   async function apiPost(req, p) {
@@ -2190,7 +2207,7 @@ function createNetwork(NETWORK, prefix) {
       } catch {
       }
     }
-    return { indexed, head: lastHeadSeen, indexerError: !!indexerError, ready, dbBytes, backup: backups.status(), privacy: privacy.metrics(), nft: nftMedia.metrics(), mining: mining.metrics(), staking: staking.metrics(), bridge: bridge.metrics(), intents: intents.metrics() };
+    return { indexed, head: lastHeadSeen, indexerError: !!indexerError, ready, dbBytes, backup: backups.status(), privacy: privacy.metrics(), nft: nftMedia.metrics(), mining: mining.metrics(), staking: staking.metrics(), bridge: bridge.metrics(), intents: intents.metrics(), calls: callGuard.stats() };
   }
 
   return {
@@ -2402,6 +2419,8 @@ function explorerMetrics() {
   g('oysbio_explorer_nft_media_cache_bytes', 'Memory held by the NFT picture cache', 'gauge', nv((m) => m.cacheBytes));
   g('oysbio_explorer_live_clients', 'Open live (server-sent events) connections', 'gauge', [['', liveTotal]]);
   g('oysbio_explorer_verify_queue', 'Contract verifications compiling or waiting (busy answers above the limit)', 'gauge', [['', verifier.queued()]]);
+  g('oysbio_explorer_calls_running', '/api/call eth_calls running on the node', 'gauge', per((m) => m.calls.running));
+  g('oysbio_explorer_calls_waiting', '/api/call eth_calls waiting for a free slot (own lines and the shared one)', 'gauge', per((m) => m.calls.waiting));
   g('oysbio_explorer_requests_total', 'HTTP requests by network, kind and status class (499: client went away)', 'counter',
     [...reqCount].map(([k, v]) => {
       const [network, kind, cls] = k.split('|');
