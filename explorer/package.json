@@ -1,6 +1,6 @@
 {
   "name": "oysbio-explorer",
-  "version": "1.1.2",
+  "version": "1.1.3",
   "private": true,
   "description": "OysBio Explorer backend: indexer, REST API, contract verification, wallet sign-in",
   "type": "commonjs",
@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node --no-warnings server.js",
     "build:web": "npm --prefix web run build",
-    "test": "node --test --test-force-exit test/status.test.mjs test/dbsafety.test.mjs test/supply.test.mjs test/tokenmeta.test.mjs test/verify-queue.test.mjs test/callguard.test.mjs test/approvals.test.mjs test/privacy.test.mjs test/nftmedia.test.mjs test/mining-core.test.mjs test/studio.test.mjs test/tokenlogo.test.mjs test/faucet.test.mjs test/bridge.test.mjs test/swap-core.test.mjs test/route-core.test.mjs test/xchain.test.mjs test/key-budget.test.mjs test/smart-bridge.test.mjs test/pins.test.mjs test/portfolio.test.mjs test/chainstats.test.mjs test/ens.test.mjs test/sourcify-api.test.mjs test/feevault.test.mjs test/cross-origin.test.mjs test/audit-20261203.test.mjs test/solc-checksum.test.mjs test/twap.test.mjs"
+    "test": "node --test --test-force-exit test/status.test.mjs test/dbsafety.test.mjs test/supply.test.mjs test/tokenmeta.test.mjs test/verify-queue.test.mjs test/callguard.test.mjs test/approvals.test.mjs test/privacy.test.mjs test/nftmedia.test.mjs test/mining-core.test.mjs test/studio.test.mjs test/tokenlogo.test.mjs test/faucet.test.mjs test/bridge.test.mjs test/swap-core.test.mjs test/route-core.test.mjs test/xchain.test.mjs test/key-budget.test.mjs test/smart-bridge.test.mjs test/pins.test.mjs test/portfolio.test.mjs test/chainstats.test.mjs test/ens.test.mjs test/sourcify-api.test.mjs test/feevault.test.mjs test/cross-origin.test.mjs test/audit-20261203.test.mjs test/solc-checksum.test.mjs test/twap.test.mjs test/market.test.mjs"
   },
   "dependencies": {
     "poseidon-lite": "0.3.0",

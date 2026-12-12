@@ -1,5 +1,5 @@
 <script setup>
-// Market: buy and sell ERC-721 NFTs for the native coin at a fixed price (OysBioNFTMarket). Listing is free and the NFT
+// Market: buy and sell ERC-721 NFTs for the native coin at a fixed price (OysBioNFTMarketV2). Listing is free and the NFT
 // stays in the seller's wallet until it sells; the market is approved for that one NFT only.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { encodeFunctionData, decodeFunctionResult, parseAbi, parseEther } from 'viem';
@@ -19,7 +19,7 @@ const MKT = parseAbi([
   'function withdraw()',
 ]);
 const NFT = parseAbi(['function approve(address to, uint256 tokenId)', 'function getApproved(uint256 tokenId) view returns (address)']);
-const GAS = { approve: 90_000n, list: 140_000n, cancel: 80_000n, buy: 320_000n, withdraw: 60_000n };
+const GAS = { approve: 90_000n, list: 220_000n, cancel: 80_000n, buy: 320_000n, withdraw: 60_000n };
 
 const info = ref(null);
 const error = ref('');
@@ -243,7 +243,7 @@ watch(() => wallet.account, loadHeld);
         </template>
 
         <section class="dx-sec mk-how">
-          <div><h3>When an NFT sells</h3><p>The buyer pays the price in {{ S }}. {{ info.feeBps / 100 }}% goes to the market, the royalty the collection asks for goes to its creator (honoured up to {{ info.maxRoyaltyBps / 100 }}%), and the rest goes to the seller, all in the same transaction as the NFT.</p></div>
+          <div><h3>When an NFT sells</h3><p>The buyer pays the price in {{ S }}. {{ info.feeBps / 100 }}% goes to the market, the royalty the collection asks for goes to its creator (honoured up to {{ info.maxRoyaltyBps / 100 }}%), and the rest goes to the seller, all in the same transaction as the NFT. A listing never pays a higher fee or royalty than when it was made.</p></div>
           <div><h3>What the market can do</h3><p>Only move an NFT that is listed, to the buyer who pays the full price. It never holds your NFTs and cannot change a price you set.</p></div>
           <p class="dx-foot">Contract <a class="mono" :href="explorerHref(`/address/${info.address}`)">{{ short(info.address, 8, 6) }}</a>, source verified on the explorer · API <code>GET /api/market</code></p>
         </section>

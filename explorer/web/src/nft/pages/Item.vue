@@ -57,7 +57,7 @@ const youGet = computed(() => {
   if (!(v > 0) || !it.value) return '';
   const fee = (it.value.feeBps || 0) / 10000;
   const roy = (it.value.royaltyBps || 0) / 10000;
-  return `You receive about ${price(v * (1 - fee - roy))} ${sym.value} (${(it.value.feeBps || 0) / 100}% market fee${roy ? `, ${roy * 100}% creator royalty` : ''}).`;
+  return `You receive about ${price(v * (1 - fee - roy))} ${sym.value} (${(it.value.feeBps || 0) / 100}% market fee${roy ? `, ${roy * 100}% creator royalty` : ''}). A later rise of either does not apply to this listing.`;
 });
 const traitsShown = computed(() => (it.value && it.value.traits) || (meta.value ? meta.value.attributes.map((a) => ({ type: a.type, value: a.value, count: null, of: null })) : []));
 

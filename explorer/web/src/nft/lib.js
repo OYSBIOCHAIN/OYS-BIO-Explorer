@@ -1,4 +1,4 @@
-// The NFT market site (nft.oys.bio): data from the explorer API and the market transactions (OysBioNFTMarket:
+// The NFT market site (nft.oys.bio): data from the explorer API and the market transactions (OysBioNFTMarketV2:
 // list, buy, cancel, withdraw). The NFT never leaves the seller's wallet until it sells; the market is approved for
 // that one NFT only.
 import { reactive } from 'vue';
@@ -15,7 +15,8 @@ export const MKT = parseAbi([
   'function withdraw()',
 ]);
 const NFT = parseAbi(['function approve(address to, uint256 tokenId)']);
-const GAS = { approve: 90_000n, list: 140_000n, cancel: 80_000n, buy: 320_000n, withdraw: 60_000n };
+// listing reads the royalty of the collection as well (version 2)
+const GAS = { approve: 90_000n, list: 220_000n, cancel: 80_000n, buy: 320_000n, withdraw: 60_000n };
 
 // pictures as files (cached by the browser); the collection's own picture is "collection"
 export const img = (c, id) => `${apiBase()}/nft-image/${c}/${id}`;

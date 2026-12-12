@@ -57,7 +57,8 @@ that match the price elsewhere, or others can buy from you at your price.
 - **To buy:** press **Buy** on an NFT and pay its price. The NFT arrives in the same transaction; if the
   collection does not really hand it over, the purchase is cancelled and you keep your coins.
 - **Where the price goes:** the market fee (2%) to the OysBio Treasury, the royalty the collection asks for
-  (honoured up to 10%), and the rest to the seller.
+  (honoured up to 10%), and the rest to the seller. If the fee or the royalty goes up after you listed, your listing
+  still pays what applied when you made it.
 - **Cancel** ends a listing at any time. Sending the NFT elsewhere ends it too.
 - Each NFT shows whether its collection was made with OysBio Studio, has a verified contract, or is unverified.
   Anyone can make a collection with any name: check unverified ones before you buy.
@@ -92,5 +93,7 @@ audit and a legal review first.
 
 The pools, the factory and the router are Uniswap V2 code (GPL-3.0) with three changes: the pool token is called
 {{LP}}, the wrapped coin is WOYS, and the pool address formula follows from those. The NFT market is OysBio's own
-contract. All of them are verified on the explorer. Their settings (fee address, pausing the market) can only be
-changed by the OysBio Treasury timelock, after a public delay of 48 hours on the mainnet.
+contract. All of them are verified on the explorer. Their settings (fees and fee address) can only be changed by
+the OysBio Treasury timelock, after a public delay of 48 hours on the mainnet. In an emergency the guardian Safe can stop
+new listings and sales on the market at once; cancelling and withdrawing keep working, and only the timelock starts it
+again.

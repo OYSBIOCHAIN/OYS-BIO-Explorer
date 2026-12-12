@@ -233,7 +233,10 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
         "match": "exact"
-      }
+      },
+      "status": "replaced",
+      "replacedBy": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
+      "replacedAt": "2026-12-12T17:12:55.259Z"
     },
     "OysBioFeeVault": {
       "address": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
@@ -255,6 +258,23 @@
       "verifiedAt": "2026-12-02T14:33:06.551Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x842f1b0b10b44e374d8a80dd9fac17542908794c",
+        "match": "exact"
+      }
+    },
+    "OysBioNFTMarketV2": {
+      "address": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
+      "version": "2.0.0",
+      "deployTx": "0xc37d23692a34e731c1db3e2231548bff75b2492031f5533b2d0c120196bcb678",
+      "block": 472693,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-12T17:12:55.259Z",
+      "runtimeCodeKeccak": "0xc940c5d88b333b0a7a2d5164d477e863ad6d91dc1aeb864d4b64cc2d3a13e14f",
+      "source": "contracts/src/OysBioNFTMarketV2.sol",
+      "verified": true,
+      "approval": "Approved by OysBio on 12 December 2026: install NFT market version 2 on Testnet and then Mainnet, with the same admin and guardian as the other contracts",
+      "verifiedAt": "2026-12-12T17:13:06.754Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
         "match": "exact"
       }
     }
@@ -1338,10 +1358,17 @@
         "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
         "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
         "block": 43
+      },
+      {
+        "address": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
+        "name": "NFT market V2",
+        "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+        "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+        "block": 472693
       }
     ]
   },
-  "updated": "2026-12-12T12:58:44.776Z",
+  "updated": "2026-12-12T17:13:06.757Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,
@@ -1470,15 +1497,17 @@
     "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
   },
   "market": {
-    "address": "0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
-    "deployBlock": 75143,
+    "address": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
+    "version": "2.0.0",
+    "deployBlock": 472693,
     "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
     "feeRecipient": "0x20577897632de626241f02151f685e9ff420f5ee",
     "feeBps": 200,
     "maxFeeBps": 500,
     "maxRoyaltyBps": 1000,
-    "note": "Mainnet. Admin and fee address: the Treasury timelock (48 hours). Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%.",
-    "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
+    "note": "Mainnet. Admin and fee address: the Treasury timelock (48 hours); the guardian Safe can pause at once. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%; a later rise of either does not reach a listing already made.",
+    "approval": "Approved by OysBio on 12 December 2026: install NFT market version 2 on Testnet and then Mainnet, with the same admin and guardian as the other contracts"
   },
   "xchain": {
     "name": "OysBio private bridge (between chains)",
@@ -1843,5 +1872,13 @@
       }
     },
     "defaultIsmNote": "Message-ID multisig module (type 5), 2 of 2 validators 0x7C2036F5F24Ed64Aff143D1800F394C087A89aB3 and 0x7c8Cc7b6A4620240DE3B3d137D7bfFE57f7d4051; a fixed clone with no owner"
-  }
+  },
+  "marketPrevious": [
+    {
+      "address": "0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
+      "version": "1.2.0",
+      "deployBlock": 75143,
+      "replacedAt": "2026-12-12T17:12:55.259Z"
+    }
+  ]
 }

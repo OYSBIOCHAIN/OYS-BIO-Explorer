@@ -369,7 +369,10 @@
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9",
         "match": "exact"
-      }
+      },
+      "status": "replaced",
+      "replacedBy": "0x0c42d73560877ea1529703f5f5e4701801f64edd",
+      "replacedAt": "2026-12-12T17:01:22.532Z"
     },
     "OysBioFeeVault": {
       "address": "0xe6063c83766d29dc35956c3389674b00a92c64ea",
@@ -448,9 +451,25 @@
         "matchId": "1796843939",
         "verifiedAt": "2026-12-09T19:18:59.000Z"
       }
+    },
+    "OysBioNFTMarketV2": {
+      "address": "0x0c42d73560877ea1529703f5f5e4701801f64edd",
+      "version": "2.0.0",
+      "deployTx": "0x2571cd67b9007885b20c1be8120e47f914f56642add647c7fafda19d67a8c02d",
+      "block": 578461,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-12T17:01:22.532Z",
+      "runtimeCodeKeccak": "0xc940c5d88b333b0a7a2d5164d477e863ad6d91dc1aeb864d4b64cc2d3a13e14f",
+      "source": "contracts/src/OysBioNFTMarketV2.sol",
+      "verified": true,
+      "verifiedAt": "2026-12-12T17:02:17.327Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x0c42d73560877ea1529703f5f5e4701801f64edd",
+        "match": "exact"
+      }
     }
   },
-  "updated": "2026-12-12T15:11:15.250Z",
+  "updated": "2026-12-12T17:02:17.330Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
@@ -681,6 +700,13 @@
         "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
         "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
         "block": 386
+      },
+      {
+        "address": "0x0c42d73560877ea1529703f5f5e4701801f64edd",
+        "name": "NFT market V2",
+        "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+        "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
+        "block": 578461
       }
     ]
   },
@@ -1161,14 +1187,16 @@
     ]
   },
   "market": {
-    "address": "0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9",
-    "deployBlock": 180335,
+    "address": "0x0c42d73560877ea1529703f5f5e4701801f64edd",
+    "version": "2.0.0",
+    "deployBlock": 578461,
     "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+    "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
     "feeRecipient": "0xe32b2217e513f18156f9e808efe113d817c3f7ff",
     "feeBps": 200,
     "maxFeeBps": 500,
     "maxRoyaltyBps": 1000,
-    "note": "Testnet. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%."
+    "note": "Testnet. The guardian Safe can pause at once, the timelock unpauses. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%; a later rise of either does not reach a listing already made."
   },
   "swapPrevious": [
     {
@@ -1290,6 +1318,12 @@
     {
       "address": "0xd0914770073db11aa557e20ea4b554ffbaf140dd",
       "replacedAt": "2026-11-28T21:14:09.223Z"
+    },
+    {
+      "address": "0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9",
+      "version": "1.2.0",
+      "deployBlock": 180335,
+      "replacedAt": "2026-12-12T17:01:22.532Z"
     }
   ],
   "bridge": {

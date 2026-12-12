@@ -183,7 +183,7 @@ const toHow = () => { const el = document.getElementById('n-how'); if (el) el.sc
         <h2 id="n-how-h">How a sale works</h2>
         <dl class="n-facts">
           <div><dt>Listing</dt><dd>Free. Set a price; your NFT stays in your wallet until it sells, and you can cancel any time.</dd></div>
-          <div><dt>One transaction</dt><dd>The buyer pays; the NFT, the seller’s share, the creator’s royalty (up to 10%) and the market fee ({{ market.info ? market.info.feeBps / 100 : 2 }}%) move together.</dd></div>
+          <div><dt>One transaction</dt><dd>The buyer pays; the NFT, the seller’s share, the creator’s royalty (up to 10%) and the market fee ({{ market.info ? market.info.feeBps / 100 : 2 }}%) move together. A listing never pays more fee or royalty than when it was made.</dd></div>
           <div><dt>What the market can do</dt><dd>Move only an NFT that is listed, to a buyer who pays the full price. It never holds your NFTs.</dd></div>
           <div v-if="market.info && market.info.market"><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${market.info.market}`)">{{ short(market.info.market, 8, 6) }}</a>, source verified</dd></div>
         </dl>
