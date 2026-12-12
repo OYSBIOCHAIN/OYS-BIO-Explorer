@@ -114,7 +114,7 @@ const status = computed(() => {
   out.liquidity = dexState(info.value.swap);
   out.market = dexState(info.value.market);
   out.earn = !e ? { text: e === false ? 'Status unavailable' : 'Checking…' } : !e.enabled ? { text: e.reason || 'Not available' }
-    : e.paused && Number(e.totalStaked) === 0 ? { text: 'Opens after audit and legal opinion', tone: 'soon' } : e.paused ? { text: 'New stakes paused', tone: 'soon' } : { text: 'Open', tone: 'ok' };
+    : e.paused && Number(e.totalStaked) === 0 ? { text: 'Opens after its audit', tone: 'soon' } : e.paused ? { text: 'New stakes paused', tone: 'soon' } : { text: 'Open', tone: 'ok' };
   out.mining = !m ? { text: m === false ? 'Status unavailable' : 'Checking…' } : !m.enabled ? { text: m.reason || 'Not available' }
     : m.notStarted ? { text: `Starts ${dateOf(m.startEstimate || Date.now() + m.startsInSeconds * 1000)}`, tone: 'soon' } : m.paused ? { text: 'Paused', tone: 'soon' } : { text: 'Live', tone: 'ok' };
   out.staking = !s ? { text: s === false ? 'Status unavailable' : 'Checking…' } : !s.enabled ? { text: s.reason || 'Not available' }

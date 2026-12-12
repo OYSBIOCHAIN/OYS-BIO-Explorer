@@ -123,7 +123,7 @@ watch(() => wallet.account, () => loadMine());
     <section v-else-if="!info.enabled" class="card pg-na"><Icon name="coins" /><div><h3>Stake & earn is not running here</h3><p>{{ info.reason }}</p></div></section>
     <template v-else>
       <div v-if="isTestnet()" class="notice warn ea-note"><b>Testnet.</b> Stakes and rewards are test coins with no value. The independent audit of the staking contract is still to come.</div>
-      <div v-if="info.paused && !isTestnet() && Number(info.totalStaked) === 0" class="notice warn ea-note"><b>Not open yet.</b> Stake & earn opens only after an independent audit and a legal opinion, and after the reward pool is funded from the Holder staking rewards allocation through its 48-hour public timelock; it is not promised at Network Launch. Until then nothing can be staked.</div>
+      <div v-if="info.paused && !isTestnet() && Number(info.totalStaked) === 0" class="notice warn ea-note"><b>Not open yet.</b> Stake & earn opens only after an independent audit, and after the reward pool is funded from the Holder staking rewards allocation through its 48-hour public timelock; it is not promised at Network Launch. Until then nothing can be staked.</div>
       <div v-else-if="info.paused" class="notice warn ea-note"><b>New stakes are paused.</b> Unstaking and claiming still work.</div>
 
       <section class="card pg-pick">

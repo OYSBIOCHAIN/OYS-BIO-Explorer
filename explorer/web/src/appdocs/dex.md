@@ -86,8 +86,8 @@ impact before you sign. You can compare the other paths and pick one yourself.
 The page also shows whether each direction is open: a direction pauses when the relayer runs out of gas on the
 destination chain (transfers then wait, nothing is lost) or when the backing does not add up.
 
-On the mainnet the bridge is not open yet: it needs bridge validators run by independent operators, an independent
-audit and a legal review first.
+On the mainnet the bridge is not open yet: it needs bridge validators run by independent operators and an independent
+audit first.
 
 ## The contracts
 

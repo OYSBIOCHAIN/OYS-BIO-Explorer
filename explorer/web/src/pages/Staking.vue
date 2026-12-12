@@ -138,7 +138,7 @@ watch(() => wallet.account, () => loadMine());
         <Icon name="shield" />
         <div>
           <h3>{{ isTestnet() ? 'Validator staking is not running on this server' : 'Validator staking runs on the testnet for now' }}</h3>
-          <p>{{ isTestnet() ? info.reason : 'Mainnet staking starts after the independent audit of the staking contract and a legal opinion. The rules are the same on the testnet.' }}</p>
+          <p>{{ isTestnet() ? info.reason : 'Mainnet staking starts after the independent audit of the staking contract. The rules are the same on the testnet.' }}</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/staking`">Open testnet staking</a>
         </div>
       </section>

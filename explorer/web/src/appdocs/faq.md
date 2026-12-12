@@ -30,7 +30,7 @@ calling `freezeMetadata`, which is final.
 
 **When do mining, Stake & earn and validator staking open on mainnet?**
 Mining starts at the Network Launch block (1 July 2027). Stake & earn and validator staking open only
-after an independent audit and a legal opinion, so they are not promised at Network Launch. Each page
+after an independent audit, so they are not promised at Network Launch. Each page
 shows the date or the state. Everything works on the testnet now.
 
 **Are private transactions on mainnet?**
