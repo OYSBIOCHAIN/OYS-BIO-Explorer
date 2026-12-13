@@ -36,7 +36,7 @@ const STATUS_TEXT = {
 };
 const statusClass = (s) => ({ Active: 'ok', Jailed: 'warn', Pending: 'info', Exiting: 'warn', Rejected: 'bad', Withdrawn: '' })[s] || '';
 
-// The term cards: length, yearly rate and what a full bond earns in a year.
+// The term rows: length, yearly rate and what a full bond earns in a year.
 const termOptions = computed(() => terms.value.map((t) => ({
   key: t.term, kicker: 'Lock', label: termText(t), rate: t.aprBps / 100,
   foot: `${group(Math.round(perYearAt(minStake.value, t)))} ${S.value} a year`,
@@ -128,10 +128,10 @@ watch(() => wallet.account, () => loadMine());
 </script>
 
 <template>
-  <div>
-    <PageHead :crumbs="['Staking']" title="Validator staking"
-      :sub="`Run a validator for OysBio Chain: bond ${info && info.enabled ? group(minStake) : '1,000,000'} ${S}, choose how long to lock it, pass the OysBio check and the validator vote, and earn ${terms.length ? terms.map((t) => t.aprBps / 100 + '%').join(', ') : 'rewards'} a year on your stake.`" />
-    <div class="wrap pg-wrap">
+<div>
+    <PageHead :crumbs="['Staking']" title="Validator staking" quiet="with your own node."
+      :sub="`Bond ${info && info.enabled ? group(minStake) : '1,000,000'} ${S}, choose how long to lock it, pass the OysBio check and the validator vote, and earn ${terms.length ? terms.map((t) => t.aprBps / 100 + '%').join(', ') : 'rewards'} a year on your stake.`" />
+    <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
       <section v-else-if="!info.enabled" class="card pg-na">
@@ -143,85 +143,52 @@ watch(() => wallet.account, () => loadMine());
         </div>
       </section>
       <template v-else>
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract has passed internal tests; the independent audit is still to come.</div>
-
-        <section class="card pg-pick" data-test="terms">
-          <div class="pg-pick-h">
-            <div>
-              <h2>Choose your lock term</h2>
-              <p>The longer the lock, the higher the rate. The lock starts when your validator is activated, and the stake cannot leave before it ends.</p>
+        <div class="pg-deal">
+          <section class="card pg-win" data-test="terms" aria-label="Lock terms">
+            <div class="card-h"><h2>Lock terms</h2><span class="tag-r">Minimum {{ group(minStake) }} <i class="sy">{{ S }}</i></span></div>
+            <TermPicker v-model="form.term" :options="termOptions" label="Lock term" />
+            <div v-if="chosenTerm" class="sk-sum">
+              <div><span>Reward a year</span><b>{{ group(Math.round(perYearAt(stakeBase, chosenTerm))) }} <i>{{ S }}</i></b></div>
+              <div><span>Over the whole lock</span><b>{{ group(Math.round((perYearAt(stakeBase, chosenTerm) * chosenTerm.days) / 365)) }} <i>{{ S }}</i></b></div>
+              <div><span>Lock ends</span><b>{{ termText(chosenTerm) }} <i>after activation</i></b></div>
+              <div><span>Then unbonding</span><b>{{ fmt(info.params.unbondingDays, 0) }} days <i>to withdraw</i></b></div>
             </div>
-            <span v-if="rewardCap !== Infinity" class="pg-chip"><i></i>Rewards count on up to {{ group(rewardCap) }} {{ S }}</span>
-          </div>
-          <TermPicker v-model="form.term" :options="termOptions" label="Lock term" />
-          <div v-if="chosenTerm" class="pg-sum">
-            <div><span>Reward a year</span><b>{{ group(Math.round(perYearAt(stakeBase, chosenTerm))) }} <i>{{ S }}</i></b></div>
-            <div><span>Over the whole lock</span><b>{{ group(Math.round((perYearAt(stakeBase, chosenTerm) * chosenTerm.days) / 365)) }} <i>{{ S }}</i></b></div>
-            <div><span>Lock ends</span><b>{{ termText(chosenTerm) }} <i>after activation</i></b></div>
-            <div><span>Then unbonding</span><b>{{ fmt(info.params.unbondingDays, 0) }} <i>days to withdraw</i></b></div>
-          </div>
-        </section>
+            <p class="pg-cap">The longer the lock, the higher the rate. The lock starts when your validator is activated, and the stake cannot leave before it ends.<template v-if="rewardCap !== Infinity"> Rewards count on up to {{ group(rewardCap) }} {{ S }}.</template></p>
+          </section>
 
-        <div class="card pg-stats six">
-          <div class="pg-stat"><span>Minimum stake</span><b>{{ group(minStake) }} <i>{{ S }}</i></b><small>locked as bond</small></div>
-          <div class="pg-stat"><span>Validator slots</span><b>{{ info.totals.active }} <i>/ {{ info.params.maxValidators }}</i></b><small>{{ info.totals.pending }} waiting for approval</small></div>
-          <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totals.staked, 0) }} <i>{{ S }}</i></b><small>bonded by validators</small></div>
-          <div class="pg-stat"><span>Reward pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.pool.coverageYears == null ? 'no active validators yet' : `covers about ${fmt(info.pool.coverageYears, 1)} years at today's rate` }}</small></div>
-          <div class="pg-stat"><span>Rewards paid</span><b>{{ fmt(info.totals.rewardsPaid, 2) }} <i>{{ S }}</i></b><small>since the start</small></div>
-          <div class="pg-stat"><span>Reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>by lock term, while active</small></div>
-        </div>
-
-        <section class="card">
-          <div class="pg-h"><h2><Icon name="users" />Staked validators</h2><span class="sub">signing keys checked against the live validator set</span></div>
-          <div v-if="!info.validators.length" class="sk-empty">No validator has registered yet. The first {{ info.params.maxValidators }} approved validators fill the slots.</div>
-          <div v-else class="table-wrap"><table>
-            <thead><tr><th>Validator</th><th>Operator</th><th>Signing key</th><th>Status</th><th>Lock</th><th class="r">Stake</th><th class="r">Earned</th><th>In validator set</th></tr></thead>
-            <tbody>
-              <tr v-for="v in info.validators" :key="v.operator">
-                <td><b>{{ v.name }}</b></td>
-                <td><Addr :address="v.operator" /></td>
-                <td><Addr :address="v.signer" /></td>
-                <td><span class="pg-badge" :class="statusClass(v.status)">{{ STATUS_TEXT[v.status] || v.status }}</span></td>
-                <td>{{ v.termDays ? termText({ days: v.termDays }) : '—' }} · {{ v.aprBps / 100 }}%<br><small class="faint" v-if="v.lockUntil">until {{ dateText(v.lockUntil) }}</small></td>
-                <td class="r">{{ fmt(v.stake, 0) }} {{ S }}</td>
-                <td class="r">{{ fmt(Number(v.pendingRewards) + Number(v.claimed), 4) }} {{ S }}</td>
-                <td>{{ v.inSignerSet == null ? '—' : v.inSignerSet ? 'Yes' : 'No' }}</td>
-              </tr>
-            </tbody>
-          </table></div>
-        </section>
-
-        <section class="card sk-mine">
-          <div class="pg-h"><h2><Icon name="wallet" />Your validator</h2><span v-if="wallet.account" class="sub mono">{{ short(wallet.account, 8, 6) }}</span></div>
-          <div class="sk-body">
+          <section class="card iv pg-act sk-mine" aria-label="Your validator">
+            <div class="sk-h"><span>Your validator</span><span v-if="wallet.account" class="mono">{{ short(wallet.account, 6, 4) }}</span></div>
             <template v-if="!wallet.account">
-              <div class="sk-connect">
-                <p>Connect the wallet that will own the stake. Rewards and the returned stake go to this address.</p>
-                <button v-if="hasWallet()" class="btn primary pg-cta" type="button" @click="useWallet"><Icon name="wallet" />Connect wallet</button>
-                <p v-else class="faint">Install a wallet such as OysBio Wallet to register.</p>
+              <h2>Connect the wallet that will own the stake</h2>
+              <p>Rewards and the returned stake go to this address. You also need a validator node with its own signing key.</p>
+              <div class="pg-do">
+                <button v-if="hasWallet()" class="btn primary pg-cta" type="button" @click="useWallet">Connect wallet</button>
+                <p v-else class="pg-small">Install a wallet such as OysBio Wallet to register.</p>
               </div>
             </template>
             <template v-else-if="mine">
-              <div class="sk-me">
-                <div><span>Status</span><b><span class="pg-badge" :class="statusClass(mine.status)">{{ STATUS_TEXT[mine.status] || mine.status }}</span></b></div>
-                <div><span>Stake</span><b>{{ fmt(mine.stake, 0) }} <i>{{ S }}</i></b></div>
-                <div><span>Lock term</span><b>{{ mine.termDays ? termText({ days: mine.termDays }) : '—' }} <i>· {{ mine.aprBps / 100 }}% a year</i></b></div>
-                <div><span>Locked until</span><b>{{ mine.lockUntil ? dateText(mine.lockUntil) : 'starts at activation' }}</b>
-                  <span v-if="lockShare != null" class="pg-meter" aria-hidden="true"><i :style="{ width: `${lockShare * 100}%` }"></i></span></div>
-                <div><span>Rewards to claim</span><b>{{ fmt(mine.pendingRewards, 4) }} <i>{{ S }}</i></b></div>
-                <div><span>Claimed so far</span><b>{{ fmt(mine.claimed, 4) }} <i>{{ S }}</i></b></div>
-              </div>
+              <div class="sk-owed"><span>Rewards to claim</span><b>{{ fmt(mine.pendingRewards, 4) }} <i>{{ S }}</i></b></div>
+              <dl class="pg-rows">
+                <div><dt>Status</dt><dd><span class="pg-badge" :class="statusClass(mine.status)">{{ STATUS_TEXT[mine.status] || mine.status }}</span></dd></div>
+                <div><dt>Stake</dt><dd>{{ fmt(mine.stake, 0) }} {{ S }}</dd></div>
+                <div><dt>Lock term</dt><dd>{{ mine.termDays ? termText({ days: mine.termDays }) : '—' }}, {{ mine.aprBps / 100 }}% a year</dd></div>
+                <div><dt>Locked until</dt><dd>{{ mine.lockUntil ? dateText(mine.lockUntil) : 'starts at activation' }}</dd></div>
+                <div><dt>Claimed so far</dt><dd>{{ fmt(mine.claimed, 4) }} {{ S }}</dd></div>
+              </dl>
+              <span v-if="lockShare != null" class="pg-meter" aria-hidden="true"><i :style="{ width: `${lockShare * 100}%` }"></i></span>
               <p v-if="mine.status === 'Pending'" class="sk-p">Registered with signing key <span class="mono">{{ short(mine.signer, 10, 8) }}</span>. Next: OysBio checks the operator, then the validators vote the key in; earning starts when it is activated.</p>
               <p v-if="mine.status === 'Active' && mine.inSignerSet === false" class="sk-p t-warn">Your signing key is not in the validator set right now. Make sure your node is running and synced.</p>
               <p v-if="mine.unlockAt && mine.status === 'Exiting'" class="sk-p">The stake unlocks on {{ utc(mine.unlockAt) }}.</p>
-              <div class="sk-row">
-                <button class="btn primary" type="button" :disabled="!!busy || Number(mine.pendingRewards) <= 0" @click="call('Claim', 'claim')"><Icon name="download" />Claim rewards</button>
+              <div class="pg-do">
+                <button class="btn primary pg-cta" type="button" :disabled="!!busy || Number(mine.pendingRewards) <= 0" @click="call('Claim', 'claim')">Claim rewards</button>
+                <button v-if="['Exiting', 'Rejected'].includes(mine.status)" class="btn pg-cta" type="button" :disabled="!!busy || !unlocked" @click="call('Withdrawal', 'withdraw')">Withdraw stake</button>
                 <template v-if="['Pending', 'Active', 'Jailed'].includes(mine.status)">
-                  <div class="pg-amount sk-top"><input v-model="topUp" type="number" min="0" placeholder="0" aria-label="Stake to add"><em>{{ S }}</em></div>
-                  <button class="btn" type="button" :disabled="!!busy || !(Number(topUp) > 0)" @click="call('Add stake', 'addStake', parseEther(String(topUp)))">Add stake</button>
-                  <button class="btn" type="button" :disabled="!!busy || !canLeave" :title="canLeave ? '' : 'Locked until the term ends'" @click="call('Exit request', 'requestExit')">Leave</button>
+                  <div class="sk-row">
+                    <div class="pg-amount sk-top"><input v-model="topUp" type="number" min="0" placeholder="0" aria-label="Stake to add"><em>{{ S }}</em></div>
+                    <button class="btn" type="button" :disabled="!!busy || !(Number(topUp) > 0)" @click="call('Add stake', 'addStake', parseEther(String(topUp)))">Add stake</button>
+                  </div>
+                  <button class="btn sk-leave" type="button" :disabled="!!busy || !canLeave" :title="canLeave ? '' : 'Locked until the term ends'" @click="call('Exit request', 'requestExit')">{{ canLeave ? 'Leave' : 'Leave after the lock ends' }}</button>
                 </template>
-                <button v-if="['Exiting', 'Rejected'].includes(mine.status)" class="btn" type="button" :disabled="!!busy || !unlocked" @click="call('Withdrawal', 'withdraw')">Withdraw stake</button>
               </div>
               <div v-if="['Active', 'Jailed'].includes(mine.status) && relockOptions.length" class="sk-relock">
                 <span>Relock for a longer term, counted from now</span>
@@ -234,34 +201,65 @@ watch(() => wallet.account, () => loadMine());
               </div>
             </template>
             <template v-else>
-              <div class="sk-form">
-                <label class="field"><span>Validator name</span><input v-model="form.name" maxlength="64" placeholder="e.g. Klinik Sehat Jakarta"></label>
-                <label class="field"><span>Signing key of your node (the address your node seals blocks with)</span><input v-model="form.signer" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
-                <label class="field"><span>Stake ({{ S }}, at least {{ group(minStake) }})</span><input v-model="form.amount" class="mono" type="number" :min="minStake"></label>
-                <div class="field"><span>Lock term (you cannot leave before it ends)</span>
-                  <div class="pg-chips">
-                    <button v-for="t in terms" :key="t.term" type="button" :class="{ on: form.term === t.term }" @click="form.term = t.term">{{ termText(t) }} <b>{{ t.aprBps / 100 }}%</b></button>
-                  </div>
-                </div>
+              <label class="field"><span>Validator name</span><input v-model="form.name" maxlength="64" placeholder="The name shown on the explorer"></label>
+              <label class="field"><span>Signing key of your node</span><input v-model="form.signer" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
+              <p class="pg-small sk-tip">The address your node seals blocks with, not the address of this wallet.</p>
+              <div class="field"><span>Stake</span>
+                <div class="pg-amount"><input v-model="form.amount" type="number" :min="minStake" aria-label="Stake"><em>{{ S }}</em></div>
               </div>
-              <div class="sk-go">
-                <button class="btn primary pg-cta" type="button" :disabled="!!busy || !validForm || info.paused" @click="register"><Icon name="shield" />Register and bond {{ form.amount ? group(form.amount) : '' }} {{ S }}</button>
-                <span v-if="chosenTerm" class="faint">{{ termText(chosenTerm) }} at {{ chosenTerm.aprBps / 100 }}%: about {{ group(Math.round(perYearAt(stakeBase, chosenTerm))) }} {{ S }} a year once active.</span>
+              <dl class="pg-rows">
+                <div><dt>Lock term</dt><dd>{{ chosenTerm ? `${termText(chosenTerm)}, ${chosenTerm.aprBps / 100}%` : '—' }}</dd></div>
+                <div><dt>Reward a year, once active</dt><dd>{{ chosenTerm ? `${group(Math.round(perYearAt(stakeBase, chosenTerm)))} ${S}` : '—' }}</dd></div>
+              </dl>
+              <div class="pg-do">
+                <button class="btn primary pg-cta" type="button" :disabled="!!busy || !validForm || info.paused" @click="register">{{ info.paused ? (isTestnet() ? 'Registration is paused' : 'Not open yet') : `Register and bond ${form.amount ? group(form.amount) : ''} ${S}` }}</button>
               </div>
             </template>
             <p v-if="msg" class="pg-msg">{{ msg }}</p>
-          </div>
+          </section>
+        </div>
+
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract has passed internal tests; the independent audit is still to come.</div>
+
+        <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> Mainnet staking starts after the independent audit of the staking contract. The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
+
+        <div class="card pg-stats six">
+          <div class="pg-stat"><span>Validator slots</span><b>{{ info.totals.active }} <i>/ {{ info.params.maxValidators }}</i></b><small>{{ info.totals.pending }} waiting for approval</small></div>
+          <div class="pg-stat"><span>Minimum stake</span><b>{{ group(minStake) }} <i>{{ S }}</i></b><small>locked as bond</small></div>
+          <div class="pg-stat"><span>Reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>by lock term, while active</small></div>
+          <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totals.staked, 0) }} <i>{{ S }}</i></b><small>bonded by validators</small></div>
+          <div class="pg-stat"><span>Reward pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.pool.coverageYears == null ? 'no active validators yet' : `covers about ${fmt(info.pool.coverageYears, 1)} years at today's rate` }}</small></div>
+          <div class="pg-stat"><span>Rewards paid</span><b>{{ fmt(info.totals.rewardsPaid, 2) }} <i>{{ S }}</i></b><small>since the start</small></div>
+        </div>
+
+        <section class="card">
+          <div class="pg-h"><h2>Staked validators</h2><span class="sub">Signing keys checked against the live validator set</span></div>
+          <p v-if="!info.validators.length" class="pg-empty"><b>No validator has registered yet</b>The first {{ info.params.maxValidators }} approved validators fill the slots.</p>
+          <div v-else class="table-wrap"><table>
+            <thead><tr><th>Validator</th><th>Operator, signing key</th><th>Status</th><th>Lock</th><th class="r">Stake</th><th class="r">Earned</th><th>In the set</th></tr></thead>
+            <tbody>
+              <tr v-for="v in info.validators" :key="v.operator">
+                <td><b>{{ v.name }}</b></td>
+                <td class="sk-keys"><Addr :address="v.operator" /><Addr :address="v.signer" /></td>
+                <td><span class="pg-badge" :class="statusClass(v.status)">{{ STATUS_TEXT[v.status] || v.status }}</span></td>
+                <td>{{ v.termDays ? termText({ days: v.termDays }) : '—' }} · {{ v.aprBps / 100 }}%<br><small class="faint" v-if="v.lockUntil">until {{ dateText(v.lockUntil) }}</small></td>
+                <td class="r">{{ fmt(v.stake, 0) }} {{ S }}</td>
+                <td class="r">{{ fmt(Number(v.pendingRewards) + Number(v.claimed), 2) }} {{ S }}</td>
+                <td>{{ v.inSignerSet == null ? '—' : v.inSignerSet ? 'Yes' : 'No' }}</td>
+              </tr>
+            </tbody>
+          </table></div>
         </section>
 
         <section class="card pg-help">
           <div>
             <h3>How it works</h3>
             <ol>
-              <li><b>Register and bond.</b> Lock at least {{ group(minStake) }} {{ S }} with the signing key of your validator node.</li>
-              <li><b>OysBio checks you.</b> Validators seal blocks, so OysBio checks the operator's identity and agreement first. If not accepted, the stake can be withdrawn at once.</li>
-              <li><b>The validators vote.</b> The existing validators vote your key into the validator set; then OysBio activates your stake.</li>
-              <li><b>Earn.</b> While active, your stake earns the rate of your lock term ({{ terms.map((t) => `${termText(t)} ${t.aprBps / 100}%`).join(', ') }}), counted to the second and claimable at any time.</li>
-              <li><b>Leave.</b> When your lock term has ended, ask to leave; rewards stop, and the stake can be withdrawn after {{ fmt(info.params.unbondingDays, 0) }} more days. You can relock for a longer term at any time to move to its rate.</li>
+              <li><b>Register and bond</b>Lock at least {{ group(minStake) }} {{ S }} with the signing key of your validator node.</li>
+              <li><b>OysBio checks you</b>Validators seal blocks, so OysBio checks the operator's identity and agreement first. If not accepted, the stake can be withdrawn at once.</li>
+              <li><b>Validators vote</b>The existing validators vote your key into the validator set; then OysBio activates your stake.</li>
+              <li><b>Earn</b>While active, your stake earns the rate of your lock term ({{ terms.map((t) => `${termText(t)} ${t.aprBps / 100}%`).join(', ') }}), counted to the second and claimable at any time.</li>
+              <li><b>Leave</b>When your lock term has ended, ask to leave; rewards stop, and the stake can be withdrawn after {{ fmt(info.params.unbondingDays, 0) }} more days. You can relock for a longer term at any time to move to its rate.</li>
             </ol>
           </div>
           <div>
@@ -282,40 +280,35 @@ watch(() => wallet.account, () => loadMine());
 </template>
 
 <style scoped>
-.sk-empty { padding: 4px 26px 26px; color: var(--text-3); font-size: 14px; }
-.sk-body { display: grid; gap: 18px; padding: 4px 26px 26px; }
-.sk-body > * { min-width: 0; }
-.sk-connect { display: flex; align-items: center; justify-content: space-between; gap: 16px 28px; flex-wrap: wrap; padding: 20px 22px; border-radius: 20px; background: var(--surface-2); }
-.sk-connect p { margin: 0; max-width: 60ch; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
-.sk-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 16px 20px; }
-.sk-form .field:nth-child(3), .sk-form .field:nth-child(4) { align-self: start; }
-.sk-form .field input { height: 46px; }
-.sk-go { display: flex; align-items: center; gap: 12px 20px; flex-wrap: wrap; padding-top: 18px; border-top: 1px solid var(--border); }
-.sk-go .faint { font-size: 13.5px; }
-.sk-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.sk-top { width: 200px; height: 42px; border-radius: 999px; padding-right: 16px; }
-.sk-top input { font-size: 17px; padding: 0 12px; }
-.sk-top em { font-size: 13px; }
-.sk-relock { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--border); }
-.sk-relock > span { color: var(--text-2); font: 600 13px var(--font); }
-.sk-me { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.sk-me > div { display: grid; align-content: start; gap: 6px; padding: 14px 16px; border-radius: 16px; background: var(--surface-2); min-width: 0; }
-.sk-me span { color: var(--text-3); font: 600 12.5px var(--font); }
-.sk-me b { font: 600 19px/1.2 var(--display); letter-spacing: -0.035em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.sk-me b i { font: 500 12.5px var(--font); font-style: normal; letter-spacing: -0.01em; color: var(--text-3); }
-.sk-me .pg-badge { font-size: 12.5px; letter-spacing: 0; }
-.sk-me .pg-meter { margin-top: 4px; background: var(--border); }
-.sk-p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
-.t-warn { color: var(--warn); }
-@media (max-width: 900px) {
-  .sk-form { grid-template-columns: minmax(0, 1fr); }
-  .sk-me { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+.sk-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--hair); }
+.sk-sum > div { display: grid; align-content: start; gap: 7px; min-width: 0; padding: 18px 14px 18px 20px; border-left: 1px solid var(--hair); }
+.sk-sum > div:first-child { padding-left: 26px; border-left: 0; }
+.sk-sum span { font-size: 12.5px; color: var(--t3); }
+.sk-sum b { font: 500 20px/1.2 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.sk-sum b i { display: block; margin-top: 3px; font: 400 12.5px var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.sk-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--hair); font: 500 11px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.sk-h .mono { letter-spacing: 0; text-transform: none; font-size: 12px; color: var(--t2); }
+.sk-tip { margin-top: -8px; }
+.sk-owed { display: grid; gap: 4px; }
+.sk-owed > span { font-size: 13.5px; color: var(--t2); }
+.sk-owed > b { font: 500 42px/1.04 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sk-owed > b i { font: 500 14px var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.sk-p { font-size: 14px !important; }
+.t-warn { color: var(--warn) !important; }
+.sk-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sk-row .btn, .sk-leave { height: 48px; justify-content: center; }
+.sk-top.pg-amount { flex: 1 1 130px; height: 48px !important; padding: 0 14px 0 4px; border-radius: 14px; }
+.sk-top.pg-amount input[type] { font-size: 18px !important; letter-spacing: -.02em; }
+.sk-relock { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--hair); }
+.sk-relock > span { font-size: 13.5px; color: var(--t2); }
+@media (max-width: 1180px) and (min-width: 1021px) { .sk-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sk-sum > div:nth-child(odd) { padding-left: 26px; border-left: 0; } .sk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--hair); } }
 @media (max-width: 720px) {
-  .sk-empty { padding: 0 18px 20px; }
-  .sk-body { padding: 0 18px 20px; }
-  .sk-connect { padding: 18px; }
-  .sk-connect .pg-cta, .sk-go .pg-cta { width: 100%; }
-  .sk-top { width: 100%; }
+  .sk-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sk-sum > div, .sk-sum > div:first-child { padding: 14px 18px; }
+  .sk-sum > div:nth-child(odd) { border-left: 0; }
+  .sk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
+  .sk-owed > b { font-size: 36px; }
 }
+.sk-keys :deep(.addr) { display: flex; }
+.sk-keys :deep(.addr + .addr) { margin-top: 5px; }
 </style>

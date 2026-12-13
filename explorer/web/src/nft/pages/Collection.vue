@@ -1,16 +1,19 @@
 <script setup>
-// One collection: its banner and facts, then the items with filters (for sale, price, traits), sorting and search;
+// One collection: its name and facts, then the items with filters (for sale, price, traits), sorting and search;
 // the collection's activity; and what is known about the contract.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import NImg from '../components/NImg.vue';
 import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
+import NEvents from '../components/NEvents.vue';
+import NMark from '../components/NMark.vue';
 import Icon from '../../components/Icon.vue';
+import { PageHead, Loading } from '../../components/Ui.js';
 import { api } from '../../lib/api.js';
 import { explorerHref } from '../../lib/net.js';
 import { copy } from '../../lib/store.js';
-import { ago, short, dateText } from '../../lib/format.js';
+import { short, dateText } from '../../lib/format.js';
 import { img, colImg, price, pctOf, loadCollections } from '../lib.js';
 
 const route = useRoute();
@@ -34,7 +37,6 @@ const f = reactive({
   traits: [].concat(route.query.t || []).map(String),
 });
 const showFilters = ref(window.innerWidth > 900);
-const dense = ref(false);
 const traits = ref(null);
 const openType = reactive({});
 const buying = ref(null);
@@ -129,148 +131,124 @@ async function load() {
 onMounted(load);
 onBeforeUnmount(() => { clearTimeout(tt); clearTimeout(typing); });
 const bought = async () => { await Promise.all([load(), loadCollections(true)]); };
-const LABEL = { sale: 'Sale', list: 'Listing', cancel: 'Cancelled', mint: 'Mint', transfer: 'Transfer', burn: 'Burn' };
 const descOpen = ref(false);
-// six banner tiles, repeating the pictures when the collection has fewer
-const bannerIds = computed(() => {
-  const ids = col.value ? (col.value.showcase.length ? col.value.showcase : [col.value.cover]) : [];
-  return ids.length ? Array.from({ length: 6 }, (_, i) => ids[i % ids.length]) : [];
-});
 </script>
 
 <template>
-  <div class="n-page">
-    <p v-if="err && !col" class="n-wrap n-empty" role="alert">{{ err }} <RouterLink to="/collections">See all collections</RouterLink></p>
+<div>
+    <template v-if="err && !col">
+      <PageHead title="Not an NFT collection" quiet="on this network" :sub="err"><template #after><p class="head-actions"><RouterLink class="btn primary" to="/collections">See all collections</RouterLink></p></template></PageHead>
+    </template>
     <template v-else-if="col">
-      <section class="n-banner" aria-hidden="true">
-        <span v-for="(id, i) in bannerIds" :key="id + '-' + i" class="n-banner-tile">
-          <NImg :src="id != null ? img(col.address, id) : ''" :seed="col.address" eager />
-        </span>
-      </section>
-      <section class="n-wrap n-colhead">
-        <NImg class="n-colav" :src="col.image ? colImg(col.address) : col.cover != null ? img(col.address, col.cover) : ''" :seed="col.address" :label="col.symbol" eager />
-        <div class="n-colhead-id">
-          <h1>{{ col.name }}</h1>
-          <p class="n-chips">
-            <span v-if="col.studio" class="n-badge">Made with OysBio Studio</span>
-            <span v-else-if="col.verified" class="n-badge">Source verified</span>
-            <span v-else class="n-badge warn" title="Anyone can deploy a contract with any name. Check the address before you buy.">Unverified contract</span>
-            <span class="n-chip-plain">ERC-721</span>
-            <span v-if="col.creator" class="n-chip-plain">by <a class="mono" :href="explorerHref(`/address/${col.creator.address}`)">{{ short(col.creator.address, 6, 4) }}</a></span>
-            <button class="n-chip-plain mono" type="button" :title="`Copy ${col.address}`" @click="copy(col.address)">{{ short(col.address, 6, 4) }} <Icon name="copy" /></button>
-          </p>
+      <PageHead :crumbs="[{ to: '/collections', label: 'Collections' }]">
+        <div class="id-head">
+          <NImg class="n-colav" :src="col.image ? colImg(col.address) : col.cover != null ? img(col.address, col.cover) : ''" :seed="col.address" :label="col.name.slice(0, 1)" eager />
+          <div><h1>{{ col.name }}</h1></div>
+        </div>
+        <template #after>
           <p v-if="col.description" class="n-desc" :class="{ open: descOpen }">{{ col.description }}</p>
-          <button v-if="col.description && col.description.length > 180" class="n-link" type="button" @click="descOpen = !descOpen">{{ descOpen ? 'Less' : 'More' }}</button>
-        </div>
-        <dl class="n-colstats" data-test="n-colstats">
-          <div><dt>Floor</dt><dd><b class="mono">{{ price(col.floor) }}</b> <small v-if="col.floor">{{ col.coin }}</small></dd></div>
-          <div><dt>24h volume</dt><dd><b class="mono">{{ price(col.volume24h) }}</b></dd></div>
-          <div><dt>Total volume</dt><dd><b class="mono">{{ price(col.volume) }}</b> <small>{{ col.coin }}</small></dd></div>
-          <div><dt>Listed</dt><dd><b class="mono">{{ col.listed }}</b> <small>{{ pctOf(col.listed, col.items) }}</small></dd></div>
-          <div><dt>Owners</dt><dd><b class="mono">{{ col.owners }}</b> <small>{{ pctOf(col.owners, col.items) }}</small></dd></div>
-          <div><dt>Items</dt><dd><b class="mono">{{ col.items }}</b></dd></div>
-          <div><dt>Royalty</dt><dd><b class="mono">{{ col.royaltyBps == null ? '—' : `${col.royaltyBps / 100}%` }}</b></dd></div>
+          <button v-if="col.description && col.description.length > 180" class="pg-link" type="button" @click="descOpen = !descOpen">{{ descOpen ? 'Less' : 'More' }}</button>
+          <div class="n-chips">
+            <NMark :c="col" />
+            <span v-if="col.creator">by <a class="mono" :href="explorerHref(`/address/${col.creator.address}`)">{{ short(col.creator.address, 6, 4) }}</a></span>
+            <button class="mono" type="button" :title="`Copy ${col.address}`" @click="copy(col.address)">{{ short(col.address, 6, 4) }} <Icon name="copy" /></button>
+          </div>
+        </template>
+      </PageHead>
+      <div class="wrap desk pg-wrap">
+        <dl class="card n-colstats" data-test="n-colstats">
+          <div><dt>Floor</dt><dd>{{ price(col.floor) }} <small v-if="col.floor">{{ col.coin }}</small></dd></div>
+          <div><dt>24h volume</dt><dd>{{ price(col.volume24h) }} <small>{{ col.coin }}</small></dd></div>
+          <div><dt>Total volume</dt><dd>{{ price(col.volume) }} <small>{{ col.coin }}</small></dd></div>
+          <div><dt>Listed</dt><dd>{{ col.listed }} <small>{{ pctOf(col.listed, col.items) }}</small></dd></div>
+          <div><dt>Owners</dt><dd>{{ col.owners }} <small>{{ pctOf(col.owners, col.items) }}</small></dd></div>
+          <div><dt>Items</dt><dd>{{ col.items }}</dd></div>
+          <div><dt>Royalty</dt><dd>{{ col.royaltyBps == null ? 'None' : `${col.royaltyBps / 100}%` }}</dd></div>
         </dl>
-      </section>
 
-      <nav class="n-wrap n-tabs" role="tablist" aria-label="Collection">
-        <button v-for="[k, l] in [['items', 'Items'], ['activity', 'Activity'], ['about', 'About']]" :key="k" type="button" role="tab" :aria-selected="tab === k" :class="{ on: tab === k }" :data-test="`n-tab-${k}`" @click="tab = k">{{ l }}<span v-if="k === 'items'" class="mono">{{ col.items }}</span></button>
-      </nav>
-
-      <section v-if="tab === 'items'" class="n-wrap n-browse" :class="{ nofilters: !showFilters }">
-        <aside v-if="showFilters" class="n-filters" aria-label="Filters">
-          <fieldset>
-            <legend>Status</legend>
-            <label class="n-radio"><input v-model="f.status" type="radio" value="all"><span>All items</span></label>
-            <label class="n-radio"><input v-model="f.status" type="radio" value="listed" data-test="n-only-listed"><span>For sale now</span><em class="mono">{{ col.listed }}</em></label>
-          </fieldset>
-          <fieldset>
-            <legend>Price, {{ col.coin }}</legend>
-            <form class="n-range" @submit.prevent="applyPrice">
-              <input v-model="f.min" type="text" inputmode="decimal" placeholder="Min" aria-label="Lowest price">
-              <span>to</span>
-              <input v-model="f.max" type="text" inputmode="decimal" placeholder="Max" aria-label="Highest price">
-              <button class="n-btn sm ghost" type="submit">Apply</button>
-            </form>
-          </fieldset>
-          <fieldset class="n-traits">
-            <legend>Traits</legend>
-            <p v-if="!traits" class="n-muted sm">Reading…</p>
-            <p v-else-if="traits.tooLarge" class="n-muted sm">This collection is too large to read every item’s traits here.</p>
-            <p v-else-if="!traits.ready" class="n-muted sm" aria-live="polite">Reading the metadata of every item: {{ traits.done }} of {{ traits.total }}</p>
-            <p v-else-if="!traits.traits.length" class="n-muted sm">The metadata of these items lists no traits.</p>
-            <div v-for="t in (traits ? traits.traits : [])" :key="t.type" class="n-trait">
-              <button type="button" class="n-trait-h" :aria-expanded="!!openType[t.type]" @click="openType[t.type] = !openType[t.type]"><span>{{ t.type }}</span><em class="mono">{{ t.values.length }}</em><Icon name="chevD" /></button>
-              <div v-if="openType[t.type]" class="n-trait-vals">
-                <label v-for="v in t.values" :key="v.value" class="n-check"><input type="checkbox" :checked="f.traits.includes(`${t.type}:${v.value}`)" @change="toggleTrait(t.type, v.value)"><span>{{ v.value }}</span><em class="mono">{{ v.count }}</em></label>
-              </div>
+        <section class="card pg-win n-book">
+          <header class="card-h n-bar">
+            <nav class="n-tabs" role="tablist" aria-label="Collection">
+              <button v-for="[k, l] in [['items', 'Items'], ['activity', 'Activity'], ['about', 'About']]" :key="k" type="button" role="tab" :aria-selected="tab === k" :class="{ on: tab === k }" :data-test="`n-tab-${k}`" @click="tab = k">{{ l }}</button>
+            </nav>
+            <div v-if="tab === 'activity'" class="seg" role="tablist" aria-label="Kind of event">
+              <button v-for="[k, l] in [['', 'All'], ['sale', 'Sales'], ['list', 'Listings'], ['cancel', 'Cancelled']]" :key="k" type="button" role="tab" :aria-selected="kind === k" :class="{ on: kind === k }" @click="kind = k">{{ l }}</button>
             </div>
-          </fieldset>
-        </aside>
-        <div class="n-results">
-          <div class="n-toolbar">
-            <button class="n-icon bordered" type="button" :aria-pressed="showFilters" :aria-label="showFilters ? 'Hide filters' : 'Show filters'" @click="showFilters = !showFilters"><Icon :name="showFilters ? 'chevL' : 'chevR'" /></button>
-            <label class="n-field"><Icon name="search" /><input v-model="f.q" type="search" placeholder="Search by name or #ID" aria-label="Search items"></label>
-            <span class="n-count mono" aria-live="polite">{{ total }} {{ total === 1 ? 'item' : 'items' }}</span>
-            <label class="n-select"><span>Sort</span><select v-model="f.sort" aria-label="Sort items"><option value="">Default</option><option v-for="[k, l] in SORTS" :key="k" :value="k" :disabled="k === 'rarity' && !(traits && traits.ready && traits.traits.length)">{{ l }}</option></select></label>
-            <button class="n-icon bordered" type="button" :aria-pressed="dense" :aria-label="dense ? 'Larger pictures' : 'Smaller pictures'" @click="dense = !dense"><Icon :name="dense ? 'layers' : 'menu'" /></button>
-          </div>
-          <p v-if="anyFilter" class="n-active">
-            <span v-if="f.status === 'listed'" class="n-pill">For sale now <button type="button" aria-label="Remove" @click="f.status = 'all'">×</button></span>
-            <span v-for="t in f.traits" :key="t" class="n-pill">{{ t.replace(':', ': ') }} <button type="button" aria-label="Remove" @click="f.traits = f.traits.filter((x) => x !== t)">×</button></span>
-            <span v-if="f.min || f.max" class="n-pill">{{ f.min || '0' }} – {{ f.max || '∞' }} {{ col.coin }} <button type="button" aria-label="Remove" @click="f.min = ''; f.max = ''; applyPrice()">×</button></span>
-            <button class="n-link" type="button" @click="clearAll">Clear all</button>
-          </p>
-          <div v-if="loadingItems && !items.length" class="n-grid" :class="{ dense }" aria-busy="true"><span v-for="i in 8" :key="i" class="n-skel-card" /></div>
-          <p v-else-if="!items.length" class="n-empty">{{ anyFilter ? 'No item matches these filters.' : 'This collection has no items yet.' }}</p>
-          <div v-else class="n-grid" :class="{ dense }" data-test="n-items">
-            <NCard v-for="x in items" :key="x.tokenId" :item="x" :collection="col.address" :col-name="col.name" :coin="col.coin" @buy="buying = $event" />
-          </div>
-          <div v-if="more" class="n-loadmore"><button class="n-btn ghost" type="button" :disabled="loadingItems" @click="loadItems(false)">{{ loadingItems ? 'Loading…' : 'Show more' }}</button></div>
-        </div>
-      </section>
+            <template v-if="tab === 'items'">
+              <label class="n-find"><Icon name="search" /><input v-model="f.q" type="search" placeholder="Name or #ID" aria-label="Search items"></label>
+              <button class="btn n-ftoggle" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters"><template v-if="showFilters">Hide<span class="n-hide-s">&nbsp;filters</span></template><template v-else>Filters</template></button>
+              <label class="n-sort"><select v-model="f.sort" aria-label="Sort items"><option value="">Sort</option><option v-for="[k, l] in SORTS" :key="k" :value="k" :disabled="k === 'rarity' && !(traits && traits.ready && traits.traits.length)">{{ l }}</option></select></label>
+            </template>
+          </header>
 
-      <section v-else-if="tab === 'activity'" class="n-wrap n-sec">
-        <div class="n-seg wide" role="tablist" aria-label="Kind of event">
-          <button v-for="[k, l] in [['', 'All'], ['sale', 'Sales'], ['list', 'Listings'], ['cancel', 'Cancelled']]" :key="k" type="button" role="tab" :aria-selected="kind === k" :class="{ on: kind === k }" @click="kind = k">{{ l }}</button>
-        </div>
-        <p v-if="!acts" class="n-empty">Reading…</p>
-        <p v-else-if="!acts.length" class="n-empty">Nothing yet. Listings, sales and cancellations of this collection show here.</p>
-        <div v-else class="n-tablewrap">
-          <table class="n-table">
-            <thead><tr><th>Event</th><th>Item</th><th class="r">Price</th><th class="hide-s">From</th><th class="hide-s">To</th><th class="r">When</th></tr></thead>
-            <tbody>
-              <tr v-for="e in acts" :key="e.tx + e.tokenId + e.kind">
-                <td><span class="n-ev" :class="e.kind">{{ LABEL[e.kind] }}</span></td>
-                <td><RouterLink class="n-c-name" :to="`/item/${e.collection}/${e.tokenId}`"><NImg class="n-thumb sm" :src="img(e.collection, e.tokenId)" :seed="e.collection" /><b>#{{ e.tokenId }}</b></RouterLink></td>
-                <td class="r"><span v-if="e.price" class="mono">{{ price(e.price) }}</span><span v-else class="n-muted">—</span></td>
-                <td class="hide-s"><RouterLink class="mono" :to="`/account/${e.from}`">{{ short(e.from, 6, 4) }}</RouterLink></td>
-                <td class="hide-s"><RouterLink v-if="e.to" class="mono" :to="`/account/${e.to}`">{{ short(e.to, 6, 4) }}</RouterLink><span v-else class="n-muted">—</span></td>
-                <td class="r"><a :href="explorerHref(`/tx/${e.tx}`)" :title="e.tx">{{ e.ts ? ago(e.ts) : `block ${e.block}` }} ↗</a></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
+          <div v-if="tab === 'items'" class="n-browse" :class="{ nofilters: !showFilters }">
+            <aside v-if="showFilters" class="n-filters" aria-label="Filters">
+              <fieldset>
+                <legend>Status</legend>
+                <label class="n-radio"><input v-model="f.status" type="radio" value="all"><span>All items</span><em>{{ col.items }}</em></label>
+                <label class="n-radio"><input v-model="f.status" type="radio" value="listed" data-test="n-only-listed"><span>For sale now</span><em>{{ col.listed }}</em></label>
+              </fieldset>
+              <fieldset>
+                <legend>Price, <i class="sy">{{ col.coin }}</i></legend>
+                <form class="n-range" @submit.prevent="applyPrice">
+                  <input v-model="f.min" type="text" inputmode="decimal" placeholder="Min" aria-label="Lowest price">
+                  <input v-model="f.max" type="text" inputmode="decimal" placeholder="Max" aria-label="Highest price">
+                  <button class="btn" type="submit">Apply</button>
+                </form>
+              </fieldset>
+              <fieldset class="n-traits">
+                <legend>Traits</legend>
+                <p v-if="!traits">Reading…</p>
+                <p v-else-if="traits.tooLarge">This collection is too large to read every item’s traits here.</p>
+                <p v-else-if="!traits.ready" aria-live="polite">Reading the metadata of every item: {{ traits.done }} of {{ traits.total }}</p>
+                <p v-else-if="!traits.traits.length">The metadata of these items lists no traits.</p>
+                <div v-for="t in (traits ? traits.traits : [])" :key="t.type" class="n-trait">
+                  <button type="button" class="n-trait-h" :aria-expanded="!!openType[t.type]" @click="openType[t.type] = !openType[t.type]"><span>{{ t.type }}</span><em>{{ t.values.length }}</em><Icon name="chevD" /></button>
+                  <div v-if="openType[t.type]" class="n-trait-vals">
+                    <label v-for="v in t.values" :key="v.value" class="n-check"><input type="checkbox" :checked="f.traits.includes(`${t.type}:${v.value}`)" @change="toggleTrait(t.type, v.value)"><span>{{ v.value }}</span><em>{{ v.count }}</em></label>
+                  </div>
+                </div>
+              </fieldset>
+            </aside>
+            <div class="n-results">
+              <p v-if="anyFilter" class="n-active">
+                <span class="n-count" aria-live="polite">{{ total }} {{ total === 1 ? 'item' : 'items' }}</span>
+                <span v-if="f.status === 'listed'" class="n-pill">For sale now <button type="button" aria-label="Remove" @click="f.status = 'all'">×</button></span>
+                <span v-for="t in f.traits" :key="t" class="n-pill">{{ t.replace(':', ': ') }} <button type="button" aria-label="Remove" @click="f.traits = f.traits.filter((x) => x !== t)">×</button></span>
+                <span v-if="f.min || f.max" class="n-pill">{{ f.min || '0' }} to {{ f.max || '∞' }} {{ col.coin }} <button type="button" aria-label="Remove" @click="f.min = ''; f.max = ''; applyPrice()">×</button></span>
+                <button class="pg-link" type="button" @click="clearAll">Clear all</button>
+              </p>
+              <div v-if="loadingItems && !items.length" class="n-grid" aria-busy="true"><span v-for="i in 8" :key="i" class="skeleton n-hold" /></div>
+              <p v-else-if="!items.length" class="pg-empty"><b>{{ anyFilter ? 'No item matches these filters' : 'This collection has no items yet' }}</b></p>
+              <div v-else class="n-grid" data-test="n-items">
+                <NCard v-for="x in items" :key="x.tokenId" :item="x" :collection="col.address" :col-name="col.name" :coin="col.coin" @buy="buying = $event" />
+              </div>
+              <footer v-if="more" class="n-more"><button class="btn" type="button" :disabled="loadingItems" @click="loadItems(false)">{{ loadingItems ? 'Loading…' : `Show more, ${items.length} of ${total} shown` }}</button></footer>
+            </div>
+          </div>
 
-      <section v-else class="n-wrap n-sec n-about">
-        <div>
-          <h2>About {{ col.name }}</h2>
-          <p v-if="col.description">{{ col.description }}</p>
-          <p v-else class="n-muted">The collection does not describe itself (no contractURI).</p>
-        </div>
-        <dl class="n-facts">
-          <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${col.address}`)">{{ col.address }}</a></dd></div>
-          <div><dt>Standard</dt><dd>ERC-721 on {{ col.coin === 'tOYS' ? 'OysBio Chain Testnet' : 'OysBio Chain' }}</dd></div>
-          <div><dt>Source</dt><dd>{{ col.studio ? 'Made with OysBio Studio; source verified on the explorer' : col.verified ? 'Verified on the explorer' : 'Not verified on the explorer' }}</dd></div>
-          <div v-if="col.creator"><dt>Created</dt><dd>by <a class="mono" :href="explorerHref(`/address/${col.creator.address}`)">{{ short(col.creator.address, 8, 6) }}</a>{{ col.creator.ts ? `, ${dateText(col.creator.ts)}` : '' }}</dd></div>
-          <div><dt>Creator royalty</dt><dd>{{ col.royaltyBps == null ? 'None set (no ERC-2981)' : `${col.royaltyBps / 100}%` }}<template v-if="col.royaltyTo">, paid to <a class="mono" :href="explorerHref(`/address/${col.royaltyTo}`)">{{ short(col.royaltyTo, 6, 4) }}</a></template> · the market honours up to 10%</dd></div>
-          <div><dt>Market fee</dt><dd>{{ col.feeBps / 100 }}% of each sale</dd></div>
-          <div v-if="col.market"><dt>Market contract</dt><dd><a class="mono" :href="explorerHref(`/address/${col.market}`)">{{ short(col.market, 8, 6) }}</a></dd></div>
-        </dl>
-      </section>
+          <template v-else-if="tab === 'activity'">
+            <div v-if="!acts" class="n-wait" aria-busy="true"><span v-for="i in 4" :key="i" class="skeleton" /></div>
+            <p v-else-if="!acts.length" class="pg-empty"><b>Nothing here yet</b>Listings, sales and cancellations of this collection show here.</p>
+            <NEvents v-else :events="acts" :coin="col.coin" :names="false" />
+          </template>
+
+          <div v-else class="n-about">
+            <p>{{ col.description || 'The collection does not describe itself: its contract has no contractURI.' }}</p>
+            <dl class="pg-rows">
+              <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${col.address}`)">{{ short(col.address, 10, 8) }}</a></dd></div>
+              <div><dt>Standard</dt><dd>ERC-721 on {{ col.coin === 'tOYS' ? 'OysBio Chain Testnet' : 'OysBio Chain' }}</dd></div>
+              <div><dt>Source</dt><dd>{{ col.studio ? 'Made with OysBio Studio, verified on the explorer' : col.verified ? 'Verified on the explorer' : 'Not verified on the explorer' }}</dd></div>
+              <div v-if="col.creator"><dt>Created</dt><dd>{{ col.creator.ts ? `${dateText(col.creator.ts)}, by ` : 'by ' }}<a class="mono" :href="explorerHref(`/address/${col.creator.address}`)">{{ short(col.creator.address, 6, 4) }}</a></dd></div>
+              <div><dt>Creator royalty</dt><dd>{{ col.royaltyBps == null ? 'None set (no ERC-2981)' : `${col.royaltyBps / 100}%` }}<template v-if="col.royaltyTo">, paid to <a class="mono" :href="explorerHref(`/address/${col.royaltyTo}`)">{{ short(col.royaltyTo, 6, 4) }}</a></template></dd></div>
+              <div><dt>Market fee</dt><dd>{{ col.feeBps / 100 }}% of each sale; royalties are honoured up to 10%</dd></div>
+              <div v-if="col.market"><dt>Market contract</dt><dd><a class="mono" :href="explorerHref(`/address/${col.market}`)">{{ short(col.market, 10, 8) }}</a></dd></div>
+            </dl>
+          </div>
+        </section>
+      </div>
       <NBuy v-if="buying && col.market" :item="buying" :market="col.market" :coin="col.coin" :fee-bps="col.feeBps" :col-name="col.name" @close="buying = null" @done="bought" />
     </template>
-    <div v-else class="n-wrap n-skel-head" aria-busy="true" />
+    <Loading v-else />
   </div>
 </template>

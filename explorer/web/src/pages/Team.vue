@@ -27,14 +27,13 @@ const LINK = { linkedin: 'LinkedIn', x: 'X', github: 'GitHub', web: 'Website' };
 
 <template>
   <div>
-    <PageHead :crumbs="['Team']" title="The people behind OysBio" sub="Who builds and runs OysBio Chain and its apps." />
-    <div class="wrap tm-wrap">
-      <section v-if="!members.length" class="card tm-empty" data-test="team-empty">
-        <span class="tm-empty-ico"><Icon name="users" /></span>
-        <div>
-          <h2>Profiles are on their way</h2>
-          <p>The team is preparing its profiles. Until then, everything OysBio publishes about the chain, the programs and their security is on <a href="https://oys.bio">oys.bio</a>, and every contract and change is public on the explorer.</p>
-        </div>
+    <PageHead :crumbs="['Team']" title="The work behind OysBio," quiet="open to check." sub="OysBio publishes what it builds and how it is run: the code, the contracts, the reviews and every change." />
+    <div class="wrap desk tm-wrap">
+      <section v-if="!members.length" class="card tm-list" data-test="team-empty">
+        <a href="https://oys.bio/security"><b>Security review</b><span>Every finding of the internal review, with its fix and its test.</span><Icon name="external" /></a>
+        <a href="https://explorer.oys.bio/governance"><b>Governance</b><span>The 48-hour timelock, the Safes that propose changes and what is waiting in line.</span><Icon name="external" /></a>
+        <a href="https://explorer.oys.bio/contracts"><b>Verified contracts</b><span>The source of every program, matched to the code on the chain.</span><Icon name="external" /></a>
+        <a href="https://oys.bio/updates"><b>Updates</b><span>Every release and change to the chain and its apps, with its date.</span><Icon name="external" /></a>
       </section>
       <section v-for="[g, list] in groups" :key="g" class="tm-group">
         <h2>{{ g }}</h2>
@@ -58,25 +57,24 @@ const LINK = { linkedin: 'LinkedIn', x: 'X', github: 'GitHub', web: 'Website' };
 </template>
 
 <style scoped>
-.tm-wrap { display: grid; gap: 28px; }
-.tm-empty { display: flex; gap: 20px; align-items: flex-start; padding: 32px; }
-.tm-empty-ico { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 16px; background: var(--chip-on); color: var(--chip-on-fg); }
-.tm-empty-ico :deep(.icon) { width: 24px; height: 24px; }
-.tm-empty h2 { margin: 0 0 8px; font: 600 22px var(--display); letter-spacing: -0.03em; }
-.tm-empty p { margin: 0; max-width: 62ch; color: var(--text-2); line-height: 1.6; }
-.tm-group h2 { margin: 0 0 14px; font: 600 24px var(--display); letter-spacing: -0.035em; }
-.tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-.tm-card { display: grid; justify-items: start; gap: 6px; padding: 22px; }
-.tm-photo { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 10px; overflow: hidden; border-radius: 26px; box-shadow: 0 0 0 4px var(--surface-2); }
+.tm-list { overflow: hidden; }
+.tm-list > a { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr) 16px; align-items: center; gap: 6px 28px; min-height: 92px; padding: 18px 28px; border-top: 1px solid var(--hair); color: var(--t1); transition: background .2s; }
+.tm-list > a:first-child { border-top: 0; }
+.tm-list > a:hover { background: rgba(232, 246, 236, .035); }
+.tm-list b { font: 500 21px/1.2 var(--display); letter-spacing: -.03em; }
+.tm-list span { font-size: 15px; line-height: 1.55; color: var(--t2); }
+.tm-list :deep(.icon) { width: 15px; height: 15px; color: var(--t3); }
+.tm-group h2 { margin: 14px 20px 16px; font: 500 24px var(--display); letter-spacing: -.035em; }
+.tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 9px; }
+.tm-card { display: grid; justify-items: start; gap: 6px; padding: 24px; }
+.tm-photo { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 10px; overflow: hidden; border-radius: 26px; }
 .tm-photo img { width: 100%; height: 100%; object-fit: cover; }
-.tm-photo b { padding: 3px 8px; border-radius: 8px; background: rgba(4, 30, 27, .55); color: #ffffff; font: 600 18px var(--display); }
-.tm-card h3 { margin: 0; font: 600 19px var(--display); letter-spacing: -0.03em; }
-.tm-role { color: var(--brand); font-size: 13.5px; font-weight: 600; }
-.tm-card p { margin: 4px 0 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.tm-photo b { padding: 3px 8px; border-radius: 8px; background: rgba(4, 30, 27, .55); color: #fff; font: 500 18px var(--display); }
+.tm-card h3 { margin: 0; font: 500 19px var(--display); letter-spacing: -.03em; }
+.tm-role { font-size: 13.5px; color: var(--t2); }
+.tm-card p { margin: 4px 0 0; color: var(--t2); font-size: 14px; line-height: 1.55; }
 .tm-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.tm-links a { padding: 4px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font-size: 12.5px; text-decoration: none; }
-.tm-links a:hover { color: var(--text); }
-@media (max-width: 640px) {
-  .tm-empty { flex-direction: column; padding: 22px; }
-}
+.tm-links a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--hair-2); font-size: 12.5px; color: var(--t2); }
+.tm-links a:hover { color: var(--t1); }
+@media (max-width: 720px) { .tm-list > a { grid-template-columns: minmax(0, 1fr) 16px; padding: 18px; } .tm-list span { grid-row: 2; grid-column: 1 / -1; } }
 </style>

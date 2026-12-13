@@ -6,10 +6,9 @@ import SwapTicket from '../components/SwapTicket.vue';
 import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
-import { dex, NATIVE, loadDex, loadAccount, showToken, pairLabel, num, money, percent, feeText } from '../lib/dex.js';
+import { dex, NATIVE, loadDex, loadAccount, showToken, pairLabel, num, money, percent, lpFee, prefs } from '../lib/dex.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
-import { short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
 
 const route = useRoute();
@@ -42,6 +41,9 @@ function onPair(f, t) {
 const markets = computed(() => (dex.info && dex.info.enabled ? dex.info.pairs.filter((p) => !p.empty).sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0)) : []));
 // a market row opens the ticket on "pay with the quote, get the base"
 const openMarket = (p) => onPair(p.quote === dex.info.woys ? NATIVE : p.quote, p.base === dex.info.woys ? NATIVE : p.base);
+const deepest = computed(() => Math.max(...markets.value.map((p) => p.liquidityUsd || 0), 1));
+const native = (a) => (a === dex.info.woys ? NATIVE : a);
+const isOn = (p) => { const s = [native(p.base), native(p.quote)]; return s.includes(native(from.value)) && s.includes(native(to.value)); };
 const valueUnit = computed(() => (isTestnet() ? 'tUSD' : '$'));
 
 let t;
@@ -57,32 +59,37 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 </script>
 
 <template>
-  <div>
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Swap']" title="Swap" sub="Trade one token for another straight from your wallet, at the price in the pools. Each pool takes 0.30%: most of it goes to the people who provide the liquidity." />
-    <div class="wrap pg-wrap">
+<div class="dx">
+    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Swap']" title="Swap" quiet="from your own wallet." sub="One token for another at the pool price, by the best route through up to three pools." />
+    <div class="wrap desk pg-wrap">
       <Loading v-if="!dex.info && !dex.error" />
       <ErrorState v-else-if="dex.error" :message="dex.error" />
       <DexClosed v-else-if="!dex.info.enabled" what="Swap" page="swap" />
       <template v-else>
-        <p v-if="isTestnet()" class="dx-test"><b>Testnet.</b> The tokens here are test assets with no value; prices are set by the test pools, not by any market.</p>
-        <div class="sw">
-          <section class="card sw-ticket"><SwapTicket :from="from" :to="to" @pair="onPair" /></section>
-          <aside class="sw-mk" aria-labelledby="mk-h">
-            <div class="sw-mh"><h2 id="mk-h">Markets</h2><span>{{ markets.length }} pools</span></div>
-            <p v-if="!markets.length" class="dx-empty" data-test="no-pools">No pools yet. A pool starts with its first deposit: <RouterLink to="/liquidity">add liquidity</RouterLink> for two tokens and they can be swapped here.</p>
-            <table v-else class="dx-table">
-              <thead><tr><th>Pool</th><th class="r">Price</th><th class="r">24h</th><th class="r hide-s">Liquidity</th></tr></thead>
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> The tokens here are test assets with no value; prices are set by the test pools, not by any market.</div>
+        <div class="dx-deal">
+          <section class="card iv pg-act dx-ticket" aria-label="Swap"><SwapTicket :from="from" :to="to" @pair="onPair" /></section>
+          <section class="card pg-win dx-win" aria-labelledby="mk-h">
+            <div class="card-h"><h2 id="mk-h">Markets</h2><span class="sub">{{ markets.length }} {{ markets.length === 1 ? 'pool' : 'pools' }}<template v-if="markets.length">, deepest first</template></span></div>
+            <p v-if="!markets.length" class="pg-empty" data-test="no-pools"><b>No pools yet</b>A pool starts with its first deposit: <RouterLink to="/liquidity">add liquidity</RouterLink> for two tokens and they can be swapped here.</p>
+            <div v-else class="table-wrap"><table class="sw-mk">
+              <thead><tr><th>Pool</th><th class="r">Price</th><th class="r hide-xs">24h</th><th class="r hide-s">Liquidity</th></tr></thead>
               <tbody>
-                <tr v-for="p in markets" :key="p.address" class="dx-row" tabindex="0" :data-pool="pairLabel(p)" @click="openMarket(p)" @keydown.enter="openMarket(p)">
-                  <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="22" /><TokenIcon :token="showToken(p.quote)" :size="22" /></span><b>{{ pairLabel(p) }}</b></span></td>
+                <tr v-for="p in markets" :key="p.address" class="dx-row" :class="{ on: isOn(p) }" tabindex="0" :data-pool="pairLabel(p)" @click="openMarket(p)" @keydown.enter="openMarket(p)">
+                  <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="24" /><TokenIcon :token="showToken(p.quote)" :size="24" /></span><b>{{ pairLabel(p) }}</b></span></td>
                   <td class="r mono">{{ num(p.price) }}</td>
-                  <td class="r mono" :class="p.change24h > 0 ? 'up' : p.change24h < 0 ? 'down' : ''">{{ p.change24h == null ? '—' : (p.change24h > 0 ? '+' : '') + percent(p.change24h) }}</td>
-                  <td class="r mono hide-s">{{ money(p.liquidityUsd, valueUnit) }}</td>
+                  <td class="r mono hide-xs" :class="p.change24h > 0 ? 'up' : p.change24h < 0 ? 'down' : 'faint'">{{ p.change24h == null ? '—' : (p.change24h > 0 ? '+' : '') + percent(p.change24h) }}</td>
+                  <td class="r mono hide-s">{{ money(p.liquidityUsd, valueUnit) }}<span class="dx-depth" aria-hidden="true"><i :style="{ width: `${((p.liquidityUsd || 0) / deepest) * 100}%` }" /></span></td>
                 </tr>
               </tbody>
-            </table>
-            <p class="dx-foot">{{ dex.info.name || 'OysBio DeFi' }} · fee {{ feeText() }} · Router <a class="mono" :href="explorerHref(`/address/${dex.info.router}`)">{{ short(dex.info.router, 6, 4) }}</a> · Factory <a class="mono" :href="explorerHref(`/address/${dex.info.factory}`)">{{ short(dex.info.factory, 6, 4) }}</a> · Uniswap V2 code (GPL-3.0), verified on the explorer</p>
-          </aside>
+            </table></div>
+          </section>
+        </div>
+        <div class="card pg-stats dx-stats">
+          <div class="pg-stat"><span>Pool fee</span><b>0.30%</b><small>{{ lpFee() === '0.25%' ? '0.25% to the liquidity providers, 0.05% to the OysBio Treasury' : 'all of it to the liquidity providers' }}</small></div>
+          <div class="pg-stat"><span>Route</span><b>1 to 3 <i>pools</i></b><small>every path is priced, the best one is used</small></div>
+          <div class="pg-stat"><span>Price limit</span><b>{{ prefs.slippageBps / 100 }}%</b><small>if the price moves more than this, nothing is swapped</small></div>
+          <div class="pg-stat"><span>Contracts</span><b class="sw-c"><a :href="explorerHref(`/address/${dex.info.router}`)">Router</a> <a :href="explorerHref(`/address/${dex.info.factory}`)">Factory</a></b><small>Uniswap V2 code, verified on the explorer</small></div>
         </div>
       </template>
     </div>
@@ -90,16 +97,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 </template>
 
 <style scoped>
-.sw { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 28px 40px; align-items: start; }
-.sw-ticket { padding: 18px; border-radius: 22px; }
-.sw-mh { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--border-strong); }
-.sw-mh h2 { margin: 0; font: 600 20px/1.2 var(--display); letter-spacing: -0.02em; }
-.sw-mh span { color: var(--text-3); font-size: 13px; }
-@media (max-width: 960px) {
-  .sw { grid-template-columns: minmax(0, 1fr); }
-  .sw-ticket { max-width: 560px; width: 100%; justify-self: center; }
-}
-@media (max-width: 520px) {
-  .sw-ticket { padding: 12px; border-radius: 18px; }
-}
+.sw-mk td { height: 58px; }
+.sw-c { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+@media (max-width: 720px) { .sw-c { font-size: 20px !important; } }
 </style>

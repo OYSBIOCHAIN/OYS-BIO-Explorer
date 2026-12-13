@@ -85,9 +85,9 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
   <ErrorState v-if="error" :message="error" />
   <Loading v-else-if="!d" />
   <div v-else>
-    <PageHead :crumbs="['Supply & unlocks']" title="Supply &amp; unlocks"
-      :sub="`${chainName()} has a fixed supply of ${group(units(d.totalSupply, 18, 0))} ${sym()}, all created in the genesis block. Balances below are read live from the chain.`" />
-    <div class="wrap sp-wrap">
+    <PageHead :crumbs="['Supply & unlocks']" title="Supply &amp; unlocks," quiet="read from the chain."
+      :sub="`${chainName()} has a fixed supply of ${group(units(d.totalSupply, 18, 0))} ${sym()}, all created in the genesis block. Every balance below is live.`" />
+    <div class="wrap sp-wrap desk">
       <div class="sp-tiles">
         <section class="card sp-tile">
           <span class="sp-k">Total supply</span>
@@ -128,23 +128,22 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
           <span class="sub">{{ preLaunch ? `Planned for the official genesis: ${group(units(d.plannedSupply, 18, 0))} ${sym()}` : `${d.allocations.length} allocations` }}</span>
         </div>
         <div class="table-wrap">
-          <table>
-            <thead><tr><th>Allocation</th><th class="r">Share</th><th class="r">Amount</th><th>Schedule</th><th>Held by</th><th class="r">Balance now</th><th>Releases</th></tr></thead>
+          <table class="sp-table">
+            <thead><tr><th>Allocation</th><th class="r">Amount</th><th>Schedule</th><th>Held by</th><th class="r">Balance now</th><th>Releases</th></tr></thead>
             <tbody>
               <tr v-for="a in d.allocations" :key="a.key">
                 <td><b>{{ a.label }}</b></td>
-                <td class="r">{{ a.percent }}%</td>
-                <td class="r">{{ group(units(a.amount, 18, 0)) }}</td>
-                <td class="sp-sched">{{ scheduleText(a.schedule) }}</td>
-                <td>
+                <td class="r" data-l="Amount">{{ group(units(a.amount, 18, 0)) }}<span class="faint">{{ a.percent }}% of the supply</span></td>
+                <td class="sp-sched" data-l="Schedule">{{ scheduleText(a.schedule) }}</td>
+                <td data-l="Held by">
                   <div v-if="a.holders.length" class="sp-holders">
-                    <div v-for="h in a.holders" :key="h.address"><Addr :address="h.address" /><span class="faint">{{ kindName[h.kind] }}</span></div>
+                    <div v-for="h in a.holders" :key="h.address"><span>{{ kindName[h.kind] }}</span><Addr :address="h.address" no-label /></div>
                   </div>
                   <span v-else class="faint">Published at Network Launch</span>
                 </td>
-                <td class="r">{{ a.holders.length ? group(units(a.holders.reduce((s, h) => (BigInt(s) + BigInt(h.balance)).toString(), '0'), 18, 0)) : '—' }}</td>
-                <td>
-                  <template v-if="a.releases">{{ a.releases.done }} of {{ a.releases.total }}<span class="faint"><br>{{ a.releases.next ? `next ${day(a.releases.next)}` : 'complete' }}</span></template>
+                <td class="r" data-l="Balance now">{{ a.holders.length ? group(units(a.holders.reduce((s, h) => (BigInt(s) + BigInt(h.balance)).toString(), '0'), 18, 0)) : '—' }}</td>
+                <td data-l="Releases">
+                  <template v-if="a.releases">{{ a.releases.done }} of {{ a.releases.total }}<span class="faint">{{ a.releases.next ? `next ${day(a.releases.next)}` : 'complete' }}</span></template>
                   <span v-else class="faint">{{ a.schedule && a.schedule.months ? 'Not on chain yet' : '—' }}</span>
                 </td>
               </tr>
@@ -177,9 +176,36 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
 .sp-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; margin: 14px 0 0; padding: 0; font-size: 13.5px; color: var(--text-2); }
 .sp-legend li { display: inline-flex; align-items: center; gap: 7px; }
 .sp-legend b { color: var(--text); font-weight: 600; }
-.sp-sched { white-space: normal; min-width: 200px; color: var(--text-2); }
-.sp-holders { display: grid; gap: 6px; }
-.sp-holders > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.sp-holders .faint { font-size: 12px; }
+.sp-table td { vertical-align: top; }
+.sp-table td .faint { display: block; margin-top: 2px; font-size: 12.5px; white-space: nowrap; }
+.sp-sched { white-space: normal; min-width: 150px; color: var(--text-2); }
+.sp-holders { display: grid; gap: 5px; min-width: 262px; }
+.sp-holders > div { display: grid; grid-template-columns: 126px auto; align-items: center; gap: 12px; }
+.sp-holders > div > span:first-child { color: var(--text-3); font-size: 13px; }
+.sp-holders :deep(.av) { display: none; }
+@media (max-width: 1020px) {
+  /* each allocation as a block: its name, then one row per fact */
+  .sp-table :is(tbody, tr, td) { display: block; }
+  .sp-table thead { display: none; }
+  .sp-table tr { padding: 18px 24px 14px; border-top: 1px solid var(--border); }
+  .sp-table tr:first-child { border-top: 0; }
+  .sp-table td { padding: 0 !important; border: 0; text-align: left; white-space: normal; }
+  .sp-table td b { font: 500 20px/1.2 var(--display); letter-spacing: -.03em; }
+  .sp-table td[data-l] { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 2px 14px; margin-top: 10px; font-size: 14px; }
+  .sp-table td[data-l]::before { content: attr(data-l); grid-row: 1 / span 2; color: var(--text-3); font-size: 13px; }
+  .sp-table td .faint { grid-column: 2; margin: 0; white-space: normal; }
+}
+@media (max-width: 720px) {
+  /* on a phone: the label left, the value right, one line each */
+  .sp-table tr { padding: 17px 18px 15px; }
+  .sp-table td[data-l] { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; margin-top: 7px; font-size: 13.5px; text-align: right; }
+  .sp-table td[data-l]::before { margin-right: auto; }
+  .sp-table td .faint { display: inline; }
+  .sp-sched { min-width: 0; flex-wrap: nowrap !important; }
+  .sp-table td[data-l="Held by"] { display: block; }
+  .sp-table td[data-l="Held by"]::before { display: none; }
+  .sp-holders { min-width: 0; gap: 7px; }
+  .sp-holders > div { display: flex; justify-content: space-between; }
+}
 .sp-note { margin: 0; padding: 12px 20px 16px; font-size: 12.5px; }
 </style>

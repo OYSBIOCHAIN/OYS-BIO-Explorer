@@ -102,6 +102,8 @@ const offlineRows = computed(() => {
     .sort((a, b) => b.from - a.from)
     .slice(0, 50);
 });
+// the cards in the order of their names (Validator 1, 2, 3), not of their addresses
+const cards = computed(() => (d.value ? [...d.value.validators].sort((a, b) => String(a.label || '~').localeCompare(String(b.label || '~'), undefined, { numeric: true })) : []));
 const notVoted = (p) => (d.value ? d.value.validators.map((v) => v.address).filter((a) => !p.voters.includes(a)) : []);
 const statusLabel = { candidate: 'Candidate', removing: 'Being removed', removed: 'Removed', active: 'Active', replaced: 'Key replaced', withdrawn: 'Withdrawn' };
 const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—');
@@ -112,8 +114,8 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
   <Loading v-else-if="!d" />
   <div v-else>
     <PageHead :crumbs="['Validators']" title="Validators" :sub="`${chainName()} uses Proof of Authority (Clique). Only the validators below can seal blocks; adding or removing one needs votes from more than half of them.`" />
-    <div class="wrap">
-      <div v-if="c.mode === 'fallback'" class="notice warn" style="margin-bottom:20px">
+    <div class="wrap desk">
+      <div v-if="c.mode === 'fallback'" class="notice warn">
         <b>Fallback mode: {{ c.active }} of {{ c.validators }} validators online.</b>
         <p style="margin:6px 0 0">Normal sealing needs {{ c.required }}. The chain keeps running because a validator that sealed recently may seal again once no block has arrived for {{ fb ?? '?' }} seconds, so blocks are slower. Blocks sealed now stay <b>not safe</b> until {{ c.safeQuorum ?? c.required }} validators are back.</p>
       </div>
@@ -126,9 +128,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           <template v-if="c.safeQuorum"> A block becomes safe once {{ c.safeQuorum }} of {{ d.validators.length }} validators have sealed on top of it, twice{{ d.validators.length >= 4 ? ', so one faulty validator cannot make two conflicting blocks safe' : '' }}.</template>
         </div>
       </div>
-    </div>
 
-    <div class="wrap">
       <section class="card">
         <Tabs :items="tabItems" :active="tab" />
 
@@ -142,7 +142,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
 
         <div v-if="tab === 'overview'" class="vbody">
           <div v-if="d.validators.length" class="vgrid">
-            <article v-for="v in d.validators" :key="v.address" class="vcard inset">
+            <article v-for="v in cards" :key="v.address" class="vcard inset">
               <div class="top">
                 <span class="av lg" aria-hidden="true" :style="avatarStyle(v.address)" />
                 <div style="min-width:0">
@@ -157,10 +157,10 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               </div>
               <div class="metrics">
                 <div><span>Uptime</span><b :class="textTone(perfOf(v.address)?.uptime)">{{ percent(perfOf(v.address)?.uptime, 2) }}</b></div>
-                <div><span>Blocks sealed</span><b>{{ perfOf(v.address) ? group(perfOf(v.address).sealed) : '—' }}</b></div>
+                <div><span>Sealed</span><b>{{ perfOf(v.address) ? group(perfOf(v.address).sealed) : '—' }}</b></div>
                 <div><span>Share</span><b>{{ percent(perfOf(v.address)?.share) }}</b></div>
-                <div><span>Own turns filled</span><b>{{ percent(perfOf(v.address)?.fillRate) }}</b></div>
-                <div><span>Fallback blocks</span><b>{{ perfOf(v.address) ? group(perfOf(v.address).fallbackSealed) : '—' }}</b></div>
+                <div><span>Own turns</span><b>{{ percent(perfOf(v.address)?.fillRate) }}</b></div>
+                <div><span>Fallback</span><b>{{ perfOf(v.address) ? group(perfOf(v.address).fallbackSealed) : '—' }}</b></div>
                 <div><span>Last seen</span><b><Ago v-if="v.lastSeen" :ts="v.lastSeen" /><template v-else>never</template></b></div>
               </div>
               <div v-if="perfOf(v.address)" class="strip" :aria-label="`Uptime over ${win}`">

@@ -82,6 +82,12 @@ async function decorate() {
     b.textContent = 'Copy';
     pre.appendChild(b);
   }
+  // phones show a wide table as one block per row: every cell then needs the name of its column
+  for (const t of body.value.querySelectorAll('table')) {
+    const heads = [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim());
+    if (heads.length < 3) continue;
+    for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (i && heads[i]) td.dataset.l = heads[i]; });
+  }
   if (route.hash) document.getElementById(route.hash.slice(1))?.scrollIntoView();
 }
 watch(html, decorate);

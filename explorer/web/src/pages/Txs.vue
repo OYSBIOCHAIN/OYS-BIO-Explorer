@@ -19,7 +19,7 @@ const { data: d, error } = useLoad((route) => api('/txs?limit=25&page=' + page(r
         <p>{{ group(d.total) }} transactions found on {{ chainName() }}. <RouterLink to="/pending">See pending transactions</RouterLink>.</p>
       </template>
     </PageHead>
-    <div class="wrap">
+    <div class="wrap desk">
       <section class="card">
         <TxTable :txs="d.txs" />
         <Pager :page="page($route)" :total="d.total" :size="d.pageSize" />

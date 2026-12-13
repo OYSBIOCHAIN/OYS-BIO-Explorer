@@ -8,7 +8,7 @@ import Ago from '../components/Ago.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { net } from '../lib/net.js';
-import { wallet, connect, ensureChain, hasWallet, rpcCall, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, connect, ensureChain, hasWallet, restoreAccount, rpcCall, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
 import { chainName, isTestnet, toast, store } from '../lib/store.js';
 import { group } from '../lib/format.js';
 import {
@@ -470,6 +470,13 @@ const txLink = (h) => `/tx/${h}`;
 
 onMounted(async () => {
   await loadInfo();
+  // connected in the top bar already and on this network: no second "Connect wallet"
+  try {
+    if (info.value && info.value.available && (wallet.account || (await restoreAccount())) && Number(await rpcCall('eth_chainId', [])) === info.value.chainId) {
+      chainOk.value = true;
+      refreshBalances();
+    }
+  } catch {}
   try {
     const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
     if (saved && saved.batches && saved.chainId === (info.value && info.value.chainId)) {
@@ -483,48 +490,33 @@ onMounted(async () => {
 
 <template>
   <div>
-    <PageHead :crumbs="['Multi-Send']" title="Multi-Send"
+    <PageHead :crumbs="['Multi-Send']" title="Multi-Send." quiet="One list, everyone paid."
       :sub="`Send ${symbol} or an ERC-20 token to many addresses on ${chainName()}. Long lists are split into several transactions by their real gas cost, and your wallet asks you to confirm each one.`" />
-    <div class="wrap">
+    <div class="wrap desk pg-wrap">
       <ErrorState v-if="infoError" :message="infoError" />
       <Loading v-else-if="!info" />
 
-      <div v-else-if="!info.available" class="card"><div class="card-b ms-na">
-        <Icon name="shield" />
+      <section v-else-if="!info.available" class="card pg-na">
         <div>
           <h3>Multi-Send is not available on {{ chainName() }} yet</h3>
           <p v-if="!isTestnet()">The contract is being tested on the Testnet. It goes live on Mainnet only after an independent security review and written approval.</p>
           <p v-else>No Multi-Send contract is registered for this network.</p>
           <a v-if="!isTestnet()" class="btn" href="/testnet/multisend">Try it on the Testnet</a>
         </div>
-      </div></div>
+      </section>
 
-      <div v-else class="ms-grid">
-        <div v-if="paused" class="card ms-paused" role="alert"><div class="card-b ms-na">
-          <Icon name="shield" />
-          <div>
-            <h3>Multi-Send is paused</h3>
-            <p>The guardian stopped this contract as an emergency measure. No batch can be sent until governance unpauses it, which goes through the 48-hour timelock in public view. Your funds are not affected: the contract never holds any.</p>
-            <RouterLink class="btn" to="/governance">See governance and the pause history</RouterLink>
-          </div>
-        </div></div>
-        <div class="ms-main">
-          <section class="card">
-            <div class="card-b stack-sm">
-              <div class="ms-step"><span>1</span><h2>Wallet and asset</h2></div>
-              <div v-if="!wallet.account || !chainOk" class="ms-row">
-                <button v-if="hasWallet()" class="btn primary" type="button" @click="doConnect"><Icon name="wallet" />Connect wallet</button>
-                <span v-else class="faint">No browser wallet found. Install MetaMask (or another EVM wallet), then reload this page.</span>
-                <span class="faint">Your wallet is switched to {{ chainName() }} (chain ID {{ info.chainId }}) if needed.</span>
-              </div>
-              <div v-else class="ms-row">
-                <span class="ms-from"><Addr :address="wallet.account" /></span>
-                <span class="faint"><CoinMark :size="16" /> {{ fmt(nativeBalance, 18) }} {{ symbol }}</span>
-              </div>
-              <div class="seg ms-seg" role="tablist" aria-label="Asset">
-                <button type="button" :class="{ on: native }" @click="asset = 'native'"><CoinMark :size="16" />{{ symbol }} (native)</button>
-                <button type="button" :class="{ on: !native }" @click="asset = 'token'">ERC-20 token</button>
-              </div>
+      <template v-else>
+        <div v-if="paused" class="notice err" role="alert"><b>Multi-Send is paused.</b> The guardian stopped this contract as an emergency measure. No batch can be sent until governance unpauses it, which goes through the 48-hour timelock in public view. Your funds are not affected: the contract never holds any. <RouterLink to="/governance">See governance and the pause history</RouterLink></div>
+
+        <div class="pg-deal">
+          <div class="pg-col">
+            <section class="card" aria-label="What to send">
+              <div class="card-h"><h2>What to send</h2><span v-if="wallet.account && chainOk" class="tag-r ms-bal">{{ fmt(nativeBalance, 18) }} {{ symbol }} held</span></div>
+              <div class="card-b stack-sm">
+                <div class="pg-chips" role="tablist" aria-label="Asset">
+                  <button type="button" :class="{ on: native }" @click="asset = 'native'">{{ symbol }}, the coin</button>
+                  <button type="button" :class="{ on: !native }" @click="asset = 'token'">ERC-20 token</button>
+                </div>
               <div v-if="!native" class="stack-sm">
                 <label class="field">
                   <span>Token contract</span>
@@ -542,35 +534,35 @@ onMounted(async () => {
                   <button v-if="allowance && !running && !approving" class="btn sm" type="button" @click="revoke">Set approval to 0</button>
                 </div>
               </div>
-            </div>
-          </section>
+              </div>
+            </section>
 
-          <section class="card">
-            <div class="card-b stack-sm">
-              <div class="ms-step"><span>2</span><h2>Recipients and amounts</h2></div>
-              <div class="seg ms-seg" role="tablist" aria-label="Distribution">
-                <button type="button" :class="{ on: mode === 'equal' }" @click="mode = 'equal'">Same amount for everyone</button>
-                <button type="button" :class="{ on: mode === 'custom' }" @click="mode = 'custom'">Amount per recipient</button>
-              </div>
-              <label v-if="mode === 'equal'" class="field ms-amount">
-                <span>Amount per recipient ({{ unit || 'token' }})</span>
-                <input v-model="equalAmount" inputmode="decimal" placeholder="e.g. 10" autocomplete="off">
-                <small v-if="checked.equalError && equalAmount" class="err-text">{{ checked.equalError }}</small>
-              </label>
-              <label class="field">
-                <span class="field-row">Paste a list <small class="faint">one per line: address{{ mode === 'custom' ? ', amount' : '' }}</small>
-                  <span class="ms-actions">
-                    <span class="upload btn sm"><Icon name="upload" />Upload CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" @change="uploadCsv"></span>
-                    <button class="btn sm" type="button" @click="download('multisend-template.csv', CSV_TEMPLATE)"><Icon name="download" />CSV template</button>
+            <section class="card ms-who" aria-label="Who gets it">
+              <div class="card-h"><h2>Who gets it</h2><span class="tag-r">{{ rows.length ? `${group(checked.count)} recipients` : 'One per line' }}</span></div>
+              <div class="card-b stack-sm">
+                <div class="pg-chips" role="tablist" aria-label="Distribution">
+                  <button type="button" :class="{ on: mode === 'equal' }" @click="mode = 'equal'">Same amount for everyone</button>
+                  <button type="button" :class="{ on: mode === 'custom' }" @click="mode = 'custom'">Amount per recipient</button>
+                </div>
+                <div v-if="mode === 'equal'" class="field">
+                  <span>Amount for each</span>
+                  <div class="pg-amount"><input v-model="equalAmount" type="text" inputmode="decimal" placeholder="0" autocomplete="off" aria-label="Amount per recipient"><em>{{ unit || 'token' }}</em></div>
+                  <small v-if="checked.equalError && equalAmount" class="err-text">{{ checked.equalError }}</small>
+                </div>
+                <div class="field">
+                  <span class="field-row"><span>Paste addresses{{ mode === 'custom' ? ' and amounts' : '' }}</span>
+                    <span class="ms-actions">
+                      <span class="upload btn sm">Upload CSV<input type="file" accept=".csv,.txt,text/csv,text/plain" aria-label="Upload CSV" @change="uploadCsv"></span>
+                      <button class="btn sm" type="button" @click="download('multisend-template.csv', CSV_TEMPLATE)">CSV template</button>
+                    </span>
                   </span>
-                </span>
-                <textarea v-model="pasted" rows="6" spellcheck="false" :placeholder="mode === 'custom' ? '0x1111…1111, 1.5\n0x2222…2222, 20' : '0x1111…1111\n0x2222…2222'" />
-              </label>
-              <div class="ms-row">
-                <button class="btn primary sm" type="button" :disabled="!pasted.trim()" @click="applyPasted">Load list</button>
-                <button class="btn sm" type="button" @click="addRow"><Icon name="pen" />Add a row</button>
-                <span class="faint">Loading replaces the table below. Amounts use a dot for decimals (12.5).</span>
-              </div>
+                  <textarea v-model="pasted" rows="6" spellcheck="false" aria-label="Paste a list, one per line" :placeholder="mode === 'custom' ? '0x1111…1111, 1.5\n0x2222…2222, 20' : '0x1111…1111\n0x2222…2222'" />
+                </div>
+                <div class="ms-row">
+                  <button class="btn primary" type="button" :disabled="!pasted.trim()" @click="applyPasted">Load list</button>
+                  <button class="btn" type="button" @click="addRow">Add a row</button>
+                  <span class="pg-small">Loading replaces the table. Decimals use a dot (12.5).</span>
+                </div>
 
               <template v-if="rows.length">
                 <div class="ms-stats">
@@ -584,12 +576,12 @@ onMounted(async () => {
                   <label class="check"><input v-model="allowDuplicates" type="checkbox"> Allow duplicates (paid once per row)</label>
                   <button v-if="checked.duplicates" class="btn sm" type="button" @click="mergeDupes">Merge duplicates</button>
                   <button v-if="checked.invalidCount" class="btn sm" type="button" @click="dropInvalid">Remove rows with errors</button>
-                  <button class="btn sm" type="button" @click="download('multisend-list.csv', toCsv(checked.rows, decimals))"><Icon name="download" />Export</button>
+                  <button class="btn sm" type="button" @click="download('multisend-list.csv', toCsv(checked.rows, decimals))">Export</button>
                   <button class="btn sm" type="button" @click="rows = []; rowErrors = {}">Clear</button>
                 </div>
                 <div class="table-wrap">
                   <table class="ms-table">
-                    <thead><tr><th class="r">#</th><th>Address</th><th>Amount{{ unit ? ` (${unit})` : '' }}</th><th>Check</th><th /></tr></thead>
+                    <thead><tr><th class="r">#</th><th>Address</th><th>Amount <i v-if="unit" class="sy">({{ unit }})</i></th><th>Check</th><th /></tr></thead>
                     <tbody>
                       <tr v-for="r in shown.list" :key="r.i" :class="{ bad: r.errors.length, warn: !r.errors.length && r.warnings.length }">
                         <td class="r faint">{{ r.i + 1 }}</td>
@@ -614,75 +606,53 @@ onMounted(async () => {
                   <button class="btn sm" type="button" :disabled="page >= shown.pages" @click="page++"><Icon name="chevR" /></button>
                 </div>
               </template>
+              </div>
+            </section>
+          </div>
+
+          <section class="card iv pg-act ms-go" :class="{ long: rows.length > 0 }" aria-label="Review and send">
+            <div class="ms-total"><span>You send</span><b>{{ fmt(total) }} <i>{{ unit }}</i></b></div>
+            <dl class="pg-rows">
+              <div><dt>Recipients</dt><dd>{{ group(checked.count) }}</dd></div>
+              <div><dt>Your balance</dt><dd :class="{ 't-bad': (native && nativeBalance != null && nativeBalance < total) || !enoughToken }">{{ native ? (nativeBalance != null ? `${fmt(nativeBalance, 18)} ${symbol}` : '—') : tokenBalance != null ? `${fmt(tokenBalance)} ${unit}` : '—' }}</dd></div>
+              <div v-if="!native"><dt>Approved</dt><dd :class="{ 't-warn': needsApproval }">{{ allowance != null ? `${fmt(allowance)} ${unit}` : '—' }}</dd></div>
+              <div><dt>Transactions</dt><dd>{{ plan && plan.batches.length ? plan.batches.length : '—' }}</dd></div>
+              <div><dt>Network fee</dt><dd>{{ plan && plan.batches.length ? `about ${fmt(plan.feeEstimate, 18)} ${symbol}` : '—' }}</dd></div>
+            </dl>
+            <label class="field">
+              <span>Gas per transaction, at most</span>
+              <select v-model.number="maxShare" @change="invalidate">
+                <option :value="0.25">25% of a block</option>
+                <option :value="0.5">50% of a block (default)</option>
+                <option :value="0.75">75% of a block</option>
+              </select>
+            </label>
+            <div v-if="planError" class="notice err"><b>Cannot send yet.</b> {{ planError }}</div>
+            <div v-if="plan && plan.approval" class="notice ms-approve">
+              <b>First, approve exactly {{ fmt(plan.approval.amount) }} {{ unit }}</b>
+              Multi-Send may then move this amount from your wallet, and no more. The approval is its own transaction (about {{ group(plan.approval.gas) }} gas, ≈ {{ fmt(plan.approval.fee, 18) }} {{ symbol }} fee). After it confirms, the batches are estimated.
             </div>
-          </section>
-
-          <section class="card">
-            <div class="card-b stack-sm">
-              <div class="ms-step"><span>3</span><h2>Review and send</h2></div>
-              <div class="ms-row">
-                <label class="field ms-share">
-                  <span>Gas per transaction, at most</span>
-                  <select v-model.number="maxShare" @change="invalidate">
-                    <option :value="0.25">25% of a block</option>
-                    <option :value="0.5">50% of a block (default)</option>
-                    <option :value="0.75">75% of a block</option>
-                  </select>
-                </label>
-                <button class="btn primary" type="button" :disabled="paused || !checked.ok || !wallet.account || !chainOk || planning || running || (!native && !token)" @click="prepare">
-                  <Icon name="gauge" />{{ planning ? 'Estimating gas…' : 'Estimate gas and prepare' }}
-                </button>
-                <span v-if="planProgress" class="faint">{{ planProgress }}</span>
-              </div>
-              <p v-if="!wallet.account || !chainOk" class="faint ms-hint">Connect your wallet first.</p>
-              <p v-else-if="rows.length && !checked.ok" class="faint ms-hint">Fix or remove the rows with errors first.</p>
-              <div v-if="planError" class="notice err"><b>Cannot send yet</b><p class="ms-p">{{ planError }}</p></div>
-
-              <div v-if="plan && plan.approval" class="notice warn ms-approve">
-                <b>Step 1 of 2: approve exactly {{ fmt(plan.approval.amount) }} {{ unit }}</b>
-                <p class="ms-p">Multi-Send may then move this amount from your wallet, and no more. The approval is its own transaction
-                  (about {{ group(plan.approval.gas) }} gas, ≈ {{ fmt(plan.approval.fee, 18) }} {{ symbol }} fee). After it confirms, the batches are estimated.</p>
-                <button class="btn primary" type="button" :disabled="approving" @click="approve"><Icon name="badgeCheck" />{{ approving ? 'Waiting for the approval…' : `Approve ${fmt(plan.approval.amount)} ${unit}` }}</button>
-              </div>
-
-              <template v-if="plan && plan.batches.length">
-                <dl class="ms-preview">
-                  <div><dt>Network</dt><dd>{{ chainName() }} · chain ID {{ info.chainId }}</dd></div>
-                  <div><dt>Contract</dt><dd><Addr :address="contract" /> <span v-if="info.contract.verified" class="badge b-ok"><Icon name="badgeCheck" />Verified</span> <span class="faint">v{{ info.contract.version }}</span></dd></div>
-                  <div v-if="info.pause"><dt>Emergency pause</dt><dd>{{ info.pause.paused ? 'Paused' : 'Active' }} <span class="faint">· the guardian ({{ info.pause.guardianLabel || info.pause.guardian }}) can pause at once; only the timelock ({{ info.pause.adminLabel || info.pause.admin }}) can unpause</span></dd></div>
-                  <div><dt>Asset</dt><dd>{{ native ? `${symbol} (native)` : `${token.symbol} · ${token.address}` }}</dd></div>
-                  <div><dt>Recipients</dt><dd>{{ group(checked.count) }} · {{ mode === 'equal' ? `${equalAmount} ${unit} each` : 'amount per recipient' }}</dd></div>
-                  <div><dt>Total sent</dt><dd><b>{{ fmt(total) }} {{ unit }}</b></dd></div>
-                  <div><dt>Transactions</dt><dd>{{ plan.batches.length }} (each at most {{ Math.round(maxShare * 100) }}% of the {{ group(plan.blockGasLimit) }} gas block limit)</dd></div>
-                  <div><dt>Gas price</dt><dd>{{ fmt(plan.gasPrice, 9) }} gwei</dd></div>
-                  <div><dt>Network fee</dt><dd>≈ {{ fmt(plan.feeEstimate, 18) }} {{ symbol }} <span class="faint">(at most {{ fmt(plan.feeMax, 18) }} if every batch used its full gas limit)</span></dd></div>
-                  <div v-if="native"><dt>Balance after</dt><dd>≈ {{ fmt(nativeBalance - total - plan.feeEstimate, 18) }} {{ symbol }}</dd></div>
-                </dl>
-                <div class="table-wrap">
-                  <table>
-                    <thead><tr><th>Batch</th><th>Recipients</th><th class="r">Gas estimate</th><th class="r">Gas limit</th><th class="r">Fee ≈</th></tr></thead>
-                    <tbody>
-                      <tr v-for="b in plan.batches" :key="b.index">
-                        <td>{{ b.index + 1 }}</td><td>{{ group(b.start + 1) }}–{{ group(b.end) }} <span class="faint">({{ b.end - b.start }})</span></td>
-                        <td class="r mono">{{ group(b.gasEstimate) }}</td><td class="r mono">{{ group(b.gasLimit) }}</td><td class="r">{{ fmt(b.gasEstimate * plan.gasPrice, 18) }}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-                <label class="check ms-confirm"><input v-model="confirmed" type="checkbox"> I checked the network, the asset, every address and amount. Transfers on a blockchain cannot be undone.</label>
-                <div class="ms-row">
-                  <button class="btn primary" type="button" :disabled="paused || !confirmed || running || !!planError" @click="start">
-                    <Icon name="arrowRight" />Send {{ plan.batches.length }} transaction{{ plan.batches.length === 1 ? '' : 's' }}
-                  </button>
-                  <span class="faint">Your wallet asks you to confirm each one.</span>
-                </div>
+            <div class="pg-do">
+              <template v-if="!wallet.account || !chainOk">
+                <button v-if="hasWallet()" class="btn primary pg-cta" type="button" @click="doConnect">Connect wallet</button>
+                <p class="pg-small">{{ hasWallet() ? `Your wallet is switched to ${chainName()} (chain ID ${info.chainId}) if needed.` : 'No browser wallet found. Install MetaMask (or another EVM wallet), then reload this page.' }}</p>
               </template>
+              <button v-else-if="plan && plan.approval" class="btn primary pg-cta" type="button" :disabled="approving" @click="approve">{{ approving ? 'Waiting for the approval…' : `Approve ${fmt(plan.approval.amount)} ${unit}` }}</button>
+              <template v-else-if="plan && plan.batches.length">
+                <label class="check ms-confirm"><input v-model="confirmed" type="checkbox"> I checked the network, the asset, every address and amount. Transfers on a blockchain cannot be undone.</label>
+                <button class="btn primary pg-cta" type="button" :disabled="paused || !confirmed || running || !!planError" @click="start">Send {{ plan.batches.length }} transaction{{ plan.batches.length === 1 ? '' : 's' }}</button>
+                <p class="pg-small">Your wallet asks you to confirm each one. The full plan is below.</p>
+              </template>
+              <button v-else class="btn primary pg-cta" type="button" :disabled="paused || !checked.ok || planning || running || (!native && !token)" @click="prepare">{{ planning ? 'Estimating gas…' : 'Estimate gas and prepare' }}</button>
+              <p v-if="planProgress" class="pg-small">{{ planProgress }}</p>
+              <p v-else-if="rows.length && !checked.ok" class="pg-small">Fix or remove the rows with errors first.</p>
             </div>
           </section>
+        </div>
 
-          <section v-if="job" class="card">
-            <div class="card-b stack-sm">
-              <div class="ms-step"><span>4</span><h2>Progress</h2></div>
+        <section v-if="job" class="card">
+          <div class="card-h"><h2>Progress</h2><span class="tag-r">{{ jobFinished ? 'Done' : running ? 'Sending' : 'Stopped' }}</span></div>
+          <div class="card-b stack-sm">
               <div class="ms-bar" role="progressbar" :aria-valuenow="recipientsDone" aria-valuemin="0" :aria-valuemax="jobTotal"><i :style="{ width: `${jobTotal ? (recipientsDone / jobTotal) * 100 : 0}%` }" /></div>
               <div class="ms-stats">
                 <span><b>{{ group(recipientsDone) }}</b> of {{ group(jobTotal) }} recipients paid</span>
@@ -709,113 +679,125 @@ onMounted(async () => {
                 <button v-if="!running" class="btn" type="button" @click="clearJob">Close</button>
               </div>
               <p class="faint ms-hint">Batches already confirmed are never sent again. A batch whose transaction is still pending is waited for, not repeated.</p>
-            </div>
-          </section>
-        </div>
+          </div>
+        </section>
 
-        <aside class="ms-side">
-          <section class="card"><div class="card-b ms-sum">
-            <h3>Summary</h3>
-            <dl>
-              <div><dt>Asset</dt><dd>{{ native ? symbol : token ? token.symbol : '—' }}</dd></div>
-              <div><dt>Recipients</dt><dd>{{ group(checked.count) }}</dd></div>
-              <div><dt>Total</dt><dd>{{ fmt(total) }} {{ unit }}</dd></div>
-              <div><dt>Your balance</dt><dd :class="{ 't-bad': (native && nativeBalance != null && nativeBalance < total) || !enoughToken }">{{ native ? `${fmt(nativeBalance, 18)} ${symbol}` : tokenBalance != null ? `${fmt(tokenBalance)} ${unit}` : '—' }}</dd></div>
-              <div v-if="!native"><dt>Approved</dt><dd :class="{ 't-warn': needsApproval }">{{ allowance != null ? `${fmt(allowance)} ${unit}` : '—' }}</dd></div>
-              <div><dt>Transactions</dt><dd>{{ plan && plan.batches.length ? plan.batches.length : '—' }}</dd></div>
-              <div><dt>Fee ≈</dt><dd>{{ plan && plan.batches.length ? `${fmt(plan.feeEstimate, 18)} ${symbol}` : '—' }}</dd></div>
-            </dl>
-          </div></section>
-          <section class="card"><div class="card-b ms-help">
+        <section v-if="plan && plan.batches.length" class="card">
+          <div class="card-h"><h2>The plan, before you sign</h2><span class="tag-r">{{ plan.batches.length }} transaction{{ plan.batches.length === 1 ? '' : 's' }}</span></div>
+                <dl class="ms-preview">
+                  <div><dt>Network</dt><dd>{{ chainName() }} · chain ID {{ info.chainId }}</dd></div>
+                  <div><dt>Contract</dt><dd><Addr :address="contract" /> <span v-if="info.contract.verified" class="badge b-ok"><Icon name="badgeCheck" />Verified</span> <span class="faint">v{{ info.contract.version }}</span></dd></div>
+                  <div v-if="info.pause"><dt>Emergency pause</dt><dd>{{ info.pause.paused ? 'Paused' : 'Active' }} <span class="faint">· the guardian ({{ info.pause.guardianLabel || info.pause.guardian }}) can pause at once; only the timelock ({{ info.pause.adminLabel || info.pause.admin }}) can unpause</span></dd></div>
+                  <div><dt>Asset</dt><dd>{{ native ? `${symbol} (native)` : `${token.symbol} · ${token.address}` }}</dd></div>
+                  <div><dt>Recipients</dt><dd>{{ group(checked.count) }} · {{ mode === 'equal' ? `${equalAmount} ${unit} each` : 'amount per recipient' }}</dd></div>
+                  <div><dt>Total sent</dt><dd><b>{{ fmt(total) }} {{ unit }}</b></dd></div>
+                  <div><dt>Transactions</dt><dd>{{ plan.batches.length }} (each at most {{ Math.round(maxShare * 100) }}% of the {{ group(plan.blockGasLimit) }} gas block limit)</dd></div>
+                  <div><dt>Gas price</dt><dd>{{ fmt(plan.gasPrice, 9) }} gwei</dd></div>
+                  <div><dt>Network fee</dt><dd>≈ {{ fmt(plan.feeEstimate, 18) }} {{ symbol }} <span class="faint">(at most {{ fmt(plan.feeMax, 18) }} if every batch used its full gas limit)</span></dd></div>
+                  <div v-if="native"><dt>Balance after</dt><dd>≈ {{ fmt(nativeBalance - total - plan.feeEstimate, 18) }} {{ symbol }}</dd></div>
+                </dl>
+                <div class="table-wrap">
+                  <table>
+                    <thead><tr><th>Batch</th><th>Recipients</th><th class="r">Gas estimate</th><th class="r">Gas limit</th><th class="r">Fee ≈</th></tr></thead>
+                    <tbody>
+                      <tr v-for="b in plan.batches" :key="b.index">
+                        <td>{{ b.index + 1 }}</td><td>{{ group(b.start + 1) }}–{{ group(b.end) }} <span class="faint">({{ b.end - b.start }})</span></td>
+                        <td class="r mono">{{ group(b.gasEstimate) }}</td><td class="r mono">{{ group(b.gasLimit) }}</td><td class="r">{{ fmt(b.gasEstimate * plan.gasPrice, 18) }}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+        </section>
+
+        <section v-if="info.history && info.history.length" class="card ms-hist">
+          <div class="card-h"><h2>Your recent Multi-Send transactions</h2></div>
+          <ul>
+            <li v-for="h in info.history.slice(0, 10)" :key="h.hash">
+              <RouterLink class="mono" :to="txLink(h.hash)">{{ h.hash.slice(0, 14) }}…</RouterLink>
+              <span :class="h.status === 1 ? 't-ok' : 't-bad'">{{ h.status === 1 ? 'Success' : 'Failed' }}</span>
+              <span class="faint"><Ago :ts="h.timestamp" /></span>
+            </li>
+          </ul>
+        </section>
+
+        <section class="card pg-help">
+          <div>
             <h3>How it works</h3>
+            <ol>
+              <li><b>All or nothing</b>If one transfer in a transaction fails, nobody in that batch is paid.</li>
+              <li><b>Split by gas</b>Batches are sized by real gas estimates, never a fixed count, and stay under your share of the block gas limit.</li>
+              <li><b>Exact approval</b>For a token, you approve exactly the total. Tokens go straight from your wallet to each recipient; the contract never holds them.</li>
+            </ol>
+          </div>
+          <div>
+            <h3>Good to know</h3>
             <ul>
-              <li>Every transaction is all or nothing: if one transfer in it fails, nobody in that batch is paid.</li>
-              <li>Batches are sized by real gas estimates, never a fixed count, and stay under your share of the block gas limit.</li>
-              <li>For a token, you approve exactly the total. Tokens go straight from your wallet to each recipient; the contract never holds them.</li>
               <li>Tokens that take a fee on every transfer deliver less than the listed amounts.</li>
               <li>The contract has no owner and no withdraw function. <RouterLink :to="`/address/${contract}`">View its verified source</RouterLink>.</li>
               <li v-if="isTestnet()">Testnet: coins and test tokens have no value.</li>
             </ul>
-          </div></section>
-          <section v-if="info.history && info.history.length" class="card"><div class="card-b ms-hist">
-            <h3>Your recent Multi-Send transactions</h3>
-            <ul>
-              <li v-for="h in info.history.slice(0, 10)" :key="h.hash">
-                <RouterLink class="mono" :to="txLink(h.hash)">{{ h.hash.slice(0, 14) }}…</RouterLink>
-                <span :class="h.status === 1 ? 't-ok' : 't-bad'">{{ h.status === 1 ? 'Success' : 'Failed' }}</span>
-                <span class="faint"><Ago :ts="h.timestamp" /></span>
-              </li>
-            </ul>
-          </div></section>
-        </aside>
-      </div>
+          </div>
+        </section>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.ms-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-.ms-main { display: grid; gap: 20px; min-width: 0; }
-.ms-side { display: grid; gap: 20px; position: sticky; top: 84px; }
-.ms-step { display: flex; align-items: center; gap: 12px; }
-.ms-step span { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); font: 700 13px var(--display); }
-.ms-step h2 { margin: 0; font: 600 16px/1.3 var(--display); }
-.ms-row { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
+.tag-r.ms-bal { letter-spacing: 0; text-transform: none; }
+.ms-who { flex: 1; }
+.ms-row { display: flex; align-items: center; gap: 10px 12px; flex-wrap: wrap; }
 .ms-inline { display: flex; gap: 8px; }
-.ms-inline input { flex: 1; }
-.ms-seg { align-self: start; justify-self: start; }
-.ms-seg button { padding: 7px 14px; font-size: 13px; }
-.ms-amount { max-width: 320px; }
-.ms-share { max-width: 260px; }
+.ms-inline input { flex: 1; min-width: 0; }
+.ms-inline .btn { height: 48px; padding: 0 22px; }
 .ms-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
-.ms-token { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 13px; }
-.ms-from { font-size: 13.5px; }
-.ms-stats { display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 13px; color: var(--text-2); }
-.ms-stats b { color: var(--text); font-variant-numeric: tabular-nums; }
-.ms-table td { vertical-align: middle; }
-.ms-cell { width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 12.5px; padding: 6px 8px; outline: 0; }
+.field-row > span:first-child { color: inherit; }
+.ms-token { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; padding: 15px 18px; border-radius: 16px; background: var(--fill); font-size: 13.5px; color: var(--t2); }
+.ms-token b { font-weight: 500; color: var(--t1); }
+.ms-go.long { align-self: start; position: sticky; top: 92px; }
+.ms-total { display: grid; gap: 4px; }
+.ms-total > span { font-size: 13.5px; color: var(--t2); }
+.ms-total > b { font: 500 46px/1.02 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ms-total > b i { font: 500 15px var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.ms-approve b { display: block; margin-bottom: 4px; font-weight: 600; }
+.ms-stats { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-top: 18px; border-top: 1px solid var(--hair); font-size: 14px; color: var(--t2); }
+.ms-stats b { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; }
+.ms-who .table-wrap { margin: 0 -24px -24px; border-top: 1px solid var(--hair); }
+.ms-who .table-wrap:has(+ .ms-pager) { margin-bottom: 0; }
+.ms-table td { vertical-align: middle; padding-block: 8px; }
+.ms-cell { width: 100%; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid var(--hair-2); border-radius: 11px; background: rgba(2, 14, 13, .35); color: var(--t1); font: inherit; font-size: 12.5px; outline: 0; }
 .ms-cell.mono { font-family: var(--mono); min-width: 22ch; }
 .ms-num { max-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
-.ms-cell:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
-tr.bad .ms-cell[aria-invalid="true"] { border-color: color-mix(in srgb, var(--bad) 55%, transparent); background: var(--bad-soft); }
-tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--bad); }
-tr.warn td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
-.ms-msg { display: grid; gap: 2px; font-size: 12px; min-width: 180px; }
-.ms-msg .icon { width: 13px; height: 13px; vertical-align: -2px; margin-right: 3px; }
+.ms-cell:focus { border-color: var(--t1); }
+tr.bad .ms-cell[aria-invalid="true"] { border-color: rgba(255, 155, 147, .5); background: var(--bad-soft); }
+.ms-msg { min-width: 130px; font-size: 12.5px; }
+.ms-msg span { display: block; }
+.ms-msg .icon { display: none; }
 .ms-pager { justify-content: center; }
-.ms-hint { margin: 0; font-size: 12.5px; }
-.ms-p { margin: 6px 0 12px; color: var(--text-2); font-size: 13px; line-height: 1.55; }
-.ms-approve .btn { margin-top: 2px; }
-.ms-preview { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--border); }
-.ms-preview div { display: grid; gap: 3px; padding: 10px 14px; background: var(--surface); min-width: 0; }
-.ms-preview dt { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); }
-.ms-preview dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
-.ms-confirm { align-items: flex-start; line-height: 1.45; }
-.ms-confirm input { margin-top: 3px; }
-.ms-bar { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.ms-bar i { display: block; height: 100%; background: var(--ok); transition: width .4s ease; }
-.ms-err { font-size: 12px; margin-top: 3px; max-width: 42ch; }
-.ms-sum h3, .ms-help h3, .ms-hist h3 { margin: 0 0 12px; font: 600 14px var(--display); }
-.ms-sum dl { display: grid; gap: 8px; margin: 0; }
-.ms-sum dl div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-.ms-sum dt { color: var(--text-3); }
-.ms-sum dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ms-help ul, .ms-hist ul { margin: 0; padding-left: 18px; display: grid; gap: 9px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
-.ms-hist ul { list-style: none; padding: 0; }
-.ms-hist li { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; }
-.ms-na { display: flex; gap: 16px; align-items: flex-start; }
-.ms-na .icon { width: 28px; height: 28px; color: var(--brand); flex: none; }
-.ms-na h3 { margin: 0 0 6px; font: 600 16px var(--display); }
-.ms-na p { margin: 0 0 14px; color: var(--text-2); max-width: 62ch; }
+.ms-hint { margin: 0; font-size: 13px; }
+.ms-preview { display: grid; grid-template-columns: 1fr 1fr; margin: 0; overflow: hidden; }
+.ms-preview div { display: grid; align-content: start; gap: 5px; min-width: 0; padding: 16px 24px 18px; box-shadow: -1px 0 0 var(--hair), 0 -1px 0 var(--hair); }
+.ms-preview dt { font: 500 10.5px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.ms-preview dd { margin: 0; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.ms-preview + .table-wrap { border-top: 1px solid var(--hair); }
+.ms-confirm { align-items: flex-start; font-size: 13.5px; line-height: 1.5; color: var(--t2); }
+.ms-confirm input { flex: none; width: 18px; height: 18px; margin-top: 1px; accent-color: #072e2b; }
+.ms-bar { height: 4px; border-radius: 4px; background: var(--fill-2); overflow: hidden; }
+.ms-bar i { display: block; height: 100%; border-radius: 4px; background: #d3f5e3; transition: width .4s ease; }
+.ms-bar + .ms-stats { padding-top: 0; border-top: 0; }
+.ms-err { font-size: 12.5px; margin-top: 3px; max-width: 42ch; }
+.ms-hist ul { margin: 0; padding: 0; list-style: none; }
+.ms-hist li { display: grid; grid-template-columns: minmax(0, 1fr) 120px 140px; gap: 10px; padding: 13px 24px; border-top: 1px solid var(--hair); font-size: 13.5px; }
+.ms-hist li:first-child { border-top: 0; }
 .t-ok { color: var(--ok); }
 .t-warn { color: var(--warn); }
 .t-bad { color: var(--bad); }
-@media (max-width: 1020px) {
-  .ms-grid { grid-template-columns: 1fr; }
-  .ms-side { position: static; }
-}
+@media (max-width: 1020px) { .ms-go.long { position: static; } }
 @media (max-width: 720px) {
   .ms-preview { grid-template-columns: 1fr; }
-  .ms-inline { flex-direction: column; }
+  .ms-preview div { padding: 14px 18px 15px; }
+  .ms-who .table-wrap { margin: 0 -18px -18px; }
+  .ms-total > b { font-size: 38px; }
+  .ms-hist li { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 18px; }
 }
 </style>

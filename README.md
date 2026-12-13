@@ -38,7 +38,7 @@
 <br>
 
 <p align="center">
-  <a href="https://explorer.oys.bio"><img src=".github/assets/oysbio-explorer-screens.jpg" alt="OysBio Explorer screens: a transaction with its Safe badge, the validators page, a verified contract and the chain statistics" width="100%"></a>
+  <a href="https://explorer.oys.bio"><img src=".github/assets/oysbio-explorer-screens.jpg" alt="OysBio Explorer screens: the home page with the latest blocks, the validators page, a verified contract and a transaction with its Safe badge" width="100%"></a>
 </p>
 
 ## What it shows

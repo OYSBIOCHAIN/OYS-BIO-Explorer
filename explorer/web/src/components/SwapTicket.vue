@@ -71,12 +71,16 @@ const balIn = computed(() => balanceOf(fromT.value));
 const balOut = computed(() => balanceOf(toT.value));
 const short = computed(() => wallet.account && inWei.value > balIn.value);
 const impact = computed(() => (route.value ? route.value.impact : 0));
-const hops = computed(() => (route.value && !route.value.wrap ? route.value.path.length - 1 : 0));
-const unlisted = computed(() => [fromT.value, toT.value].filter((a) => a && !isListed(a)).map((a) => T(a)));
+const hops = computed(() => (shown.value && !shown.value.wrap ? shown.value.path.length - 1 : 0));
+const unlisted = computed(() => [fromT.value, toT.value].filter((a) => a && !isListed(a)).map((a) => ({ symbol: (showToken(a) || {}).symbol || 'This token', address: a })));
+// before an amount is typed the ticket shows what one whole unit would get, and the way it would go
+const idle = computed(() => (!route.value && dex.info && fromT.value && toT.value ? quoteRoute(fromT.value, toT.value, 10n ** BigInt(decIn.value)) : null));
+const shown = computed(() => route.value || idle.value);
 const rateFlip = ref(false);
 const rate = computed(() => {
-  if (!route.value || inWei.value === 0n || outWei.value === 0n) return '';
-  const a = Number(fromUnits(inWei.value, decIn.value)), b = Number(fromUnits(outWei.value, decOut.value));
+  const r = shown.value;
+  if (!r || r.amounts[0] === 0n || r.amounts[r.amounts.length - 1] === 0n) return '';
+  const a = Number(fromUnits(r.amounts[0], decIn.value)), b = Number(fromUnits(r.amounts[r.amounts.length - 1], decOut.value));
   return rateFlip.value ? `1 ${T(toT.value).symbol} = ${num(a / b)} ${T(fromT.value).symbol}` : `1 ${T(fromT.value).symbol} = ${num(b / a)} ${T(toT.value).symbol}`;
 });
 const limitText = computed(() => {
@@ -86,9 +90,10 @@ const limitText = computed(() => {
     : `${num(fromUnits(withSlippage(inWei.value, prefs.slippageBps, true), decIn.value))} ${T(fromT.value).symbol}`;
 });
 const routeText = computed(() => {
-  if (!route.value) return '';
-  if (route.value.wrap) return route.value.wrap === 'wrap' ? `Wrap ${T(NATIVE).symbol} into WOYS, 1 to 1` : `Unwrap WOYS into ${T(NATIVE).symbol}, 1 to 1`;
-  return route.value.path.map((a, i) => (i === 0 ? T(fromT.value).symbol : i === route.value.path.length - 1 ? T(toT.value).symbol : symbolOf(a))).join(' → ');
+  const r = shown.value;
+  if (!r) return '';
+  if (r.wrap) return r.wrap === 'wrap' ? `Wrap ${T(NATIVE).symbol} into WOYS, 1 to 1` : `Unwrap WOYS into ${T(NATIVE).symbol}, 1 to 1`;
+  return r.path.map((a, i) => (i === 0 ? T(fromT.value).symbol : i === r.path.length - 1 ? T(toT.value).symbol : symbolOf(a))).join(' → ');
 });
 
 // approval needed? checked once the amount settles
@@ -116,7 +121,7 @@ const action = computed(() => {
   if (short.value) return { label: `Not enough ${T(fromT.value).symbol}`, ok: false };
   if (impact.value > 0.15) return { label: 'Price impact above 15%', ok: false };
   const verb = route.value.wrap ? (route.value.wrap === 'wrap' ? 'Wrap' : 'Unwrap') : props.mode === 'trade' ? (side.value === 'buy' ? `Buy ${T(toT.value).symbol}` : `Sell ${T(fromT.value).symbol}`) : 'Swap';
-  return { label: needsApproval.value ? `Approve ${T(fromT.value).symbol}, then ${verb.toLowerCase()}` : verb, ok: true };
+  return { label: needsApproval.value ? `Approve ${T(fromT.value).symbol}, then ${verb[0].toLowerCase()}${verb.slice(1)}` : verb, ok: true };
 });
 
 async function go() {
@@ -187,7 +192,7 @@ const typeOut = () => { exact.value = 'out'; };
         <span v-if="wallet.account" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balIn, decIn)) }}</b><button v-if="balIn > 0n" type="button" class="st-link" data-test="max" @click="useMax">Max</button></span>
       </div>
       <div class="st-in">
-        <input v-model="amountIn" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount you pay" data-test="amount-in" @input="typeIn">
+        <input v-model="amountIn" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount you pay" :style="{ '--n': amountIn.length || 1 }" data-test="amount-in" @input="typeIn">
         <button v-if="mode !== 'trade'" type="button" class="st-tok" data-test="pick-from" @click="picking = 'from'"><TokenIcon :token="T(fromT)" :size="26" /><b>{{ T(fromT).symbol }}</b><Icon name="chevD" /></button>
         <span v-else class="st-tok fixed"><TokenIcon :token="T(fromT)" :size="26" /><b>{{ T(fromT).symbol }}</b></span>
       </div>
@@ -200,85 +205,39 @@ const typeOut = () => { exact.value = 'out'; };
         <span v-if="wallet.account && toT" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balOut, decOut)) }}</b></span>
       </div>
       <div class="st-in">
-        <input v-model="amountOut" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount you get" data-test="amount-out" @input="typeOut">
-        <button v-if="mode !== 'trade'" type="button" class="st-tok" :class="{ empty: !toT }" data-test="pick-to" @click="picking = 'to'"><template v-if="toT"><TokenIcon :token="T(toT)" :size="26" /><b>{{ T(toT).symbol }}</b></template><b v-else>Choose</b><Icon name="chevD" /></button>
+        <input v-model="amountOut" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount you get" :style="{ '--n': amountOut.length || 1 }" data-test="amount-out" @input="typeOut">
+        <button v-if="mode !== 'trade'" type="button" class="st-tok" :class="{ blank: !toT }" data-test="pick-to" @click="picking = 'to'"><template v-if="toT"><TokenIcon :token="T(toT)" :size="26" /><b>{{ T(toT).symbol }}</b></template><b v-else>Choose</b><Icon name="chevD" /></button>
         <span v-else class="st-tok fixed"><TokenIcon :token="T(toT)" :size="26" /><b>{{ T(toT).symbol }}</b></span>
       </div>
     </div>
 
-    <dl v-if="route && (inWei > 0n || outWei > 0n)" class="st-facts" aria-live="polite">
-      <div><dt>Rate</dt><dd><button type="button" class="st-link plain" title="Show the other way round" @click="rateFlip = !rateFlip">{{ rate }}</button></dd></div>
-      <template v-if="!route.wrap">
-        <div><dt>Price impact</dt><dd :class="{ warn: impact > 0.03, bad: impact > 0.1 }" data-test="impact">{{ impact < 0.0001 ? '< 0.01%' : percent(impact) }}</dd></div>
-        <div><dt>{{ exact === 'in' ? 'Minimum received' : 'Maximum paid' }}</dt><dd class="mono">{{ limitText }}</dd></div>
+    <dl v-if="shown" class="st-facts" aria-live="polite">
+      <div><dt>Rate</dt><dd><button type="button" class="st-link" title="Show the other way round" @click="rateFlip = !rateFlip">{{ rate }}</button></dd></div>
+      <template v-if="!shown.wrap">
+        <div><dt>Price impact</dt><dd :class="{ none: !route, warn: impact > 0.03, bad: impact > 0.1 }" data-test="impact">{{ !route ? '—' : impact < 0.0001 ? '< 0.01%' : percent(impact) }}</dd></div>
+        <div><dt>{{ exact === 'in' ? 'Minimum received' : 'Maximum paid' }}</dt><dd :class="{ none: !limitText }">{{ limitText || '—' }}</dd></div>
         <div><dt>Pool fee</dt><dd>{{ percent(0.003 * hops) }} <small>{{ dex.info && dex.info.protocolFee === 'on' ? `${lpFee()} to liquidity providers, 0.05% to the Treasury${hops > 1 ? ', per pool' : ''}` : 'to liquidity providers' }}</small></dd></div>
         <div><dt>Route</dt><dd data-test="route">{{ routeText }}</dd></div>
-        <div><dt>Slippage tolerance</dt><dd><button type="button" class="st-link plain" data-test="slippage" @click="slipOpen = !slipOpen">{{ prefs.slippageBps / 100 }}%</button></dd></div>
+        <div><dt>Slippage tolerance</dt><dd><button type="button" class="st-link" data-test="slippage" @click="slipOpen = !slipOpen">{{ prefs.slippageBps / 100 }}%</button></dd></div>
       </template>
       <div v-else><dt>Route</dt><dd>{{ routeText }}</dd></div>
     </dl>
+    <p v-else-if="toT && poolSide(fromT) !== poolSide(toT)" class="st-note">No pool connects these two tokens yet. <RouterLink class="dx-link" to="/liquidity">Add liquidity</RouterLink> for them and they can be swapped.</p>
     <p v-for="t in unlisted" :key="t.address" class="st-warn" data-test="unlisted"><b>{{ t.symbol }} is not on the OysBio list.</b> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
     <div v-if="slipOpen" class="st-slip">
       <span>Slippage tolerance: the swap stops if the price moves more than this before it is mined.</span>
       <div>
-        <button v-for="b in slipOptions" :key="b" type="button" class="btn sm" :class="{ primary: prefs.slippageBps === b }" @click="setSlippage(b)">{{ b / 100 }}%</button>
+        <button v-for="b in slipOptions" :key="b" type="button" class="btn" :class="{ primary: prefs.slippageBps === b }" @click="setSlippage(b)">{{ b / 100 }}%</button>
         <input v-model="slipText" class="st-slip-in" type="text" inputmode="decimal" placeholder="Custom %" aria-label="Custom slippage in percent" @change="customSlip">
       </div>
       <span v-if="prefs.slippageBps > 500" class="st-slip-warn" data-test="slip-warn">Above 5%: another trader can push the price against you by up to {{ prefs.slippageBps / 100 }}% and your swap still goes through.</span>
     </div>
 
-    <button class="btn primary st-go" type="button" :disabled="!!busy || !action.ok" data-test="swap-go" @click="go">{{ busy || action.label }}</button>
-    <p v-if="msg" class="st-msg" data-test="swap-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
+    <div class="st-end">
+      <button class="btn primary st-go" type="button" :disabled="!!busy || !action.ok" data-test="swap-go" @click="go">{{ busy || action.label }}</button>
+      <p v-if="msg" class="st-msg" data-test="swap-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
+    </div>
 
     <TokenPicker v-if="picking" :exclude="picking === 'from' ? toT : fromT" @pick="pick" @close="picking = ''" />
   </div>
 </template>
-
-<style scoped>
-.st { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-.st-side { display: grid; grid-template-columns: 1fr 1fr; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 12px; padding: 3px; background: var(--surface-2); }
-.st-side button { height: 38px; border: 0; border-radius: 9px; background: none; color: var(--text-2); font: 600 14px var(--font); cursor: pointer; }
-.st-side button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
-.st-side button.on:not(.sell) { color: var(--ok); }
-.st-side button.on.sell { color: var(--bad); }
-.st-leg { padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg); }
-.st-leg:focus-within { border-color: var(--border-strong); }
-.st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12.5px; color: var(--text-3); font-weight: 600; }
-.st-bal { display: inline-flex; gap: 6px; align-items: baseline; font-weight: 500; }
-.st-bal b { color: var(--text-2); font-weight: 500; }
-.st-in { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.st-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--text); font: 600 34px/1.15 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.st-in input::placeholder { color: var(--text-3); opacity: .5; }
-.st-tok { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 42px; padding: 0 12px 0 8px; border-radius: 21px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.st-tok b { font: 600 15px var(--font); }
-.st-tok:hover { border-color: var(--border-strong); }
-.st-tok.fixed { cursor: default; }
-.st-tok.empty { padding-left: 14px; }
-.st-mid { display: grid; place-items: center; height: 10px; position: relative; z-index: 1; }
-.st-flip { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; border: 4px solid var(--surface); background: var(--surface-2); color: var(--text-2); cursor: pointer; }
-.st-flip:hover { color: var(--text); background: var(--border); }
-.st-facts { margin: 16px 2px 0; display: grid; gap: 8px; font-size: 13px; }
-.st-facts div { display: flex; justify-content: space-between; gap: 16px; }
-.st-facts dt { color: var(--text-3); }
-.st-facts dd { margin: 0; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
-.st-facts dd small { color: var(--text-3); }
-.st-facts dd.warn { color: var(--warn); }
-.st-facts dd.bad { color: var(--bad); font-weight: 600; }
-.st-link { border: 0; background: none; padding: 0; color: var(--brand); font: 600 12.5px var(--font); cursor: pointer; }
-.st-link.plain { color: var(--text); font-weight: 500; font-size: 13px; text-decoration: underline dotted; text-underline-offset: 3px; }
-.st-slip { display: grid; gap: 10px; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); font-size: 12.5px; color: var(--text-2); }
-.st-slip div { display: flex; gap: 8px; flex-wrap: wrap; }
-.st-slip-warn { color: var(--warn); font-weight: 600; }
-.st-slip-in { width: 96px; height: 30px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 12.5px var(--font); }
-.st-warn { margin: 12px 2px 0; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
-.st-warn b { color: var(--warn); }
-.st-warn a { color: var(--brand); }
-.st-go { width: 100%; height: 52px; margin-top: 18px; border-radius: 14px; font-size: 15px; justify-content: center; }
-.st-go[disabled] { cursor: not-allowed; }
-.st-msg { margin: 12px 2px 0; font-size: 13px; color: var(--text-2); }
-.st-msg a { color: var(--brand); font-weight: 600; }
-@media (max-width: 520px) {
-  .st-leg { padding: 14px 14px 16px; }
-  .st-in input { font-size: 28px; }
-}
-</style>

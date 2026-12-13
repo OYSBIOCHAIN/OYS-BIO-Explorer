@@ -10,7 +10,7 @@ const href = computed(() => (testnet.value ? `${testnet.value.path}/${props.page
 </script>
 
 <template>
-  <section class="dc" data-test="dex-closed">
+<section class="card dc" data-test="dex-closed">
     <h2>{{ what }} is not open on this network yet.</h2>
     <p>{{ reason || 'Its contracts come to the mainnet after an independent security audit. Until then it runs on the testnet, with test coins that have no value.' }}</p>
     <a v-if="href" class="btn primary" :href="href">Open it on the testnet</a>
@@ -18,8 +18,8 @@ const href = computed(() => (testnet.value ? `${testnet.value.path}/${props.page
 </template>
 
 <style scoped>
-.dc { display: grid; gap: 12px; justify-items: start; max-width: 640px; padding: 40px 0 56px; border-top: 1px solid var(--border-strong); }
-.dc h2 { margin: 0; font: 600 28px/1.15 var(--display); letter-spacing: -0.03em; }
-.dc p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.6; }
-.dc .btn { margin-top: 8px; }
+.dc { display: grid; gap: 12px; justify-items: center; padding: 64px 30px 68px; text-align: center; }
+.dc h2 { margin: 0; max-width: 20ch; font: 500 clamp(26px, 3vw, 34px)/1.14 var(--display); letter-spacing: -.04em; text-wrap: balance; }
+.dc p { margin: 0; max-width: 56ch; color: var(--t2); font-size: 15px; line-height: 1.6; text-wrap: pretty; }
+.dc .btn { height: 50px; margin-top: 12px; padding: 0 26px; border-radius: 999px; }
 </style>

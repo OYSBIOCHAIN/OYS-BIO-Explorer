@@ -107,9 +107,10 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
 
 <template>
   <div>
-    <PageHead :crumbs="['Token approvals']" title="Token approvals" sub="What an address lets contracts spend on its behalf, and a Revoke button for each. Check any address; only its owner can revoke." />
-    <div class="wrap rv-wrap">
-      <section class="card rv-top">
+    <PageHead :crumbs="['Token approvals']" title="Token approvals." quiet="See them, take them back."
+      sub="What an address lets contracts spend on its behalf, and a Revoke button for each. Check any address; only its owner can revoke." />
+    <div class="wrap rv-wrap desk">
+      <section class="card rv-top iv">
         <form class="rv-form" @submit.prevent="check">
           <label for="rv-addr">Address</label>
           <div class="rv-input">

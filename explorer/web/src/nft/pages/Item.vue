@@ -1,13 +1,15 @@
 <script setup>
-// One NFT: the picture, what it is (traits with how rare each is, the contract), who holds it, its price and what
-// you can do (buy; or, as its holder, list, change the price, finish a listing or cancel it), its sales and its
-// provenance from the mint, and more from the collection.
+// One NFT: the picture on the wall and the ivory label beside it, which says who holds it, its price and what you can do
+// (buy; or, as its holder, list, change the price, finish a listing or cancel it). Below: what it is (the contract, the
+// traits with how rare each is), its history from the mint, and more from the collection.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import NImg from '../components/NImg.vue';
 import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
+import NMark from '../components/NMark.vue';
 import Icon from '../../components/Icon.vue';
+import { PageHead, Loading } from '../../components/Ui.js';
 import { api } from '../../lib/api.js';
 import { explorerHref } from '../../lib/net.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
@@ -96,8 +98,8 @@ const chart = computed(() => {
   if (s.length < 1) return null;
   const vals = s.map((x) => Number(x.price));
   const hi = Math.max(...vals) || 1;
-  const w = 320;
-  const h = 96;
+  const w = 1100;
+  const h = 120;
   const pts = vals.map((v, i) => [s.length === 1 ? w / 2 : (i / (s.length - 1)) * (w - 16) + 8, h - 10 - (v / hi) * (h - 24)]);
   return { w, h, pts, line: pts.map((p) => p.join(',')).join(' '), hi };
 });
@@ -110,120 +112,119 @@ onBeforeUnmount(() => clearInterval(t));
 </script>
 
 <template>
-  <div class="n-page n-wrap">
-    <p v-if="err && !it" class="n-empty" role="alert">{{ err }} <RouterLink :to="`/collection/${addr}`">Open the collection</RouterLink></p>
+<div>
+    <PageHead v-if="err && !it" title="This NFT is not here" quiet="on this network" :sub="err"><template #after><p class="head-actions"><RouterLink class="btn primary" :to="`/collection/${addr}`">Open the collection</RouterLink></p></template></PageHead>
     <template v-else-if="it">
-      <div class="n-item">
-        <div class="n-frame n-item-frame"><NImg :src="img(addr, id)" :label="`#${id}`" :seed="addr" :alt="title" eager /></div>
-        <div class="n-item-media">
-          <section v-if="traitsShown.length" class="n-panel" aria-labelledby="n-tr-h">
-            <h2 id="n-tr-h">Traits</h2>
-            <ul class="n-traitgrid">
-              <li v-for="t in traitsShown" :key="t.type + t.value">
-                <RouterLink :to="{ path: `/collection/${addr}`, query: { t: `${t.type}:${t.value}` } }">
-                  <small>{{ t.type }}</small><b>{{ t.value }}</b><em v-if="t.count">{{ t.count }} of {{ t.of }} · {{ Math.round((t.count / t.of) * 1000) / 10 }}%</em>
-                </RouterLink>
-              </li>
-            </ul>
-          </section>
-          <section class="n-panel" aria-labelledby="n-det-h">
-            <h2 id="n-det-h">Details</h2>
-            <dl class="n-facts">
-              <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${addr}`)">{{ short(addr, 8, 6) }}</a> <button class="n-icon xs" type="button" aria-label="Copy the contract address" @click="copy(addr)"><Icon name="copy" /></button></dd></div>
-              <div><dt>Token ID</dt><dd class="mono">{{ id }}</dd></div>
-              <div><dt>Standard</dt><dd>ERC-721 · {{ sym === 'tOYS' ? 'OysBio Chain Testnet' : 'OysBio Chain' }}</dd></div>
-              <div v-if="meta && meta.metadataUrl"><dt>Metadata</dt><dd><a :href="meta.metadataUrl" target="_blank" rel="noopener nofollow">Stored off the chain ↗</a></dd></div>
-              <div v-else-if="meta && !meta.error"><dt>Metadata</dt><dd>Stored on the chain</dd></div>
-              <div><dt>Creator royalty</dt><dd>{{ it.royaltyBps ? `${it.royaltyBps / 100}%` : 'None' }}</dd></div>
-            </dl>
-          </section>
-        </div>
-
-        <div class="n-item-main">
-          <RouterLink class="n-item-col" :to="`/collection/${addr}`">
-            <span>{{ it.collection.name }}</span>
-            <span v-if="it.collection.studio" class="n-badge">Studio</span><span v-else-if="it.collection.verified" class="n-badge">Verified</span><span v-else class="n-badge warn">Unverified contract</span>
-          </RouterLink>
-          <h1 class="n-item-title">{{ title }}</h1>
-          <p class="n-item-own">
-            Owned by <RouterLink class="mono" :to="`/account/${it.owner}`">{{ short(it.owner, 6, 4) }}</RouterLink><span v-if="mine" class="n-you"> (you)</span>
-            <span v-if="it.rank" class="n-rank" :title="'From how rare its traits are in this collection'">Rarity #{{ it.rank }} of {{ it.collection.items }}</span>
-          </p>
-          <p v-if="meta && meta.description" class="n-item-desc">{{ meta.description }}</p>
-
-          <section class="n-buybox" data-test="n-buybox">
-            <template v-if="forSale">
-              <span class="n-kicker"><i class="on" />For sale · {{ expiresText(L.expires) }}</span>
-              <p class="n-bigprice"><b class="mono">{{ price(L.price) }}</b> <span>{{ sym }}</span></p>
-              <div v-if="!mine" class="n-buyrow">
-                <button class="n-btn lime lg" type="button" data-test="n-buynow" @click="openBuy">Buy now</button>
-              </div>
-              <div v-else class="n-buyrow">
-                <button class="n-btn ghost" type="button" :disabled="!!step" @click="editing = !editing">Change price</button>
-                <button class="n-btn ghost" type="button" :disabled="!!step" data-test="n-cancel" @click="doCancel">{{ step && !editing ? step : 'Cancel listing' }}</button>
-              </div>
-            </template>
-            <template v-else-if="waiting && mine">
-              <span class="n-kicker"><i />Price set, not active yet</span>
-              <p class="n-bigprice"><b class="mono">{{ price(L.price) }}</b> <span>{{ sym }}</span></p>
-              <p class="n-muted">The market still needs your approval for this one NFT before anyone can buy it.</p>
-              <div class="n-buyrow"><button class="n-btn ink" type="button" :disabled="!!step" data-test="n-finish" @click="doApprove">{{ step || 'Finish listing' }}</button><button class="n-btn ghost" type="button" :disabled="!!step" @click="doCancel">Remove the price</button></div>
-            </template>
-            <template v-else>
-              <span class="n-kicker"><i />Not for sale</span>
-              <p class="n-bigprice muted">{{ it.lastSale ? `Last sale ${price(it.lastSale.price)} ${sym}` : 'Not listed' }}</p>
-              <p v-if="!mine" class="n-muted">The holder has not set a price. Offers are not part of this market yet.</p>
-            </template>
-
-            <form v-if="mine && (!forSale || editing) && !(waiting && !editing)" class="n-listform" data-test="n-listform" @submit.prevent="doList">
-              <label class="n-field big"><input v-model="priceIn" type="text" inputmode="decimal" placeholder="Price" :aria-label="`Price in ${sym}`" data-test="n-price"><em>{{ sym }}</em></label>
-              <label class="n-select"><span>Ends</span><select v-model="days" aria-label="Listing ends"><option :value="0">Never</option><option :value="1">In 1 day</option><option :value="7">In 7 days</option><option :value="30">In 30 days</option></select></label>
-              <button class="n-btn ink" type="submit" :disabled="!!step" data-test="n-list">{{ step || (forSale ? 'Set the new price' : 'List for sale') }}</button>
-              <small v-if="youGet">{{ youGet }}</small>
-              <small v-else>Your wallet asks twice: the price, then the approval of this one NFT. It stays in your wallet until it sells.</small>
-            </form>
-            <p v-if="msg" class="n-ok-msg" data-test="n-msg">{{ msg }} <a v-if="tx" :href="explorerHref(`/tx/${tx}`)" target="_blank" rel="noopener">View the transaction ↗</a></p>
-            <p v-if="fail" class="n-err" role="alert">{{ fail }}</p>
-            <p v-if="!wallet.account" class="n-muted sm">Holding this NFT? <button class="n-link" type="button" @click="connect().catch(() => {})">Connect your wallet</button> to list it.</p>
-          </section>
-
-          <section class="n-panel" aria-labelledby="n-ph-h">
-            <h2 id="n-ph-h">Price history</h2>
-            <p v-if="it.sales.length === 1" class="n-muted">One sale: <b class="mono">{{ price(it.sales[0].price) }}</b> {{ sym }}{{ it.sales[0].ts ? `, ${ago(it.sales[0].ts)}` : '' }}.</p>
-            <svg v-else-if="chart" class="n-chart" :viewBox="`0 0 ${chart.w} ${chart.h}`" role="img" :aria-label="`${it.sales.length} sales, highest ${price(chart.hi)} ${sym}`">
-              <polyline :points="chart.line" fill="none" stroke="currentColor" stroke-width="1.6" />
-              <circle v-for="(p, i) in chart.pts" :key="i" :cx="p[0]" :cy="p[1]" r="3" />
-            </svg>
-            <p v-else class="n-muted">No sales yet.</p>
-          </section>
-
-          <section class="n-panel" aria-labelledby="n-pv-h">
-            <h2 id="n-pv-h">Provenance</h2>
-            <ol class="n-prov" data-test="n-prov">
-              <li v-for="h in it.history" :key="h.tx + h.kind + h.block">
-                <span class="n-ev" :class="h.kind">{{ LABEL[h.kind] }}</span>
-                <span class="n-prov-main">
-                  <template v-if="h.kind === 'sale'"><RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink> → <RouterLink class="mono" :to="`/account/${h.to}`">{{ short(h.to, 6, 4) }}</RouterLink></template>
-                  <template v-else-if="h.kind === 'mint'">to <RouterLink class="mono" :to="`/account/${h.to}`">{{ short(h.to, 6, 4) }}</RouterLink></template>
-                  <template v-else-if="h.kind === 'transfer' || h.kind === 'burn'"><RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink> → <span class="mono">{{ short(h.to, 6, 4) }}</span></template>
-                  <template v-else>by <RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink></template>
-                </span>
-                <span class="n-prov-price"><template v-if="h.price"><b class="mono">{{ price(h.price) }}</b> {{ sym }}</template></span>
-                <a class="n-prov-when" :href="explorerHref(`/tx/${h.tx}`)" :title="`Block ${h.block}`">{{ h.ts ? ago(h.ts) : `block ${h.block}` }} ↗</a>
-              </li>
-            </ol>
-          </section>
-        </div>
+      <div class="wrap page-head n-trail">
+        <div class="crumbs"><RouterLink to="/collections">Collections</RouterLink><span aria-hidden="true">/</span><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><span aria-hidden="true">/</span><span>#{{ id }}</span></div>
       </div>
+      <div class="wrap desk pg-wrap">
+        <div class="pg-deal n-piece">
+          <figure class="card n-wall one"><NImg class="n-frame" :src="img(addr, id)" :label="`#${id}`" :seed="addr" :alt="title" eager /></figure>
+          <div class="pg-col">
+            <article class="card iv pg-act n-label">
+              <header class="n-label-h"><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><NMark :c="it.collection" short /></header>
+              <div class="n-label-t">
+                <h1>{{ title }}</h1>
+                <p>Owned by <RouterLink class="mono" :to="`/account/${it.owner}`">{{ short(it.owner, 6, 4) }}</RouterLink><b v-if="mine" class="n-you">(you)</b></p>
+              </div>
+              <p v-if="meta && meta.description" class="n-item-desc">{{ meta.description }}</p>
 
-      <section v-if="it.more.length" class="n-sec" aria-labelledby="n-more-h">
-        <header class="n-sec-head"><h2 id="n-more-h">More from {{ it.collection.name }}</h2><RouterLink class="n-more" :to="`/collection/${addr}`">View collection <Icon name="arrowRight" /></RouterLink></header>
-        <div class="n-grid six">
-          <NCard v-for="m in it.more.slice(0, 6)" :key="m" :item="{ tokenId: m }" :collection="addr" :col-name="it.collection.name" :coin="sym" />
+              <section class="n-buybox" data-test="n-buybox">
+                <template v-if="forSale">
+                  <span class="n-state on">For sale<small>{{ expiresText(L.expires) }}</small></span>
+                  <p class="n-bigprice"><b>{{ price(L.price) }}</b> {{ sym }}</p>
+                  <button v-if="!mine" class="btn primary pg-cta" type="button" data-test="n-buynow" @click="openBuy">Buy now</button>
+                  <div v-else class="n-pair">
+                    <button class="btn" type="button" :disabled="!!step" :aria-expanded="editing" @click="editing = !editing">Change price</button>
+                    <button class="btn" type="button" :disabled="!!step" data-test="n-cancel" @click="doCancel">{{ step && !editing ? step : 'Cancel listing' }}</button>
+                  </div>
+                </template>
+                <template v-else-if="waiting && mine">
+                  <span class="n-state">Price set, not active yet</span>
+                  <p class="n-bigprice"><b>{{ price(L.price) }}</b> {{ sym }}</p>
+                  <p class="pg-small">The market still needs your approval for this one NFT before anyone can buy it.</p>
+                  <button class="btn primary pg-cta" type="button" :disabled="!!step" data-test="n-finish" @click="doApprove">{{ step || 'Finish listing' }}</button>
+                  <button class="btn" type="button" :disabled="!!step" @click="doCancel">Remove the price</button>
+                </template>
+                <template v-else>
+                  <span class="n-state">Not for sale</span>
+                  <p v-if="it.lastSale" class="n-bigprice last"><small>Last sold for</small><b>{{ price(it.lastSale.price) }}</b> {{ sym }}</p>
+                  <p v-if="!mine" class="pg-small">The holder has not set a price. Offers are not part of this market yet.</p>
+                </template>
+
+                <form v-if="mine && (!forSale || editing) && !(waiting && !editing)" class="n-listform" data-test="n-listform" @submit.prevent="doList">
+                  <label class="n-price"><input v-model="priceIn" type="text" inputmode="decimal" placeholder="Your price" :aria-label="`Price in ${sym}`" data-test="n-price"><em>{{ sym }}</em></label>
+                  <div class="n-ends" role="radiogroup" aria-label="Listing ends">
+                    <span>Ends</span>
+                    <label v-for="[d, l] in [[0, 'Never'], [1, '1 day'], [7, '7 days'], [30, '30 days']]" :key="d" :class="{ on: days === d }"><input v-model="days" type="radio" name="n-ends" :value="d">{{ l }}</label>
+                  </div>
+                  <p class="pg-small">{{ youGet || 'Your wallet asks twice: the price, then the approval of this one NFT. It stays in your wallet until it sells.' }}</p>
+                  <button class="btn primary pg-cta" type="submit" :disabled="!!step" data-test="n-list">{{ step || (forSale ? 'Set the new price' : 'List for sale') }}</button>
+                </form>
+                <p v-if="msg" class="n-ok-msg" data-test="n-msg">{{ msg }} <a v-if="tx" :href="explorerHref(`/tx/${tx}`)" target="_blank" rel="noopener">View the transaction ↗</a></p>
+                <p v-if="fail" class="n-err" role="alert">{{ fail }}</p>
+                <p v-if="!wallet.account" class="pg-small">Is this NFT yours?<button class="pg-link" type="button" @click="connect().catch(() => {})">Connect your wallet</button> to list it.</p>
+              </section>
+            </article>
+            <section class="card pg-win n-fill" aria-labelledby="n-det-h">
+              <header class="card-h"><h2 id="n-det-h">Details</h2></header>
+              <dl class="pg-rows n-in">
+                <div v-if="it.rank"><dt>Rarity</dt><dd title="From how rare its traits are in this collection">Rank {{ it.rank }} of {{ it.collection.items }}</dd></div>
+                <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${addr}`)">{{ short(addr, 8, 6) }}</a> <button class="copy" type="button" aria-label="Copy the contract address" @click="copy(addr)"><Icon name="copy" /></button></dd></div>
+                <div><dt>Token ID</dt><dd class="mono">{{ id }}</dd></div>
+                <div><dt>Standard</dt><dd>ERC-721 on {{ sym === 'tOYS' ? 'OysBio Chain Testnet' : 'OysBio Chain' }}</dd></div>
+                <div v-if="meta && meta.metadataUrl"><dt>Metadata</dt><dd><a :href="meta.metadataUrl" target="_blank" rel="noopener nofollow">Stored off the chain ↗</a></dd></div>
+                <div v-else-if="meta && !meta.error"><dt>Metadata</dt><dd>Stored on the chain</dd></div>
+                <div><dt>Creator royalty</dt><dd>{{ it.royaltyBps ? `${it.royaltyBps / 100}%` : 'None' }}</dd></div>
+              </dl>
+            </section>
+          </div>
         </div>
-      </section>
+
+        <div :class="{ 'pg-deal': traitsShown.length }">
+        <section class="card pg-win" aria-labelledby="n-pv-h">
+          <header class="card-h"><h2 id="n-pv-h">History</h2><span v-if="it.sales.length" class="tag-r">{{ it.sales.length }} {{ it.sales.length === 1 ? 'sale' : 'sales' }}</span></header>
+          <svg v-if="chart && it.sales.length > 1" class="n-chart" :viewBox="`0 0 ${chart.w} ${chart.h}`" role="img" :aria-label="`${it.sales.length} sales, highest ${price(chart.hi)} ${sym}`">
+            <polyline :points="chart.line" fill="none" stroke="currentColor" stroke-width="1.6" />
+            <circle v-for="(p, i) in chart.pts" :key="i" :cx="p[0]" :cy="p[1]" r="3" />
+          </svg>
+          <ol class="n-prov" data-test="n-prov">
+            <li v-for="h in it.history" :key="h.tx + h.kind + h.block">
+              <span class="n-ev" :class="h.kind">{{ LABEL[h.kind] }}</span>
+              <span class="n-prov-main">
+                <template v-if="h.kind === 'sale'"><RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink> to <RouterLink class="mono" :to="`/account/${h.to}`">{{ short(h.to, 6, 4) }}</RouterLink></template>
+                <template v-else-if="h.kind === 'mint'">to <RouterLink class="mono" :to="`/account/${h.to}`">{{ short(h.to, 6, 4) }}</RouterLink></template>
+                <template v-else-if="h.kind === 'transfer' || h.kind === 'burn'"><RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink> to <span class="mono">{{ short(h.to, 6, 4) }}</span></template>
+                <template v-else>by <RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink></template>
+              </span>
+              <span class="n-prov-price"><template v-if="h.price"><b>{{ price(h.price) }}</b> {{ sym }}</template></span>
+              <a class="n-when" :href="explorerHref(`/tx/${h.tx}`)" :title="`Block ${h.block}`">{{ h.ts ? ago(h.ts) : `block ${h.block}` }} ↗</a>
+            </li>
+          </ol>
+        </section>
+
+        <section v-if="traitsShown.length" class="card pg-win" aria-labelledby="n-tr-h">
+          <header class="card-h"><h2 id="n-tr-h">Traits</h2><span v-if="traitsShown.some((t) => t.count)" class="tag-r">Share of the collection</span></header>
+          <ul class="n-traitgrid">
+            <li v-for="t in traitsShown" :key="t.type + t.value">
+              <RouterLink :to="{ path: `/collection/${addr}`, query: { t: `${t.type}:${t.value}` } }">
+                <small>{{ t.type }}</small><b>{{ t.value }}</b><em v-if="t.count">{{ Math.round((t.count / t.of) * 1000) / 10 }}% <i>{{ t.count }} of {{ t.of }}</i></em>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
+        </div>
+
+        <section v-if="it.more.length" class="card pg-win" aria-labelledby="n-more-h">
+          <header class="card-h"><h2 id="n-more-h">More from this collection</h2><RouterLink class="n-go" :to="`/collection/${addr}`">View collection</RouterLink></header>
+          <div class="n-grid six n-pad">
+            <NCard v-for="m in it.more.slice(0, 6)" :key="m" :item="{ tokenId: m }" :collection="addr" :col-name="it.collection.name" :coin="sym" />
+          </div>
+        </section>
+      </div>
       <NBuy v-if="buying" :item="buying" :market="it.market" :coin="sym" :fee-bps="it.feeBps" :col-name="it.collection.name" @close="buying = null" @done="bought" />
     </template>
-    <div v-else class="n-skel-head" aria-busy="true" />
+    <Loading v-else />
   </div>
 </template>

@@ -14,9 +14,9 @@ const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route
   <ErrorState v-if="error" :message="error" />
   <Loading v-else-if="!d" />
   <div v-else>
-    <PageHead :crumbs="['Top accounts']" :title="`Top accounts by ${sym()} balance`"
+    <PageHead :crumbs="['Top accounts']" title="Top accounts" :quiet="`by ${sym()} balance.`"
       :sub="`${group(d.total)} accounts hold ${sym()}. Shares are of the fixed ${group(store.stats ? store.stats.network.totalSupply : 1e9)} ${sym()} supply.`" />
-    <div class="wrap">
+    <div class="wrap desk">
       <section class="card">
         <div class="table-wrap">
           <table>

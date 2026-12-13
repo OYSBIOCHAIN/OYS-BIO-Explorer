@@ -53,7 +53,7 @@ const tabItems = computed(() => {
   <div v-else>
     <div class="wrap page-head">
       <div class="crumbs"><RouterLink to="/">Home</RouterLink><span aria-hidden="true">/</span>{{ kind }}</div>
-      <div style="display:flex;gap:16px;align-items:center;min-width:0">
+      <div class="id-head">
         <span class="av lg" aria-hidden="true" :style="avatarStyle(a.address)" />
         <div style="min-width:0">
           <h1>
@@ -63,15 +63,15 @@ const tabItems = computed(() => {
             <span v-if="a.isValidator" class="badge b-ok">Validator</span>
             <MatchBadge v-if="a.verified" :match="a.verified.match" />
           </h1>
-          <div class="idline" style="margin-top:6px"><span class="mono">{{ a.address }}</span><CopyBtn :text="a.address" label="Copy address" /></div>
+          <div class="idline"><span class="mono">{{ a.address }}</span><CopyBtn :text="a.address" label="Copy address" /></div>
         </div>
       </div>
     </div>
-    <div class="wrap">
+    <div class="wrap desk">
       <div class="ov">
         <section class="card"><div class="card-b">
           <h3>Overview</h3>
-          <div class="row"><span>{{ sym() }} balance</span><div class="big"><CoinMark :size="22" /> {{ units(a.balance, 18, 6) }} <small>{{ sym() }}</small></div></div>
+          <div class="row"><span><i class="sy">{{ sym() }}</i> balance</span><div class="big"><CoinMark :size="22" /> {{ units(a.balance, 18, 6) }} <small>{{ sym() }}</small></div></div>
           <div class="row"><span>Share of total supply</span><div>{{ a.shareOfSupply.toFixed(4) }}% <Meter :value="a.shareOfSupply" style="margin-left:8px" /></div></div>
         </div></section>
         <section class="card"><div class="card-b">

@@ -1,6 +1,7 @@
 import { h } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import Icon from './Icon.vue';
+import SearchBox from './SearchBox.vue';
 import { group } from '../lib/format.js';
 
 export const EmptyState = (props) =>
@@ -16,11 +17,11 @@ export const PageHead = (props, { slots }) =>
         typeof c === 'string' ? h('span', c) : h(RouterLink, { to: c.to }, () => c.label),
       ]),
     ]),
-    slots.default ? slots.default() : h('h1', props.title),
+    slots.default ? slots.default() : h('h1', props.quiet ? [props.title + ' ', h('em', props.quiet)] : props.title),
     props.sub ? h('p', props.sub) : null,
     slots.after ? slots.after() : null,
   ]);
-PageHead.props = ['crumbs', 'title', 'sub'];
+PageHead.props = ['crumbs', 'title', 'quiet', 'sub'];
 
 export const Kv = (props, { slots }) => [
   h('dt', [h(Icon, { name: props.icon || 'info' }), props.label, slots.label ? slots.label() : null]),
@@ -72,14 +73,23 @@ Meter.props = ['value', 'width'];
 export const Loading = () =>
   h('div', { class: 'wrap loading' }, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })]);
 
-export const ErrorState = (props) =>
-  h('div', [
-    h('div', { class: 'wrap page-head' }, [h('div', { class: 'crumbs' }, [h(RouterLink, { to: '/' }, () => 'Home'), h('span', '/'), 'Error']), h('h1', 'Nothing to show')]),
-    h('div', { class: 'wrap' }, [
-      h('div', { class: 'notice err' }, [
-        h('b', props.message),
-        h('p', { style: 'margin:6px 0 0' }, ['Check the address, hash or block number and search again, or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.']),
+// On the explorer the visitor gets the search again, in the same ivory bar as on the home page.
+export const ErrorState = (props) => {
+  if (document.documentElement.classList.contains('night') && document.documentElement.dataset.site !== 'tool')
+    return h('div', [
+      h('div', { class: 'wrap page-head' }, [
+        h('div', { class: 'crumbs' }, [h(RouterLink, { to: '/' }, () => 'Home'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', props.title ? 'Not found' : 'Error')]),
+        h('h1', props.title || 'Nothing to show'),
+        h('p', { class: 'err-msg', role: 'alert' }, [props.title ? '' : props.message + ' ', 'Check the address, hash or block number and search again, or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.']),
       ]),
+      h('div', { class: 'wrap desk desk-search' }, [h('div', { class: 'iv hx-search' }, [h(SearchBox, { id: 'err-q', hint: 'Address, ENS name, transaction hash, block or token', short: 'Address, tx hash or block' })])]),
+    ]);
+  // On the app, the exchange and the market: inside the page's own desk, what went wrong and a way on.
+  return h('div', { class: 'wrap tool-err' }, [
+    h('div', { class: 'notice err', role: 'alert' }, [
+      h('b', props.title || props.message),
+      h('p', { style: 'margin:6px 0 0' }, [h('a', { href: location.href, onClick: (e) => { e.preventDefault(); location.reload(); } }, 'Load this page again'), ' or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.']),
     ]),
   ]);
-ErrorState.props = ['message'];
+};
+ErrorState.props = ['message', 'title'];

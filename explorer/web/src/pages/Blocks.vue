@@ -23,7 +23,7 @@ const burnt = (b) => (feeVaultAt(b.number) ? '0' : (BigInt(b.baseFee || 0) * Big
   <Loading v-else-if="!d" />
   <div v-else>
     <PageHead :crumbs="['Blocks']" title="Blocks" :sub="`Block ${group(d.head)} is the latest. Each block is sealed by a validator about every ${store.stats ? store.stats.network.blockPeriod : 3} seconds.`" />
-    <div class="wrap">
+    <div class="wrap desk">
       <section class="card">
         <div class="table-wrap">
           <table>

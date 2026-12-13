@@ -3,5 +3,5 @@ import { ErrorState } from '../components/Ui.js';
 </script>
 
 <template>
-  <ErrorState message="This page does not exist." />
+  <ErrorState title="This page does not exist" message="This page does not exist." />
 </template>

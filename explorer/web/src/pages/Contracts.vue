@@ -22,7 +22,7 @@ const { data: d, error } = useLoad((route) => api('/contracts?page=' + page(rout
         <div class="head-actions"><RouterLink class="btn primary" to="/verify"><Icon name="badgeCheck" />Verify and publish source code</RouterLink></div>
       </template>
     </PageHead>
-    <div class="wrap">
+    <div class="wrap desk">
       <section class="card">
         <div v-if="d.contracts.length" class="table-wrap">
           <table>

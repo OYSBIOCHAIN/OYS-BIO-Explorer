@@ -409,110 +409,105 @@ onBeforeUnmount(() => clearInterval(timer));
 
 <template>
   <div>
-    <PageHead :crumbs="safeAddr ? [{ to: '/multisig', label: 'Multisig' }, short(safeAddr, 8, 6)] : ['Multisig']" title="Multisig"
+    <PageHead :crumbs="safeAddr ? [{ to: '/multisig', label: 'Multisig' }, short(safeAddr, 8, 6)] : ['Multisig']" title="Multisig." quiet="One wallet, several signers."
       :sub="`Wallets on ${chainName()} that need several people to approve each transaction (Safe ${info ? info.version : '1.4.1'}). Approvals are signatures in each owner's wallet; nothing moves until enough owners have signed.`" />
-    <div class="wrap">
+    <div class="wrap desk pg-wrap">
       <ErrorState v-if="infoError" :message="infoError" />
       <Loading v-else-if="!info" />
-      <div v-else-if="!info.available" class="card"><div class="card-b mg-na">
-        <Icon name="shield" />
-        <div>
-          <h3>Multisig is not available on {{ chainName() }} yet</h3>
-          <p>No Safe contracts are registered for this network.</p>
-        </div>
-      </div></div>
+      <section v-else-if="!info.available" class="card pg-na">
+        <div><h3>Multisig is not available on {{ chainName() }} yet</h3><p>No Safe contracts are registered for this network.</p></div>
+      </section>
 
-      <div v-else class="mg-grid">
-        <div class="mg-main">
-          <section class="card"><div class="card-b mg-row">
-            <template v-if="!wallet.account || !chainOk">
-              <button v-if="hasWallet()" class="btn primary" type="button" @click="doConnect"><Icon name="wallet" />Connect wallet</button>
-              <span v-else class="faint">No browser wallet found. Install MetaMask (or another EVM wallet), then reload this page.</span>
-              <span class="faint">Owners connect the wallet that holds their owner key.</span>
-            </template>
-            <template v-else>
-              <span>Connected <Addr :address="me" /></span>
-              <span v-if="mySafes && mySafes.length" class="faint">Owner of {{ mySafes.length }} Safe{{ mySafes.length > 1 ? 's' : '' }}</span>
-            </template>
-            <label class="mg-open">
-              <input v-model="openInput" class="mono" placeholder="Open a Safe: 0x…" spellcheck="false" autocomplete="off" @keydown.enter.prevent="openSafe">
-              <button class="btn" type="button" @click="openSafe">Open</button>
-            </label>
-          </div></section>
-
-          <template v-if="!safeAddr">
-            <section v-if="mySafes && mySafes.length" class="card">
-              <div class="card-h"><h2>Your Safes</h2></div>
-              <div class="table-wrap"><table>
-                <thead><tr><th>Safe</th><th>Owners</th><th>Threshold</th><th>Created in block</th></tr></thead>
-                <tbody>
-                  <tr v-for="s in mySafes" :key="s.address">
-                    <td><RouterLink class="mono" :to="`/multisig/${s.address}`">{{ s.address }}</RouterLink></td>
-                    <td>{{ s.owners }}</td><td>{{ s.threshold }} of {{ s.owners }}</td>
-                    <td><RouterLink :to="`/block/${s.created}`">{{ s.created }}</RouterLink></td>
-                  </tr>
-                </tbody>
-              </table></div>
-            </section>
-
-            <section class="card mg-create"><div class="card-b stack-sm">
-              <h2>Create a Safe</h2>
-              <label class="field">
-                <span class="field-row">Owners <small class="faint">one address per line</small>
-                  <button v-if="me" class="btn sm" type="button" @click="addMe"><Icon name="user" />Add my address</button></span>
-                <textarea v-model="ownersText" rows="5" spellcheck="false" placeholder="0x1111…1111&#10;0x2222…2222&#10;0x3333…3333" />
-              </label>
-              <label class="field mg-th">
-                <span>Signatures needed (threshold)</span>
-                <select v-model.number="threshold">
-                  <option v-for="n in Math.max(1, ownerCheck.owners.length)" :key="n" :value="n">{{ n }} of {{ Math.max(1, ownerCheck.owners.length) }}</option>
-                </select>
-              </label>
-              <ul v-if="ownersText.trim() && ownerCheck.errors.length" class="mg-errs"><li v-for="e in ownerCheck.errors" :key="e" class="t-bad">{{ e }}</li></ul>
-              <p v-if="predicted" class="mg-p">The Safe will be created at <b class="mono">{{ predicted }}</b>. Anyone may pay for the creation; only the owners above control it.</p>
-              <p class="mg-p faint">Use 2 of 3 or 3 of 5 for funds that matter, with each owner key in a different person's own wallet, on their own device. A threshold of 1 is a shared wallet, not a multisig.</p>
-              <div class="mg-row">
-                <button class="btn primary" type="button" :disabled="creating || !!ownerCheck.errors.length || !hasWallet()" @click="createSafe">
-                  <Icon name="shield" />{{ creating ? 'Creating…' : 'Create Safe' }}</button>
+      <template v-else>
+        <!-- no Safe open: yours and the one you can open on the left, a new one on the right -->
+        <div v-if="!safeAddr" class="pg-deal">
+          <div class="pg-col">
+            <section class="card pg-win mg-mine" aria-label="Your Safes">
+              <div class="card-h"><h2>Your Safes</h2><span v-if="me && chainOk" class="tag-r mg-me">{{ short(me, 6, 4) }}</span></div>
+              <div v-if="!wallet.account || !chainOk" class="pg-empty">
+                <b>Connect the wallet that holds your owner key</b>The Safes it can sign for show here.
+                <button v-if="hasWallet()" class="btn primary mg-connect" type="button" @click="doConnect">Connect wallet</button>
+                <p v-else class="pg-small">No browser wallet found. Install MetaMask (or another EVM wallet), then reload this page.</p>
               </div>
-            </div></section>
-          </template>
+              <p v-else-if="!mySafes || !mySafes.length" class="pg-empty"><b>{{ mySafes ? 'No Safe yet' : 'Reading your Safes…' }}</b>{{ mySafes ? 'This address is not an owner of any Safe here. Create one, or open one by its address.' : '' }}</p>
+              <ul v-else class="mg-safes">
+                <li v-for="x in mySafes" :key="x.address"><RouterLink :to="`/multisig/${x.address}`">
+                  <span class="mono">{{ short(x.address, 12, 10) }}</span><b>{{ x.threshold }} of {{ x.owners }}</b><small>since block {{ x.created }}</small><Icon name="arrowRight" /></RouterLink></li>
+              </ul>
+            </section>
+            <section class="card" aria-label="Open a Safe">
+              <div class="card-h"><h2>Open a Safe by its address</h2></div>
+              <form class="mg-open" @submit.prevent="openSafe">
+                <div class="field"><input v-model="openInput" class="mono" placeholder="0x…" aria-label="Safe address" spellcheck="false" autocomplete="off"></div>
+                <button class="btn" type="submit">Open</button>
+              </form>
+            </section>
+          </div>
 
+          <section class="card iv pg-act mg-create" aria-label="Create a Safe">
+            <h2>Create a Safe</h2>
+            <label class="field">
+              <span class="field-row"><span>Owners, one address per line</span><button v-if="me" class="btn sm" type="button" @click="addMe">Add my address</button></span>
+              <textarea v-model="ownersText" rows="5" spellcheck="false" placeholder="0x1111…1111&#10;0x2222…2222&#10;0x3333…3333" />
+            </label>
+            <label class="field">
+              <span>Signatures needed</span>
+              <select v-model.number="threshold">
+                <option v-for="n in Math.max(1, ownerCheck.owners.length)" :key="n" :value="n">{{ n }} of {{ Math.max(1, ownerCheck.owners.length) }}</option>
+              </select>
+            </label>
+            <ul v-if="ownersText.trim() && ownerCheck.errors.length" class="mg-errs"><li v-for="e in ownerCheck.errors" :key="e" class="t-bad">{{ e }}</li></ul>
+            <p v-if="predicted" class="pg-small">The Safe will be created at <b class="mono mg-at">{{ predicted }}</b>. Anyone may pay for the creation; only the owners above control it.</p>
+            <p class="pg-small">Use 2 of 3 or 3 of 5 for funds that matter, with each owner key in a different person's own wallet, on their own device. A threshold of 1 is a shared wallet, not a multisig.</p>
+            <div class="pg-do">
+              <button class="btn primary pg-cta" type="button" :disabled="creating || !!ownerCheck.errors.length || !hasWallet()" @click="createSafe">{{ creating ? 'Creating…' : 'Create Safe' }}</button>
+            </div>
+          </section>
+        </div>
+
+        <template v-else>
+          <ErrorState v-if="safeError" :message="safeError" />
+          <Loading v-else-if="!safe" />
+          <section v-else-if="!safe.isSafe" class="card pg-na"><div><h3>Not an OysBio Safe</h3><p>{{ safe.reason }}</p><RouterLink class="btn" to="/multisig">Back to your Safes</RouterLink></div></section>
           <template v-else>
-            <ErrorState v-if="safeError" :message="safeError" />
-            <Loading v-else-if="!safe" />
-            <div v-else-if="!safe.isSafe" class="card"><div class="card-b mg-na"><Icon name="info" /><div><h3>Not an OysBio Safe</h3><p>{{ safe.reason }}</p></div></div></div>
-            <template v-else>
-              <section class="card"><div class="card-b">
-                <div class="mg-head">
-                  <div>
-                    <div class="mg-label">Safe</div>
+            <div class="pg-deal">
+              <div class="pg-col">
+                <section class="card pg-win mg-this" aria-label="This Safe">
+                  <div class="card-h"><h2>Safe {{ safe.version }}</h2><RouterLink class="tag-r" :to="`/address/${safe.address}`">All transactions</RouterLink></div>
+                  <div class="mg-head">
+                    <span>Balance</span>
+                    <b>{{ fmt(safe.balance) }} <i>{{ symbol }}</i></b>
                     <div class="mg-addr mono">{{ safe.address }} <CopyBtn :text="safe.address" label="Copy Safe address" /></div>
                   </div>
-                  <div class="mg-bal"><div class="mg-label">Balance</div><b><CoinMark /> {{ fmt(safe.balance) }} {{ symbol }}</b></div>
-                </div>
-                <dl class="mg-facts">
-                  <div><dt>Threshold</dt><dd><b>{{ safe.threshold }} of {{ safe.owners.length }}</b> owners must sign</dd></div>
-                  <div><dt>Nonce</dt><dd>{{ safe.nonce }} <span class="faint">(transactions executed)</span></dd></div>
-                  <div><dt>Version</dt><dd>Safe {{ safe.version }}</dd></div>
-                  <div v-if="safe.created"><dt>Created</dt><dd><RouterLink :to="`/tx/${safe.created.tx}`">block {{ safe.created.block }}</RouterLink></dd></div>
-                </dl>
-                <template v-if="safe.tokens && safe.tokens.length">
-                  <div class="mg-label">Tokens</div>
-                  <ul class="mg-tokens">
-                    <li v-for="t in safe.tokens" :key="t.address"><b>{{ fmt(t.balance, t.decimals ?? 18) }}</b> <RouterLink :to="`/token/${t.address}`">{{ t.symbol || short(t.address, 6, 4) }}</RouterLink></li>
+                  <ul v-if="safe.tokens && safe.tokens.length" class="mg-tokens">
+                    <li v-for="t in safe.tokens" :key="t.address"><RouterLink :to="`/token/${t.address}`">{{ t.symbol || short(t.address, 6, 4) }}</RouterLink><b>{{ fmt(t.balance, t.decimals ?? 18) }}</b></li>
                   </ul>
-                </template>
-                <div class="mg-label">Owners</div>
-                <ul class="mg-owners"><li v-for="o in safe.owners" :key="o"><Addr :address="o" full /><span v-if="o === me" class="pill">you</span></li></ul>
-                <p class="mg-p faint">To fund the Safe, send {{ symbol }} or tokens to its address from any wallet. <RouterLink :to="`/address/${safe.address}`">All transactions of this address</RouterLink></p>
-              </div></section>
+                  <div class="mg-facts">
+                    <div><span>Signatures needed</span><b>{{ safe.threshold }} of {{ safe.owners.length }}</b></div>
+                    <div><span>Executed so far</span><b>{{ safe.nonce }}</b></div>
+                    <div v-if="safe.created"><span>Created</span><b><RouterLink :to="`/tx/${safe.created.tx}`">block {{ safe.created.block }}</RouterLink></b></div>
+                  </div>
+                </section>
+                <section class="card" aria-label="Owners">
+                  <div class="card-h"><h2>Owners</h2><span class="tag-r">{{ safe.owners.length }}</span></div>
+                  <ul class="mg-owners"><li v-for="o in safe.owners" :key="o"><Addr :address="o" /><span v-if="o === me" class="mg-you">you</span></li></ul>
+                  <p class="pg-cap">To fund the Safe, send {{ symbol }} or tokens to its address from any wallet.</p>
+                </section>
+              </div>
 
-              <section class="card"><div class="card-b stack-sm">
+              <section class="card iv pg-act mg-new" aria-label="New transaction">
                 <h2>New transaction</h2>
-                <p v-if="!isOwner" class="mg-p faint">Only an owner can propose and sign. {{ me ? 'The connected wallet is not an owner of this Safe.' : 'Connect an owner wallet.' }}</p>
+                <template v-if="!isOwner">
+                  <p>Only an owner can propose and sign. {{ me ? 'The connected wallet is not an owner of this Safe.' : 'Connect an owner wallet.' }}</p>
+                  <dl class="pg-rows">
+                    <div><dt>Signatures needed</dt><dd>{{ safe.threshold }} of {{ safe.owners.length }}</dd></div>
+                    <div><dt>Next nonce</dt><dd>{{ safe.nonce }}</dd></div>
+                    <div><dt>Waiting</dt><dd>{{ safe.queue.length }}</dd></div>
+                  </dl>
+                  <div v-if="!me && hasWallet()" class="pg-do"><button class="btn primary pg-cta" type="button" @click="doConnect">Connect wallet</button></div>
+                </template>
                 <template v-else>
-                  <div class="seg mg-seg" role="tablist" aria-label="Transaction type">
+                  <div class="pg-chips" role="tablist" aria-label="Transaction type">
                     <button type="button" :class="{ on: kind === 'send' }" @click="kind = 'send'">Send {{ symbol }}</button>
                     <button type="button" :class="{ on: kind === 'token' }" @click="kind = 'token'">Send token</button>
                     <button type="button" :class="{ on: kind === 'owners' }" @click="kind = 'owners'">Owners and threshold</button>
@@ -538,15 +533,15 @@ onBeforeUnmount(() => clearInterval(timer));
                       <label v-if="f.govAction === 'queue-token'" class="field"><span>Token contract</span><input v-model="f.token" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off">
                         <small v-if="f.tokenInfo && f.tokenInfo.error" class="err-text">{{ f.tokenInfo.error }}</small><small v-else-if="f.tokenInfo" class="faint">{{ f.tokenInfo.symbol }}</small></label>
                       <label class="field"><span>{{ f.govAction === 'queue-call' ? 'Contract' : 'Recipient' }}</span><input v-model="f.to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
-                      <label class="field mg-amt"><span>Amount{{ f.govAction === 'queue-call' ? ' (' + symbol + ', optional)' : '' }}</span><input v-model="f.amount" inputmode="decimal" placeholder="e.g. 10" autocomplete="off"></label>
+                      <label class="field"><span>Amount <i v-if="f.govAction === 'queue-call'" class="sy">({{ symbol }}, optional)</i></span><input v-model="f.amount" inputmode="decimal" placeholder="e.g. 10" autocomplete="off"></label>
                       <label v-if="f.govAction === 'queue-call'" class="field"><span>Call data (hex)</span><textarea v-model="f.data" rows="3" class="mono" spellcheck="false" /></label>
                     </template>
                     <label v-if="f.govAction === 'queue-unpause' || f.govAction === 'pause'" class="field"><span>Contract</span>
                       <select v-model="f.target"><option value="" disabled>Pick a contract</option><option v-for="p in (f.govAction === 'pause' ? govRole.guardianOf : gov.pausable)" :key="p.address" :value="p.address">{{ p.name }} ({{ p.paused ? 'paused' : 'active' }})</option></select></label>
-                    <label v-if="f.govAction === 'queue-delay'" class="field mg-amt"><span>New delay (hours)</span><input v-model="f.delayHours" inputmode="numeric" placeholder="48" autocomplete="off"></label>
+                    <label v-if="f.govAction === 'queue-delay'" class="field"><span>New delay (hours)</span><input v-model="f.delayHours" inputmode="numeric" placeholder="48" autocomplete="off"></label>
                     <label v-if="f.govAction === 'cancel'" class="field"><span>Queued operation</span>
                       <select v-model="f.opId"><option value="" disabled>Pick an operation</option><option v-for="o in gov.operations.filter((x) => x.status === 'queued' || x.status === 'ready')" :key="o.id" :value="o.id">{{ o.title || o.calls[0].text }} ({{ o.status }})</option></select></label>
-                    <p class="mg-p faint">{{ f.govAction === 'pause' ? 'Pausing takes effect as soon as this Safe transaction runs. Unpausing later needs a queued proposal (48 hours).' : f.govAction === 'cancel' ? 'A cancelled operation can never run. Queue it again if it was a mistake.' : 'After the owners sign and execute this, the action waits in the timelock in public view; then anyone can run it from the Governance page.' }}</p>
+                    <p class="pg-small">{{ f.govAction === 'pause' ? 'Pausing takes effect as soon as this Safe transaction runs. Unpausing later needs a queued proposal (48 hours).' : f.govAction === 'cancel' ? 'A cancelled operation can never run. Queue it again if it was a mistake.' : 'After the owners sign and execute this, the action waits in the timelock in public view; then anyone can run it from the Governance page.' }}</p>
                   </template>
                   <label v-if="kind === 'token'" class="field"><span>Token contract</span><input v-model="f.token" class="mono" list="mg-tokens" placeholder="0x… or pick a token the Safe holds" spellcheck="false" autocomplete="off">
                     <datalist id="mg-tokens"><option v-for="t in safe.tokens || []" :key="t.address" :value="t.address">{{ t.symbol }}</option></datalist>
@@ -554,36 +549,37 @@ onBeforeUnmount(() => clearInterval(timer));
                     <small v-else-if="f.tokenInfo" class="err-text">{{ f.tokenInfo.error }}</small></label>
                   <template v-if="kind !== 'owners' && kind !== 'governance'">
                     <label class="field"><span>{{ kind === 'custom' ? 'Contract' : 'Recipient' }}</span><input v-model="f.to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
-                    <label class="field mg-amt"><span>Amount ({{ kind === 'token' ? (f.tokenInfo && f.tokenInfo.symbol) || 'token' : symbol }}){{ kind === 'custom' ? ', optional' : '' }}</span><input v-model="f.amount" inputmode="decimal" placeholder="e.g. 10" autocomplete="off"></label>
+                    <label class="field"><span>Amount <i class="sy">({{ kind === 'token' ? (f.tokenInfo && f.tokenInfo.symbol) || 'token' : symbol }})</i>{{ kind === 'custom' ? ', optional' : '' }}</span><input v-model="f.amount" inputmode="decimal" placeholder="e.g. 10" autocomplete="off"></label>
                     <label v-if="kind === 'custom'" class="field"><span>Call data (hex)</span><textarea v-model="f.data" rows="3" class="mono" spellcheck="false" /></label>
                   </template>
                   <template v-else-if="kind === 'owners'">
-                    <label class="field mg-th"><span>Change</span>
+                    <label class="field"><span>Change</span>
                       <select v-model="f.ownerAction"><option value="add">Add an owner</option><option value="remove">Remove an owner</option><option value="replace">Replace an owner</option><option value="threshold">Change the threshold</option></select></label>
                     <label v-if="f.ownerAction === 'add'" class="field"><span>New owner</span><input v-model="f.owner" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
                     <label v-if="f.ownerAction === 'remove' || f.ownerAction === 'replace'" class="field"><span>Owner</span>
                       <select v-model="f.owner"><option value="" disabled>Pick an owner</option><option v-for="o in safe.owners" :key="o" :value="o">{{ o }}</option></select></label>
                     <label v-if="f.ownerAction === 'replace'" class="field"><span>New owner</span><input v-model="f.newOwner" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
-                    <label v-if="f.ownerAction !== 'replace'" class="field mg-th"><span>Threshold afterwards</span>
+                    <label v-if="f.ownerAction !== 'replace'" class="field"><span>Threshold afterwards</span>
                       <select v-model.number="f.newThreshold"><option v-for="n in maxThreshold" :key="n" :value="n">{{ n }} of {{ maxThreshold }}</option></select></label>
                   </template>
-                  <div class="mg-row">
-                    <label class="field mg-nonce"><span>Nonce</span><input v-model="nonce" inputmode="numeric"></label>
-                    <label class="field mg-note"><span>Note for the other owners (optional, public)</span><input v-model="f.note" maxlength="200" autocomplete="off"></label>
+                  <div class="mg-two">
+                    <label class="field"><span>Nonce</span><input v-model="nonce" inputmode="numeric"></label>
+                    <label class="field"><span>Note, public, optional</span><input v-model="f.note" maxlength="200" autocomplete="off" aria-label="Note for the other owners (optional, public)"></label>
                   </div>
-                  <p v-if="draft.error && touched" class="err-text mg-p">{{ draft.error }}</p>
+                  <p v-if="draft.error && touched" class="pg-small t-bad">{{ draft.error }}</p>
                   <div v-else-if="draft.tx" class="mg-preview">
                     <b>{{ draft.text }}</b>
-                    <span class="faint">Nonce {{ draft.tx.nonce }}. Your wallet shows the details to sign: to, value, data and the Safe address. Signing is free and sends nothing.</span>
+                    <span>Nonce {{ draft.tx.nonce }}. Your wallet shows the details to sign: to, value, data and the Safe address. Signing is free and sends nothing.</span>
                     <span v-if="draft.replaces.length" class="t-warn">Another transaction already waits with nonce {{ draft.tx.nonce }}: only one of them can ever be executed.</span>
                   </div>
-                  <div class="mg-row"><button class="btn primary" type="button" :disabled="!!busy || !!draft.error" @click="propose"><Icon name="pen" />{{ busy === 'propose' ? 'Check your wallet…' : 'Sign and propose' }}</button></div>
+                  <div class="pg-do"><button class="btn primary pg-cta" type="button" :disabled="!!busy || !!draft.error" @click="propose">{{ busy === 'propose' ? 'Check your wallet…' : 'Sign and propose' }}</button></div>
                 </template>
-              </div></section>
+              </section>
+            </div>
 
-              <section class="card">
-                <div class="card-h"><h2>Waiting for signatures or execution</h2></div>
-                <div v-if="!safe.queue.length" class="card-b faint">Nothing waiting.</div>
+            <section class="card">
+              <div class="card-h"><h2>Waiting for signatures or execution</h2><span class="tag-r">{{ safe.queue.length }}</span></div>
+              <p v-if="!safe.queue.length" class="pg-empty"><b>Nothing waiting</b>A proposed transaction shows here until enough owners have signed and one of them executes it.</p>
                 <ul v-else class="mg-queue">
                   <li v-for="p in safe.queue" :key="p.safeTxHash" :class="{ ready: p.status === 'ready' }">
                     <div class="mg-q-main">
@@ -600,18 +596,18 @@ onBeforeUnmount(() => clearInterval(timer));
                         <Icon :name="p.signatures.some((s) => s.owner === o) ? 'check' : 'clock'" />{{ short(o, 6, 4) }}{{ o === me ? ' (you)' : '' }}</span>
                     </div>
                     <div class="mg-row">
-                      <button v-if="isOwner && !p.signatures.some((s) => s.owner === me)" class="btn sm" type="button" :disabled="!!busy" @click="signProposal(p)"><Icon name="pen" />Sign</button>
-                      <button v-if="canExecute(p)" class="btn primary sm" type="button" :disabled="!!busy" @click="execute(p)"><Icon name="arrowRight" />{{ busy === p.safeTxHash ? 'Working…' : p.confirmations >= p.threshold ? 'Execute' : 'Approve and execute' }}</button>
+                      <button v-if="isOwner && !p.signatures.some((s) => s.owner === me)" class="btn sm" type="button" :disabled="!!busy" @click="signProposal(p)">Sign</button>
+                      <button v-if="canExecute(p)" class="btn primary sm" type="button" :disabled="!!busy" @click="execute(p)">{{ busy === p.safeTxHash ? 'Working…' : p.confirmations >= p.threshold ? 'Execute' : 'Approve and execute' }}</button>
                       <span v-else-if="p.nonce > safe.nonce" class="faint">Waits for nonce {{ safe.nonce }} first</span>
-                      <button v-if="isOwner && !(p.tx.to === safe.address && p.tx.data === '0x' && p.tx.value === '0')" class="btn sm" type="button" :disabled="!!busy" @click="reject(p)"><Icon name="x" />Reject</button>
+                      <button v-if="isOwner && !(p.tx.to === safe.address && p.tx.data === '0x' && p.tx.value === '0')" class="btn sm" type="button" :disabled="!!busy" @click="reject(p)">Reject</button>
                     </div>
                   </li>
                 </ul>
-              </section>
+            </section>
 
-              <section class="card">
-                <div class="card-h"><h2>History</h2></div>
-                <div v-if="!safe.history.length" class="card-b faint">No transactions executed yet.</div>
+            <section class="card">
+              <div class="card-h"><h2>History</h2></div>
+              <p v-if="!safe.history.length" class="pg-empty"><b>No transactions executed yet</b>Every executed transaction shows here with its result.</p>
                 <div v-else class="table-wrap"><table>
                   <thead><tr><th>Nonce</th><th>Transaction</th><th>Result</th><th>Tx</th></tr></thead>
                   <tbody>
@@ -623,96 +619,102 @@ onBeforeUnmount(() => clearInterval(timer));
                     </tr>
                   </tbody>
                 </table></div>
-              </section>
-            </template>
+            </section>
           </template>
-        </div>
+        </template>
 
-        <aside class="mg-side">
-          <section class="card"><div class="card-b mg-help">
+        <section class="card pg-help">
+          <div>
             <h3>How it works</h3>
-            <ul>
-              <li>A Safe has several owners and a threshold, for example 2 of 3.</li>
-              <li>One owner proposes a transaction and signs it in their wallet. Signing is free.</li>
-              <li>The other owners open this Safe here and sign too.</li>
-              <li>When enough owners have signed, any owner executes it and pays the network fee.</li>
-              <li>Each nonce runs once. To cancel a waiting transaction, owners sign a rejection with the same nonce.</li>
-              <li>Proposals and signatures are kept by this explorer so owners can sign from different devices. They are public and cannot move funds on their own.</li>
-            </ul>
-          </div></section>
-          <section class="card"><div class="card-b mg-help">
+            <ol>
+              <li><b>Set it up</b>A Safe has several owners and a threshold, for example 2 of 3.</li>
+              <li><b>Propose</b>One owner proposes a transaction and signs it in their wallet. Signing is free.</li>
+              <li><b>Sign</b>The other owners open this Safe here and sign too.</li>
+              <li><b>Execute</b>When enough owners have signed, any owner executes it and pays the network fee.</li>
+              <li><b>Cancel</b>Each nonce runs once. To cancel a waiting transaction, owners sign a rejection with the same nonce.</li>
+            </ol>
+          </div>
+          <div>
             <h3>Contracts on {{ chainName() }}</h3>
-            <dl class="mg-ctr">
-              <div v-for="(x, k) in c" :key="k"><dt>{{ k }}</dt><dd><RouterLink class="mono" :to="`/address/${x.address}`">{{ short(x.address, 8, 6) }}</RouterLink><Icon v-if="x.verified" name="badgeCheck" class="t-ok" /></dd></div>
+            <dl class="pg-rows mg-ctr">
+              <div v-for="(x, k) in c" :key="k"><dt>{{ k }}</dt><dd><RouterLink class="mono" :to="`/address/${x.address}`">{{ short(x.address, 8, 6) }}</RouterLink><small v-if="x.verified">verified</small></dd></div>
             </dl>
-            <p class="mg-p faint">Safe 1.4.1, unmodified: the code on {{ chainName() }} is byte-for-byte the audited code Safe deployed on Ethereum{{ isTestnet() ? '' : '' }}.</p>
-          </div></section>
-        </aside>
-      </div>
+            <p class="mg-note">Safe 1.4.1, unmodified: the code on {{ chainName() }} is byte-for-byte the audited code Safe deployed on Ethereum. Proposals and signatures are kept by this explorer so owners can sign from different devices. They are public and cannot move funds on their own.</p>
+          </div>
+        </section>
+      </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-.mg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
-.mg-main { display: grid; gap: 20px; min-width: 0; }
-.mg-side { display: grid; gap: 20px; position: sticky; top: 84px; }
-.mg-row { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; }
-.mg-open { display: flex; gap: 8px; margin-left: auto; flex: 1 1 320px; max-width: 520px; }
-.mg-open input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); padding: 8px 10px; font-size: 12.5px; }
-.card-h h2, .mg-create h2, .card-b > h2 { margin: 0; font: 600 16px/1.3 var(--display); }
-.mg-th { max-width: 260px; }
-.mg-amt { max-width: 280px; }
-.mg-nonce { max-width: 110px; }
-.mg-note { flex: 1; min-width: 200px; }
-.mg-p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-2); }
-.mg-errs { margin: 0; padding-left: 18px; font-size: 13px; }
-.mg-head { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 14px; }
-.mg-label { font-size: 11.5px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--text-3); margin-bottom: 4px; }
-.mg-addr { font-size: 14px; overflow-wrap: anywhere; display: flex; align-items: center; gap: 6px; }
-.mg-bal b { font: 600 20px var(--display); font-variant-numeric: tabular-nums; }
-.mg-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px 20px; margin: 0 0 14px; }
-.mg-facts dt { font-size: 12px; color: var(--text-3); }
-.mg-tokens { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; }
-.mg-tokens b { font-variant-numeric: tabular-nums; }
-.mg-facts dd { margin: 2px 0 0; font-size: 13.5px; }
-.mg-owners { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
-.mg-owners li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
-.pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); font-weight: 600; }
-.mg-seg { align-self: start; justify-self: start; flex-wrap: wrap; }
-.mg-seg button { padding: 7px 14px; font-size: 13px; }
-.mg-preview { display: grid; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 13px; overflow-wrap: anywhere; }
-.mg-queue { list-style: none; margin: 0; padding: 0; }
-.mg-queue li { display: grid; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--border); }
-.mg-queue li.ready { box-shadow: inset 3px 0 0 var(--ok); }
-.mg-q-main { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
-.mg-q-text { display: grid; gap: 3px; flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
-.mg-nonce-b { font: 600 13px var(--mono); color: var(--text-3); padding-top: 1px; }
-.mg-conf { font-size: 13px; white-space: nowrap; }
+.tag-r.mg-me { letter-spacing: 0; text-transform: none; }
+.mg-connect { display: flex; width: max-content; margin: 20px auto 0; height: 48px; padding: 0 24px; }
+.mg-mine { flex: 1; }
+.mg-mine .pg-empty { margin-block: auto; text-wrap: balance; }
+.mg-safes { margin: 0; padding: 0; list-style: none; }
+.mg-safes a { display: grid; grid-template-columns: minmax(0, 1fr) 64px 130px 16px; align-items: center; gap: 4px 18px; min-height: 64px; padding: 10px 24px; border-top: 1px solid var(--hair); color: var(--t1); transition: background .2s; }
+.mg-safes li:first-child a { border-top: 0; }
+.mg-safes a:hover { background: rgba(232, 246, 236, .035); }
+.mg-safes .mono { font-size: 13.5px; overflow-wrap: anywhere; }
+.mg-safes b { font: 500 17px var(--display); letter-spacing: -.02em; }
+.mg-safes small { font-size: 13px; color: var(--t3); }
+.mg-safes :deep(.icon) { width: 16px; height: 16px; color: var(--t3); }
+.mg-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 20px 24px 22px; }
+.mg-open .btn { height: 48px; padding: 0 24px; }
+.field-row > span { color: inherit; }
+.mg-errs { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13.5px; }
+.mg-at { font-size: 12.5px; font-weight: 500; overflow-wrap: anywhere; color: var(--t1); }
+.mg-two { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
+.mg-this { flex: 1; }
+.mg-head { display: grid; gap: 5px; margin-block: auto; padding: 26px 26px 24px; }
+.mg-head > span { font-size: 13.5px; color: var(--t3); }
+.mg-head > b { font: 500 clamp(38px, 4.4vw, 56px)/1 var(--display); letter-spacing: -.056em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mg-head > b i { font: 500 14px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.mg-addr { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--t2); overflow-wrap: anywhere; }
+.mg-tokens { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
+.mg-tokens li { display: flex; justify-content: space-between; gap: 14px; padding: 12px 26px; border-bottom: 1px solid var(--hair); font-size: 14px; }
+.mg-tokens li:last-child { border-bottom: 0; }
+.mg-tokens b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.mg-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); border-top: 1px solid var(--hair); }
+.mg-facts > div { display: grid; gap: 6px; padding: 17px 14px 19px 26px; border-left: 1px solid var(--hair); }
+.mg-facts > div:first-child { border-left: 0; }
+.mg-facts span { font-size: 12.5px; color: var(--t3); }
+.mg-facts b { font: 500 20px/1.2 var(--display); letter-spacing: -.03em; }
+.mg-owners { margin: 0; padding: 0; list-style: none; }
+.mg-owners li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 8px 24px; border-top: 1px solid var(--hair); }
+.mg-owners li:first-child { border-top: 0; }
+.mg-you { padding: 3px 11px; border-radius: 999px; background: var(--fill-2); font-size: 12px; color: var(--t1); }
+.mg-preview { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--fill-2); font-size: 13.5px; line-height: 1.55; color: var(--t2); overflow-wrap: anywhere; }
+.mg-preview b { font-weight: 600; color: var(--t1); }
+.mg-queue { margin: 0; padding: 0; list-style: none; }
+.mg-queue li { display: grid; gap: 14px; padding: 20px 24px 22px; border-top: 1px solid var(--hair); }
+.mg-queue li:first-child { border-top: 0; }
+.mg-q-main { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.mg-q-text { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
+.mg-q-text b { font: 500 17px/1.35 var(--display); letter-spacing: -.02em; }
+.mg-nonce-b { padding-top: 4px; font: 500 12.5px var(--mono); color: var(--t3); }
+.mg-conf { font-size: 14px; white-space: nowrap; color: var(--t2); }
+.mg-conf b { font-weight: 500; }
 .mg-sigs { display: flex; flex-wrap: wrap; gap: 6px; }
-.mg-sig { display: inline-flex; align-items: center; gap: 4px; font: 12px var(--mono); padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-3); }
-.mg-sig.on { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok); }
+.mg-sig { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--hair-2); font: 500 12px var(--mono); color: var(--t3); }
+.mg-sig.on { border-color: transparent; background: var(--ok-soft); color: #d3f5e3; }
 .mg-sig .icon { width: 12px; height: 12px; }
-.mg-help h3 { margin: 0 0 12px; font: 600 14px var(--display); }
-.mg-help ul { margin: 0; padding-left: 18px; display: grid; gap: 9px; color: var(--text-2); font-size: 13px; line-height: 1.5; }
-.mg-ctr { display: grid; gap: 8px; margin: 0 0 12px; }
-.mg-ctr div { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
-.mg-ctr dt { color: var(--text-3); }
-.mg-ctr dd { margin: 0; display: inline-flex; gap: 6px; align-items: center; }
-.mg-ctr .icon { width: 14px; height: 14px; }
-.mg-na { display: flex; gap: 16px; align-items: flex-start; }
-.mg-na .icon { width: 28px; height: 28px; color: var(--brand); flex: none; }
-.mg-na h3 { margin: 0 0 6px; font: 600 16px var(--display); }
-.mg-na p { margin: 0; color: var(--text-2); }
+.mg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mg-ctr dt { font-size: 13.5px; }
+.mg-ctr small { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--t3); }
+.mg-note { margin: 16px 0 12px; font-size: 13.5px; line-height: 1.62; color: var(--t3); }
 .t-ok { color: var(--ok); }
 .t-warn { color: var(--warn); }
 .t-bad { color: var(--bad); }
-@media (max-width: 1020px) {
-  .mg-grid { grid-template-columns: 1fr; }
-  .mg-side { position: static; }
-}
-@media (max-width: 600px) {
-  .mg-open { margin-left: 0; flex-basis: 100%; }
-  .mg-queue li { padding: 14px; }
+@media (max-width: 720px) {
+  .mg-safes a { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 18px; }
+  .mg-safes small { grid-row: 2; }
+  .mg-safes :deep(.icon) { display: none; }
+  .mg-open { padding: 16px 18px 18px; }
+  .mg-head { padding: 20px 18px; }
+  .mg-tokens li, .mg-owners li { padding-inline: 18px; }
+  .mg-facts > div { padding: 14px 10px 16px 18px; }
+  .mg-queue li { padding: 18px; }
 }
 </style>

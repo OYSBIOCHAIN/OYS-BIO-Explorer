@@ -54,9 +54,12 @@ const v = computed(() => (s.value ? s.value.validators : null));
   <ErrorState v-if="error" :message="error" />
   <Loading v-else-if="!s" />
   <div v-else>
-    <PageHead :crumbs="['Network status']" title="Network status" :sub="`${chainName()}, measured live by this explorer. Every value below comes from the node, the explorer's index or its own probes; nothing is estimated.`" />
-    <div class="wrap st-wrap">
-      <p class="faint st-upd" aria-live="polite"><span class="dot" />Updated {{ updated ? new Date(updated).toLocaleTimeString() : '—' }} · refreshes every 5 seconds · measurements since {{ when(s.measuredSince) }}</p>
+    <PageHead :crumbs="['Network status']" title="Network status" :sub="`${chainName()}, measured live by this explorer. Every value below comes from the node, the explorer's index or its own probes; nothing is estimated.`">
+      <template #after>
+        <p class="faint st-upd" aria-live="polite"><span class="dot" />Updated {{ updated ? new Date(updated).toLocaleTimeString() : '—' }} · refreshes every 5 seconds · measurements since {{ when(s.measuredSince) }}</p>
+      </template>
+    </PageHead>
+    <div class="wrap st-wrap desk">
 
       <div class="st-tiles">
         <section class="card st-tile">
@@ -67,12 +70,12 @@ const v = computed(() => (s.value ? s.value.validators : null));
         <section class="card st-tile">
           <span class="st-k">Safe block height</span>
           <b class="st-v"><BlockLink v-if="s.safe" :n="s.safe.number" /><template v-else>—</template></b>
-          <span class="faint">{{ s.safe ? `${s.safe.behindBlocks} blocks (${dur(s.safe.behindSeconds)}) behind the head` : 'not reported by the node' }}</span>
+          <span class="faint">{{ s.safe ? `${s.safe.behindBlocks} ${s.safe.behindBlocks === 1 ? 'block' : 'blocks'} (${dur(s.safe.behindSeconds)}) behind the head` : 'not reported by the node' }}</span>
         </section>
         <section class="card st-tile">
           <span class="st-k">Average block time</span>
           <b class="st-v">{{ s.blockTime.last100 ? secs(s.blockTime.last100.avgBlockTime, 2) : '—' }}</b>
-          <span class="faint">last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks · target {{ s.blockTime.target }} s</span>
+          <span class="faint">last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks · target&nbsp;{{ s.blockTime.target }}&nbsp;s</span>
         </section>
         <section class="card st-tile">
           <span class="st-k">Transactions per second</span>
@@ -98,7 +101,7 @@ const v = computed(() => (s.value ? s.value.validators : null));
             <thead><tr><th>Window</th><th class="r">Blocks</th><th class="r">Average block time</th><th class="r">Transactions</th><th class="r">TPS</th></tr></thead>
             <tbody>
               <tr>
-                <td>Last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks <span v-if="s.blockTime.last100" class="faint">(#{{ group(s.blockTime.last100.fromBlock) }} to #{{ group(s.blockTime.last100.toBlock) }}, {{ dur(s.blockTime.last100.seconds) }})</span></td>
+                <td>Last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks <span v-if="s.blockTime.last100" class="faint st-rng">(#{{ group(s.blockTime.last100.fromBlock) }} to #{{ group(s.blockTime.last100.toBlock) }}, {{ dur(s.blockTime.last100.seconds) }})</span></td>
                 <td class="r">{{ s.blockTime.last100 ? group(s.blockTime.last100.blocks) : '—' }}</td>
                 <td class="r">{{ s.blockTime.last100 ? secs(s.blockTime.last100.avgBlockTime, 2) : '—' }}</td>
                 <td class="r">{{ s.blockTime.last100 ? group(s.blockTime.last100.txs) : '—' }}</td>
@@ -114,7 +117,7 @@ const v = computed(() => (s.value ? s.value.validators : null));
             </tbody>
           </table>
         </div>
-        <p class="st-note faint">{{ s.notes.tps }} Index {{ s.head.indexLag ? `${s.head.indexLag} blocks behind the node` : 'up to date with the node' }}.</p>
+        <p class="st-note faint">{{ s.notes.tps }} Index {{ s.head.indexLag ? `${s.head.indexLag} ${s.head.indexLag === 1 ? 'block' : 'blocks'} behind the node` : 'up to date with the node' }}.</p>
       </section>
 
       <section class="card">
@@ -154,7 +157,7 @@ const v = computed(() => (s.value ? s.value.validators : null));
         <div class="card-h"><h2><Icon name="shield" />Safe block</h2><span class="sub">The newest block the validators confirmed; nodes never reorganise below it</span></div>
         <dl v-if="s.safe" class="kv">
           <dt><Icon name="layers" />Safe block</dt><dd><BlockLink :n="s.safe.number" /> <span v-if="s.safe.hash" class="mono faint">{{ short(s.safe.hash, 12, 8) }}</span></dd>
-          <dt><Icon name="clock" />Behind the head</dt><dd>{{ s.safe.behindBlocks }} blocks, {{ dur(s.safe.behindSeconds) }}</dd>
+          <dt><Icon name="clock" />Behind the head</dt><dd>{{ s.safe.behindBlocks }} {{ s.safe.behindBlocks === 1 ? 'block' : 'blocks' }}, {{ dur(s.safe.behindSeconds) }}</dd>
           <dt><Icon name="users" />Rule</dt><dd>{{ s.safe.quorum ? `${s.safe.quorum} of ${v.total} validators sealed it or a later block, twice` : 'validator quorum, two rounds' }} <span class="faint">(source: {{ s.safe.source === 'node' ? 'the node\'s "safe" tag' : 'the explorer\'s index' }})</span></dd>
         </dl>
         <EmptyState v-else title="Safe block not reported" sub="The node did not return a safe block." />
@@ -163,8 +166,8 @@ const v = computed(() => (s.value ? s.value.validators : null));
       <section class="card">
         <div class="card-h"><h2><Icon name="gitBranch" />Reorganization history</h2><span class="sub">Recorded by this explorer since {{ when(s.measuredSince) }}</span></div>
         <div class="st-sum">
-          <div><span>Last 24 hours</span><b>{{ s.reorgs.last24h.count }}</b><small v-if="s.reorgs.last24h.count">deepest {{ s.reorgs.last24h.deepest }} blocks</small></div>
-          <div><span>Last 7 days</span><b>{{ s.reorgs.last7d.count }}</b><small v-if="s.reorgs.last7d.count">deepest {{ s.reorgs.last7d.deepest }} blocks</small></div>
+          <div><span>Last 24 hours</span><b>{{ s.reorgs.last24h.count }}</b><small v-if="s.reorgs.last24h.count">deepest {{ s.reorgs.last24h.deepest }} {{ s.reorgs.last24h.deepest === 1 ? 'block' : 'blocks' }}</small></div>
+          <div><span>Last 7 days</span><b>{{ s.reorgs.last7d.count }}</b><small v-if="s.reorgs.last7d.count">deepest {{ s.reorgs.last7d.deepest }} {{ s.reorgs.last7d.deepest === 1 ? 'block' : 'blocks' }}</small></div>
           <div><span>Safe blocks undone</span><b :class="s.reorgs.all.safeReverted ? 't-bad' : 't-ok'">{{ s.reorgs.all.safeReverted }}</b><small>since {{ when(s.measuredSince) }}</small></div>
         </div>
         <div v-if="s.reorgs.recent.length" class="table-wrap">

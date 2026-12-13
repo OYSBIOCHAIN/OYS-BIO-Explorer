@@ -1,22 +1,26 @@
 import { createApp } from 'vue';
 import App from './App.vue';
 import { makeRouter } from './router.js';
-import { resolveNetwork, appBase, onNftHost } from './lib/net.js';
+import { resolveNetwork, appBase, onNftHost, onToolHost } from './lib/net.js';
 import './styles/app.css';
 import './styles/oysbio.css';
 import './styles/programs.css';
 import './styles/apphost.css';
 import './styles/dex.css';
+import './styles/night.css';
 
 if (location.hash.startsWith('#/')) {
   history.replaceState(null, '', location.pathname.replace(/\/+$/, '') + location.hash.slice(1));
 }
 
 resolveNetwork().then(async () => {
+  // app, dex and nft: an error there offers a reload, not the explorer's search
+  if (onToolHost()) document.documentElement.dataset.site = 'tool';
   // The NFT market site (nft.oys.bio) is its own small app in the same build.
   if (onNftHost()) {
     const [{ default: NftApp }, { makeNftRouter }] = await Promise.all([import('./nft/NftApp.vue'), import('./nft/router.js')]);
-    document.documentElement.classList.add('nfthost');
+    // the same shell as the app and the DEX (apphost), with the market's own pages (nfthost)
+    document.documentElement.classList.add('apphost', 'nfthost');
     createApp(NftApp).use(makeNftRouter(appBase())).mount('#app');
     return;
   }

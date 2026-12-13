@@ -26,15 +26,15 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
   <div v-else>
     <div class="wrap page-head">
       <div class="crumbs"><RouterLink to="/">Home</RouterLink><span aria-hidden="true">/</span><RouterLink to="/tokens">Tokens</RouterLink><span aria-hidden="true">/</span>{{ t.symbol || 'Token' }}</div>
-      <div style="display:flex;gap:16px;align-items:center">
+      <div class="id-head">
         <TokenLink :token="t" large />
         <div>
           <h1>{{ t.name || 'Unnamed token' }} <span class="n">({{ t.symbol || '?' }})</span> <span class="badge b-neutral">{{ t.kind }}</span></h1>
-          <div class="idline" style="margin-top:6px"><span class="mono">{{ t.address }}</span><CopyBtn :text="t.address" label="Copy contract address" /></div>
+          <div class="idline"><span class="mono">{{ t.address }}</span><CopyBtn :text="t.address" label="Copy contract address" /></div>
         </div>
       </div>
     </div>
-    <div class="wrap">
+    <div class="wrap desk">
       <div class="ov">
         <section class="card"><div class="card-b"><h3>Overview</h3>
           <div class="row"><span>{{ t.kind === 'ERC-1155' ? 'Units in circulation (all IDs)' : 'Max total supply' }}</span><div class="big">{{ amount(t.totalSupply) }} <small>{{ t.symbol || '' }}</small></div></div>

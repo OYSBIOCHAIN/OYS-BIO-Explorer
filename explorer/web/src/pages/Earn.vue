@@ -30,12 +30,14 @@ const perYear = computed(() => (chosen.value ? (Number(amount.value || 0) * chos
 const room = computed(() => (info.value ? Number(info.value.cap) - Number(info.value.totalStaked) : 0));
 const valid = computed(() => info.value && Number(amount.value) >= Number(info.value.minStake) && Number(amount.value) <= room.value && chosen.value && chosen.value.open);
 const unlockOn = (days) => dateText(now.value + days * 86400);
-// The plan cards: flexible first, then the locks; each says when a stake made today unlocks.
+// The plan rows: flexible first, then the locks; each says when a stake made today unlocks.
 const planOptions = computed(() => (info.value ? info.value.plans.map((p) => ({
-  key: p.id, kicker: p.lockDays ? 'Lock' : 'No lock', label: p.lockDays ? lockText(p.lockDays) : 'Flexible', rate: p.aprBps / 100,
+  key: p.id, kicker: p.lockDays ? 'Lock' : '', label: p.lockDays ? lockText(p.lockDays) : 'Flexible', rate: p.aprBps / 100,
   foot: !p.open ? 'Closed to new stakes' : p.lockDays ? (info.value.paused ? `Unstake ${lockText(p.lockDays)} after staking` : `Unlocks ${unlockOn(p.lockDays)}`) : 'Unstake any time',
   disabled: !p.open, attrs: { 'data-plan': p.id },
 })) : []));
+// before the opening on the mainnet: paused and never used
+const notOpen = computed(() => !!info.value && info.value.paused && !isTestnet() && Number(info.value.totalStaked) === 0);
 const capShare = computed(() => (info.value && Number(info.value.cap) > 0 ? Math.min(1, Number(info.value.totalStaked) / Number(info.value.cap)) : 0));
 // Rewards grow per second on the page between refreshes.
 const loadedAt = ref(Date.now() / 1000);
@@ -115,52 +117,49 @@ watch(() => wallet.account, () => loadMine());
 </script>
 
 <template>
-  <div>
-    <PageHead :crumbs="['Stake']" title="Stake & earn" :sub="`Stake ${S} and earn every second: from 5% a year with unstake any time, up to 12% for a 2-year lock. Rewards come from the staking rewards pool; the chain creates no new coins.`" />
-    <div class="wrap pg-wrap">
+<div>
+    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="`From 5% a year with unstake any time, up to 12% for a 2-year lock. Rewards come from the staking rewards pool; the chain creates no new coins.`" />
+    <div class="wrap desk pg-wrap">
     <Loading v-if="!info && !error" />
     <ErrorState v-else-if="error" :message="error" />
     <section v-else-if="!info.enabled" class="card pg-na"><Icon name="coins" /><div><h3>Stake & earn is not running here</h3><p>{{ info.reason }}</p></div></section>
     <template v-else>
-      <div v-if="isTestnet()" class="notice warn ea-note"><b>Testnet.</b> Stakes and rewards are test coins with no value. The independent audit of the staking contract is still to come.</div>
-      <div v-if="info.paused && !isTestnet() && Number(info.totalStaked) === 0" class="notice warn ea-note"><b>Not open yet.</b> Stake & earn opens only after an independent audit, and after the reward pool is funded from the Holder staking rewards allocation through its 48-hour public timelock; it is not promised at Network Launch. Until then nothing can be staked.</div>
-      <div v-else-if="info.paused" class="notice warn ea-note"><b>New stakes are paused.</b> Unstaking and claiming still work.</div>
+      <div class="pg-deal">
+        <section class="card pg-win" aria-label="Plans">
+          <div class="card-h"><h2>Plans</h2><span class="tag-r">Minimum {{ fmt(info.minStake, 0) }} <i class="sy">{{ S }}</i></span></div>
+          <TermPicker v-model="plan" :options="planOptions" label="Plan" />
+          <p class="pg-cap">Your rate is fixed the moment you stake. Rewards count every second and can be claimed at any time, also during a lock.</p>
+        </section>
 
-      <section class="card pg-pick">
-        <div class="pg-pick-h">
-          <div>
-            <h2>Choose a plan</h2>
-            <p>Your rate is fixed the moment you stake. Rewards count every second and can be claimed at any time, also during a lock.</p>
+        <section class="card iv pg-act" aria-label="Stake">
+          <div class="field"><span>Amount to stake</span>
+            <div class="pg-amount"><input v-model="amount" type="number" :min="info.minStake" inputmode="decimal" placeholder="0" aria-label="Amount to stake" data-test="amount"><em>{{ S }}</em></div>
           </div>
-          <span class="pg-chip"><i></i>Minimum {{ fmt(info.minStake, 0) }} {{ S }} per stake</span>
-        </div>
-        <TermPicker v-model="plan" :options="planOptions" label="Plan" />
-
-        <div class="ea-form">
-          <div class="ea-in">
-            <label class="field"><span>Amount to stake</span>
-              <div class="pg-amount"><input v-model="amount" type="number" :min="info.minStake" inputmode="decimal" placeholder="0" data-test="amount"><em>{{ S }}</em></div>
-            </label>
-            <div class="ea-hint">
-              <span>At least {{ fmt(info.minStake, 0) }} {{ S }}<template v-if="room < Number(info.cap)"> · {{ fmt(room, 0) }} {{ S }} of room left</template></span>
-              <span v-if="balance != null">Balance {{ fmt(balance, 2) }} {{ S }} · <button class="pg-link" type="button" @click="useMax">Use max</button></span>
-            </div>
-            <button v-if="!wallet.account" class="btn primary pg-cta" type="button" :disabled="!hasWallet()" @click="onConnect"><Icon name="wallet" />Connect wallet</button>
-            <button v-else class="btn primary pg-cta" type="button" :disabled="!!busy || !valid || info.paused" data-test="stake" @click="stake"><Icon name="shield" />Stake {{ amount ? fmt(amount) : '' }} {{ S }}</button>
-            <p v-if="!wallet.account && !hasWallet()" class="ea-p faint">Install a wallet such as OysBio Wallet to stake.</p>
-            <p v-if="msg" class="pg-msg" data-test="msg">{{ msg }}</p>
+          <div class="ea-hint">
+            <span>At least {{ fmt(info.minStake, 0) }} {{ S }}<template v-if="room < Number(info.cap)"> · {{ fmt(room, 0) }} {{ S }} of room left</template></span>
+            <span v-if="balance != null">Balance {{ fmt(balance, 2) }} {{ S }} <button class="pg-link" type="button" @click="useMax">Use max</button></span>
           </div>
           <div class="ea-est" aria-live="polite">
             <span>You earn about</span>
             <b>{{ fmt(perYear, perYear >= 1000 ? 0 : 2) }} <i>{{ S }} a year</i></b>
-            <ul>
-              <li><span>Per day</span><b>{{ fmt(perYear / 365, 4) }} {{ S }}</b></li>
-              <li><span>Plan</span><b>{{ chosen ? `${planName(chosen)} · ${chosen.aprBps / 100}%` : '—' }}</b></li>
-              <li><span>Unstake</span><b>{{ chosen && chosen.lockDays ? (info.paused ? `${lockText(chosen.lockDays)} after staking` : `from ${unlockOn(chosen.lockDays)}`) : 'any time' }}</b></li>
-            </ul>
           </div>
-        </div>
-      </section>
+          <dl class="pg-rows">
+            <div><dt>Per day</dt><dd>{{ fmt(perYear / 365, 4) }} {{ S }}</dd></div>
+            <div><dt>Plan</dt><dd>{{ chosen ? `${planName(chosen)}, ${chosen.aprBps / 100}%` : '—' }}</dd></div>
+            <div><dt>Unstake</dt><dd>{{ chosen && chosen.lockDays ? (info.paused ? `${lockText(chosen.lockDays)} after staking` : `from ${unlockOn(chosen.lockDays)}`) : 'any time' }}</dd></div>
+          </dl>
+          <div class="pg-do">
+            <button v-if="!wallet.account" class="btn primary pg-cta" type="button" :disabled="!hasWallet()" @click="onConnect">Connect wallet</button>
+            <button v-else class="btn primary pg-cta" type="button" :disabled="!!busy || !valid || info.paused" data-test="stake" @click="stake">{{ info.paused ? (notOpen ? 'Not open yet' : 'New stakes are paused') : `Stake ${amount ? fmt(amount) : ''} ${S}` }}</button>
+            <p v-if="!wallet.account && !hasWallet()" class="pg-small">Install a wallet such as OysBio Wallet to stake.</p>
+            <p v-if="msg" class="pg-msg" data-test="msg">{{ msg }}</p>
+          </div>
+        </section>
+      </div>
+
+      <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The independent audit of the staking contract is still to come.</div>
+      <div v-if="notOpen" class="notice warn"><b>Not open yet.</b> Stake & earn opens only after an independent audit, and after the reward pool is funded from the Holder staking rewards allocation through its 48-hour public timelock; it is not promised at Network Launch. Until then nothing can be staked.</div>
+      <div v-else-if="info.paused" class="notice warn"><b>New stakes are paused.</b> Unstaking and claiming still work.</div>
 
       <div class="card pg-stats">
         <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totalStaked, 0) }} <i>{{ S }}</i></b><span class="pg-meter" aria-hidden="true"><i :style="{ width: `${capShare * 100}%` }"></i></span><small>of the {{ fmt(info.cap, 0) }} {{ S }} cap</small></div>
@@ -170,9 +169,9 @@ watch(() => wallet.account, () => loadMine());
       </div>
 
       <section class="card">
-        <div class="pg-h"><h2><Icon name="coins" />Your stakes</h2><span v-if="wallet.account" class="sub mono">{{ short(wallet.account, 8, 6) }}</span></div>
-        <p v-if="!wallet.account" class="ea-empty">Connect your wallet to see your stakes.</p>
-        <p v-else-if="!mine || !mine.positions.length" class="ea-empty">No stakes yet. Choose a plan above to make the first one.</p>
+        <div class="pg-h"><h2>Your stakes</h2><span v-if="wallet.account" class="sub mono">{{ short(wallet.account, 8, 6) }}</span></div>
+        <p v-if="!wallet.account" class="pg-empty">Connect your wallet to see your stakes.</p>
+        <p v-else-if="!mine || !mine.positions.length" class="pg-empty"><b>No stakes yet</b>Choose a plan above to make the first one.</p>
         <div v-else class="ea-list">
           <div v-for="p in mine.positions" :key="p.id" class="ea-pos" :data-pos="p.id">
             <div class="ea-amt"><b>{{ fmt(p.amount) }} <i>{{ S }}</i></b><small>{{ posPlan(p) }} · {{ p.aprBps / 100 }}% · since {{ dateText(p.start) }}</small></div>
@@ -193,9 +192,9 @@ watch(() => wallet.account, () => loadMine());
         <div>
           <h3>How it works</h3>
           <ol>
-            <li><b>Choose a plan.</b> Flexible can be unstaked at any moment; a locked plan pays more and can be unstaked after its lock.</li>
-            <li><b>Stake.</b> Your rate is fixed when you stake. A later change of the rates only applies to new stakes.</li>
-            <li><b>Earn.</b> Rewards are counted per second and can be claimed any time, also while the stake is locked.</li>
+            <li><b>Choose a plan</b>Flexible can be unstaked at any moment; a locked plan pays more and can be unstaked after its lock.</li>
+            <li><b>Stake</b>Your rate is fixed when you stake. A later change of the rates only applies to new stakes.</li>
+            <li><b>Earn</b>Rewards are counted per second and can be claimed any time, also while the stake is locked.</li>
           </ol>
         </div>
         <div>
@@ -213,38 +212,28 @@ watch(() => wallet.account, () => loadMine());
 </template>
 
 <style scoped>
-.ea-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px 28px; padding-top: 24px; border-top: 1px solid var(--border); }
-.ea-in { display: grid; align-content: start; gap: 12px; min-width: 0; }
-.ea-in .pg-cta { width: 100%; margin-top: 4px; }
-.ea-hint { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; color: var(--text-3); font-size: 12.5px; }
-.ea-p { margin: 0; font-size: 13.5px; }
-.ea-est { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 22px 24px; border-radius: 22px; background: var(--surface-2); }
-.ea-est > span { color: var(--text-2); font: 600 13px var(--font); }
-.ea-est > b { font: 600 44px/1.05 var(--display); letter-spacing: -0.05em; color: var(--brand); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ea-est > b i { font: 500 15px var(--font); font-style: normal; letter-spacing: -0.01em; color: var(--text-3); }
-.ea-est ul { list-style: none; margin: 14px 0 0; padding: 14px 0 0; display: grid; gap: 9px; border-top: 1px solid var(--border); }
-.ea-est li { display: flex; justify-content: space-between; gap: 14px; font-size: 13.5px; }
-.ea-est li span { color: var(--text-3); }
-.ea-est li b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
-.ea-empty { margin: 0; padding: 4px 26px 26px; color: var(--text-3); font-size: 14px; }
+.ea-hint { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin-top: -4px; color: var(--t3); font-size: 13px; }
+.ea-est { display: grid; gap: 4px; margin-top: 8px; }
+.ea-est > span { font-size: 13.5px; color: var(--t2); }
+.ea-est > b { font: 500 46px/1.02 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ea-est > b i { font: 500 15px var(--font); font-style: normal; letter-spacing: -.01em; color: var(--t3); }
 .ea-list { display: grid; }
-.ea-pos { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.1fr) auto; gap: 14px 24px; align-items: center; padding: 18px 26px; border-top: 1px solid var(--border); }
-.ea-pos small { display: block; margin-top: 4px; color: var(--text-3); font-size: 12.5px; }
-.ea-amt b { font: 600 21px/1.15 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.ea-amt b i { font: 500 13px var(--font); font-style: normal; color: var(--text-3); }
-.ea-earned span { font: 600 16px/1.2 var(--display); letter-spacing: -0.02em; color: var(--brand); font-variant-numeric: tabular-nums; }
+.ea-pos { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.1fr) auto; gap: 14px 24px; align-items: center; padding: 18px 26px; border-top: 1px solid var(--hair); }
+.ea-pos:first-child { border-top: 0; }
+.ea-pos small { display: block; margin-top: 5px; color: var(--t3); font-size: 12.5px; }
+.ea-amt b { font: 500 22px/1.15 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.ea-amt b i { font: 500 12px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.ea-earned span { font: 500 14px/1.3 var(--mono); color: #d3f5e3; font-variant-numeric: tabular-nums; }
 .ea-lock .pg-meter { margin: 0; }
 .ea-btns { display: flex; gap: 8px; }
 @media (max-width: 900px) {
-  .ea-form { grid-template-columns: minmax(0, 1fr); }
   .ea-pos { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .ea-btns { justify-content: flex-end; }
 }
 @media (max-width: 720px) {
-  .ea-empty { padding: 0 18px 20px; }
-  .ea-pos { grid-template-columns: minmax(0, 1fr); padding: 16px 18px; }
-  .ea-btns { justify-content: flex-start; }
-  .ea-est { padding: 18px; }
-  .ea-est > b { font-size: 36px; }
+  .ea-pos { grid-template-columns: minmax(0, 1fr); padding: 18px; }
+  .ea-btns { justify-content: stretch; }
+  .ea-btns .btn { flex: 1; justify-content: center; }
+  .ea-est > b { font-size: 38px; }
 }
 </style>

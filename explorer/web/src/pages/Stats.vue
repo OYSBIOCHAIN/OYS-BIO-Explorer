@@ -9,7 +9,7 @@ import Addr from '../components/Addr.vue';
 import { Loading } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { net } from '../lib/net.js';
-import { sym, chainName, isTestnet, feeVault } from '../lib/store.js';
+import { sym, chainName, isTestnet, feeVault, labelOf } from '../lib/store.js';
 import { areaChart, stackChart } from '../lib/charts.js';
 import { dayLabel, group } from '../lib/format.js';
 
@@ -66,11 +66,11 @@ const tiles = computed(() => (s.value ? [
   ['Block time', blockTimeText.value, 'last 200 blocks'],
   ['Addresses', group(s.value.totals.addresses), 'seen on the chain'],
   ['Contracts', group(s.value.totals.contracts), `${group(s.value.totals.verified)} verified`],
-  [`${sym()} burned`, coin(s.value.totals.burned).replace(` ${sym()}`, ''), feeVault() ? `base fees before block ${group(feeVault().block)}` : 'base fees since block 0'],
+  ['Fees burned', coin(s.value.totals.burned).replace(` ${sym()}`, ''), feeVault() ? `${sym()} in base fees before block ${group(feeVault().block)}` : `${sym()} in base fees since block 0`],
 ] : []));
 
 // charts
-const COL = { calls: 'var(--chart)', coin: '#7fb63c', deploys: '#c97b22' };
+const COL = { calls: 'var(--chart)', coin: 'var(--chart-2, #7fb63c)', deploys: 'var(--chart-3, #c97b22)' };
 function draw() {
   const d = s.value;
   if (!d) return;
@@ -100,6 +100,8 @@ function draw() {
 }
 watch(s, () => nextTick(draw));
 const sections = [['overview', 'Overview'], ['blocks', 'Blocks and transactions'], ['fees', 'Fees'], ['gas', 'Gas'], ['accounts', 'Addresses'], ['contracts', 'Contracts'], ['tokens', 'Tokens']];
+// the second line only when it says more than the label the address already shows
+const named = (r) => r.label && r.label !== labelOf(r.address);
 const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 </script>
 
@@ -194,14 +196,14 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
             <h3>Top gas spenders</h3>
             <p v-if="!s.topSpenders.length" class="st-empty">No transactions in this window.</p>
             <table v-else class="st-table"><thead><tr><th>#</th><th>Address</th><th class="r">Fees paid</th><th class="r">Txns</th></tr></thead>
-              <tbody><tr v-for="(r, i) in s.topSpenders" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><small v-if="r.label" class="st-name">{{ r.label }}</small></td><td class="r">{{ coin(r.fees) }}</td><td class="r">{{ group(r.txs) }}</td></tr></tbody>
+              <tbody><tr v-for="(r, i) in s.topSpenders" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r">{{ coin(r.fees) }}</td><td class="r">{{ group(r.txs) }}</td></tr></tbody>
             </table>
           </section>
           <section class="card st-card st-list">
             <h3>Gas-heavy contracts</h3>
             <p v-if="!s.gasHeavy.length" class="st-empty">No contract calls in this window.</p>
             <table v-else class="st-table"><thead><tr><th>#</th><th>Contract</th><th class="r">Gas used</th><th class="r">Fees</th></tr></thead>
-              <tbody><tr v-for="(r, i) in s.gasHeavy" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="r.label" class="st-name">{{ r.label }}</small></td><td class="r">{{ group(r.gas) }}</td><td class="r">{{ coin(r.fees) }}</td></tr></tbody>
+              <tbody><tr v-for="(r, i) in s.gasHeavy" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r">{{ group(r.gas) }}</td><td class="r">{{ coin(r.fees) }}</td></tr></tbody>
             </table>
           </section>
         </div>
@@ -236,7 +238,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
           <h3>Busiest contracts</h3>
           <p v-if="!s.busiest.length" class="st-empty">No contract calls in this window.</p>
           <table v-else class="st-table" data-test="st-busiest"><thead><tr><th>#</th><th>Contract</th><th class="r">Transactions</th><th class="r">Callers</th></tr></thead>
-            <tbody><tr v-for="(r, i) in s.busiest" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="r.label" class="st-name">{{ r.label }}</small></td><td class="r">{{ group(r.txs) }}</td><td class="r">{{ group(r.callers) }}</td></tr></tbody>
+            <tbody><tr v-for="(r, i) in s.busiest" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r">{{ group(r.txs) }}</td><td class="r">{{ group(r.callers) }}</td></tr></tbody>
           </table>
         </section>
         <p class="st-note">Successful transactions sent straight to a contract; callers are the distinct addresses that sent them. New contracts include those made by other contracts (factories).</p>

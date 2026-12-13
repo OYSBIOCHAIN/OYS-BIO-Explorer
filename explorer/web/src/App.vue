@@ -23,6 +23,9 @@ const scrolled = ref(false);
 // is the same shell with the exchange only: Trade, Swap, Bridge and Liquidity, open before a wallet is connected.
 const dex = onDexHost();
 const app = onAppHost() || dex;
+// The night look of oys.bio/buy (13 December 2026, styles/night.css): set on <html> before the first paint by
+// /night-4.js, on every site. It is one dark look, so the theme switch is not shown there.
+const night = document.documentElement.classList.contains('night');
 if (app) document.documentElement.classList.add('apphost');
 if (dex) document.documentElement.classList.add('dexhost');
 // The app host's home page draws its own sheets; every other page sits on one.
@@ -267,9 +270,11 @@ const activeFor = (name) =>
         <div v-if="tools.length" ref="toolsEl" class="tools" :class="{ open: toolsOpen }">
           <button type="button" class="tools-btn" :class="{ active: toolsActive }" aria-haspopup="true" :aria-expanded="toolsOpen" data-test="tools-btn" @click="toolsOpen = !toolsOpen">{{ app ? 'More' : 'Tools' }}<Icon name="chevD" /></button>
           <div class="tools-pop">
+            <span v-if="night && !app" class="dd-h">Tools</span>
             <a v-if="!app && net.dexUrl" class="tools-app" :href="dexHref('/swap')" data-test="tools-dex"><b>OysBio DEX <span aria-hidden="true">↗</span></b><small>Trade, swap, bridge and liquidity pools</small></a>
             <a v-if="!app && appHref" class="tools-app" :href="appHref" data-test="tools-app"><b>OysBio App <span aria-hidden="true">↗</span></b><small>{{ net.dexUrl ? 'Create tokens and NFTs' : 'Trade, swap, NFT market and liquidity; create tokens and NFTs' }}, multisig, Multi-Send, staking, mining{{ isTestnet() ? ', faucet, private transactions' : '' }} and supply</small></a>
             <RouterLink v-for="[to, label, name, hint] in tools" :key="to" :to="to" :class="{ active: route.name === name }"><b>{{ label }}</b><small>{{ hint }}</small></RouterLink>
+            <button v-if="night && !app" type="button" data-test="tools-addnet" @click="toolsOpen = menuOpen = false; onAddNetwork()"><b>Add to your wallet</b><small>{{ chainName() }}, in one step</small></button>
           </div>
         </div>
         <a v-if="app" :href="explorerHref('/')">Explorer</a>
@@ -282,10 +287,10 @@ const activeFor = (name) =>
         <span class="live" :class="{ on: store.connected }" :title="`Live connection to ${chainName()}`">
           <i /><span class="lbl-text">Block</span> <b>{{ store.liveBlock != null ? group(store.liveBlock) : '…' }}</b>
         </span>
-        <button class="btn icon-only" type="button" aria-label="Switch light or dark theme" @click="toggleTheme">
+        <button v-if="!night" class="btn icon-only" type="button" aria-label="Switch light or dark theme" @click="toggleTheme">
           <Icon :name="theme === 'dark' ? 'sun' : 'moon'" />
         </button>
-        <button v-if="!app" class="btn icon-only add-net" type="button" :title="`Add ${chainName()} to your wallet`" :aria-label="`Add ${chainName()} to your wallet`" @click="onAddNetwork">
+        <button v-if="!app && !night" class="btn icon-only add-net" type="button" :title="`Add ${chainName()} to your wallet`" :aria-label="`Add ${chainName()} to your wallet`" @click="onAddNetwork">
           <Icon name="layers" />
         </button>
         <button v-if="app" class="btn icon-only" type="button" aria-label="Help: a short tour of this page, or its guide" title="Help" data-test="help" @click="help"><span class="help-q" aria-hidden="true">?</span></button>
@@ -297,11 +302,13 @@ const activeFor = (name) =>
       </div>
     </div>
   </header>
+  <!-- night: light from above and a dot grid behind the head of every page -->
+  <div v-if="night" class="sky" aria-hidden="true"><div class="sky-dots" /></div>
   <!-- inner pages: the band behind the header, without a search of its own (the header has one since 2 Dec 2026) -->
-  <div v-if="!isHome && !app" class="band band-thin" aria-hidden="true"></div>
+  <div v-else-if="!isHome && !app" class="band band-thin" aria-hidden="true"></div>
   <div v-if="searchOpen" class="skp" role="dialog" aria-modal="true" aria-label="Search" data-test="search-panel" @click.self="searchOpen = false">
     <div class="skp-in">
-      <SearchBox id="nav-q" ref="searchBox" />
+      <SearchBox id="nav-q" ref="searchBox" short="Address, tx hash or block" />
       <p class="skp-hint">An address, ENS name, transaction hash, block number or token symbol on {{ chainName() }}. <kbd>Esc</kbd> closes.</p>
     </div>
   </div>
@@ -315,6 +322,7 @@ const activeFor = (name) =>
   <footer class="site">
     <div class="wrap foot-row">
       <div>
+        <RouterLink v-if="night" class="foot-logo" to="/" :aria-label="`${dex ? 'OysBio DEX' : app ? 'OysBio App' : 'OysBio Explorer'} home`"><BrandLogo :height="28" /></RouterLink>
         <p class="foot-tag">{{ dex ? 'The OysBio DEX: trade, swap, bridge and add liquidity from your own wallet' : app ? (net.dexUrl ? 'The OysBio App: Studio, staking, mining, multisig and Multi-Send, next to the DEX and the NFT market' : 'The OysBio DeFi app: trade, swap, bridge, NFT market and liquidity, plus Studio, staking, mining, multisig and Multi-Send') : 'Block explorer for OysBio Chain' }}</p>
         <p v-if="isTestnet()">{{ chainName() }} is the public test network of OysBio Chain. Its coin, {{ store.stats ? store.stats.network.symbol : 'tOYS' }}, has no value and the network may be reset.</p>
         <p v-else>OysBio Chain is an EVM-compatible Proof of Authority network. $OYS is its native coin, used for network fees and OysBio services.</p>
@@ -340,7 +348,7 @@ const activeFor = (name) =>
         </div>
       </div>
     </div>
-    <div class="wrap foot-mark">
+    <div v-if="!night" class="wrap foot-mark">
       <RouterLink to="/" :aria-label="dex ? 'OysBio DEX home' : app ? 'OysBio App home' : 'OysBio Explorer home'"><BrandLogo :height="64" /></RouterLink>
       <span>{{ dex ? 'DEX' : app ? 'App' : 'Explorer' }}</span>
     </div>

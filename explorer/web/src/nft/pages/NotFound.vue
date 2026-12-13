@@ -1,10 +1,11 @@
+<script setup>
+import { PageHead } from '../../components/Ui.js';
+</script>
+
 <template>
-  <div class="n-page n-wrap">
-    <section class="n-gate">
-      <span class="n-kicker"><i />Not found</span>
-      <h1>This page is not part of <span class="n-quiet">the NFT market.</span></h1>
-      <p class="n-muted">Search a collection by name, an address, or an NFT as “address #id”.</p>
-      <RouterLink class="n-btn ink" to="/">Back to Discover</RouterLink>
-    </section>
+  <div>
+    <PageHead title="This page is not part" quiet="of the NFT market" sub="The search at the top finds a collection by name, an address, or one NFT as “address #id”.">
+      <template #after><p class="head-actions"><RouterLink class="btn primary" to="/">Back to Discover</RouterLink></p></template>
+    </PageHead>
   </div>
 </template>

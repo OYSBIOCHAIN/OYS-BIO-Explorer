@@ -1,35 +1,161 @@
-/* The OysBio DEX pages (Trade, Swap, Liquidity, Market, Bridge): shared tables, pool labels and notes. */
-.dx-test { margin: 0 0 22px; padding: 10px 14px; border-left: 2px solid var(--warn); background: var(--warn-soft); border-radius: 0 10px 10px 0; font-size: 13px; color: var(--text-2); }
-.dx-test b { color: var(--warn); }
+/* The exchange (dex.oys.bio): what Trade, Swap, Liquidity and Bridge share. On the night desk since 13 December 2026:
+   one ivory ticket for the action, glass windows for the markets. Windows, tables and stats come from night.css. */
 
-.dx-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-.dx-table th { padding: 12px 10px; text-align: left; color: var(--text-3); font: 600 11.5px var(--font); letter-spacing: 0.04em; text-transform: uppercase; border-bottom: 1px solid var(--border); white-space: nowrap; }
-.dx-table td { padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; font-variant-numeric: tabular-nums; }
-.dx-table td.mono { font-size: 12.5px; }
-.dx-table th:first-child, .dx-table td:first-child { padding-left: 2px; }
-.dx-table th:last-child, .dx-table td:last-child { padding-right: 2px; }
+/* ticket left, markets right; on Trade the chart comes first (pg-deal) */
+html.night .dx-deal { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 9px; }
+html.night .dx-deal > * { min-width: 0; }
+/* a long list on the right: the ticket keeps its own height and stays in view */
+html.night .dx-deal.tall > .dx-ticket { align-self: start; position: sticky; top: 92px; }
+
+.dx :is(.page-head p, .pg-empty) { text-wrap: balance !important; }
+
+/* ---------- the ticket ---------- */
+html.night .dx-ticket.pg-act { gap: 0; }
+.dx-ticket .st { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.dx-ticket .st-side, .dx-ticket .dx-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 16px; padding: 4px; border-radius: 999px; background: #eaf0e4; }
+.dx-ticket :is(.st-side, .dx-tabs) button { height: 42px; border: 0; border-radius: 999px; background: none; color: var(--t2); font: 500 14.5px var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
+.dx-ticket :is(.st-side, .dx-tabs) button:hover { color: var(--t1); }
+.dx-ticket :is(.st-side, .dx-tabs) button.on { background: #072e2b; color: #fff; }
+
+.dx-ticket .st-leg { padding: 18px 20px 20px; border-radius: 20px; background: #f1f5eb; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .2s; }
+.dx-ticket .st-leg:focus-within { box-shadow: inset 0 0 0 1px var(--t1); }
+.dx-ticket .st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13.5px; color: var(--t3); }
+.dx-ticket .st-bal { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.dx-ticket .st-bal b { color: var(--t2); font-weight: 500; font-size: 12.5px; }
+.dx-ticket .st-link, .dx-link { border: 0; background: none; padding: 0; color: var(--t1); font: 500 13.5px var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
+.dx-ticket .st-link:hover, .dx-link:hover { text-decoration-color: currentColor; }
+.dx-ticket .st-bal .st-link { padding: 8px 6px; margin: -8px -6px -8px 0; }
+/* a long amount gets smaller instead of being cut: --n is its number of characters, --tok the room the token button needs */
+.dx-ticket .st-in { --tok: 142px; container-type: inline-size; display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+.dx-ticket .st-in:has(.xc-sel) { --tok: 190px; }
+.dx-ticket .st-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; height: 46px; color: var(--t1); font: 500 40px/1.15 var(--display); font-size: clamp(16px, calc((100cqw - var(--tok)) / (var(--n, 1) * .57)), 40px); letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.dx-ticket .st-in input[readonly] { color: var(--t2); }
+.dx-ticket .st-in input::placeholder { color: var(--t3); opacity: .45; }
+.dx-ticket .st-tok { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 14px 0 9px; border-radius: 22px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); cursor: pointer; }
+.dx-ticket .st-tok:hover:not([disabled]):not(.fixed) { border-color: var(--t1); }
+.dx-ticket .st-tok.fixed { padding: 0 16px 0 9px; border-color: transparent; cursor: default; }
+.dx-ticket .st-tok:is(.blank, .plain) { padding-left: 16px; }
+.dx-ticket .st-tok[disabled] { opacity: .6; cursor: progress; }
+.dx-ticket .st-tok b { font: 500 15px var(--font); }
+.dx-ticket .st-tok .icon { width: 14px; height: 14px; color: var(--t3); }
+.dx-ticket .st-mid { display: grid; grid-template-rows: 6px; place-items: center; height: 6px; position: relative; z-index: 1; }
+.dx-ticket .st-flip { width: 42px; height: 42px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 4px solid #fbfdf8; background: #f1f5eb; color: var(--t2); cursor: pointer; transition: color .2s, background-color .2s; }
+.dx-ticket button.st-flip:hover { background: #072e2b; color: #fff; }
+.dx-ticket .st-flip .icon { width: 15px; height: 15px; }
+.dx-ticket span.st-flip { width: 36px; height: 36px; color: var(--t3); font-size: 17px; line-height: 1; cursor: default; }
+
+/* what it costs: name left, figure right; .wide for the rows that carry a sentence */
+.dx-ticket .st-facts { display: grid; margin: 16px 0 0; font-size: 13.5px; line-height: 1.5; }
+.dx-ticket .st-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 18px; padding: 9px 0; border-top: 1px solid var(--hair); }
+.dx-ticket .st-facts > div:first-child { border-top: 0; }
+.dx-ticket .st-facts dt { flex: none; color: var(--t3); }
+.dx-ticket .st-facts dd { margin: 0; min-width: 0; text-align: right; color: var(--t1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dx-ticket .st-facts dd.mono { font-size: 13px; }
+.dx-ticket .st-facts small { display: block; color: var(--t3); font-size: 12.5px; text-wrap: balance; }
+.dx-ticket .st-facts dd.none { color: var(--t3); }
+.dx-ticket .st-facts dd.warn { color: var(--warn); }
+.dx-ticket .st-facts dd.bad { color: var(--bad); font-weight: 600; }
+.dx-ticket .st-facts.wide > div { display: grid; grid-template-columns: 118px minmax(0, 1fr); }
+.dx-ticket .st-facts.wide dd { text-align: left; }
+.dx-ticket .st-facts.wide small { display: inline; }
+
+.dx-ticket .st-slip { display: grid; gap: 12px; margin-top: 8px; padding: 16px 18px; border-radius: 18px; background: #f1f5eb; font-size: 13px; line-height: 1.55; color: var(--t2); }
+.dx-ticket .st-slip > div { display: flex; gap: 6px; flex-wrap: wrap; }
+.dx-ticket .st-slip .btn { height: 36px; padding: 0 15px; border-radius: 999px; }
+.dx-ticket .st-slip-in { width: 104px; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 500 13px var(--font); }
+.dx-ticket .st-slip-in:focus { outline: 0; border-color: var(--t1); }
+.dx-ticket .st-slip-warn { color: var(--warn); font-weight: 600; }
+html.night .dx-ticket :is(.st-warn, .lq-new) { margin: 14px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--t2); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.dx-ticket :is(.st-warn, .lq-new) b { color: var(--warn); }
+.dx-ticket .st-warn.bad { background: var(--bad-soft); color: var(--bad); font-weight: 500; }
+.dx-ticket :is(.st-warn, .st-msg) a { color: inherit; font-weight: 500; text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }
+.dx-ticket .st-end { margin-top: auto; padding-top: 20px; }
+.dx-ticket .st-go { width: 100%; height: 56px; border-radius: 999px; font-size: 15.5px; justify-content: center; }
+.dx-ticket .st-msg { margin: 12px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--fill-2); color: var(--t1); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+html.night .dx-ticket .st-note { margin: 14px 0 0; color: var(--t3); font-size: 13px; line-height: 1.55; text-wrap: pretty; }
+
+/* ---------- pool names, rows that act, small parts ---------- */
+.dx-pair { display: inline-flex; align-items: center; gap: 11px; min-width: 0; }
+.dx-pair b { font-weight: 500; white-space: nowrap; }
+.dx-icons { display: inline-flex; flex: none; }
+.dx-icons > :nth-child(2) { margin-left: -7px; box-shadow: 0 0 0 2px #0a2925, inset 0 0 0 1px var(--border); }
+html.night .dx-row { cursor: pointer; }
+html.night .dx-row:focus-visible { outline: 2px solid var(--mint); outline-offset: -3px; }
+html.night .dx-row.on td { background: rgba(232, 246, 236, .05); }
+html.night td.up, html.night .up > em { color: var(--ok); }
+html.night td.down { color: var(--bad); }
+html.night .dx-win :is(th, td):first-child { padding-left: 24px; }
+html.night .dx-win :is(th, td):last-child { padding-right: 24px; }
+html.night .dx-win td.mono { font-size: 13px; }
+/* the depth of a pool next to the deepest one */
+.dx-depth { display: block; height: 2px; margin: 7px 0 0 auto; width: 84px; border-radius: 2px; background: rgba(232, 246, 236, .1); overflow: hidden; }
+.dx-depth i { display: block; height: 100%; min-width: 2px; margin-left: auto; border-radius: 2px; background: #a9e9c9; }
+.dx-more { width: 100%; padding: 15px 24px; border: 0; background: none; color: var(--t2); font: 500 13.5px var(--font); text-align: left; cursor: pointer; transition: color .2s; }
+.dx-more:hover { color: var(--t1); }
+html.night .dx-win .pg-empty { margin: auto; }
+html.night .dx-win .pg-empty a { color: var(--t1); border-bottom: 1px solid var(--link); text-decoration: none; }
+html.night .dx-rows { margin: 0; padding: 4px 24px 8px; border-top: 0; }
+html.night .dx-rows > div:last-child { border-bottom: 0; }
+html.night .dx-rows a { color: var(--t1); border-bottom: 1px solid var(--link); text-decoration: none; }
+html.night .dx-stats { --cols: 4; }
+html.night .dx-stats .pg-stat a { color: inherit; border-bottom: 1px solid var(--link); text-decoration: none; }
+html.night .dx-win .pg-cap { margin-top: auto; }
+html.night .dx-win .pg-cap a { color: var(--t2); border-bottom: 1px solid var(--link); text-decoration: none; }
+
+/* name of the row, then what it says */
+.dx-steps { margin: 0; padding: 4px 24px 8px; list-style: none; }
+.dx-steps > * { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 15px 0; border-top: 1px solid var(--hair); font-size: 14.5px; line-height: 1.6; }
+.dx-steps > *:first-child { border-top: 0; }
+.dx-steps :is(b, dt) { font-weight: 500; color: var(--t1); }
+.dx-steps :is(p, dd) { margin: 0; color: var(--t2); text-wrap: pretty; }
+.dx-steps :is(p, dd) a { color: var(--t1); border-bottom: 1px solid var(--link); text-decoration: none; }
+
+.dx-pill { display: inline-block; flex: none; padding: 3px 11px; border-radius: 999px; background: var(--fill-2); color: var(--t2); font: 500 12px/1.5 var(--font); white-space: nowrap; }
+.dx-pill.ok { background: var(--ok-soft); color: var(--ok); }
+.dx-pill.warn { background: var(--warn-soft); color: var(--warn); }
+.dx-pill.bad { background: var(--bad-soft); color: var(--bad); }
+
+/* the NFT market page still uses these (the market moves in the next stage) */
+.dx-test { margin: 0; padding: 18px 24px; border: 1px solid rgba(240, 217, 163, .28); border-radius: 29px; background: rgba(240, 217, 163, .06); font-size: 14.5px; line-height: 1.6; color: var(--text-2); }
+.dx-test b { color: var(--warn); }
+.dx-table { width: 100%; border-collapse: collapse; }
 .dx-table .r { text-align: right; }
-.dx-row { cursor: pointer; }
-.dx-row:hover td, .dx-row:focus-visible td { background: var(--surface-2); outline: none; }
 .dx-table .up { color: var(--ok); }
 .dx-table .down { color: var(--bad); }
-
-.dx-pair { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
-.dx-pair b { font-weight: 600; white-space: nowrap; }
-.dx-icons { display: inline-flex; flex: none; }
-.dx-icons > :nth-child(2) { margin-left: -7px; box-shadow: 0 0 0 2px var(--surface), inset 0 0 0 1px var(--border); }
-
-.dx-foot { margin: 14px 0 0; color: var(--text-3); font-size: 12.5px; line-height: 1.6; }
+.dx-foot { margin: 14px 0 0; color: var(--text-3); font-size: 13px; line-height: 1.6; }
 .dx-foot a { color: var(--text-2); }
-
-.dx-h2 { margin: 0; font: 600 20px/1.2 var(--display); letter-spacing: -0.02em; }
+.dx-h2 { margin: 0; font: 500 22px/1.2 var(--display); letter-spacing: -0.03em; }
 .dx-sec { margin-top: 40px; }
 .dx-sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--border-strong); }
 .dx-sec-h span { color: var(--text-3); font-size: 13px; }
-.dx-empty { margin: 0; padding: 22px 2px; color: var(--text-3); font-size: 14px; line-height: 1.6; max-width: 62ch; }
-.dx-empty a { color: var(--brand); font-weight: 600; }
+.dx-empty { margin: 0; padding: 22px 2px; color: var(--text-3); font-size: 14.5px; line-height: 1.6; max-width: 62ch; }
+.dx-empty a { color: var(--text); font-weight: 500; }
 
-@media (max-width: 640px) {
-  .dx-table .hide-s { display: none; }
-  .dx-table th, .dx-table td { padding: 11px 6px; }
+.only-s { display: none; }
+/* two columns on a small laptop: the windows are narrow, one column less */
+@media (min-width: 1021px) and (max-width: 1220px) { .dx-win .hide-m { display: none; } }
+@media (max-width: 1020px) {
+  html.night .dx-deal { grid-template-columns: minmax(0, 1fr); }
+  html.night .dx-deal.tall > .dx-ticket { position: static; align-self: auto; }
+  html.night .dx-stats { --cols: 2; }
+}
+@media (max-width: 720px) {
+  html.night .dx-deal { gap: 6px; }
+  .dx-ticket .st-leg { padding: 16px 16px 18px; }
+  .dx-ticket .st-in input { height: 42px; font-size: clamp(16px, calc((100cqw - var(--tok)) / (var(--n, 1) * .57)), 32px); }
+  .dx-ticket .st-in:has(.xc-sel) { --tok: 164px; }
+  .dx-ticket .st-facts.wide > div { grid-template-columns: 102px minmax(0, 1fr); gap: 12px; }
+  :is(.dx-win, .dx-table) .hide-s { display: none; }
+  html.night .dx-win .table-wrap > table { width: calc(100% - 20px); margin-inline: 10px; }
+  html.night .dx-win .table-wrap :is(th, td) { padding-inline: 8px; }
+  .dx-win .btn.sm { padding-inline: 14px; }
+  html.night .dx-rows, .dx-steps { padding: 2px 18px 6px; }
+  .dx-steps > * { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 13px 0; }
+  .dx-more { padding: 15px 18px; }
+  .dx-win .only-s { display: block; margin-top: 3px; font: 400 12.5px/1.4 var(--font); color: var(--t3); }
+}
+@media (max-width: 374px) {
+  .dx-win .hide-xs { display: none; }
+  html.night .dx-win .table-wrap :is(th, td) { padding-inline: 6px; }
+  html.night .dx-win .table-wrap td.mono { font-size: 12px; }
 }

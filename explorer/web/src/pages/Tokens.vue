@@ -17,7 +17,7 @@ const { data: d, error } = useLoad(() => api('/tokens'));
   <Loading v-else-if="!d" />
   <div v-else>
     <PageHead :crumbs="['Tokens']" title="Token tracker" :sub="`ERC-20, ERC-721 and ERC-1155 contracts on ${chainName()}, found from their transfer events.`" />
-    <div class="wrap">
+    <div class="wrap desk">
       <section class="card tk-native" data-test="native-coin">
         <div class="card-b">
           <CoinMark :size="40" />

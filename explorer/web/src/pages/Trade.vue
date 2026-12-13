@@ -9,12 +9,12 @@ import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
 import Icon from '../components/Icon.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
-import { dex, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, fromUnits } from '../lib/dex.js';
+import { dex, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, fromUnits, lpFee } from '../lib/dex.js';
 import { api } from '../lib/api.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
-import { explorerHref } from '../lib/net.js';
+import { net, explorerHref } from '../lib/net.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -23,6 +23,8 @@ const interval = ref(3600);
 const candles = ref([]);
 const trades = ref([]);
 const listOpen = ref(false);
+const allTrades = ref(false);
+const testnetTrade = computed(() => { const n = net.list.find((x) => x.testnet && x.key !== net.key); return n ? `${n.path}/trade` : ''; });
 const INTERVALS = [[900, '15m'], [3600, '1h'], [14400, '4h'], [86400, '1d']];
 
 const pools = computed(() => (dex.info && dex.info.enabled ? dex.info.pairs.filter((p) => !p.empty).sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0)) : []));
@@ -42,6 +44,7 @@ function pickDefault() {
 }
 function choose(p) {
   pairAddr.value = p.address;
+  allTrades.value = false;
   listOpen.value = false;
   router.replace({ query: { pair: pairLabel(p).replace('/', '-') } });
 }
@@ -79,123 +82,165 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 </script>
 
 <template>
-  <div>
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Trade']" title="Trade" sub="Buy and sell against the pools at the live price. Every order fills at once; the chart and trades below come straight from the chain." />
-    <div class="wrap pg-wrap">
+<div class="dx">
+    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Trade']" title="Trade" quiet="at the live pool price." sub="Every order fills at once against the pool. The chart and the trades are read from the chain." />
+    <div class="wrap desk pg-wrap">
       <Loading v-if="!dex.info && !dex.error" />
       <ErrorState v-else-if="dex.error" :message="dex.error" />
       <DexClosed v-else-if="!dex.info.enabled" what="Trading" page="trade" />
       <template v-else-if="pool">
-        <p v-if="isTestnet()" class="dx-test"><b>Testnet.</b> Test assets with no value; prices come from the test pools only.</p>
-        <div class="tr-top">
-          <div class="tr-pick">
-            <button type="button" class="tr-pair" :aria-expanded="listOpen" data-test="pair-btn" @click="listOpen = !listOpen">
-              <span class="dx-icons"><TokenIcon :token="showToken(pool.base)" :size="30" /><TokenIcon :token="showToken(pool.quote)" :size="30" /></span>
-              <b>{{ pairLabel(pool) }}</b><Icon name="chevD" />
-            </button>
-            <div v-if="listOpen" class="tr-list" role="listbox" aria-label="Markets">
-              <button v-for="p in pools" :key="p.address" type="button" role="option" :aria-selected="p.address === pool.address" :data-pool="pairLabel(p)" @click="choose(p)">
-                <span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="20" /><TokenIcon :token="showToken(p.quote)" :size="20" /></span><b>{{ pairLabel(p) }}</b></span>
-                <span class="mono">{{ num(p.price) }}</span>
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Test assets with no value; prices come from the test pools only.</div>
+
+        <section class="card tr-top" aria-label="Market">
+          <div class="tr-mk">
+            <div class="tr-pick">
+              <button type="button" class="tr-pair" :aria-expanded="listOpen" data-test="pair-btn" @click="listOpen = !listOpen">
+                <span class="dx-icons"><TokenIcon :token="showToken(pool.base)" :size="30" /><TokenIcon :token="showToken(pool.quote)" :size="30" /></span>
+                <b>{{ pairLabel(pool) }}</b><Icon name="chevD" />
               </button>
+              <div v-if="listOpen" class="tr-list" role="listbox" aria-label="Markets">
+                <button v-for="p in pools" :key="p.address" type="button" role="option" :aria-selected="p.address === pool.address" :data-pool="pairLabel(p)" @click="choose(p)">
+                  <span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="22" /><TokenIcon :token="showToken(p.quote)" :size="22" /></span><b>{{ pairLabel(p) }}</b></span>
+                  <span class="mono">{{ num(p.price) }}</span>
+                </button>
+              </div>
             </div>
-          </div>
-          <div class="tr-price">
-            <b class="mono" data-test="price">{{ num(pool.price) }}</b><span>{{ qSym }}</span>
-            <em :class="pool.change24h > 0 ? 'up' : pool.change24h < 0 ? 'down' : ''">{{ pool.change24h == null ? 'no trades 24h ago' : (pool.change24h > 0 ? '+' : '') + percent(pool.change24h) + ' 24h' }}</em>
+            <div class="tr-price">
+              <p><b data-test="price">{{ num(pool.price) }}</b> <span>{{ qSym }}</span></p>
+              <em :class="pool.change24h > 0 ? 'up' : pool.change24h < 0 ? 'down' : ''">{{ pool.change24h == null ? 'no trades 24h ago' : (pool.change24h > 0 ? '+' : '') + percent(pool.change24h) + ' in 24h' }}</em>
+            </div>
           </div>
           <dl class="tr-stats">
-            <div><dt>24h volume</dt><dd class="mono">{{ num(pool.volume24h, 2) }} {{ qSym }}</dd></div>
-            <div><dt>Liquidity</dt><dd class="mono">{{ money(pool.liquidityUsd, valueUnit) }}</dd></div>
-            <div><dt>24h trades</dt><dd class="mono">{{ pool.trades24h }}</dd></div>
-            <div><dt>Pool fee</dt><dd class="mono">0.30%</dd></div>
+            <div><dt>24h volume</dt><dd>{{ num(pool.volume24h, 2) }} <i>{{ qSym }}</i></dd></div>
+            <div><dt>24h trades</dt><dd>{{ pool.trades24h }}</dd></div>
+            <div><dt>Liquidity</dt><dd>{{ money(pool.liquidityUsd, valueUnit) }}</dd></div>
+            <div><dt>Pool fee</dt><dd>0.30%</dd></div>
           </dl>
-        </div>
+        </section>
 
-        <div class="tr">
-          <section class="tr-chart">
-            <div class="tr-iv" role="tablist" aria-label="Candle interval">
-              <button v-for="[s, l] in INTERVALS" :key="s" type="button" role="tab" :aria-selected="interval === s" :class="{ on: interval === s }" @click="interval = s">{{ l }}</button>
-              <span class="tr-unit">Price in {{ qSym }} per {{ bSym }}</span>
+        <div class="pg-deal">
+          <section class="card pg-win tr-chart" aria-label="Price chart">
+            <div class="card-h">
+              <div class="tr-iv" role="tablist" aria-label="Candle interval">
+                <button v-for="[s, l] in INTERVALS" :key="s" type="button" role="tab" :aria-selected="interval === s" :class="{ on: interval === s }" @click="interval = s">{{ l }}</button>
+              </div>
+              <span class="sub">{{ qSym }} per {{ bSym }}</span>
             </div>
-            <PriceChart :candles="candles" :interval="interval" :unit="qSym" />
+            <div class="tr-plot"><PriceChart :candles="candles" :interval="interval" :unit="qSym" /></div>
           </section>
-          <aside class="card tr-ticket"><SwapTicket mode="trade" :base="pool.base" :quote="pool.quote" @done="afterTrade" /></aside>
+          <section class="card iv pg-act dx-ticket" aria-label="Order"><SwapTicket mode="trade" :base="pool.base" :quote="pool.quote" @done="afterTrade" /></section>
         </div>
 
-        <section class="dx-sec">
-          <div class="dx-sec-h"><h2 class="dx-h2">Recent trades</h2><span>{{ pairLabel(pool) }} · newest first</span></div>
-          <p v-if="!trades.length" class="dx-empty">No trades in this pool yet.</p>
-          <table v-else class="dx-table" data-test="trades">
-            <thead><tr><th>Time</th><th>Side</th><th class="r">Price ({{ qSym }})</th><th class="r">Amount ({{ bSym }})</th><th class="r hide-s">Total ({{ qSym }})</th><th class="r hide-s">Transaction</th></tr></thead>
-            <tbody>
-              <tr v-for="t in trades" :key="t.tx + t.block + t.price">
-                <td>{{ t.ts ? ago(t.ts) : '—' }}</td>
-                <td :class="t.side === 'buy' ? 'up' : 'down'">{{ t.side === 'buy' ? 'Buy' : 'Sell' }}</td>
-                <td class="r mono">{{ num(t.price) }}</td>
-                <td class="r mono">{{ num(t.base) }}</td>
-                <td class="r mono hide-s">{{ num(t.quote) }}</td>
-                <td class="r hide-s"><a class="mono" :href="explorerHref(`/tx/${t.tx}`)">{{ short(t.tx, 6, 4) }}</a></td>
-              </tr>
-            </tbody>
-          </table>
-        </section>
+        <div class="pg-deal">
+          <section class="card pg-win dx-win">
+            <div class="card-h"><h2>Recent trades</h2><span class="sub">{{ pairLabel(pool) }}, newest first</span></div>
+            <p v-if="!trades.length" class="pg-empty"><b>No trades yet</b>The first swap through this pool shows here.</p>
+            <template v-else>
+              <div class="table-wrap"><table data-test="trades">
+                <thead><tr><th>Time</th><th>Side</th><th class="r">Price</th><th class="r">Amount</th><th class="r hide-s hide-m">Total</th><th class="r hide-s">Transaction</th></tr></thead>
+                <tbody>
+                  <tr v-for="t in allTrades ? trades : trades.slice(0, 10)" :key="t.tx + t.block + t.price">
+                    <td>{{ t.ts ? ago(t.ts) : '—' }}</td>
+                    <td :class="t.side === 'buy' ? 'up' : 'down'">{{ t.side === 'buy' ? 'Buy' : 'Sell' }}</td>
+                    <td class="r mono">{{ num(t.price) }}</td>
+                    <td class="r mono">{{ num(t.base) }} {{ bSym }}</td>
+                    <td class="r mono hide-s hide-m">{{ num(t.quote) }} {{ qSym }}</td>
+                    <td class="r hide-s"><a class="mono" :href="explorerHref(`/tx/${t.tx}`)">{{ short(t.tx, 6, 4) }}</a></td>
+                  </tr>
+                </tbody>
+              </table></div>
+              <div v-if="trades.length > 10" class="card-f"><button type="button" class="dx-more" @click="allTrades = !allTrades">{{ allTrades ? 'Show the newest 10' : `Show all ${trades.length}` }}</button></div>
+            </template>
+          </section>
 
-        <section class="dx-sec">
-          <div class="dx-sec-h"><h2 class="dx-h2">This pool</h2><span>Constant product, x · y = k</span></div>
-          <dl class="tr-pool">
-            <div><dt>{{ symbolOf(pool.base) }} in the pool</dt><dd class="mono">{{ num(reserveOf(pool, pool.base)) }}</dd></div>
-            <div><dt>{{ symbolOf(pool.quote) }} in the pool</dt><dd class="mono">{{ num(reserveOf(pool, pool.quote)) }}</dd></div>
-            <div><dt>Pool contract</dt><dd><a class="mono" :href="explorerHref(`/address/${pool.address}`)">{{ short(pool.address, 8, 6) }}</a></dd></div>
-            <div><dt>How the price moves</dt><dd>Each buy makes the next one dearer, each sell cheaper. Large orders move the price more: the ticket shows the impact before you sign.</dd></div>
-          </dl>
-        </section>
+          <section class="card pg-win dx-win">
+            <div class="card-h"><h2>This pool</h2><span class="sub mono">x · y = k</span></div>
+            <dl class="pg-rows dx-rows">
+              <div><dt>{{ symbolOf(pool.base) }} in the pool</dt><dd>{{ num(reserveOf(pool, pool.base)) }}</dd></div>
+              <div><dt>{{ symbolOf(pool.quote) }} in the pool</dt><dd>{{ num(reserveOf(pool, pool.quote)) }}</dd></div>
+              <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${pool.address}`)">{{ short(pool.address, 8, 6) }}</a></dd></div>
+              <div><dt>Earn its fees</dt><dd><RouterLink :to="`/liquidity?pool=${pool.address}`">Add liquidity</RouterLink></dd></div>
+            </dl>
+            <p class="pg-cap">Each buy makes the next one dearer, each sell cheaper. Large orders move the price more: the ticket shows the impact before you sign.</p>
+          </section>
+        </div>
       </template>
-      <p v-else class="dx-empty" data-test="no-pools">No markets yet. A market opens when someone makes the first deposit for two tokens: <RouterLink to="/liquidity">add liquidity</RouterLink>.</p>
+
+      <div v-else class="pg-deal">
+        <section class="card pg-win dx-win tr-none">
+          <div class="card-h"><h2>Markets</h2><span class="sub">0 pools</span></div>
+          <p class="pg-empty" data-test="no-pools"><b>No market yet</b>A market opens when someone makes the first deposit for two tokens. Its price, chart and trades then show here.</p>
+        </section>
+        <section class="card iv pg-act tr-first" aria-label="Open the first market">
+          <h2>Open the first market.</h2>
+          <p>Choose two tokens and the amounts. The two amounts set the starting price, and anyone can trade against the pool from the next block.</p>
+          <dl class="pg-rows">
+            <div><dt>You deposit</dt><dd>two tokens</dd></div>
+            <div><dt>You earn</dt><dd>{{ lpFee() }} of every swap, by share</dd></div>
+            <div><dt>You can leave</dt><dd>at any time</dd></div>
+          </dl>
+          <div class="pg-do">
+            <RouterLink class="btn primary pg-cta" to="/liquidity">Add liquidity</RouterLink>
+            <a v-if="testnetTrade" class="btn pg-cta" :href="testnetTrade">See trading on the testnet</a>
+          </div>
+        </section>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.tr-top { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 18px 36px; align-items: center; padding-bottom: 20px; border-bottom: 1px solid var(--border-strong); }
-.tr-pick { position: relative; }
-.tr-pair { display: inline-flex; align-items: center; gap: 12px; height: 52px; padding: 0 14px 0 10px; border-radius: 14px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.tr-pair b { font: 600 20px var(--display); letter-spacing: -0.02em; }
-.tr-list { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; width: 300px; max-height: 360px; overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); }
-.tr-list button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); cursor: pointer; }
-.tr-list button:hover, .tr-list button[aria-selected="true"] { background: var(--surface-2); }
-.tr-price { display: grid; grid-template-columns: auto auto; align-items: baseline; column-gap: 8px; }
-.tr-price b { font: 600 36px/1.05 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.tr-price span { color: var(--text-3); font-size: 14px; }
-.tr-price em { grid-column: 1 / -1; font-style: normal; font-size: 13px; color: var(--text-3); }
+/* the market bar: the pair, its price, four figures */
+.tr-top { position: relative; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; overflow: visible !important; }
+.tr-mk { display: flex; align-items: center; gap: 22px 30px; padding: 22px 34px 22px 22px; }
+.tr-pick { position: relative; flex: none; }
+.tr-pair { display: inline-flex; align-items: center; gap: 13px; height: 58px; padding: 0 20px 0 14px; border-radius: 29px; border: 1px solid var(--hair-2); background: var(--fill); color: var(--t1); cursor: pointer; transition: border-color .2s, background-color .2s; }
+.tr-pair:hover, .tr-pair[aria-expanded="true"] { border-color: rgba(232, 246, 236, .34); background: var(--fill-2); }
+.tr-pair b { font: 500 21px var(--display); letter-spacing: -.03em; white-space: nowrap; }
+.tr-pair .icon { width: 15px; height: 15px; color: var(--t3); transition: transform .2s; }
+.tr-pair[aria-expanded="true"] .icon { transform: rotate(180deg); }
+.tr-list { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; width: 330px; max-width: calc(100vw - 48px); max-height: 400px; overflow: auto; padding: 8px; border: 1px solid var(--hair-2); border-radius: 24px; background: var(--pop); box-shadow: 0 40px 80px -24px #000; }
+.tr-list button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 12px; border: 0; border-radius: 16px; background: none; color: var(--t1); font-size: 14.5px; cursor: pointer; }
+.tr-list .mono { font-size: 13px; color: var(--t2); }
+.tr-list button:hover, .tr-list button[aria-selected="true"] { background: var(--fill-2); }
+.tr-price p { margin: 0; white-space: nowrap; }
+.tr-price b { font: 500 42px/1 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; color: var(--t1); }
+.tr-price span { margin-left: 3px; color: var(--t3); font: 500 13px var(--mono); }
+.tr-price em { display: block; margin-top: 7px; font: 500 13.5px var(--font); color: var(--t3); }
 .tr-price em.up { color: var(--ok); }
 .tr-price em.down { color: var(--bad); }
-.tr-stats { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, auto)); justify-content: end; gap: 6px 32px; }
-.tr-stats dt { color: var(--text-3); font-size: 12px; }
-.tr-stats dd { margin: 2px 0 0; font-size: 14px; color: var(--text); }
-.tr { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 28px 32px; align-items: start; margin-top: 22px; }
-.tr-chart { min-width: 0; }
-.tr-iv { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; }
-.tr-iv button { height: 30px; padding: 0 12px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text-2); font: 600 12.5px var(--font); cursor: pointer; }
-.tr-iv button.on { border-color: var(--border); background: var(--surface); color: var(--text); }
-.tr-unit { margin-left: auto; color: var(--text-3); font-size: 12px; }
-.tr-ticket { padding: 18px; border-radius: 22px; }
-.tr-pool { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 32px; padding-top: 18px; }
-.tr-pool dt { color: var(--text-3); font-size: 12.5px; }
-.tr-pool dd { margin: 4px 0 0; font-size: 14px; line-height: 1.55; }
-.dx-table td.up, .dx-table td.down { font-weight: 600; }
+.tr-stats { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tr-stats > div { display: grid; align-content: center; gap: 8px; padding: 18px 20px; border-left: 1px solid var(--hair); }
+.tr-stats dt { font: 500 10.5px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.tr-stats dd { margin: 0; font: 500 20px/1.15 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--t1); }
+.tr-stats i { font: 500 11.5px var(--mono); letter-spacing: 0; color: var(--t3); }
+
+.tr-iv { display: flex; gap: 2px; margin-left: -10px; }
+.tr-iv button { height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: none; color: var(--t3); font: 500 13px var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
+.tr-iv button:hover { color: var(--t1); }
+.tr-iv button.on { background: var(--fill-2); color: var(--t1); }
+.tr-plot { display: flex; flex: 1; min-width: 0; padding: 18px 16px 14px 24px; }
+.tr-none { min-height: 380px; }
+.tr-first .btn { text-decoration: none; }
 @media (max-width: 1100px) {
-  .tr-top { grid-template-columns: auto minmax(0, 1fr); }
-  .tr-stats { grid-column: 1 / -1; justify-content: start; }
-  .tr { grid-template-columns: minmax(0, 1fr); }
-  .tr-ticket { max-width: 560px; }
-  .tr-pool { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 640px) {
   .tr-top { grid-template-columns: minmax(0, 1fr); }
+  .tr-stats { border-top: 1px solid var(--hair); }
+  .tr-stats > div:first-child { border-left: 0; }
+}
+@media (max-width: 720px) {
+  .tr-mk { flex-wrap: wrap; justify-content: space-between; padding: 16px 18px 18px; }
+  .tr-pick { flex: 1 1 100%; }
+  .tr-pair { width: 100%; }
+  .tr-pair .icon { margin-left: auto; }
+  .tr-list { width: 100%; max-width: none; }
+  .tr-price { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; flex-wrap: wrap; }
+  .tr-price b { font-size: 36px; }
+  .tr-price em { margin: 0; }
   .tr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .tr-price b { font-size: 30px; }
-  .tr-pool { grid-template-columns: minmax(0, 1fr); }
-  .tr-ticket { padding: 12px; border-radius: 18px; }
+  .tr-stats > div { padding: 14px 18px 15px; gap: 5px; }
+  .tr-stats > div:nth-child(odd) { border-left: 0; }
+  .tr-stats > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
+  .tr-plot { padding: 14px 12px 10px 18px; }
+  .tr-none { min-height: 0; }
 }
 </style>

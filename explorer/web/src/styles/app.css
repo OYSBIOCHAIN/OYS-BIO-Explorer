@@ -610,3 +610,8 @@ img.tok-av.tok-img { object-fit: cover; background: var(--surface-2); }
 .ov .big .coin-mark { vertical-align: -0.12em; margin-right: 2px; }
 .seg button .coin-mark { margin-right: 6px; vertical-align: -0.25em; }
 .facts .fact .fi.fi-coin { background: none; border-color: transparent; box-shadow: none; }
+
+/* Address and token pages: the picture and the name of the head. */
+.id-head { display: flex; gap: 16px; align-items: center; min-width: 0; }
+.id-head > div { min-width: 0; }
+.id-head .idline { margin-top: 6px; }

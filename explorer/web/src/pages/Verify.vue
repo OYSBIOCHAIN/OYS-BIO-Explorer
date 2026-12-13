@@ -96,18 +96,19 @@ const goToContract = () => router.push({ path: `/address/${done.value.address}`,
 
 <template>
   <div>
-    <PageHead :crumbs="[{ to: '/contracts', label: 'Contracts' }, 'Verify']" title="Verify and publish contract source code"
+    <PageHead :crumbs="[{ to: '/contracts', label: 'Contracts' }, 'Verify']" title="Verify a contract." quiet="Publish its source."
       :sub="`Compile your Solidity source with the exact settings you deployed with. If the result is identical to the code on ${chainName()}, the source, ABI and constructor arguments are published on the contract's page.`" />
-    <div class="wrap verify-grid">
-      <section class="card">
-        <div v-if="!wallet.session" class="card-b stack-sm">
-          <div class="callout" style="margin:0">
-            <Icon name="wallet" />
-            <div>
-              <b>Sign in with your wallet first.</b> Your wallet asks you to sign a short message that proves which address you control.
-              It is free and does not send a transaction. Your address is shown as the verifier of the contract.
-            </div>
-          </div>
+    <div class="wrap verify-grid desk">
+      <section class="card iv">
+        <div v-if="!wallet.session" class="card-b vstart">
+          <h2>Sign in with your wallet first.</h2>
+          <p>Your wallet asks you to sign a short message that proves which address you control.
+            It is free and does not send a transaction. Your address is shown as the verifier of the contract.</p>
+          <dl>
+            <div><dt>You will need</dt><dd>The contract address</dd></div>
+            <div><dt>Compiler</dt><dd>Its version, the optimizer setting and the EVM version</dd></div>
+            <div><dt>Source</dt><dd>One flattened .sol file, or the standard JSON input</dd></div>
+          </dl>
           <div>
             <button v-if="hasWallet()" class="btn primary" type="button" :disabled="wallet.busy" @click="doSignIn">
               <Icon name="wallet" />{{ wallet.busy ? 'Check your wallet…' : 'Sign in with wallet' }}

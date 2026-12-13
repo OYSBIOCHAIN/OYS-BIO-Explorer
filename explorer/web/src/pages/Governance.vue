@@ -101,7 +101,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
   <Loading v-else-if="!g" />
   <div v-else>
     <PageHead :crumbs="['Governance']" title="Governance" :sub="`How funds and rules change on ${chainName()}: the company multisig queues every action in a public timelock before it can run. Read live from the chain.`" />
-    <div class="wrap gv-wrap">
+    <div class="wrap gv-wrap desk">
       <div v-if="!g.available" class="card"><div class="card-b gv-na">
         <Icon name="shield" />
         <div><h3>No governance contracts yet</h3><p>{{ g.reason }}</p></div>
@@ -154,7 +154,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
                 <b>{{ o.title || o.calls[0].text }}</b>
               </div>
               <ul class="gv-calls">
-                <li v-for="(c, i) in o.calls" :key="i"><span class="mono faint">{{ o.calls.length > 1 ? `${i + 1}.` : '' }}</span>{{ c.text }}</li>
+                <li v-for="(c, i) in o.calls" :key="i"><span v-if="o.calls.length > 1" class="mono faint">{{ i + 1 }}.</span>{{ c.text }}</li>
               </ul>
               <div class="gv-meta">
                 <div><span>Queued</span><b>{{ when(o.scheduled.timestamp) }}</b><TxLink :hash="o.scheduled.tx" /></div>

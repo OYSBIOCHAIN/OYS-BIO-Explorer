@@ -19,7 +19,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { encodeFunctionData, decodeFunctionResult, formatUnits, parseUnits, parseAbi, isAddress, getAddress, pad } from 'viem';
-import { PageHead } from '../components/Ui.js';
+import { PageHead, Loading } from '../components/Ui.js';
 import TokenIcon from '../components/TokenIcon.vue';
 import Icon from '../components/Icon.vue';
 import { api, post } from '../lib/api.js';
@@ -893,14 +893,13 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Private']" title="Private"
-      sub="One private balance to send, swap and bridge from. Payments leave through a relayer and one-time deposit addresses, so on the chain they do not lead back to the wallet that paid in." />
-    <div class="wrap pg-wrap">
-      <p v-if="loadError" class="dx-empty">This page could not load the pool: {{ loadError }}</p>
-      <section v-else-if="pinfo && !avail" class="pr-na" data-test="pr-closed">
-        <span class="pr-dot" aria-hidden="true"></span>
+    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Private']" title="Private payments." quiet="Send, swap and bridge."
+      sub="All from one private balance. Payments leave through a relayer and one-time deposit addresses, so on the chain they do not lead back to the wallet that paid in." />
+    <div class="wrap desk pg-wrap">
+      <div v-if="loadError" class="notice err"><b>This page could not load the pool.</b> {{ loadError }}</div>
+      <section v-else-if="pinfo && !avail" class="card pg-na" data-test="pr-closed">
         <div>
-          <h2>{{ isTestnet() ? 'Not running here yet' : 'Private bridge: opening soon' }}</h2>
+          <h3>{{ isTestnet() ? 'Not running here yet' : 'Private bridge: opening soon' }}</h3>
           <p v-if="isTestnet()">{{ pinfo.reason }}</p>
           <template v-else>
             <p>Send ETH privately from OysBio Chain to Base, Ethereum, Robinhood Chain, Arbitrum, Bitcoin, Solana, TRON (USDT), BNB Chain and Dogecoin. Into OysBio Chain only through the OysBio bridge from Base; beyond Base through Across or NEAR Intents, whichever delivers more.</p>
@@ -911,16 +910,13 @@ onBeforeUnmount(() => {
       </section>
 
       <template v-else-if="avail">
-        <p v-if="isTestnet()" class="dx-test" data-test="pr-testnet"><b>Testnet.</b> Test coins only, no value. The pool contracts are the audited Privacy Pools contracts rebuilt for OysBio; this deployment, OysBio Intents and its solver have had internal review only.</p>
-        <p v-else class="dx-test" data-test="pr-mainnet"><b>Real funds, limits apply.</b> The pool contracts are the audited Privacy Pools contracts rebuilt for OysBio; this deployment, the deposit addresses, the bridge to {{ R ? R.name : 'Base' }} and the route on through Across have had internal review only, no independent audit yet. The bridge is secured by OysBio's own validators.</p>
-        <div class="pr-open">
-          <section class="pr-ticket" data-test="pr-form">
-            <div class="pr-bal" :class="{ sealed: !keys }">
-              <div class="pr-bal-h">
-                <span class="pr-kick">Private balance</span>
-                <button v-if="keys" type="button" class="st-link" data-test="pr-lock" @click="lock"><Icon name="logout" />Lock</button>
-              </div>
-              <template v-if="keys">
+        <p v-if="isTestnet()" class="notice warn" data-test="pr-testnet"><b>Testnet.</b> Test coins only, no value. The pool contracts are the audited Privacy Pools contracts rebuilt for OysBio; this deployment, OysBio Intents and its solver have had internal review only.</p>
+        <p v-else class="notice warn" data-test="pr-mainnet"><b>Real funds, limits apply.</b> The pool contracts are the audited Privacy Pools contracts rebuilt for OysBio; this deployment, the deposit addresses, the bridge to {{ R ? R.name : 'Base' }} and the route on through Across have had internal review only, no independent audit yet. The bridge is secured by OysBio's own validators.</p>
+        <div class="pg-deal pr-open">
+          <div class="pg-col">
+            <section class="card pr-bal" :class="{ sealed: !keys }" aria-label="Private balance">
+              <div class="card-h"><h2>Private balance</h2><button v-if="keys" type="button" class="st-link" data-test="pr-lock" @click="lock">Lock</button><span v-else class="tag-r">Locked</span></div>
+              <div v-if="keys" class="pr-balb">
                 <b class="pr-num" data-test="pr-total"><span>{{ fmt(total) }} {{ S }}</span></b>
                 <p class="pr-sub" data-test="pr-ready">
                   <span>{{ fmt(ready) }} ready</span>
@@ -928,13 +924,73 @@ onBeforeUnmount(() => {
                   <span v-if="flagged.length" class="t-bad"> · {{ fmt(flaggedTotal) }} flagged</span>
                 </p>
                 <p v-if="unlock.mismatch" class="st-warn">These are not the keys this wallet gave last time. If a balance is missing, open it with your recovery key.</p>
-              </template>
-              <template v-else>
+              </div>
+              <div v-else class="pr-balb">
                 <b class="pr-num pr-hidden" aria-label="Hidden until you unlock"><span aria-hidden="true">0000.0000 {{ S }}</span></b>
                 <p class="pr-sub">Unlock with a signature from your wallet. It costs nothing, sends nothing and stays in this tab.</p>
-              </template>
-            </div>
+              </div>
+            </section>
+            <section v-if="keys" class="card">
+              <div class="card-h"><h2>Your deposits</h2><span class="tag-r">{{ live.length }} with a balance</span></div>
+              <p v-if="!rows.length" class="pg-empty" data-test="pr-empty"><b>No deposits yet</b>Nothing was paid in with these keys. Add funds to start.</p>
+              <ul v-else class="pr-notes" data-test="pr-notes">
+                <li v-for="r in rows" :key="r.key" :data-test="`pr-note-${r.n.depositIndex}`">
+                  <div class="pr-note-h">
+                    <b class="mono">{{ fmt(r.value) }} {{ S }}</b>
+                    <span v-if="r.status === 'returned'" class="pr-pill off">Returned</span>
+                    <span v-else-if="r.status === 'empty'" class="pr-pill off">Spent</span>
+                    <span v-else-if="r.status === 'unknown'" class="pr-pill bad">Cannot be opened</span>
+                    <span v-else-if="r.approval === 'approved'" class="pr-pill ok">Ready</span>
+                    <span v-else-if="r.approval === 'flagged'" class="pr-pill bad">Flagged</span>
+                    <span v-else class="pr-pill warn">Ready {{ readyIn(r.eta) }}</span>
+                  </div>
+                  <div class="pr-meta">{{ fmt(r.deposited) }} added {{ ago(r.time, now) }} · <a :href="explorerHref(`/tx/${r.tx}`)" target="_blank" rel="noopener">transaction</a><template v-if="r.status === 'active'"> · <button type="button" class="st-link plain" :data-test="`pr-return-${r.n.depositIndex}`" @click="openReturn(r)">Take back</button></template></div>
+                  <p v-if="r.approval === 'flagged' && r.status === 'active'" class="pr-note t-bad">Left out of the approved list. It cannot be spent privately; it can go back to where it came from.</p>
+                  <div v-if="back.open === r.key" class="pr-back">
+                    <p v-if="!back.who" class="pr-note">Checking where it came from…</p>
+                    <template v-else-if="!back.done">
+                      <p class="pr-note">This sends the remaining {{ fmt(r.value) }} {{ S }} back to <b class="mono">{{ short(back.who.to, 8, 6) }}</b>, {{ back.who.kind === 'intents' ? 'the refund address of the quote it came through' : 'the address that deposited it' }}. It is public, not private.</p>
+                      <button class="btn sm" type="button" :disabled="back.busy" data-test="pr-return-go" @click="giveBack(r)">{{ back.busy ? back.step || 'Working…' : `Take back ${fmt(r.value)} ${S}` }}</button>
+                    </template>
+                    <p v-if="back.done" class="pr-note">Sent back. <a :href="explorerHref(`/tx/${back.done}`)" target="_blank" rel="noopener">Transaction ↗</a></p>
+                    <p v-if="back.error" class="pr-note t-bad">{{ back.error }}</p>
+                  </div>
+                </li>
+              </ul>
+              <div class="pr-keys">
+                <button type="button" class="st-link" data-test="pr-seed-show" @click="unlock.showSeed = !unlock.showSeed">{{ unlock.showSeed ? 'Hide recovery key' : 'Show recovery key' }}</button>
+                <div v-if="unlock.showSeed" class="pr-seed">
+                  <code class="mono" data-test="pr-seed">{{ seed }}</code>
+                  <button class="btn sm" type="button" @click="copy(seed)">Copy</button>
+                  <p class="pr-note t-warn">Whoever has this key can spend your private balance. Keep it offline. It opens this balance without your wallet.</p>
+                </div>
+              </div>
+            </section>
 
+            <section class="card">
+              <div class="card-h"><h2>How it stays private</h2></div>
+              <ol class="pr-steps">
+                <li><b>Add</b><p>What you add is public, like any deposit. After about {{ waitText }} it joins the approved list and can be spent privately.</p></li>
+                <li><b>Prove</b><p>This browser proves you own an approved deposit without saying which one. The relayer sends the transaction, so no wallet of yours signs or pays gas.</p></li>
+                <li><b>Deliver</b><p>Swaps and bridge transfers go through a one-time deposit address made from your quote. It can only pay what the quote says, to whom it says, or refund.</p></li>
+              </ol>
+              <p class="pg-cap">Privacy comes from the crowd: wait a while, use amounts unlike your deposits, and a fresh address. {{ isTestnet() ? 'On the testnet the crowd is small.' : 'While the pool is new the crowd is still small.' }}</p>
+            </section>
+
+            <section class="card">
+              <div class="card-h"><h2>The rules</h2></div>
+              <dl class="pr-rules">
+                <div><dt>Relayer fee</dt><dd>{{ Number(feeBps) / 100 }}% of each private payment{{ relayOn && pinfo.relayer.feeToVault ? ', to the OysBio vault' : '' }}</dd></div>
+                <div v-if="iinfo && iinfo.mode === 'router'"><dt>Swaps</dt><dd>through the OysBio DeFi pools at the moment of payment, never below the quoted minimum{{ Number(spread) ? `, less ${Number(spread) / 100}%` : '' }}; quotes hold {{ Math.round(iinfo.quoteTtlSec / 60) }} minutes</dd></div>
+                <div v-else><dt>Solver</dt><dd>OysBio Intents: pool price less {{ Number(spread) / 100 }}%, quotes hold {{ iinfo ? Math.round(iinfo.quoteTtlSec / 60) : 30 }} minutes</dd></div>
+                <div><dt>Approval</dt><dd>new deposits wait {{ waitText }}; a flagged one can only go back where it came from</dd></div>
+                <div><dt>Approved list</dt><dd>{{ pinfo.approval.root ? `updated ${ago(pinfo.approval.updatedAt, now)}` : 'not published yet' }}</dd></div>
+                <div><dt>What OysBio sees</dt><dd>who each payment goes to and when, and the connection it came from, as in any web server log; never your private keys</dd></div>
+              </dl>
+              <p class="pg-cap">Pool <a :href="explorerHref(`/address/${pinfo.pool}`)">{{ short(pinfo.pool, 6, 4) }}</a><template v-if="iinfo && iinfo.enabled"><template v-if="iinfo.verifier">, OysBio Intents <a :href="explorerHref(`/address/${iinfo.verifier}`)">{{ short(iinfo.verifier, 6, 4) }}</a></template>, deposit addresses <a :href="explorerHref(`/address/${iinfo.deposits}`)">{{ short(iinfo.deposits, 6, 4) }}</a></template>. Reports for an auditor and every deposit in detail: <RouterLink to="/privacy">Private transactions</RouterLink>.</p>
+            </section>
+          </div>
+          <section class="card iv pg-act pr-ticket" data-test="pr-form" aria-label="Private payment">
             <div class="pr-tabs" role="tablist" aria-label="What to do">
               <button v-for="[k, label] in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k" :class="{ on: tab === k }" :data-test="`pr-tab-${k}`" @click="setTab(k)">{{ label }}</button>
             </div>
@@ -1016,7 +1072,7 @@ onBeforeUnmount(() => {
                   <div><dt>If not settled</dt><dd>by {{ clock(review.q.deadline) }}: the {{ S }} goes to {{ review.far && !review.dest.evm ? short(review.back, 6, 4) : 'that same address' }} on {{ netName }}<template v-if="review.far">; once on {{ R.name }}, to {{ review.dest.evm ? 'that same address' : short(review.back, 6, 4) }} there</template></dd></div>
                 </template>
               </dl>
-              <p class="pr-check"><Icon name="check" /><span>Deposit address <span class="mono">{{ short(review.q.depositAddress, 8, 6) }}</span> recomputed in this page from the quote: it can only do what the quote says.</span></p>
+              <p class="pr-check"><span>Deposit address <span class="mono">{{ short(review.q.depositAddress, 8, 6) }}</span> recomputed in this page from the quote: it can only do what the quote says.</span></p>
             </div>
 
             <dl v-else class="st-facts" data-test="pr-facts">
@@ -1037,7 +1093,7 @@ onBeforeUnmount(() => {
               </template>
             </dl>
 
-            <button class="btn primary st-go" type="button" :disabled="!action.ok" data-test="pr-go" @click="go">{{ action.label }}</button>
+            <button class="btn primary pg-cta st-go" type="button" :disabled="!action.ok" data-test="pr-go" @click="go">{{ action.label }}</button>
             <div v-if="review" class="pr-alt">
               <button v-if="review.kind === 'add' && review.from === 'wallet'" type="button" class="st-link" :disabled="!!busy" data-test="pr-manual" @click="runAddQuoted(true)">Pay it from another wallet instead</button>
               <button type="button" class="st-link plain" :disabled="!!busy" data-test="pr-back" @click="review = null">Change</button>
@@ -1060,7 +1116,7 @@ onBeforeUnmount(() => {
               </ol>
               <div v-if="j.via === 'manual' && !j.final" class="pr-pay">
                 <p>Send exactly <b class="mono">{{ fmt(j.amount, j.inDec) }} {{ j.inSym }}</b> on {{ netName }}, from any wallet, before {{ clock(j.deadline) }} to:</p>
-                <div class="pr-addr"><code class="mono" data-test="pr-deposit-address">{{ j.dep }}</code><button class="btn sm" type="button" @click="copy(j.dep)"><Icon name="copy" />Copy</button></div>
+                <div class="pr-addr"><code class="mono" data-test="pr-deposit-address">{{ j.dep }}</code><button class="btn sm" type="button" @click="copy(j.dep)">Copy</button></div>
               </div>
               <p v-if="j.final === 'REFUNDED'" class="pr-note">{{ j.onBase && j.reason ? j.reason : 'Not settled in time: everything went back to the refund address.' }} <a v-if="j.txs.refund" :href="txHref(j.txs.refund, j.onBase)" target="_blank" rel="noopener">Refund ↗</a></p>
               <p v-else-if="j.reason && !j.final && j.server" class="pr-note">{{ j.reason }}</p>
@@ -1072,227 +1128,155 @@ onBeforeUnmount(() => {
             </div>
           </section>
 
-          <aside class="pr-side">
-            <section>
-              <div class="dx-sec-h"><h2 class="dx-h2">How it stays private</h2></div>
-              <ol class="pr-steps">
-                <li><b>Add</b><p>What you add is public, like any deposit. After about {{ waitText }} it joins the approved list and can be spent privately.</p></li>
-                <li><b>Prove</b><p>This browser proves you own an approved deposit without saying which one. The relayer sends the transaction, so no wallet of yours signs or pays gas.</p></li>
-                <li><b>Deliver</b><p>Swaps and bridge transfers go through a one-time deposit address made from your quote. It can only pay what the quote says, to whom it says, or refund.</p></li>
-              </ol>
-              <p class="pr-small">Privacy comes from the crowd: wait a while, use amounts unlike your deposits, and a fresh address. {{ isTestnet() ? 'On the testnet the crowd is small.' : 'While the pool is new the crowd is still small.' }}</p>
-            </section>
-
-            <section v-if="keys">
-              <div class="dx-sec-h"><h2 class="dx-h2">Your deposits</h2><span>{{ live.length }} with a balance</span></div>
-              <p v-if="!rows.length" class="dx-empty" data-test="pr-empty">No deposits made with these keys yet. Add funds to start.</p>
-              <ul v-else class="pr-notes" data-test="pr-notes">
-                <li v-for="r in rows" :key="r.key" :data-test="`pr-note-${r.n.depositIndex}`">
-                  <div class="pr-note-h">
-                    <b class="mono">{{ fmt(r.value) }} {{ S }}</b>
-                    <span v-if="r.status === 'returned'" class="pr-pill off">Returned</span>
-                    <span v-else-if="r.status === 'empty'" class="pr-pill off">Spent</span>
-                    <span v-else-if="r.status === 'unknown'" class="pr-pill bad">Cannot be opened</span>
-                    <span v-else-if="r.approval === 'approved'" class="pr-pill ok">Ready</span>
-                    <span v-else-if="r.approval === 'flagged'" class="pr-pill bad">Flagged</span>
-                    <span v-else class="pr-pill warn">Ready {{ readyIn(r.eta) }}</span>
-                  </div>
-                  <div class="pr-meta">{{ fmt(r.deposited) }} added {{ ago(r.time, now) }} · <a :href="explorerHref(`/tx/${r.tx}`)" target="_blank" rel="noopener">transaction</a><template v-if="r.status === 'active'"> · <button type="button" class="st-link plain" :data-test="`pr-return-${r.n.depositIndex}`" @click="openReturn(r)">Take back</button></template></div>
-                  <p v-if="r.approval === 'flagged' && r.status === 'active'" class="pr-note t-bad">Left out of the approved list. It cannot be spent privately; it can go back to where it came from.</p>
-                  <div v-if="back.open === r.key" class="pr-back">
-                    <p v-if="!back.who" class="pr-note">Checking where it came from…</p>
-                    <template v-else-if="!back.done">
-                      <p class="pr-note">This sends the remaining {{ fmt(r.value) }} {{ S }} back to <b class="mono">{{ short(back.who.to, 8, 6) }}</b>, {{ back.who.kind === 'intents' ? 'the refund address of the quote it came through' : 'the address that deposited it' }}. It is public, not private.</p>
-                      <button class="btn sm" type="button" :disabled="back.busy" data-test="pr-return-go" @click="giveBack(r)">{{ back.busy ? back.step || 'Working…' : `Take back ${fmt(r.value)} ${S}` }}</button>
-                    </template>
-                    <p v-if="back.done" class="pr-note">Sent back. <a :href="explorerHref(`/tx/${back.done}`)" target="_blank" rel="noopener">Transaction ↗</a></p>
-                    <p v-if="back.error" class="pr-note t-bad">{{ back.error }}</p>
-                  </div>
-                </li>
-              </ul>
-              <div class="pr-keys">
-                <button type="button" class="st-link" data-test="pr-seed-show" @click="unlock.showSeed = !unlock.showSeed">{{ unlock.showSeed ? 'Hide recovery key' : 'Show recovery key' }}</button>
-                <div v-if="unlock.showSeed" class="pr-seed">
-                  <code class="mono" data-test="pr-seed">{{ seed }}</code>
-                  <button class="btn sm" type="button" @click="copy(seed)"><Icon name="copy" />Copy</button>
-                  <p class="pr-note t-warn">Whoever has this key can spend your private balance. Keep it offline. It opens this balance without your wallet.</p>
-                </div>
-              </div>
-            </section>
-
-            <section>
-              <div class="dx-sec-h"><h2 class="dx-h2">The rules</h2></div>
-              <dl class="pr-rules">
-                <div><dt>Relayer fee</dt><dd>{{ Number(feeBps) / 100 }}% of each private payment{{ relayOn && pinfo.relayer.feeToVault ? ', to the OysBio vault' : '' }}</dd></div>
-                <div v-if="iinfo && iinfo.mode === 'router'"><dt>Swaps</dt><dd>through the OysBio DeFi pools at the moment of payment, never below the quoted minimum{{ Number(spread) ? `, less ${Number(spread) / 100}%` : '' }}; quotes hold {{ Math.round(iinfo.quoteTtlSec / 60) }} minutes</dd></div>
-                <div v-else><dt>Solver</dt><dd>OysBio Intents: pool price less {{ Number(spread) / 100 }}%, quotes hold {{ iinfo ? Math.round(iinfo.quoteTtlSec / 60) : 30 }} minutes</dd></div>
-                <div><dt>Approval</dt><dd>new deposits wait {{ waitText }}; a flagged one can only go back where it came from</dd></div>
-                <div><dt>Approved list</dt><dd>{{ pinfo.approval.root ? `updated ${ago(pinfo.approval.updatedAt, now)}` : 'not published yet' }}</dd></div>
-                <div><dt>What OysBio sees</dt><dd>who each payment goes to and when, and the connection it came from, as in any web server log; never your private keys</dd></div>
-              </dl>
-              <p class="dx-foot">Pool <a :href="explorerHref(`/address/${pinfo.pool}`)">{{ short(pinfo.pool, 6, 4) }}</a><template v-if="iinfo && iinfo.enabled">, OysBio Intents <a :href="explorerHref(`/address/${iinfo.verifier}`)">{{ short(iinfo.verifier, 6, 4) }}</a>, deposit addresses <a :href="explorerHref(`/address/${iinfo.deposits}`)">{{ short(iinfo.deposits, 6, 4) }}</a></template>. Reports for an auditor and every deposit in detail: <RouterLink to="/privacy">Private transactions</RouterLink>.</p>
-            </section>
-          </aside>
         </div>
       </template>
-      <p v-else class="dx-empty">Loading…</p>
+      <Loading v-else />
     </div>
   </div>
 </template>
 
 <style scoped>
-.pr-na { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: start; max-width: 820px; padding: 4px 0 34px; }
-.pr-dot { width: 10px; height: 10px; margin-top: 13px; border-radius: 50%; background: var(--warn); }
-.pr-na h2 { margin: 0; font: 600 30px/1.15 var(--display); letter-spacing: -0.03em; }
-.pr-na p { margin: 10px 0 18px; color: var(--text-2); font-size: 15px; line-height: 1.65; }
+/* the balance: one large figure in its own window, blurred until it is unlocked */
+.pr-balb { display: grid; gap: 10px; padding: 34px 30px 32px; }
+.pr-num { display: block; font: 500 clamp(40px, 5vw, 68px)/1 var(--display); letter-spacing: -.06em; font-variant-numeric: tabular-nums; color: var(--t1); overflow-wrap: anywhere; }
+.pr-hidden span { display: inline-block; filter: blur(14px); user-select: none; opacity: .7; }
+.pr-sub { margin: 0; max-width: 52ch; font-size: 15px; line-height: 1.6; color: var(--t2); }
+.card-h .st-link { font-size: 13px; color: var(--t2); }
+.card-h .st-link:hover { color: var(--t1); }
 
-.pr-open { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 1fr); gap: 32px 56px; align-items: start; }
-.pr-ticket { display: grid; grid-template-columns: minmax(0, 1fr); padding: 18px; border: 1px solid var(--border); border-radius: 22px; background: var(--surface); box-shadow: var(--shadow-sm); }
+/* how it works and the rules: the name of the row, then what it says */
+.pr-steps, .pr-rules { margin: 0; padding: 4px 26px 8px; list-style: none; }
+.pr-steps li, .pr-rules > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 16px 0; border-top: 1px solid var(--hair); font-size: 14.5px; line-height: 1.6; }
+.pr-steps li:first-child, .pr-rules > div:first-child { border-top: 0; }
+.pr-steps b { font-weight: 500; color: var(--t1); }
+.pr-steps p { margin: 0; color: var(--t2); }
+.pr-rules dt { color: var(--t3); }
+.pr-rules dd { margin: 0; color: var(--t2); }
+.pg-cap a { color: var(--t2); }
 
-.pr-bal { padding: 18px 18px 16px; border-radius: 16px; background: linear-gradient(160deg, #0c5f5a 0%, #0a4743 55%, #072e2b 100%); color: #eef6ee; position: relative; overflow: hidden; }
-.pr-bal::after { content: ''; position: absolute; inset: 0; background: radial-gradient(120% 80% at 100% 0%, rgba(185, 240, 85, .10), transparent 60%); pointer-events: none; }
-.pr-bal-h { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.pr-kick { font: 600 11.5px var(--font); letter-spacing: .14em; text-transform: uppercase; color: rgba(238, 246, 238, .72); display: inline-flex; align-items: center; gap: 8px; }
-.pr-kick::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--lime); }
-.pr-bal.sealed .pr-kick::before { background: rgba(238, 246, 238, .45); }
-.pr-bal .st-link { color: rgba(238, 246, 238, .82); display: inline-flex; align-items: center; gap: 6px; position: relative; z-index: 1; }
-.pr-bal .st-link .icon { width: 14px; height: 14px; }
-.pr-num { display: block; margin-top: 10px; font: 500 34px/1.1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; color: #ffffff; overflow-wrap: anywhere; }
-.pr-hidden span { filter: blur(9px); user-select: none; opacity: .8; }
-.pr-sub { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: rgba(238, 246, 238, .78); position: relative; z-index: 1; }
-.pr-sub .t-bad { color: #ffb4a8; }
-.pr-bal .st-warn { margin: 12px 0 0; }
-
-.pr-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 14px 0 12px; padding: 4px; border-radius: 14px; background: var(--surface-2); }
-.pr-tabs button { height: 38px; border: 0; border-radius: 10px; background: none; color: var(--text-2); font: 600 14px var(--font); cursor: pointer; }
-.pr-tabs button:hover { color: var(--text); }
-.pr-tabs button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(7, 46, 43, .08), inset 0 0 0 1px var(--border); }
-.pr-tabs button:focus-visible, .pr-src button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
-.pr-src { display: flex; gap: 8px; margin: 0 0 12px; flex-wrap: wrap; }
-.pr-src button { height: 32px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); font: 600 12.5px var(--font); cursor: pointer; }
-.pr-src button.on { border-color: var(--text); color: var(--text); }
+/* the ticket, on ivory */
+.pr-ticket { align-self: start; position: sticky; top: 92px; gap: 0; }
+.pr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 16px; padding: 4px; border-radius: 999px; background: #eaf0e4; }
+.pr-tabs button { height: 42px; border: 0; border-radius: 999px; background: none; color: var(--t2); font: 500 14.5px var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
+.pr-tabs button:hover { color: var(--t1); }
+.pr-tabs button.on { background: #072e2b; color: #fff; }
+.pr-src { display: flex; gap: 8px; margin: 0 0 14px; flex-wrap: wrap; }
+.pr-src button { height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border-strong); background: #fff; color: var(--t2); font: 500 13.5px var(--font); cursor: pointer; }
+.pr-src button:hover { border-color: var(--t1); color: var(--t1); }
+.pr-src button.on { border-color: var(--t1); color: var(--t1); box-shadow: inset 0 0 0 1px var(--t1); }
 .pr-src button[disabled] { opacity: .5; cursor: not-allowed; }
 
-.st-leg { padding: 16px 18px 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--bg); }
-.st-leg:focus-within { border-color: var(--border-strong); }
-.st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 12.5px; color: var(--text-3); font-weight: 600; }
-.st-bal { display: inline-flex; gap: 6px; align-items: baseline; font-weight: 500; white-space: nowrap; }
-.st-bal b { color: var(--text-2); font-weight: 500; }
-.st-link { border: 0; background: none; padding: 0; color: var(--brand); font: 600 12.5px var(--font); cursor: pointer; }
+.st-leg { padding: 18px 20px 20px; border-radius: 20px; background: #f1f5eb; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .2s; }
+.st-leg:focus-within { box-shadow: inset 0 0 0 1px var(--t1); }
+.st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13.5px; color: var(--t3); }
+.st-bal { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.st-bal b { color: var(--t2); font-weight: 500; font-size: 12.5px; }
+.st-link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; color: var(--t1); font: 500 13.5px var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
+.st-link .icon { display: none; }
+.st-link:hover { text-decoration-color: currentColor; }
 .st-link[disabled] { opacity: .5; cursor: not-allowed; }
 .st-bal .st-link { padding: 8px 6px; margin: -8px -6px; }
-.st-link.plain { color: var(--text-2); font-weight: 500; text-decoration: underline dotted; text-underline-offset: 3px; }
+.st-link.plain { color: var(--t2); }
 .st-in { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.st-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--text); font: 600 34px/1.15 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
-.st-in input[readonly] { color: var(--text-2); }
-.st-in input::placeholder { color: var(--text-3); opacity: .5; }
-.st-tok { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 42px; padding: 0 12px 0 8px; border-radius: 21px; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; }
-.st-tok:hover:not([disabled]):not(.fixed) { border-color: var(--border-strong); }
-.st-tok.fixed { padding: 0 14px 0 8px; cursor: default; }
+.st-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--t1); font: 500 40px/1.15 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.st-in input[readonly] { color: var(--t2); }
+.st-in input::placeholder { color: var(--t3); opacity: .45; }
+.st-tok { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 14px 0 9px; border-radius: 22px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); cursor: pointer; }
+.st-tok:hover:not([disabled]):not(.fixed) { border-color: var(--t1); }
+.st-tok.fixed { padding: 0 16px 0 9px; border-color: transparent; cursor: default; }
 .st-tok[disabled] { opacity: .6; cursor: progress; }
-.st-tok b { font: 600 15px var(--font); }
-.st-tok .icon { width: 14px; height: 14px; color: var(--text-3); }
-.st-mid { display: grid; place-items: center; height: 10px; position: relative; z-index: 1; }
-.pr-arrow { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; border: 4px solid var(--surface); background: var(--surface-2); color: var(--text-2); font-size: 15px; }
+.st-tok b { font: 500 15px var(--font); }
+.st-tok .icon { width: 14px; height: 14px; color: var(--t3); }
+.st-mid { display: grid; place-items: center; height: 6px; position: relative; z-index: 1; }
+.pr-arrow { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 4px solid #fbfdf8; background: #f1f5eb; color: var(--t3); font-size: 14px; }
 .pr-pick { position: relative; flex: none; }
-.pr-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 230px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-md, 0 12px 32px rgba(7, 46, 43, .14)); }
-.pr-menu button { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 10px; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.pr-menu button:hover, .pr-menu button[aria-selected="true"] { background: var(--surface-2); }
-.pr-menu b { font: 600 14px var(--font); }
-.pr-menu small { color: var(--text-3); font-size: 11.5px; text-align: right; }
+.pr-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 250px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--hair); border-radius: 20px; background: #fff; box-shadow: 0 24px 48px -18px rgba(3, 21, 19, .35); }
+.pr-menu button { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 14px; background: none; color: var(--t1); text-align: left; cursor: pointer; }
+.pr-menu button:hover, .pr-menu button[aria-selected="true"] { background: #f1f5eb; }
+.pr-menu b { font: 500 14.5px var(--font); }
+.pr-menu small { color: var(--t3); font-size: 12px; text-align: right; }
 
-.pr-to { display: grid; gap: 6px; margin-top: 12px; font-size: 12.5px; font-weight: 600; color: var(--text-3); }
-.pr-to input { height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13.5px; }
-.pr-to input:focus { outline: none; border-color: var(--border-strong); }
-.pr-to select { height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 600 13.5px var(--font); }
-.pr-to select:focus { outline: none; border-color: var(--border-strong); }
-.pr-dest { margin: 0 0 12px; }
-.pr-hint { margin: 8px 2px 0; color: var(--text-3); font-size: 12.5px; line-height: 1.5; }
+.pr-to { display: grid; gap: 7px; margin-top: 16px; }
+.pr-to > span { font: 500 10.5px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.pr-to :is(input, select), .pr-recover input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 13.5px var(--mono); }
+.pr-to select { font: 500 14.5px var(--font); }
+.pr-to :is(input, select):focus, .pr-recover input:focus { outline: 0; border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
+.pr-dest { margin: 0 0 14px; }
+.pr-hint { margin: 10px 0 0; color: var(--t3); font-size: 13px; line-height: 1.55; }
 
-.pr-review { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--border-strong); border-radius: 16px; background: var(--bg); }
-.pr-review-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; font-size: 13px; }
-.pr-review-h b { font: 600 14px var(--font); }
-.pr-review-h span { color: var(--text-3); }
-.pr-review .st-facts { margin: 12px 0 0; }
-.pr-check { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; padding-top: 10px; border-top: 1px dashed var(--border); color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
-.pr-check .icon { width: 15px; height: 15px; flex: none; margin-top: 1px; color: var(--ok); }
+.pr-review { margin-top: 18px; padding: 18px 20px 16px; border: 1px solid var(--border-strong); border-radius: 20px; background: #fff; }
+.pr-review-h { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; }
+.pr-review-h b { font: 500 18px var(--display); letter-spacing: -.02em; }
+.pr-review-h span { color: var(--t3); }
+.pr-review .st-facts { margin: 10px 0 0; }
+.pr-check { margin: 0; padding-top: 12px; border-top: 1px solid var(--hair); color: var(--t3); font-size: 13px; line-height: 1.55; }
 
-.st-facts { margin: 16px 2px 0; display: grid; gap: 8px; font-size: 13px; }
-.st-facts div { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; }
-.st-facts dt { color: var(--text-3); }
-.st-facts dd { margin: 0; color: var(--text); }
-.st-facts small { color: var(--text-3); }
-.st-warn { margin: 12px 2px 0; padding: 10px 12px; border-radius: 10px; background: var(--warn-soft); color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
-.st-go { width: 100%; height: 52px; margin-top: 16px; font-size: 15.5px; justify-content: center; }
-.st-msg { margin: 12px 2px 0; color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
-.pr-alt { display: flex; justify-content: center; gap: 18px; flex-wrap: wrap; margin-top: 12px; }
-.pr-recover { display: flex; gap: 8px; margin-top: 10px; }
-.pr-recover input { flex: 1; min-width: 0; height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.st-facts { margin: 18px 0 0; display: grid; font-size: 13.5px; line-height: 1.5; }
+.st-facts div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; padding: 9px 0; border-top: 1px solid var(--hair); }
+.st-facts dt { color: var(--t3); }
+.st-facts dd { margin: 0; color: var(--t1); overflow-wrap: anywhere; }
+.st-facts small { color: var(--t3); font-size: 13px; }
+.st-warn { margin: 14px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.55; }
+.st-go { margin-top: 20px; }
+.st-msg { margin: 14px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--fill-2); color: var(--t1); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.pr-alt { display: flex; justify-content: center; gap: 8px 22px; flex-wrap: wrap; margin-top: 16px; }
+.pr-recover { display: flex; gap: 8px; margin-top: 12px; }
+.pr-recover .btn { height: 50px; padding: 0 22px; }
 
-.pr-job { margin-top: 14px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); font-size: 13.5px; }
+/* payments in progress */
+.pr-job { margin-top: 16px; padding: 18px 20px; border-radius: 20px; background: #f1f5eb; font-size: 14px; }
 .pr-job.off { opacity: .8; }
-.pr-job-h { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-.pr-job-h b { font-weight: 600; }
-.pr-job ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
-.pr-job li { position: relative; padding-left: 22px; color: var(--text-3); line-height: 1.45; }
-.pr-job li::before { content: ''; position: absolute; left: 2px; top: 5px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--border-strong); }
-.pr-job li + li::after { content: ''; position: absolute; left: 7px; top: -9px; height: 12px; border-left: 1px solid var(--border-strong); }
-.pr-job li.on { color: var(--text); }
-.pr-job li.on::before { border-color: var(--ok); background: var(--ok); }
-.pr-job a { color: var(--brand); font-weight: 600; text-decoration: none; }
+.pr-job-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.pr-job-h b { font-weight: 500; }
+.pr-job ol { list-style: none; margin: 12px 0 0; padding: 0; }
+.pr-job li { display: flex; gap: 8px; padding: 8px 0; border-top: 1px solid var(--hair); color: var(--t3); line-height: 1.5; }
+.pr-job li::before { content: ''; flex: none; width: 7px; height: 7px; margin-top: 7px; border-radius: 50%; background: #c8d4c1; }
+.pr-job li.on { color: var(--t1); }
+.pr-job li.on::before { background: #0c5f5a; }
+.pr-job a, .pr-note a { color: var(--t1); border-bottom: 1px solid var(--link); text-decoration: none; }
 .pr-job > .btn { margin-top: 12px; }
-.pr-pay { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
-.pr-pay p { margin: 0 0 8px; color: var(--text-2); line-height: 1.5; }
+.pr-pay { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--hair); }
+.pr-pay p { margin: 0 0 10px; color: var(--t2); line-height: 1.55; }
 .pr-addr { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.pr-addr code, .pr-seed code { word-break: break-all; padding: 8px 10px; border-radius: 8px; background: var(--surface); border: 1px solid var(--border); font-size: 12.5px; }
-.pr-note { margin: 8px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
-.pr-note a { color: var(--brand); font-weight: 600; }
-.pr-pill { flex: none; display: inline-block; padding: 2px 9px; border-radius: 999px; background: var(--surface); font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.pr-pill.ok { background: var(--ok-soft); color: var(--ok); }
-.pr-pill.warn { background: var(--warn-soft); color: var(--warn); }
-.pr-pill.bad { background: var(--bad-soft); color: var(--bad); }
-.pr-pill.run { background: var(--brand-soft); color: var(--brand); }
-.pr-notes .pr-pill { background: var(--surface-2); }
-.pr-notes .pr-pill.ok { background: var(--ok-soft); }
-.pr-notes .pr-pill.warn { background: var(--warn-soft); }
-.pr-notes .pr-pill.bad { background: var(--bad-soft); }
+.pr-addr code, .pr-seed code { word-break: break-all; padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--hair); font-size: 12.5px; }
+.pr-note { margin: 8px 0 0; color: var(--t2); font-size: 13.5px; line-height: 1.55; }
+.pr-pill { flex: none; display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--fill-2); font-size: 12px; font-weight: 500; color: var(--t2); white-space: nowrap; }
+.pr-ticket .pr-pill { background: #fff; }
+.pr-pill.ok, .pr-ticket .pr-pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pr-pill.warn, .pr-ticket .pr-pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pr-pill.bad, .pr-ticket .pr-pill.bad { background: var(--bad-soft); color: var(--bad); }
 .t-bad { color: var(--bad); }
 .t-warn { color: var(--warn); }
 
-.pr-side { display: grid; gap: 34px; min-width: 0; }
-.pr-steps { list-style: none; margin: 0; padding: 0; counter-reset: s; }
-.pr-steps li { display: grid; gap: 4px; padding: 14px 0; border-bottom: 1px solid var(--border); }
-.pr-steps b { font: 600 15px var(--display); letter-spacing: -0.01em; }
-.pr-steps p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
-.pr-small { margin: 12px 0 0; color: var(--text-3); font-size: 13px; line-height: 1.6; }
+/* deposits made with these keys */
 .pr-notes { list-style: none; margin: 0; padding: 0; }
-.pr-notes > li { padding: 12px 0; border-bottom: 1px solid var(--border); display: grid; gap: 4px; }
+.pr-notes > li { display: grid; gap: 5px; padding: 16px 26px; border-top: 1px solid var(--hair); }
+.pr-notes > li:first-child { border-top: 0; }
 .pr-note-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.pr-note-h b { font-size: 14.5px; font-weight: 600; }
-.pr-meta { color: var(--text-3); font-size: 12.5px; }
-.pr-meta a { color: var(--text-2); }
-.pr-meta .st-link.plain { font-size: 12.5px; }
-.pr-back { margin-top: 6px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 8px; justify-items: start; }
+.pr-note-h b { font: 500 19px var(--display); letter-spacing: -.028em; font-variant-numeric: tabular-nums; }
+.pr-meta { color: var(--t3); font-size: 13.5px; }
+.pr-meta a { color: var(--t2); }
+.pr-back { margin-top: 8px; padding: 16px 18px; border-radius: 16px; background: var(--fill); display: grid; gap: 12px; justify-items: start; }
 .pr-back .pr-note { margin: 0; }
-.pr-keys { margin-top: 14px; display: grid; gap: 10px; justify-items: start; }
-.pr-seed { display: grid; gap: 8px; justify-items: start; }
-.pr-rules { margin: 0; display: grid; }
-.pr-rules div { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
-.pr-rules dt { color: var(--text-3); }
-.pr-rules dd { margin: 0; color: var(--text-2); line-height: 1.5; }
-.pr-side .dx-foot a { color: var(--text-2); }
+.pr-keys { display: grid; gap: 14px; justify-items: start; padding: 16px 26px 20px; border-top: 1px solid var(--hair); }
+.pr-seed { display: grid; gap: 10px; justify-items: start; }
 
-@media (max-width: 960px) {
-  .pr-open { grid-template-columns: minmax(0, 1fr); }
-  .pr-ticket { max-width: 560px; }
+@media (max-width: 1020px) {
+  /* balance, then the ticket, then the rest */
+  .pr-open > .pg-col { display: contents; }
+  .pr-open > .pg-col > * { order: 3; }
+  .pr-open > .pg-col > .pr-bal { order: 1; }
+  .pr-ticket { order: 2; position: static; }
 }
-@media (max-width: 520px) {
-  .pr-ticket { padding: 12px; border-radius: 18px; }
-  .pr-bal { padding: 16px; }
-  .pr-num { font-size: 29px; }
-  .st-leg { padding: 14px 14px 16px; }
-  .st-in input { font-size: 28px; }
-  .st-facts div, .pr-rules div { grid-template-columns: 104px minmax(0, 1fr); }
-  .pr-tabs button { font-size: 13.5px; }
+@media (max-width: 720px) {
+  .pr-balb { padding: 26px 18px 24px; }
+  .pr-steps, .pr-rules { padding: 2px 18px 6px; }
+  .pr-steps li, .pr-rules > div { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 13px 0; }
+  .st-leg { padding: 16px 16px 18px; }
+  .st-in input { font-size: 32px; }
+  .st-facts div { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
+  .pr-tabs button { font-size: 14px; }
+  .pr-notes > li, .pr-keys { padding-inline: 18px; }
+  .pr-review { padding: 16px 16px 14px; }
 }
 </style>

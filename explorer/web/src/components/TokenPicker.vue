@@ -43,11 +43,12 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </script>
 
 <template>
+  <Teleport to="body">
   <div class="tp-veil" @click.self="emit('close')">
     <div class="tp" role="dialog" aria-modal="true" aria-label="Choose a token" data-test="token-picker">
       <div class="tp-h">
         <h3>Choose a token</h3>
-        <button class="btn icon-only sm" type="button" aria-label="Close" @click="emit('close')">✕</button>
+        <button class="tp-x" type="button" aria-label="Close" @click="emit('close')">✕</button>
       </div>
       <input ref="input" v-model="q" class="tp-q" type="text" spellcheck="false" autocomplete="off" placeholder="Search by name, symbol or paste an address" data-test="token-search">
       <ul class="tp-list">
@@ -67,25 +68,30 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
       <p v-if="err" class="tp-err">{{ err }}</p>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>
-.tp-veil { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: color-mix(in srgb, var(--text) 32%, transparent); }
-.tp { width: min(440px, 100%); max-height: min(640px, calc(100dvh - 40px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; box-shadow: var(--shadow); overflow: hidden; }
-.tp-h { display: flex; align-items: center; justify-content: space-between; padding: 18px 20px 10px; }
-.tp-h h3 { margin: 0; font: 600 18px/1.2 var(--display); letter-spacing: -0.02em; }
-.tp-q { margin: 0 20px 10px; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 500 14px var(--font); outline: none; }
-.tp-q:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
-.tp-list { list-style: none; margin: 0; padding: 0 8px 8px; overflow-y: auto; }
-.tp-list button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 0; border-radius: 12px; background: none; color: var(--text); text-align: left; cursor: pointer; }
-.tp-list button:hover, .tp-list button:focus-visible { background: var(--surface-2); outline: none; }
-.tp-n { display: grid; min-width: 0; flex: 1; }
-.tp-n b { font: 600 15px/1.2 var(--font); }
-.tp-n small { color: var(--text-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tp-unl { justify-self: start; margin-top: 3px; padding: 1px 7px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font: 600 11px var(--font); font-style: normal; }
-.tp-b { font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-.tp-add, .tp-none, .tp-err { margin: 0; padding: 12px 20px 18px; font-size: 13px; color: var(--text-2); }
-.tp-add { display: grid; gap: 10px; border-top: 1px solid var(--border); }
+.tp-veil { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgba(1, 10, 9, .74); }
+.tp { width: min(460px, 100%); max-height: min(660px, calc(100dvh - 40px)); display: flex; flex-direction: column; border: 1px solid var(--hair-2); border-radius: 29px; background: var(--pop); color: var(--t1); box-shadow: 0 40px 90px -30px #000; overflow: hidden; }
+.tp-h { display: flex; align-items: center; justify-content: space-between; padding: 20px 18px 14px 24px; }
+.tp-h h3 { margin: 0; font: 500 21px/1.2 var(--display); letter-spacing: -.03em; }
+.tp-x { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--hair-2); border-radius: 50%; background: none; color: var(--t2); font-size: 13px; cursor: pointer; transition: color .2s, background-color .2s; }
+.tp-x:hover { background: var(--fill-2); color: var(--t1); }
+.tp-q { margin: 0 18px 12px; height: 50px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--hair-2); background: rgba(2, 14, 13, .4); color: var(--t1); font: 400 14.5px var(--font); outline: none; }
+.tp-q::placeholder { color: var(--t3); }
+.tp-q:focus { border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
+.tp-list { list-style: none; margin: 0; padding: 4px 10px 12px; overflow-y: auto; border-top: 1px solid var(--hair); }
+.tp-list button { width: 100%; display: flex; align-items: center; gap: 14px; padding: 11px 14px; border: 0; border-radius: 16px; background: none; color: var(--t1); text-align: left; cursor: pointer; transition: background-color .15s; }
+.tp-list button:hover, .tp-list button:focus-visible { background: var(--fill-2); outline: none; }
+.tp-n { display: grid; min-width: 0; flex: 1; gap: 1px; }
+.tp-n b { font: 500 16px/1.25 var(--display); letter-spacing: -.015em; }
+.tp-n small { color: var(--t3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-unl { justify-self: start; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font: 500 11.5px var(--font); }
+.tp-b { font-size: 13px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.tp-add, .tp-none, .tp-err { margin: 0; padding: 18px 24px 22px; font-size: 14px; line-height: 1.6; color: var(--t2); }
+.tp-add { display: grid; gap: 14px; border-top: 1px solid var(--hair); }
 .tp-add p { margin: 0; }
+.tp-add .btn { height: 46px; justify-content: center; border-radius: 999px; }
 .tp-err { color: var(--bad); padding-top: 0; }
 </style>

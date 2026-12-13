@@ -90,6 +90,7 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
           </div>
           <button class="aw-copy" type="button" title="Copy address" aria-label="Copy address" @click="copy(wallet.account)"><Icon name="copy" /></button>
         </div>
+        <slot name="links" />
         <a role="menuitem" :href="explorerHref(`/address/${wallet.account}`)"><Icon name="user" />View on the explorer</a>
         <button role="menuitem" type="button" @click="onAddNetwork"><Icon name="layers" />Add {{ chainName() }} to wallet</button>
         <button role="menuitem" type="button" class="aw-out" data-test="nav-disconnect" @click="onLeave"><Icon name="logout" />Disconnect</button>

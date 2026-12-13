@@ -33,7 +33,7 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
     <PageHead :crumbs="[{ to: '/txs', label: 'Transactions' }, short(t.hash)]">
       <h1>Transaction details <StatusBadge :status="t.status" /></h1>
     </PageHead>
-    <div class="wrap">
+    <div class="wrap desk">
       <section class="card">
         <Tabs :items="[{ key: 'overview', label: 'Overview' }, { key: 'logs', label: 'Logs', count: t.logs.length }, { key: 'internal', label: 'Internal txns', count: t.internals.length }]" :active="tab" />
 

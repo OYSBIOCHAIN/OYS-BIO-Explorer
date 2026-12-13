@@ -33,6 +33,7 @@ const KINDS = [
   { key: 'mint', icon: 'pen', title: 'Add NFTs', std: 'One or a whole set', text: 'Mint one NFT, a set from a JSON file (115 at once is fine), or a numbered folder.' },
   { key: 'lock', icon: 'hourglass', title: 'Token lock', std: 'Vesting', text: 'Lock coins or a token for someone until a date, or release them bit by bit.' },
 ];
+const FORM = { token: 'Token details', meme: 'Meme coin details', nft: 'Collection details', mint: 'The NFTs to add', lock: 'Lock details' };
 const EXAMPLE = [
   { name: 'Reef #1', description: 'The first reef of the collection.', image: '1.png', attributes: [{ trait_type: 'Color', value: 'Teal' }, { trait_type: 'Rarity', value: 'Rare' }] },
   { name: 'Reef #2', description: 'A picture already on IPFS.', image: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/2.png', attributes: [{ trait_type: 'Color', value: 'Lime' }] },
@@ -224,6 +225,18 @@ const lockSchedule = computed(() => {
   const end = utcSeconds(lk.end);
   const cliff = lk.cliff ? Math.max(0, utcSeconds(lk.cliff) - start) : 0;
   return { start, duration: Math.max(0, end - start), cliff };
+});
+// The unlock drawn as a line from today: flat while locked, then up at once or little by little.
+const lockShape = computed(() => {
+  const s = lockSchedule.value;
+  const line = (d) => ({ line: d, area: `${d} V70 H0 Z` });
+  const now = Math.floor(Date.now() / 1000);
+  const end = s.start + s.duration;
+  if (lk.mode === 'date' || !(end > s.start)) return line('M0 69 H190 V6 H240');
+  const from = Math.min(now, s.start);
+  const x = (t) => Math.round((Math.max(0, Math.min(1, (t - from) / (end - from))) * 218) * 10) / 10;
+  const first = s.cliff ? 69 - (s.cliff / s.duration) * 63 : 69;
+  return line(`M0 69 H${x(s.start + s.cliff)} V${Math.round(first * 10) / 10} L218 6 H240`);
 });
 const lockSymbol = computed(() => (lk.asset === 'coin' ? S.value : lk.tokenInfo ? lk.tokenInfo.symbol : 'tokens'));
 const folderLeft = computed(() => (mt.info && mt.info.max ? Math.max(0, mt.info.max - mt.info.minted) : null));
@@ -513,32 +526,25 @@ onMounted(() => {
 
 <template>
   <div>
-    <PageHead :crumbs="['Create']" title="Create" sub="Make a token, a meme coin, an NFT collection or a token lock without writing code. The contract is deployed from your own wallet and verified on the explorer automatically." />
-    <div class="wrap pg-wrap">
-      <div v-if="isTestnet()" class="notice warn cr-note"><b>Testnet.</b> Contracts made here hold test coins with no value. Try everything here first.</div>
-
-      <section class="card pg-pick">
-        <div class="pg-pick-h">
-          <div>
-            <h2>What do you want to make?</h2>
-            <p>Each choice is a ready contract built on OpenZeppelin, tested and published with its source. You fill in the details; your wallet signs.</p>
-          </div>
-          <span class="pg-chip"><i></i>Verified automatically</span>
-        </div>
+    <PageHead :crumbs="['Create']" title="Create" quiet="your own contract, no code."
+      sub="A token, a meme coin, an NFT collection or a token lock. It is deployed from your own wallet and verified on the explorer automatically." />
+    <div class="wrap desk pg-wrap">
+      <section class="card pg-win" aria-label="What to make">
+        <div class="card-h"><h2>What to make</h2><span class="tag-r">{{ isTestnet() ? 'Test coins, no value' : 'Verified automatically' }}</span></div>
         <div class="cr-kinds" role="radiogroup" aria-label="What to make" data-tour="create-kinds">
           <button v-for="k in KINDS" :key="k.key" type="button" role="radio" class="cr-kind" :class="{ on: kind === k.key }" :aria-checked="kind === k.key ? 'true' : 'false'" :data-kind="k.key" @click="kind = k.key">
-            <span class="cr-kind-ico"><Icon :name="k.icon" /></span>
-            <span class="cr-kind-t"><b>{{ k.title }}</b><small>{{ k.std }}</small></span>
-            <span class="cr-kind-p">{{ k.text }}</span>
+            <b>{{ k.title }}</b><small>{{ k.std }}</small>
+            <span class="p">{{ k.text }}</span>
           </button>
         </div>
       </section>
 
-      <section class="cr-build">
+      <div class="pg-deal">
         <!-- The form. -->
-        <div class="card cr-form" data-tour="create-form">
+        <section class="card cr-form" data-tour="create-form" :aria-label="FORM[kind]">
+          <div class="card-h"><h2>{{ FORM[kind] }}</h2><span class="tag-r">{{ KINDS.find((k) => k.key === kind).std }}</span></div>
+          <div class="card-b cr-b">
           <template v-if="kind === 'token'">
-            <h3>Token details</h3>
             <div class="cr-row">
               <label class="field"><span>Name</span><input v-model="tk.name" maxlength="40" placeholder="Kopi Gayo" data-test="token-name"></label>
               <label class="field"><span>Symbol</span><input v-model="tk.symbol" maxlength="11" placeholder="KOPI" data-test="token-symbol" @input="tk.symbol = tk.symbol.toUpperCase()"></label>
@@ -567,7 +573,6 @@ onMounted(() => {
           </template>
 
           <template v-else-if="kind === 'meme'">
-            <h3>Meme coin</h3>
             <div class="cr-row">
               <label class="field"><span>Name</span><input v-model="mm.name" maxlength="40" placeholder="Reef Frog" data-test="meme-name"></label>
               <label class="field"><span>Symbol</span><input v-model="mm.symbol" maxlength="11" placeholder="RFROG" data-test="meme-symbol" @input="mm.symbol = mm.symbol.toUpperCase()"></label>
@@ -586,7 +591,6 @@ onMounted(() => {
           </template>
 
           <template v-else-if="kind === 'nft'">
-            <h3>Collection details</h3>
             <div class="cr-row">
               <label class="field"><span>Collection name</span><input v-model="nf.name" maxlength="40" placeholder="Reef Garden" data-test="nft-name"></label>
               <label class="field"><span>Symbol</span><input v-model="nf.symbol" maxlength="11" placeholder="REEF" data-test="nft-symbol" @input="nf.symbol = nf.symbol.toUpperCase()"></label>
@@ -618,7 +622,6 @@ onMounted(() => {
           </template>
 
           <template v-else-if="kind === 'mint'">
-            <h3>Add NFTs</h3>
             <label class="field"><span>Collection</span>
               <select v-if="myCollections.length" v-model="mt.collection" data-test="mint-collection">
                 <option value="">Choose a collection</option>
@@ -707,7 +710,6 @@ onMounted(() => {
           </template>
 
           <template v-else>
-            <h3>Lock details</h3>
             <div class="field"><span>What to lock</span>
               <div class="pg-chips">
                 <button type="button" :class="{ on: lk.asset === 'coin' }" @click="lk.asset = 'coin'">{{ S }}</button>
@@ -734,60 +736,61 @@ onMounted(() => {
               <label class="field"><span>Fully unlocked</span><input v-model="lk.end" type="date"></label>
             </div>
           </template>
-        </div>
+          </div>
+        </section>
 
-        <!-- Preview and action. -->
-        <aside class="card cr-side">
-          <div class="cr-prev" aria-hidden="true" data-tour="create-preview">
+        <!-- What will be made, and the action. -->
+        <aside class="card iv pg-act cr-side" :class="{ long: kind === 'nft' || kind === 'mint' }" aria-label="Review and create">
+          <div class="cr-prev" :class="{ lock: kind === 'lock' }" aria-hidden="true" data-tour="create-preview">
             <template v-if="kind === 'token' || kind === 'meme'">
               <span class="cr-coin" :style="(kind === 'token' ? tk.image : mm.image) ? {} : avatarStyle((kind === 'token' ? tk.symbol : mm.symbol) || kind)"><img v-if="kind === 'token' ? tk.image : mm.image" :src="kind === 'token' ? tk.image : mm.image" alt=""><b v-else>{{ ((kind === 'token' ? tk.symbol : mm.symbol) || (kind === 'meme' ? 'MEME' : 'TKN')).slice(0, 5) }}</b></span>
-              <b class="cr-prev-t">{{ (kind === 'token' ? tk.name : mm.name) || (kind === 'meme' ? 'Your meme coin' : 'Your token') }}</b>
+              <span class="cr-prev-w"><b class="cr-prev-t">{{ (kind === 'token' ? tk.name : mm.name) || (kind === 'meme' ? 'Your meme coin' : 'Your token') }}</b>
               <span v-if="kind === 'token'" class="cr-prev-s">{{ num(tk.supply) ? group(num(tk.supply)) : '0' }} {{ tk.symbol || 'TKN' }} · {{ tk.mode === 'fixed' ? 'fixed supply' : `up to ${num(tk.max) ? group(num(tk.max)) : '…'}` }}</span>
-              <span v-else class="cr-prev-s">{{ num(mm.supply) ? group(num(mm.supply)) : '0' }} {{ mm.symbol || 'MEME' }} · fixed{{ mm.renounce ? ' · no owner' : '' }}</span>
+              <span v-else class="cr-prev-s">{{ num(mm.supply) ? group(num(mm.supply)) : '0' }} {{ mm.symbol || 'MEME' }} · fixed{{ mm.renounce ? ' · no owner' : '' }}</span></span>
             </template>
             <template v-else-if="kind === 'nft'">
               <span class="cr-stack"><i></i><i></i><i :style="nf.image ? {} : avatarStyle(nf.symbol || 'nft')"><img v-if="nf.image" :src="nf.image" alt=""><b v-else>{{ (nf.symbol || 'NFT').slice(0, 5) }}</b></i></span>
-              <b class="cr-prev-t">{{ nf.name || 'Your collection' }}</b>
-              <span class="cr-prev-s">{{ nf.limited ? `${group(nf.max || 0)} NFTs at most` : 'No limit' }} · {{ Number(nf.royalty || 0) }}% royalty · {{ nf.where === 'folder' ? 'IPFS folder' : 'on the chain' }}</span>
+              <span class="cr-prev-w"><b class="cr-prev-t">{{ nf.name || 'Your collection' }}</b>
+              <span class="cr-prev-s">{{ nf.limited ? `${group(nf.max || 0)} NFTs at most` : 'No limit' }} · {{ Number(nf.royalty || 0) }}% royalty · {{ nf.where === 'folder' ? 'IPFS folder' : 'on the chain' }}</span></span>
             </template>
             <template v-else-if="kind === 'mint'">
               <span class="cr-nft"><img v-if="mt.mode === 'one' && mt.imgSource === 'upload' && mt.image" :src="mt.image" alt=""><span v-else><Icon name="cube" /></span></span>
-              <b class="cr-prev-t">{{ mt.mode === 'one' ? mt.name || 'Your NFT' : mt.mode === 'json' ? `${group(mt.items.length)} NFTs` : `${group(Number(mt.count) || 0)} NFTs` }}</b>
-              <span class="cr-prev-s">{{ mt.mode === 'one' ? (mt.description ? mt.description.slice(0, 80) : 'Add a picture and a name') : mt.mode === 'json' ? 'Each with its own data on the chain' : 'Read from the collection folder' }}</span>
+              <span class="cr-prev-w"><b class="cr-prev-t">{{ mt.mode === 'one' ? mt.name || 'Your NFT' : mt.mode === 'json' ? `${group(mt.items.length)} NFTs` : `${group(Number(mt.count) || 0)} NFTs` }}</b>
+              <span class="cr-prev-s">{{ mt.mode === 'one' ? (mt.description ? mt.description.slice(0, 80) : 'Add a picture and a name') : mt.mode === 'json' ? 'Each with its own data on the chain' : 'Read from the collection folder' }}</span></span>
             </template>
             <template v-else>
-              <span class="cr-lock"><Icon name="hourglass" /></span>
-              <b class="cr-prev-t">{{ num(lk.amount) ? fmt(num(lk.amount)) : '0' }} {{ lockSymbol }}</b>
-              <span class="cr-prev-s">for {{ lk.beneficiary && isAddress(lk.beneficiary) ? short(lk.beneficiary, 6, 4) : 'you' }}</span>
-              <span class="cr-line">
-                <template v-if="lk.mode === 'date'"><i class="cr-dot"></i><span>All of it on {{ dateOf(lockSchedule.start) }}</span></template>
-                <template v-else><i class="cr-dot"></i><span>{{ dateOf(lockSchedule.start + lockSchedule.cliff) }} → {{ dateOf(lockSchedule.start + lockSchedule.duration) }}, a little every second</span></template>
+              <span class="cr-prev-w"><b class="cr-prev-t">{{ num(lk.amount) ? fmt(num(lk.amount)) : '0' }} {{ lockSymbol }}</b>
+              <span class="cr-prev-s">for {{ lk.beneficiary && isAddress(lk.beneficiary) ? short(lk.beneficiary, 6, 4) : 'you' }}, {{ lk.mode === 'date' ? 'all of it on one date' : 'a little every second' }}</span></span>
+              <span class="cr-when">
+                <svg viewBox="0 0 240 70" preserveAspectRatio="none"><path class="a" :d="lockShape.area" /><path class="l" :d="lockShape.line" /></svg>
+                <span class="x"><span>Today</span><span v-if="lk.mode === 'date'">Unlocks {{ dateOf(lockSchedule.start) }}</span><span v-else>{{ dateOf(lockSchedule.start + lockSchedule.cliff) }} to {{ dateOf(lockSchedule.start + lockSchedule.duration) }}</span></span>
               </span>
             </template>
           </div>
 
-          <dl class="cr-sum">
+          <dl class="pg-rows">
             <div><dt>Network</dt><dd>{{ chainName() }}</dd></div>
             <div><dt>Owner</dt><dd class="mono">{{ acct ? short(acct, 6, 4) : 'connect a wallet' }}</dd></div>
             <div><dt>Contract</dt><dd>{{ kind === 'token' || kind === 'meme' ? 'OysBioStudioToken' : kind === 'lock' ? 'OysBioStudioVesting' : 'OysBioStudioNFT' }}</dd></div>
-            <div><dt>Wallet confirmations</dt><dd>{{ confirmations }}, each a small fee in {{ S }}</dd></div>
+            <div><dt>Wallet confirmations</dt><dd>{{ confirmations }}, {{ confirmations === 1 ? 'with a small fee' : 'each with a small fee' }} in {{ S }}</dd></div>
           </dl>
 
           <ul v-if="problems.length && touched" class="cr-problems">
             <li v-for="p in problems" :key="p">{{ p }}</li>
           </ul>
-          <button type="button" class="btn primary pg-cta cr-go" :disabled="!ready" :data-busy="busy ? 1 : 0" data-test="create" data-tour="create-go" @click="run">
-            <Icon :name="kind === 'mint' ? 'pen' : kind === 'meme' ? 'flame' : 'zap'" />{{ goLabel }}
+          <div class="pg-do">
+          <button type="button" class="btn primary pg-cta" :disabled="!ready" :data-busy="busy ? 1 : 0" data-test="create" data-tour="create-go" @click="run">
+            {{ goLabel }}
           </button>
           <p v-if="msg" class="pg-msg cr-err" data-test="create-msg">{{ msg }}</p>
-          <p class="cr-fine">You are the issuer of what you make here. OysBio does not review, list or endorse tokens, meme coins or NFTs made with these templates, and a lock cannot be undone early.</p>
+          <p class="pg-small">You are the issuer of what you make here. OysBio does not review, list or endorse tokens, meme coins or NFTs made with these templates, and a lock cannot be undone early.</p>
+          </div>
         </aside>
-      </section>
+      </div>
 
       <!-- Done. -->
       <section v-if="result" class="card cr-done" data-test="create-done">
-        <span class="cr-done-ico"><Icon name="check" /></span>
-        <div class="cr-done-t">
+        <div>
           <h3>{{ result.kind === 'mint' ? (result.count > 1 ? `${group(result.count)} NFTs minted` : `NFT #${result.ids[0] || '?'} minted`) : { token: 'Your token is live', meme: 'Your meme coin is live', nft: 'Your collection is live', lock: 'Your lock is live' }[result.kind] }}</h3>
           <p>
             <span class="mono" data-test="created-address">{{ result.address }}</span>
@@ -803,18 +806,17 @@ onMounted(() => {
         </div>
         <div class="cr-done-b">
           <a class="btn" :href="explorerHref(result.kind === 'lock' ? `/address/${result.address}` : `/token/${result.address}`)">Open on the explorer <span aria-hidden="true">↗</span></a>
-          <button v-if="result.kind === 'token' || result.kind === 'meme'" type="button" class="btn" @click="addToWallet(result)"><Icon name="wallet" />Add to wallet</button>
+          <button v-if="result.kind === 'token' || result.kind === 'meme'" type="button" class="btn" @click="addToWallet(result)">Add to wallet</button>
           <button v-if="result.kind === 'nft'" type="button" class="btn primary" data-test="add-first" @click="kind = 'mint'">Add the first NFTs</button>
         </div>
       </section>
 
       <!-- What this wallet made. -->
       <section class="card">
-        <div class="pg-h" data-tour="create-mine"><h2><Icon name="layers" />Your contracts</h2><span class="sub">{{ acct ? `Made with this wallet on ${chainName()}` : 'Connect a wallet to see them' }}</span></div>
-        <div v-if="!mine.length" class="cr-empty">Nothing yet. What you make here shows up in this list.</div>
+        <div class="card-h" data-tour="create-mine"><h2>Your contracts</h2><span class="tag-r">{{ acct ? (mine.length ? `${mine.length} made with this wallet` : 'This wallet') : 'Not connected' }}</span></div>
+        <p v-if="!mine.length" class="pg-empty"><b>{{ acct ? 'Nothing made yet' : 'Connect a wallet to see them' }}</b>What you make on {{ chainName() }} shows up in this list.</p>
         <ul v-else class="cr-list" data-test="my-contracts">
           <li v-for="c in mine" :key="c.address">
-            <span class="cr-list-ico"><Icon :name="c.template === 'token' ? 'coins' : c.template === 'nft' ? 'cube' : 'hourglass'" /></span>
             <span class="cr-list-t"><b>{{ rowTitle(c) }}</b><small>{{ KIND_LABEL[c.template] || c.name }} · {{ rowSub(c) }}</small></span>
             <span class="cr-list-b">
               <button v-if="c.template === 'nft'" type="button" class="btn sm" @click="mintInto(c)">Add NFTs</button>
@@ -829,18 +831,18 @@ onMounted(() => {
         <div>
           <h3>How it works</h3>
           <ol>
-            <li>Pick what to make and fill in the details. The preview shows what you will get.</li>
-            <li>Your wallet asks you to confirm. A token lock also sends the tokens, a meme coin also gives up ownership, and a large NFT set is minted in a few batches.</li>
-            <li>The contract is yours from the first block. The explorer recognises the template and shows its source as verified.</li>
+            <li><b>Fill in</b>Pick what to make and give the details. The panel beside the form shows what you will get.</li>
+            <li><b>Confirm</b>Your wallet asks you to sign. A token lock also sends the tokens, a meme coin also gives up ownership, and a large NFT set is minted in a few batches.</li>
+            <li><b>It is yours</b>The contract is yours from the first block. The explorer recognises the template and shows its source as verified.</li>
           </ol>
         </div>
         <div>
           <h3>Good to know</h3>
           <ul>
-            <li><b>Token</b>: the whole starting supply goes to you. With a cap you can mint more later; give up that right any time with <code>renounceOwnership</code>.</li>
-            <li><b>Meme coin</b>: a token with a fixed supply. Giving up ownership is final, which is the point.</li>
-            <li><b>NFTs</b>: pictures you upload are made small and stored on the chain inside each NFT's data. For big or high-resolution sets, put the pictures and 1.json, 2.json … in an IPFS folder and mint by number. A folder link can be fixed until you freeze it on the explorer (<code>freezeMetadata</code>).</li>
-            <li><b>Lock</b>: nobody, not even you, can take it back early. Anyone may press release; the unlocked part always goes to the receiver.</li>
+            <li><b>Token.</b> The whole starting supply goes to you. With a cap you can mint more later; give up that right any time with <code>renounceOwnership</code>.</li>
+            <li><b>Meme coin.</b> A token with a fixed supply. Giving up ownership is final, which is the point.</li>
+            <li><b>NFTs.</b> Pictures you upload are made small and stored on the chain inside each NFT's data. For big or high-resolution sets, put the pictures and 1.json, 2.json … in an IPFS folder and mint by number. A folder link can be fixed until you freeze it on the explorer (<code>freezeMetadata</code>).</li>
+            <li><b>Lock.</b> Nobody, not even you, can take it back early. Anyone may press release; the unlocked part always goes to the receiver.</li>
           </ul>
         </div>
         <p class="pg-foot">Templates: OysBioStudioToken, OysBioStudioNFT and OysBioStudioVesting, built on OpenZeppelin 5.4.0 and compiled with solc {{ T.compiler }} for the OysBio EVM. They are part of the OysBio security review.</p>
@@ -850,131 +852,130 @@ onMounted(() => {
 </template>
 
 <style scoped>
-.cr-note { margin: 0; }
-.cr-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-.cr-kind { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "ico t" "p p"; gap: 14px 12px; align-content: start; padding: 18px; border: 1px solid var(--border); border-radius: 22px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: transform .2s, border-color .2s, box-shadow .2s, background-color .2s; }
-.cr-kind:hover:not(.on) { transform: translateY(-2px); border-color: var(--border-strong); box-shadow: var(--shadow-sm); }
-.cr-kind.on { border-color: transparent; color: var(--on-band); background: radial-gradient(110% 90% at 0% 0%, rgba(255, 255, 255, .13), transparent 62%), linear-gradient(160deg, var(--band-1), var(--band-2)); box-shadow: 0 24px 44px -28px rgba(9, 70, 67, .85); }
-.cr-kind-ico { grid-area: ico; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--surface-2); color: var(--brand); }
-.cr-kind.on .cr-kind-ico { background: var(--lime); color: var(--lime-ink); }
-.cr-kind-ico :deep(.icon) { width: 20px; height: 20px; }
-.cr-kind-t { grid-area: t; display: grid; align-content: center; line-height: 1.2; }
-.cr-kind-t b { font: 600 17px var(--display); letter-spacing: -0.03em; }
-.cr-kind-t small { color: var(--text-3); font-size: 12.5px; }
-.cr-kind.on .cr-kind-t small { color: var(--on-band-3); }
-.cr-kind-p { grid-area: p; color: var(--text-2); font-size: 13px; line-height: 1.5; }
-.cr-kind.on .cr-kind-p { color: var(--on-band-2); }
+/* what to make: five hairline cells, the chosen one lit */
+.cr-kinds { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.cr-kind { position: relative; display: flex; flex-direction: column; gap: 3px; padding: 22px 22px 24px; border: 0; border-radius: 0; background: none; box-shadow: -1px 0 0 var(--hair), 0 -1px 0 var(--hair); color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background-color .2s; }
+.cr-kind b { font: 500 20px/1.2 var(--display); letter-spacing: -.035em; padding-right: 26px; }
+.cr-kind small { font: 400 13px/1.5 var(--font); color: var(--t3); }
+.cr-kind .p { margin-top: 10px; font-size: 13.5px; line-height: 1.55; color: var(--t2); text-wrap: pretty; }
+.cr-kind::after { content: ''; position: absolute; top: 25px; right: 20px; box-sizing: border-box; width: 18px; height: 18px; border: 1.5px solid rgba(232, 246, 236, .3); border-radius: 50%; }
+.cr-kind:hover { background: rgba(232, 246, 236, .035); }
+.cr-kind.on { background: rgba(232, 246, 236, .075); }
+.cr-kind.on::after { border: 5.5px solid #f3f7ee; }
+.cr-kind:focus-visible { outline: 2px solid var(--t1); outline-offset: -4px; border-radius: 18px; }
+.cr-kinds { overflow: hidden; }
 
-.cr-build { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr); gap: 20px; align-items: start; }
-.cr-form { display: grid; gap: 18px; padding: 28px; }
-.cr-form h3 { margin: 0; font: 600 20px var(--display); letter-spacing: -0.035em; }
+/* the form */
+.cr-b { display: grid; gap: 20px; }
+.cr-b .field { margin: 0; }
 .cr-row { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 14px; }
 .cr-row.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cr-row.cr-cover { grid-template-columns: 180px minmax(0, 1fr); }
 .cr-small { max-width: 240px; }
-.cr-text { font-family: var(--font) !important; font-size: 14px !important; }
-.cr-hint { color: var(--text-3); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
-.cr-more summary { cursor: pointer; color: var(--text-3); font-size: 13px; font-weight: 600; }
-.cr-more > .field { margin-top: 12px; max-width: 220px; }
-.cr-more > p { margin: 10px 0 8px; }
-.cr-code { margin: 0 0 10px; padding: 14px 16px; border-radius: 14px; background: var(--surface-2); color: var(--text); font: 500 12px/1.55 var(--mono); white-space: pre; overflow-x: auto; }
-.cr-ok { color: var(--leaf-ink); font-weight: 600; }
-.cr-check { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface-2); cursor: pointer; }
-.cr-check input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: var(--brand); }
-.cr-check span { display: grid; gap: 3px; }
-.cr-check small { color: var(--text-3); font-size: 12.5px; line-height: 1.45; }
-.cr-drop { position: relative; display: grid; place-items: center; min-height: 180px; border: 1.5px dashed var(--border-strong); border-radius: 20px; background: var(--surface-2); cursor: pointer; overflow: hidden; }
-.cr-drop.small { min-height: 132px; }
+.cr-b .cr-text { font-family: var(--font); font-size: 14.5px; }
+.cr-hint { color: var(--t3); font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; }
+.cr-more { border-top: 1px solid var(--hair); padding-top: 16px; }
+.cr-more summary { width: fit-content; cursor: pointer; color: var(--t2); font-size: 14px; }
+.cr-more summary:hover { color: var(--t1); }
+.cr-more > .field { margin-top: 14px; max-width: 220px; }
+.cr-more > p { margin: 12px 0 10px; }
+.cr-code { margin: 0 0 12px; padding: 16px 18px; border-radius: 16px; background: rgba(2, 14, 13, .45); color: var(--t2); font: 400 12.5px/1.65 var(--mono); white-space: pre; overflow-x: auto; }
+.cr-ok { color: var(--ok); }
+.cr-check { display: flex; gap: 14px; align-items: flex-start; padding: 18px 20px; border: 1px solid var(--hair-2); border-radius: 18px; cursor: pointer; }
+.cr-check input { flex: none; width: 18px; height: 18px; margin-top: 2px; accent-color: #d3f5e3; }
+.cr-check span { display: grid; gap: 4px; }
+.cr-check b { font-weight: 500; }
+.cr-check small { color: var(--t3); font-size: 13px; line-height: 1.55; }
+.cr-drop { position: relative; display: grid; place-items: center; min-height: 180px; border: 1px dashed rgba(232, 246, 236, .24); border-radius: 18px; background: rgba(2, 14, 13, .25); cursor: pointer; overflow: hidden; transition: border-color .2s, background-color .2s; }
+.cr-drop:hover, .cr-drop:focus-within { border-color: var(--t1); background: rgba(2, 14, 13, .4); }
+.cr-drop.small { min-height: 138px; }
 .cr-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .cr-drop img { max-width: 100%; max-height: 220px; border-radius: 14px; }
-.cr-drop.small img { max-height: 132px; }
+.cr-drop.small img { max-height: 138px; }
 .cr-drop.round img { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; }
-.cr-coin img { width: 100%; height: 100%; object-fit: cover; }
-.cr-drop.has { border-style: solid; border-color: var(--teal); }
-.cr-drop-t { display: grid; justify-items: center; gap: 6px; padding: 16px; text-align: center; color: var(--text-2); }
-.cr-drop-t :deep(.icon) { width: 22px; height: 22px; color: var(--brand); }
-.cr-drop-t small { max-width: 34ch; color: var(--text-3); font-size: 12.5px; }
-.cr-files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.cr-trait { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; margin-bottom: 8px; }
-.cr-add { justify-self: start; }
-.cr-set { display: grid; gap: 12px; padding: 16px; border-radius: 18px; background: var(--surface-2); }
-.cr-set-sum { display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--text-2); font-size: 13px; }
-.cr-set-sum b { color: var(--text); font-variant-numeric: tabular-nums; }
+.cr-drop.has { border-style: solid; border-color: rgba(169, 233, 201, .5); }
+.cr-drop-t { display: grid; justify-items: center; gap: 4px; padding: 16px; text-align: center; color: var(--t1); }
+.cr-drop-t b { font-weight: 500; font-size: 14.5px; }
+.cr-drop-t :deep(.icon) { width: 18px; height: 18px; margin-bottom: 4px; color: var(--t3); }
+.cr-drop-t small { max-width: 34ch; color: var(--t3); font-size: 12.5px; line-height: 1.5; text-wrap: balance; }
+.cr-files { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cr-trait { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.cr-add { justify-self: start; margin-left: 0; }
+.cr-set { display: grid; gap: 14px; padding: 18px 20px; border-radius: 18px; background: var(--fill); }
+.cr-set-sum { display: flex; flex-wrap: wrap; gap: 6px 20px; color: var(--t2); font-size: 13.5px; }
+.cr-set-sum b { color: var(--t1); font-weight: 500; font-variant-numeric: tabular-nums; }
 .cr-set-sum .bad, .cr-set-sum .bad b { color: var(--bad); }
-.cr-set-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; margin: 0; padding: 0 0 0 20px; font-size: 13px; }
+.cr-set-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; margin: 0; padding: 14px 0 0; border-top: 1px solid var(--hair); list-style: none; font-size: 13.5px; }
 .cr-set-list li { min-width: 0; }
-.cr-set-list b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cr-set-list small { color: var(--text-3); }
-.cr-set-more { list-style: none; color: var(--text-3); }
+.cr-set-list b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.cr-set-list small { color: var(--t3); }
+.cr-set-more { color: var(--t3); }
 
-.cr-side { position: sticky; top: 104px; display: grid; gap: 16px; padding: 22px; }
-.cr-prev { display: grid; justify-items: center; gap: 8px; padding: 30px 18px 26px; border-radius: 20px; text-align: center; color: #f3f7ee; background: radial-gradient(60% 70% at 50% 30%, rgba(185, 240, 85, .14), transparent 70%), linear-gradient(160deg, var(--band-1), var(--band-2)); }
-.cr-prev-t { margin-top: 10px; font: 600 22px/1.2 var(--display); letter-spacing: -0.035em; overflow-wrap: anywhere; }
-.cr-prev-s { color: rgba(232, 246, 236, .7); font-size: 13.5px; overflow-wrap: anywhere; }
-.cr-coin { display: grid; place-items: center; width: 96px; height: 96px; overflow: hidden; border-radius: 50%; box-shadow: 0 0 0 6px rgba(232, 246, 236, .12), 0 18px 40px -14px rgba(0, 0, 0, .5); }
-.cr-coin b, .cr-stack b { padding: 3px 8px; border-radius: 8px; background: rgba(4, 30, 27, .55); color: #ffffff; font: 600 14px var(--display); letter-spacing: -0.01em; }
-.cr-stack { position: relative; width: 104px; height: 104px; }
-.cr-stack i { position: absolute; inset: 0; overflow: hidden; border-radius: 22px; background: rgba(232, 246, 236, .16); }
-.cr-stack i:nth-child(1) { transform: translate(-14px, 10px) rotate(-8deg); }
-.cr-stack i:nth-child(2) { transform: translate(14px, 6px) rotate(7deg); background: rgba(185, 240, 85, .35); }
-.cr-stack i:nth-child(3) { display: grid; place-items: center; box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .5); }
+/* the panel that makes it */
+.cr-side.long { align-self: start; position: sticky; top: 92px; }
+.cr-prev { display: flex; align-items: center; gap: 20px; min-height: 92px; }
+.cr-prev-w { display: grid; gap: 5px; min-width: 0; }
+.cr-prev-t { font: 500 28px/1.08 var(--display); letter-spacing: -.045em; overflow-wrap: anywhere; }
+.cr-prev-s { color: var(--t2); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.cr-coin { flex: none; display: grid; place-items: center; width: 84px; height: 84px; overflow: hidden; border-radius: 50%; }
+.cr-coin img { width: 100%; height: 100%; object-fit: cover; }
+.cr-coin b, .cr-stack b { padding: 3px 8px; border-radius: 8px; background: rgba(4, 30, 27, .6); color: #fff; font: 500 12.5px var(--display); }
+.cr-stack { flex: none; position: relative; width: 84px; height: 84px; margin: 0 8px 0 4px; }
+.cr-stack i { position: absolute; inset: 0; overflow: hidden; border-radius: 18px; background: #dfe7d8; }
+.cr-stack i:nth-child(1) { transform: translate(9px, -7px); background: #e9efe2; }
+.cr-stack i:nth-child(2) { transform: translate(4.5px, -3.5px); }
+.cr-stack i:nth-child(3) { display: grid; place-items: center; }
 .cr-stack img { width: 100%; height: 100%; object-fit: cover; }
-.cr-nft { display: grid; place-items: center; width: 150px; height: 150px; overflow: hidden; border-radius: 22px; background: rgba(232, 246, 236, .1); box-shadow: 0 0 0 6px rgba(232, 246, 236, .1); }
+.cr-nft { flex: none; display: grid; place-items: center; width: 92px; height: 92px; overflow: hidden; border-radius: 18px; background: #e6ece0; color: #7d8e86; }
 .cr-nft img { width: 100%; height: 100%; object-fit: cover; }
-.cr-nft :deep(.icon) { width: 40px; height: 40px; color: var(--lime); }
-.cr-lock { display: grid; place-items: center; width: 84px; height: 84px; border-radius: 24px; background: var(--lime); color: var(--lime-ink); }
-.cr-lock :deep(.icon) { width: 36px; height: 36px; }
-.cr-line { display: inline-flex; align-items: center; gap: 8px; margin-top: 6px; padding: 7px 12px; border-radius: 999px; background: rgba(232, 246, 236, .08); color: rgba(232, 246, 236, .85); font-size: 12.5px; }
-.cr-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
-.cr-sum { display: grid; margin: 0; border-radius: 16px; background: var(--surface-2); }
-.cr-sum > div { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; }
-.cr-sum > div + div { border-top: 1px solid var(--border); }
-.cr-sum dt { color: var(--text-3); font-size: 13px; }
-.cr-sum dd { margin: 0; font-size: 13.5px; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
-.cr-problems { display: grid; gap: 4px; margin: 0; padding: 0 0 0 18px; color: var(--warn); font-size: 13px; }
-.cr-go { width: 100%; }
+.cr-nft :deep(.icon) { width: 26px; height: 26px; }
+.cr-when { display: grid; gap: 8px; width: 100%; }
+.cr-when svg { display: block; width: 100%; height: 74px; overflow: visible; }
+.cr-when .a { fill: #dfe9d6; }
+.cr-when .l { fill: none; stroke: #0c5f5a; stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.cr-when .x { display: flex; justify-content: space-between; gap: 12px; padding-top: 8px; border-top: 1px solid var(--hair); font: 500 11px/1.5 var(--mono); color: var(--t3); }
+.cr-when .x span:last-child { text-align: right; }
+.cr-prev.lock { display: grid; gap: 18px; }
+.cr-problems { display: grid; gap: 0; margin: 0; padding: 4px 18px; border-radius: 16px; background: #f3ecd9; color: #6d4d08; list-style: none; font-size: 13.5px; line-height: 1.5; }
+.cr-problems li { padding: 9px 0; }
+.cr-problems li + li { border-top: 1px solid rgba(109, 77, 8, .14); }
 .cr-err { color: var(--bad); }
-.cr-fine { margin: 0; color: var(--text-3); font-size: 12px; line-height: 1.5; }
 
-.cr-done { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 22px 26px; }
-.cr-done-ico { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--lime); color: var(--lime-ink); }
-.cr-done-ico :deep(.icon) { width: 24px; height: 24px; stroke-width: 2.5; }
-.cr-done-t h3 { margin: 0 0 4px; font: 600 20px var(--display); letter-spacing: -0.035em; }
-.cr-done-t p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--text-2); }
-.cr-done-t .mono { overflow-wrap: anywhere; }
-.cr-done-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+/* made */
+.cr-done { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px 30px; align-items: center; padding: 28px 30px; }
+.cr-done h3 { margin: 0 0 8px; font: 500 30px/1.1 var(--display); letter-spacing: -.045em; }
+.cr-done p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; color: var(--t2); font-size: 14px; }
+.cr-done .mono { overflow-wrap: anywhere; }
+.cr-done-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
 .cr-done-b { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 
-.cr-empty { padding: 4px 26px 26px; color: var(--text-3); }
-.cr-list { margin: 0; padding: 0 10px 10px; list-style: none; }
-.cr-list li { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); }
-.cr-list-ico { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--surface-2); color: var(--brand); }
-.cr-list-ico :deep(.icon) { width: 18px; height: 18px; }
-.cr-list-t { display: grid; min-width: 0; line-height: 1.35; }
-.cr-list-t b { overflow-wrap: anywhere; }
-.cr-list-t small { color: var(--text-3); font-size: 12.5px; }
+.cr-list { margin: 0; padding: 0; list-style: none; }
+.cr-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 15px 24px; border-top: 1px solid var(--hair); }
+.cr-list li:first-child { border-top: 0; }
+.cr-list-t { display: grid; gap: 2px; min-width: 0; }
+.cr-list-t b { font-weight: 500; font-size: 15.5px; overflow-wrap: anywhere; }
+.cr-list-t small { color: var(--t3); font-size: 13px; }
 .cr-list-b { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 
-@media (max-width: 1240px) {
-  .cr-kinds { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1020px) {
+  .cr-kinds { grid-template-columns: minmax(0, 1fr); }
+  .cr-kind { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 0 20px; padding: 15px 54px 15px 24px; }
+  .cr-kind .p { grid-column: 2; grid-row: 1 / span 2; align-self: center; margin: 0; }
+  .cr-kind b { padding: 0; }
+  .cr-kind::after { top: 50%; right: 24px; margin-top: -9px; }
+  .cr-side.long { position: static; }
 }
-@media (max-width: 900px) {
-  .cr-kinds { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cr-build { grid-template-columns: minmax(0, 1fr); }
-  .cr-side { position: static; }
-  .cr-done { grid-template-columns: auto minmax(0, 1fr); }
-  .cr-done-b { grid-column: 1 / -1; justify-content: flex-start; }
-}
-@media (max-width: 640px) {
-  .cr-kinds { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .cr-kind { grid-template-areas: "ico t" "ico p"; padding: 14px 16px; gap: 4px 14px; }
+@media (max-width: 720px) {
+  .cr-kind { grid-template-columns: minmax(0, 1fr); padding: 13px 50px 14px 18px; }
+  .cr-kind .p { display: none; }
+  .cr-kind.on .p { display: block; grid-column: 1; grid-row: auto; margin-top: 7px; }
+  .cr-kind b { font-size: 18px; }
+  .cr-kind::after { right: 18px; }
   .cr-row, .cr-row.three, .cr-row.cr-cover, .cr-files, .cr-set-list { grid-template-columns: minmax(0, 1fr); }
-  .cr-form, .cr-side { padding: 18px; }
-  .cr-list li { grid-template-columns: 36px minmax(0, 1fr); }
-  .cr-list-b { grid-column: 2; justify-content: flex-start; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .cr-kind { transition: none; }
-  .cr-kind:hover:not(.on) { transform: none; }
+  .cr-done { grid-template-columns: minmax(0, 1fr); padding: 22px 18px; }
+  .cr-done h3 { font-size: 26px; }
+  .cr-done-b { justify-content: flex-start; }
+  .cr-list li { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 18px; }
+  .cr-list-b { justify-content: flex-start; }
 }
 </style>

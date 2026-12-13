@@ -19,7 +19,7 @@ onBeforeUnmount(onBlock(() => reload()));
   <Loading v-else-if="!d" />
   <div v-else>
     <PageHead :crumbs="[{ to: '/txs', label: 'Transactions' }, 'Pending']" title="Pending transactions" sub="Transactions waiting in the transaction pool of the public RPC node. Most leave this list within one block." />
-    <div class="wrap">
+    <div class="wrap desk">
       <section class="card">
         <div v-if="d.txs.length" class="table-wrap">
           <table>

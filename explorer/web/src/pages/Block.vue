@@ -32,7 +32,7 @@ const hybrid = computed(() => {
     <PageHead :crumbs="[{ to: '/blocks', label: 'Blocks' }, '#' + group(b.number)]">
       <h1>Block <span class="n">#{{ group(b.number) }}</span></h1>
     </PageHead>
-    <div class="wrap stack">
+    <div class="wrap stack desk">
       <section class="card">
         <dl class="kv">
           <Kv icon="cube" label="Block height">
