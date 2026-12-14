@@ -1,6 +1,8 @@
 <script setup>
 // Stake & earn (OysBioHolderStaking): any holder stakes OYS in a plan, from flexible at 5% (unstake any
-// time) to locked for 2 years at 12%, and earns per second from the reward pool.
+// time) to locked for 2 years at 12%, and earns per second from the reward pool. These plans run on the Testnet. On
+// Mainnet (tokenomics v3, 14 December 2026) one rate of 7% a year replaces them, inside the release contract that is
+// installed before the listing: until then the page says only that.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { encodeFunctionData, parseEther, formatEther } from 'viem';
 import Icon from '../components/Icon.vue';
@@ -9,6 +11,7 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
 import { isTestnet, sym } from '../lib/store.js';
+import { net } from '../lib/net.js';
 import { dateText, lockText, short } from '../lib/format.js';
 import { EARN_ABI } from '../lib/earn-core.js';
 
@@ -38,6 +41,7 @@ const planOptions = computed(() => (info.value ? info.value.plans.map((p) => ({
 })) : []));
 // before the opening on the mainnet: paused and never used
 const notOpen = computed(() => !!info.value && info.value.paused && !isTestnet() && Number(info.value.totalStaked) === 0);
+const testnetPath = computed(() => (net.list.find((n) => n.key === 'testnet') || { path: '/testnet' }).path);
 const capShare = computed(() => (info.value && Number(info.value.cap) > 0 ? Math.min(1, Number(info.value.totalStaked) / Number(info.value.cap)) : 0));
 // Rewards grow per second on the page between refreshes.
 const loadedAt = ref(Date.now() / 1000);
@@ -118,11 +122,26 @@ watch(() => wallet.account, () => loadMine());
 
 <template>
 <div>
-    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="`From 5% a year with unstake any time, up to 12% for a 2-year lock. Rewards come from the staking rewards pool; the chain creates no new coins.`" />
+    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One rate, 7% a year, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : `From 5% a year with unstake any time, up to 12% for a 2-year lock. Rewards come from the staking rewards pool; the chain creates no new coins.`" />
     <div class="wrap desk pg-wrap">
     <Loading v-if="!info && !error" />
     <ErrorState v-else-if="error" :message="error" />
     <section v-else-if="!info.enabled" class="card pg-na"><Icon name="coins" /><div><h3>Stake & earn is not running here</h3><p>{{ info.reason }}</p></div></section>
+    <template v-else-if="notOpen">
+      <section class="card ea-soon" aria-label="Stake and earn on Mainnet" data-test="earn-soon">
+        <div class="ea-rate"><b>7%</b><span>a year, one rate for everybody</span></div>
+        <div>
+          <div class="notice warn"><b>Not open yet.</b> Nothing can be staked on Mainnet today. Staking opens with the release contract, which is installed before the listing and after its independent audit.</div>
+          <dl class="pg-rows">
+            <div><dt>Buyers of both sales</dt><dd>Staked from the first day, the parts still to be released included</dd></div>
+            <div><dt>Other holders</dt><dd>Can put {{ S }} in at any time once it is open</dd></div>
+            <div><dt>Rewards</dt><dd>Counted every second, from the Holder staking allocation of 10,000,000 {{ S }}; no new coins</dd></div>
+            <div><dt>Taking it out</dt><dd>Ask at any time. It leaves when the market has room, buyers of the sales first</dd></div>
+          </dl>
+          <p class="pg-small">The rate is a target paid from a fixed pool, not a promise of profit. The plans of 5% to 12% on the <a :href="testnetPath + '/earn'">Testnet</a> are an earlier trial with test coins.</p>
+        </div>
+      </section>
+    </template>
     <template v-else>
       <div class="pg-deal">
         <section class="card pg-win" aria-label="Plans">
@@ -150,7 +169,7 @@ watch(() => wallet.account, () => loadMine());
           </dl>
           <div class="pg-do">
             <button v-if="!wallet.account" class="btn primary pg-cta" type="button" :disabled="!hasWallet()" @click="onConnect">Connect wallet</button>
-            <button v-else class="btn primary pg-cta" type="button" :disabled="!!busy || !valid || info.paused" data-test="stake" @click="stake">{{ info.paused ? (notOpen ? 'Not open yet' : 'New stakes are paused') : `Stake ${amount ? fmt(amount) : ''} ${S}` }}</button>
+            <button v-else class="btn primary pg-cta" type="button" :disabled="!!busy || !valid || info.paused" data-test="stake" @click="stake">{{ info.paused ? 'New stakes are paused' : `Stake ${amount ? fmt(amount) : ''} ${S}` }}</button>
             <p v-if="!wallet.account && !hasWallet()" class="pg-small">Install a wallet such as OysBio Wallet to stake.</p>
             <p v-if="msg" class="pg-msg" data-test="msg">{{ msg }}</p>
           </div>
@@ -158,8 +177,7 @@ watch(() => wallet.account, () => loadMine());
       </div>
 
       <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The independent audit of the staking contract is still to come.</div>
-      <div v-if="notOpen" class="notice warn"><b>Not open yet.</b> Stake & earn opens only after an independent audit, and after the reward pool is funded from the Holder staking rewards allocation through its 48-hour public timelock; it is not promised at Network Launch. Until then nothing can be staked.</div>
-      <div v-else-if="info.paused" class="notice warn"><b>New stakes are paused.</b> Unstaking and claiming still work.</div>
+      <div v-if="info.paused" class="notice warn"><b>New stakes are paused.</b> Unstaking and claiming still work.</div>
 
       <div class="card pg-stats">
         <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totalStaked, 0) }} <i>{{ S }}</i></b><span class="pg-meter" aria-hidden="true"><i :style="{ width: `${capShare * 100}%` }"></i></span><small>of the {{ fmt(info.cap, 0) }} {{ S }} cap</small></div>
@@ -212,6 +230,13 @@ watch(() => wallet.account, () => loadMine());
 </template>
 
 <style scoped>
+.ea-soon { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 28px 56px; padding: 34px 36px; align-items: start; }
+.ea-soon .notice { margin: 0 0 18px; }
+.ea-soon .pg-small { margin: 16px 0 0; }
+.ea-soon .pg-rows dd { max-width: 46ch; }
+.ea-rate b { display: block; font: 500 96px/.9 var(--display); letter-spacing: -.07em; color: var(--t1); }
+.ea-rate span { display: block; margin-top: 14px; color: var(--t2); font-size: 15px; }
+@media (max-width: 900px) { .ea-soon { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; } .ea-rate b { font-size: 72px; } }
 .ea-hint { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin-top: -4px; color: var(--t3); font-size: 13px; }
 .ea-est { display: grid; gap: 4px; margin-top: 8px; }
 .ea-est > span { font-size: 13.5px; color: var(--t2); }

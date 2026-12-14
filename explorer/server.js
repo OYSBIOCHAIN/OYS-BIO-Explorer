@@ -18,6 +18,7 @@ const { decodeAbiString, decodeDecimals } = require('./lib/tokenmeta.js');
 const { scanApprovals } = require('./lib/approvals.js');
 const { createPrivacy } = require('./lib/privacy.js');
 const { createIntents } = require('./lib/intents.js');
+const { createPrivateBalance } = require('./lib/private-balance.js');
 const { createXchain } = require('./lib/xchain.js');
 const { createPrices } = require('./lib/prices.js');
 const { createPortfolio } = require('./lib/portfolio.js');
@@ -580,6 +581,8 @@ function createNetwork(NETWORK, prefix) {
   }
   const bridge = createBridge({ db, rpc, systemContracts: () => systemContracts(), network, httpError, log });
   const intents = createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log, swap, bridge, clientKey: (r) => ipKey(clientIp(r)) });
+  // balances kept off the chain by a service of its own on this machine (testnet, private-balance/): passed through only
+  const privateBalance = createPrivateBalance({ NETWORK, network, envFor, httpError, rateLimit, readJson: (r) => readJson(r, 8 * 1024), clientKey: (r) => ipKey(clientIp(r)), log, onHouse: (a) => { labels[a] = 'Private balance (OysBio)'; } });
   // the private bridge between other chains (NEAR Intents 1Click): quotes and their state, no funds held here
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
   // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on
@@ -1977,6 +1980,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/studio/verify') return changed({ body: await studio.apiVerify(req) });
     if (p === '/privacy/relay') return { body: await privacy.apiRelay(req) };
     if (p === '/intents/quote') return { body: await intents.apiQuote(req) };
+    if (p.startsWith('/private-balance/')) return { body: await privateBalance.apiPost(req, p.slice(16)) };
     if (p === '/xchain/quote') return { body: await xchain.apiQuote(req) };
     if (p === '/intents/deposit-tx') return { body: await intents.apiDepositTx(req) };
     if (p === '/mining/submit') return { body: await mining.apiSubmit(req) };
@@ -2063,6 +2067,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/market') return market.apiInfo();
     if (p === '/bridge') return bridge.apiInfo();
     if (p === '/intents') return intents.apiInfo();
+    if (p.startsWith('/private-balance/')) return privateBalance.apiGet(req, p.slice(16));
     if (p === '/prices') {
       rateLimit(req, 'prices', 240, 60);
       return prices.apiPrices();

@@ -33,6 +33,7 @@ const routes = [
   { path: '/mining', name: 'mining', component: () => import('./pages/Mining.vue'), meta: { title: 'Mining' } },
   { path: '/privacy', name: 'privacy', component: () => import('./pages/Privacy.vue'), meta: { title: 'Private transactions' } },
   { path: '/private', name: 'private', component: () => import('./pages/Private.vue'), meta: { title: 'Private' } },
+  { path: '/private/balance', name: 'private-balance', component: () => import('./pages/PrivateBalance.vue'), meta: { title: 'Off-chain transfers' } },
   { path: '/status', name: 'status', component: () => import('./pages/Status.vue'), meta: { title: 'Network status' } },
   { path: '/governance', name: 'governance', component: () => import('./pages/Governance.vue'), meta: { title: 'Governance' } },
   { path: '/supply', name: 'supply', component: () => import('./pages/Supply.vue'), meta: { title: 'Supply & unlocks' } },

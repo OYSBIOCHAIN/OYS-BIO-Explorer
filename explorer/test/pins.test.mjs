@@ -54,6 +54,8 @@ test('every network whose registry has a privacy pool or OysBio Intents is pinne
         }
       }
     } else if (PINS[id]) assert.equal(PINS[id].xchain, undefined, `${net} has no private bridge between chains: nothing may be pinned for it`);
+    // the address coins of off-chain transfers are paid in to (private-balance/); nothing may be pinned without it
+    assert.equal(((PINS[id] || {}).privateBalance || {}).house, r.privateBalance ? lc(r.privateBalance.house) : undefined, `${net} address of the private balance`);
     if (!r.privacy && !live) {
       assert.ok(!PINS[id] || (Object.keys(PINS[id]).length === 1 && PINS[id].xchain), `${net} has neither feature: nothing but the private bridge between chains may be pinned for it`);
       continue;

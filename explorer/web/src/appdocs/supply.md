@@ -8,6 +8,13 @@ read live from the chain.
 - **Held by the company**: in the allocation Safes and timelocks, which can only move through a public
   48-hour queue.
 
-The unlock chart shows the planned share of the supply available month by month after Network Launch,
-next to what is actually unlocked so far. Every figure links to the contract that holds it on the
-explorer.
+The chart shows the planned share of the supply released month by month after the listing. Every balance
+links to the contract that holds it on the explorer.
+
+## On mainnet
+
+The page shows the release plan: 20% of the private and the public sale at the
+listing and then 0.15% a day over 18 months; the company's own allocations start only
+after that. The plan runs in a release contract that is installed on mainnet before the listing. Until
+then every allocation stays in its vesting contract of the genesis block, and none of them releases
+anything before 1 July 2027.

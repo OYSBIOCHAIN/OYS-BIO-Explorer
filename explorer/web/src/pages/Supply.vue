@@ -28,7 +28,7 @@ onBeforeUnmount(() => clearInterval(timer));
 const total = computed(() => (d.value ? BigInt(d.value.totalSupply) : 1n));
 const oysNum = (wei) => Number(BigInt(wei) / 10n ** 12n) / 1e6;
 const share = (wei) => Number((BigInt(wei) * 10n ** 10n) / total.value) / 1e8;
-const trim = (x) => String(x).replace(/.?0+$/, '');
+const trim = (x) => String(x).replace(/\.?0+$/, '');
 function amountText(wei) {
   const n = oysNum(wei);
   if (n >= 1e9) return `${trim((Math.floor(n / 1e7) / 100).toFixed(2))}B`;
@@ -48,14 +48,18 @@ const buckets = computed(() => {
   ].map((x) => ({ ...x, pct: share(x.wei) }));
 });
 const curve = computed(() => (d.value && d.value.schedule ? d.value.schedule.curve : null));
-const preLaunch = computed(() => !!d.value && d.value.allocations.some((a) => a.schedule && a.schedule.months) && !d.value.allocations.some((a) => a.releases));
+// Tokenomics v3: the release plan that replaces the dates of the genesis contracts before the listing
+const notice = computed(() => (d.value && d.value.schedule && d.value.schedule.notice) || null);
+const byPrice = computed(() => (d.value ? d.value.allocations.filter((a) => a.schedule && a.schedule.rule).reduce((s, a) => s + a.percent * (1 - (a.schedule.atLaunchPercent || 0) / 100), 0) : 0));
+const preLaunch = computed(() => !!d.value && !notice.value && d.value.allocations.some((a) => a.schedule && a.schedule.months) && !d.value.allocations.some((a) => a.releases));
 const firstAt = (p) => (curve.value ? (curve.value.find((c) => c.percent >= p - 1e-9) || {}).month : null);
 const summary = computed(() => {
   if (!curve.value) return '';
   const atLaunch = curve.value[0].percent;
   const half = firstAt(50);
-  const all = firstAt(100);
-  return `${pctText(atLaunch)} free at launch${half != null ? `, half by month ${half}` : ''}${all != null ? `, all of it by month ${all}` : ''}.`;
+  const all = firstAt(100 - byPrice.value);
+  const last = all == null ? '' : byPrice.value ? `, ${pctText(100 - byPrice.value)} by month ${all}; the other ${pctText(byPrice.value)} only at $0.80 or more` : `, all of it by month ${all}`;
+  return `${pctText(atLaunch)} ${notice.value ? 'released at the listing' : 'free at launch'}${half != null ? `, half by month ${half}` : ''}${last}.`;
 });
 function drawChart() {
   if (!chartEl.value || !curve.value) return;
@@ -69,6 +73,12 @@ watch(curve, () => nextTick(drawChart));
 const kindName = { claim: 'Claim contract', vesting: 'Vesting contract', timelock: '48-hour timelock', safe: 'Safe multisig', address: 'Allocation address' };
 function scheduleText(s) {
   if (!s) return 'Not scheduled';
+  if (s.rule) return `${s.atLaunchPercent}% at the listing, ${s.rule}`;
+  if (s.daily) {
+    const [from, to] = s.months;
+    if (s.dailyPercent) return `${s.atLaunchPercent}% at the listing, then ${s.dailyPercent}% a day in months ${from} to ${to}`;
+    return s.atLaunchPercent ? `${s.atLaunchPercent}% at the listing, then daily in months ${from} to ${to}` : `Nothing before month ${from}, then daily to month ${to}`;
+  }
   if (!s.months) return (s.atLaunchPercent || 0) >= 100 ? 'All free at launch' : `${s.atLaunchPercent || 0}% at launch`;
   const [first, last] = s.months;
   const n = last - first + 1;
@@ -78,6 +88,7 @@ function scheduleText(s) {
   parts.push(`${n} monthly releases (months ${first} to ${last})`);
   return parts.join(', ');
 }
+const startText = (s) => (!s ? '—' : s.atLaunchPercent || (s.months && s.months[0] === 1) ? 'At the listing' : s.months ? `Month ${s.months[0]}` : '—');
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—');
 </script>
 
@@ -116,10 +127,11 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
       <section v-if="curve" class="card">
         <div class="card-h">
           <h2>Release schedule</h2>
-          <span class="sub">{{ d.schedule.source === 'chain' ? 'Release dates read from the vesting and claim contracts' : 'Planned: written on chain at the official genesis' }}</span>
+          <span class="sub">{{ d.schedule.source === 'chain' ? 'Release dates read from the vesting and claim contracts' : notice ? 'Release plan' : 'Planned: written on chain at the official genesis' }}</span>
         </div>
         <div class="chart-meta"><div><b>{{ summary }}</b>Share of the supply unlocked, by month after Network Launch</div></div>
         <div ref="chartEl" class="chart" />
+        <p v-if="notice" class="sp-note faint" data-test="plan-notice">{{ notice }}</p>
       </section>
 
       <section class="card">
@@ -129,7 +141,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
         </div>
         <div class="table-wrap">
           <table class="sp-table">
-            <thead><tr><th>Allocation</th><th class="r">Amount</th><th>Schedule</th><th>Held by</th><th class="r">Balance now</th><th>Releases</th></tr></thead>
+            <thead><tr><th>Allocation</th><th class="r">Amount</th><th>Schedule</th><th>Held by</th><th class="r">Balance now</th><th>{{ notice ? 'Starts' : 'Releases' }}</th></tr></thead>
             <tbody>
               <tr v-for="a in d.allocations" :key="a.key">
                 <td><b>{{ a.label }}</b></td>
@@ -142,8 +154,9 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
                   <span v-else class="faint">Published at Network Launch</span>
                 </td>
                 <td class="r" data-l="Balance now">{{ a.holders.length ? group(units(a.holders.reduce((s, h) => (BigInt(s) + BigInt(h.balance)).toString(), '0'), 18, 0)) : '—' }}</td>
-                <td data-l="Releases">
-                  <template v-if="a.releases">{{ a.releases.done }} of {{ a.releases.total }}<span class="faint">{{ a.releases.next ? `next ${day(a.releases.next)}` : 'complete' }}</span></template>
+                <td :data-l="notice ? 'Starts' : 'Releases'">
+                  <template v-if="notice">{{ startText(a.schedule) }}</template>
+                  <template v-else-if="a.releases">{{ a.releases.done }} of {{ a.releases.total }}<span class="faint">{{ a.releases.next ? `next ${day(a.releases.next)}` : 'complete' }}</span></template>
                   <span v-else class="faint">{{ a.schedule && a.schedule.months ? 'Not on chain yet' : '—' }}</span>
                 </td>
               </tr>
@@ -151,6 +164,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
           </table>
         </div>
         <p v-if="preLaunch" class="sp-note faint">This chain runs before Network Launch: its allocations are held by development addresses from an earlier genesis, so their balances differ from the planned amounts. The official genesis writes the planned amounts and the vesting and claim contracts into block 0.</p>
+        <p v-else-if="notice" class="sp-note faint">Shares are of the total supply. The balances are read live from the genesis contracts that hold each allocation today.</p>
         <p v-else-if="d.allocations.some((a) => a.releases)" class="sp-note faint">Shares are of the total supply. Release dates and balances are read from the contracts on chain.</p>
         <p v-else class="sp-note faint">Shares are of the total supply. This network has no release schedule; balances are read live from the chain.</p>
       </section>

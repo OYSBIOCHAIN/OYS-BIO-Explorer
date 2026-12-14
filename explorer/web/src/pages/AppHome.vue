@@ -69,6 +69,7 @@ const moreTools = computed(() => [
     { key: 'faucet', to: '/faucet', title: 'Testnet faucet', text: 'Free test coins to try the apps and to build.' },
     { key: 'private', to: '/private', title: 'Private', text: 'Send, swap and bridge from a private balance. Testnet only.' },
     { key: 'privacy', to: '/privacy', title: 'Private transactions', text: 'Pool deposits in detail and reports for an auditor. Testnet only.' },
+    { key: 'private-balance', to: '/private/balance', title: 'Off-chain transfers', text: 'Send coins with a signature and no transaction on the chain. Testnet only.' },
   ] : []),
 ]);
 
@@ -117,7 +118,7 @@ const status = computed(() => {
   out.liquidity = dexState(info.value.swap);
   out.market = dexState(info.value.market);
   out.earn = !e ? { text: e === false ? 'Status unavailable' : 'Checking…' } : !e.enabled ? { text: e.reason || 'Not available' }
-    : e.paused && Number(e.totalStaked) === 0 ? { text: 'Opens after its audit', tone: 'soon' } : e.paused ? { text: 'New stakes paused', tone: 'soon' } : { text: 'Open', tone: 'ok' };
+    : e.paused && Number(e.totalStaked) === 0 ? { text: isTestnet() ? 'Opens after its audit' : 'Starts at the listing', tone: 'soon' } : e.paused ? { text: 'New stakes paused', tone: 'soon' } : { text: 'Open', tone: 'ok' };
   out.mining = !m ? { text: m === false ? 'Status unavailable' : 'Checking…' } : !m.enabled ? { text: m.reason || 'Not available' }
     : m.notStarted ? { text: `Starts ${dateOf(m.startEstimate || Date.now() + m.startsInSeconds * 1000)}`, tone: 'soon' } : m.paused ? { text: 'Paused', tone: 'soon' } : { text: 'Live', tone: 'ok' };
   out.staking = !s ? { text: s === false ? 'Status unavailable' : 'Checking…' } : !s.enabled ? { text: s.reason || 'Not available' }
@@ -125,6 +126,8 @@ const status = computed(() => {
   return out;
 });
 
+// Mainnet (tokenomics v3): not the five plans of the paused contract but one rate in the release contract, as on /earn
+const earnPlanned = computed(() => !!info.value.earn && info.value.earn.enabled && info.value.earn.paused && !isTestnet() && Number(info.value.earn.totalStaked) === 0);
 const plans = computed(() => (info.value.earn && info.value.earn.plans ? info.value.earn.plans.filter((p) => p.open) : []));
 // The figure of each app, as the chain reports it: a headline number, its unit, and the terms behind it.
 const facts = computed(() => {
@@ -144,7 +147,7 @@ const facts = computed(() => {
     bridge: info.value.bridge && info.value.bridge.enabled
       ? { big: info.value.bridge.routes[0].remoteSymbol, unit: `from ${info.value.bridge.remote.name}`, line: ['test funds only'] }
       : { big: '', unit: '', line: info.value.xchain && info.value.xchain.enabled ? ['not into OysBio Chain yet'] : [] },
-    earn: { big: span(plans.value.map((p) => p.aprBps)), unit: 'a year', line: plans.value.length > 1 ? [`${plans.value.length} plans, ${shortTerm(plans.value[0].lockDays).toLowerCase()} to ${shortTerm(plans.value[plans.value.length - 1].lockDays)}`] : [] },
+    earn: earnPlanned.value ? { big: '7%', unit: 'a year', line: ['one rate for everybody'] } : { big: span(plans.value.map((p) => p.aprBps)), unit: 'a year', line: plans.value.length > 1 ? [`${plans.value.length} plans, ${shortTerm(plans.value[0].lockDays).toLowerCase()} to ${shortTerm(plans.value[plans.value.length - 1].lockDays)}`] : [] },
     mining: m
       ? { big: `${group(Number(m.freeDailyCap))} ${S.value}`, unit: 'a day free, per address', line: [`${m.baseReward} ${S.value} a solution`] }
       : { big: '', unit: '', line: [] },

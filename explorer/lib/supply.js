@@ -11,8 +11,15 @@ function unlockedShare(schedule, m) {
   if (!schedule.months) return atLaunch || 1;
   const [first, last] = schedule.months;
   const n = last - first + 1;
+  // a fixed share of the allocation a day (the two sales: 0.15%), months of 30 days
+  if (schedule.dailyPercent) return Math.min(1, atLaunch + (schedule.dailyPercent * 30 * Math.min(Math.max(m - first + 1, 0), n)) / 100);
   return atLaunch + (1 - atLaunch) * (Math.min(Math.max(m - first + 1, 0), n) / n);
 }
+
+// Tokenomics v3 (14 December 2026): "plan" in network.json is the release plan that replaces the dates of the genesis
+// vesting contracts before the listing. While it is set, the page shows the plan, says so, and leaves out the release
+// counts of the contracts it replaces. The liquidity bound to a price (plan.rule) has no date and is never counted.
+const planOf = (a) => (a.plan ? { months: a.plan.months || null, atLaunchPercent: a.plan.atLaunchPercent || 0, offsetDays: 0, daily: !!a.plan.daily, dailyPercent: a.plan.dailyPercent || null, rule: a.plan.rule || null } : null);
 
 function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
   const allocations = network.allocations || [];
@@ -74,8 +81,10 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
       });
       locked += lockedHere;
       company += companyHere;
-      const schedule = a.vesting && a.vesting.months ? { months: a.vesting.months, atLaunchPercent: a.vesting.atLaunchPercent || 0, offsetDays: a.vesting.offsetDays || 0 }
-        : a.schedule || null;
+      const plan = planOf(a);
+      if (plan) releases = null;
+      const schedule = plan || (a.vesting && a.vesting.months ? { months: a.vesting.months, atLaunchPercent: a.vesting.atLaunchPercent || 0, offsetDays: a.vesting.offsetDays || 0 }
+        : a.schedule || null);
       return {
         key: a.key, label: a.label, percent: a.percent,
         amount: ((plannedWei * BigInt(a.percent)) / 100n).toString(),
@@ -85,6 +94,7 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
     const burned = BigInt(Math.floor(Number(burnedWei() || 0)));
     const circulating = totalSupplyWei - burned - locked - company;
     const scheduled = list.some((x) => x.schedule);
+    const planned = allocations.some((a) => a.plan);
     const curve = scheduled
       ? Array.from({ length: MONTHS + 1 }, (_, m) => ({ month: m, percent: list.reduce((s, x) => s + x.percent * unlockedShare(x.schedule, m), 0) }))
       : null;
@@ -96,7 +106,7 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
       plannedSupply: plannedWei.toString(),
       buckets: { circulating: circulating.toString(), locked: locked.toString(), company: company.toString(), burned: burned.toString() },
       allocations: list,
-      schedule: curve ? { source: onChain ? 'chain' : 'plan', launchDate, monthsSinceLaunch, curve } : null,
+      schedule: curve ? { source: onChain && !planned ? 'chain' : 'plan', notice: planned ? network.allocationsNotice || null : null, launchDate, monthsSinceLaunch, curve } : null,
     };
   }
 

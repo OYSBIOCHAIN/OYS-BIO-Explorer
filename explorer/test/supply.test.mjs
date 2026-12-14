@@ -9,20 +9,52 @@ const mainnet = require('../../chain/mainnet/network.json');
 
 const A = (n) => '0x' + n.toString(16).padStart(40, '0');
 
-// Genesis v2 (26 November 2026): the anti-dump plan unlocks 5.28% at launch and half by month 20.
-test('planned curve from network.json: 5.28% at launch, half by month 20, all by month 48', async () => {
+// Tokenomics v3 (14 December 2026): 8.62% is released at the listing (8.5% to sellers and the pool, 0.12% into the mining
+// pool), the sale is out after month 18, and 7.5% of the supply (liquidity) is bound to a price, not to a date.
+test('release plan from network.json: 8.62% at the listing, sale out by month 18, 92.5% by month 48', async () => {
   const s = createSupply({ rpcBatch: async (calls) => calls.map(() => '0x0'), network: { ...mainnet, allocations: mainnet.allocations.map(({ address, ...a }) => a) }, totalSupplyWei: parseEther('100000000'), burnedWei: () => 0 });
   const r = await s.apiSupply();
   const c = r.schedule.curve;
   assert.equal(r.schedule.source, 'plan');
-  assert.equal(Math.round(c[0].percent * 100) / 100, 5.28);
-  assert.ok(c[19].percent < 50 && c[20].percent >= 50, 'half by month 20');
-  assert.ok(c[47].percent < 100 && Math.abs(c[48].percent - 100) < 1e-9, 'all by month 48');
+  assert.equal(Math.round(c[0].percent * 100) / 100, 8.62);
+  const by = (k) => r.allocations.find((a) => a.key === k);
+  assert.equal(unlockedShare(by('private').schedule, 18), 1, 'private out at month 18');
+  assert.equal(unlockedShare(by('public').schedule, 0), 0.2);
+  for (const k of ['ecosystem', 'treasury', 'staking', 'airdrop', 'team', 'advisors']) assert.equal(unlockedShare(by(k).schedule, 18), 0, `${k} waits for the sale`);
+  assert.equal(unlockedShare(by('liquidity').schedule, 48), 0.25, 'the rest of the liquidity has a price, not a date');
+  assert.ok(c[47].percent < 92.5 && Math.abs(c[48].percent - 92.5) < 1e-9, '92.5% by month 48');
+  assert.equal(r.allocations.reduce((s2, a) => s2 + a.percent, 0), 100);
+  assert.ok(r.schedule.notice && r.schedule.notice.includes('release contract'), 'the page says that the plan is not on chain yet');
   assert.equal(r.allocations.reduce((s2, a) => s2 + BigInt(a.amount), 0n), parseEther('100000000'), 'amounts add up to the planned supply');
   assert.equal(unlockedShare({ months: [4, 15] }, 3), 0, 'cliff');
   assert.equal(unlockedShare({ months: [4, 15] }, 4), 1 / 12);
   assert.equal(unlockedShare({ months: [1, 6], atLaunchPercent: 25 }, 0), 0.25);
   assert.equal(unlockedShare({ atLaunchPercent: 100 }, 0), 1);
+});
+
+test('a plan replaces the dates of the genesis contracts on the page, never their balances', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const network = { symbol: 'OYS', totalSupply: 1000, allocationsNotice: 'planned', allocations: [
+    { key: 'private', label: 'Private', percent: 100, address: A(1), vesting: { address: A(1), months: [7, 30] }, plan: { atLaunchPercent: 20, months: [1, 18], daily: true } },
+  ] };
+  const rpcBatch = async (calls) => calls.map(([m]) => (m === 'eth_getBalance' ? '0x' + parseEther('1000').toString(16) : encodeAbiParameters([{ type: 'uint256[]' }], [[BigInt(now - 5), BigInt(now + 5)]])));
+  const r = await createSupply({ rpcBatch, network, totalSupplyWei: parseEther('1000'), burnedWei: () => 0 }).apiSupply();
+  assert.equal(r.schedule.source, 'plan');
+  assert.equal(r.schedule.notice, 'planned');
+  assert.equal(r.allocations[0].releases, null);
+  assert.deepEqual(r.allocations[0].schedule, { months: [1, 18], atLaunchPercent: 20, offsetDays: 0, daily: true, dailyPercent: null, rule: null });
+  assert.equal(BigInt(r.buckets.locked), parseEther('1000'));
+});
+
+test('a fixed daily share: 0.15% a day is 4.5% a month, everything in month 18', async () => {
+  const s = { months: [1, 18], atLaunchPercent: 20, dailyPercent: 0.15 };
+  const at = (m) => Math.round(unlockedShare(s, m) * 1e6) / 1e6;
+  assert.deepEqual([0, 1, 2, 10, 17, 18, 48].map(at), [0.2, 0.245, 0.29, 0.65, 0.965, 1, 1]);
+  const fs = await import('node:fs');
+  const net = JSON.parse(fs.readFileSync(new URL('../../chain/mainnet/network.json', import.meta.url), 'utf8'));
+  for (const k of ['private', 'public']) assert.equal(net.allocations.find((a) => a.key === k).plan.dailyPercent, 0.15);
+  assert.equal(net.allocations.reduce((x, a) => x + a.percent, 0), 100);
+  assert.ok(net.allocations.every((a) => Number.isInteger(a.percent)), 'whole percentages');
 });
 
 test('live buckets: vesting and claim balances are locked, Safes and timelocks are company-held, the rest circulates', async () => {

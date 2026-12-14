@@ -3,7 +3,10 @@
 [Stake & earn](/earn) lets any holder stake {{SYMBOL}} and earn every second. Rewards come from the
 Holder staking rewards pool; the chain creates no new coins for them.
 
-## Plans
+The plans below run on the **testnet**. On mainnet one rate of 7% a year replaces them; see
+[On mainnet](#on-mainnet).
+
+## Plans on the testnet
 
 | Plan | Rate a year | Unstake |
 |---|---|---|
@@ -30,7 +33,16 @@ Your stakes appear under **Your stakes**, with the reward so far, a lock progres
 
 ## On mainnet
 
-Stake & earn is deployed on mainnet but closed. It opens only after an independent audit
-and after its reward pool is funded through a 48-hour public timelock; it is not promised at
-Network Launch (1 July 2027). Until it opens, the page shows the plans and says that
-nothing can be staked yet. Try it on the testnet in the meantime.
+Nothing can be staked on mainnet yet. Staking opens together with the release contract, which is
+installed after its independent audit and before the listing, planned for 1 July 2027:
+
+- **One rate, 7% a year**, for everybody, counted every second.
+- Buyers of the private and the public sale are staked from the first day, also with the parts that
+  are still to be released.
+- Other holders can put {{SYMBOL}} in at any time once it is open.
+- Rewards come from the Holder staking allocation of 10,000,000 {{SYMBOL}}. The rate is a target paid
+  from that pool, not a promise of profit.
+- You can ask to take your {{SYMBOL}} out at any time. It leaves when the market has room for it,
+  buyers of the sales first; until then it keeps earning.
+
+The rules are in the tokenomics: `https://oys.bio/tokenomics`.

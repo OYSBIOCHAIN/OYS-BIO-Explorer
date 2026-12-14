@@ -93,7 +93,7 @@ const netEl = ref(null);
 const nets = net.list;
 const netName = (n) => n.key.charAt(0).toUpperCase() + n.key.slice(1);
 const current = computed(() => nets.find((n) => n.key === net.key) || null);
-const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats']);
+const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'private-balance', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats']);
 const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/');
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
@@ -159,14 +159,14 @@ const appTools = computed(() => [
     ['/portfolio', 'Portfolio', 'portfolio', 'Your assets on every chain, in your currency'],
     ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],
-    ['/earn', 'Stake & earn', 'earn', 'Stake OYS: 5% flexible up to 12% locked'],
+    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: 5% flexible up to 12% locked' : 'Stake OYS at 7% a year, from the listing'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
     ['/multisend', 'Multi-Send', 'multisend', 'Send to many addresses at once'],
   ] : []),
   ['/supply', 'Supply & unlocks', 'supply', 'Where the supply is, when it unlocks'],
-  ...(isTestnet() ? [['/faucet', 'Testnet faucet', 'faucet', 'Free test coins'], ['/private', 'Private', 'private', 'Send, swap and bridge from a private balance'], ['/privacy', 'Private transactions', 'privacy', 'Pool deposits in detail, reports for an auditor']] : []),
+  ...(isTestnet() ? [['/faucet', 'Testnet faucet', 'faucet', 'Free test coins'], ['/private', 'Private', 'private', 'Send, swap and bridge from a private balance'], ['/privacy', 'Private transactions', 'privacy', 'Pool deposits in detail, reports for an auditor'], ['/private/balance', 'Off-chain transfers', 'private', 'Send coins without a transaction on the chain']] : []),
 ]);
 // network status and governance are in the Explorer menu (2 December 2026)
 const explorerTools = [
@@ -181,7 +181,7 @@ const tools = computed(() => {
     ['/multisend', 'Multi-Send', 'multisend', 'Send to many addresses at once'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
-    ['/earn', 'Stake & earn', 'earn', 'Stake OYS: 5% flexible up to 12% locked'],
+    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: 5% flexible up to 12% locked' : 'Stake OYS at 7% a year, from the listing'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ...appTools.value,
     ...explorerTools,

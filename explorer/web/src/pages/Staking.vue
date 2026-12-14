@@ -138,7 +138,7 @@ watch(() => wallet.account, () => loadMine());
         <Icon name="shield" />
         <div>
           <h3>{{ isTestnet() ? 'Validator staking is not running on this server' : 'Validator staking runs on the testnet for now' }}</h3>
-          <p>{{ isTestnet() ? info.reason : 'Mainnet staking starts after the independent audit of the staking contract. The rules are the same on the testnet.' }}</p>
+          <p>{{ isTestnet() ? info.reason : 'Validator staking on Mainnet opens after the independent audit of the staking contract. Its rewards start 18 months after the listing, when both sales are fully released (planned for January 2029). The rules are the same on the testnet.' }}</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/staking`">Open testnet staking</a>
         </div>
       </section>
@@ -221,7 +221,7 @@ watch(() => wallet.account, () => loadMine());
 
         <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract has passed internal tests; the independent audit is still to come.</div>
 
-        <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> Mainnet staking starts after the independent audit of the staking contract. The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
+        <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> Validator staking on Mainnet opens after the independent audit of the staking contract. Its rewards start 18 months after the listing, when both sales are fully released (planned for January 2029). The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
 
         <div class="card pg-stats six">
           <div class="pg-stat"><span>Validator slots</span><b>{{ info.totals.active }} <i>/ {{ info.params.maxValidators }}</i></b><small>{{ info.totals.pending }} waiting for approval</small></div>

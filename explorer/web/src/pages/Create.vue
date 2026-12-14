@@ -68,8 +68,10 @@ const reservedSymbol = (s) => /^(t|w)?oys$/i.test(s.trim());
 // that could fool people. Test networks may use them.
 const KNOWN = /^(w|t)?(usdc|usdt|usde|dai|fdusd|tusd|pyusd|busd|eth|steth|btc|wbtc|bnb|sol|xrp|ada|doge|trx|ton|avax|matic|pol|dot|link|shib|uni|arb|op|ltc|bch|xlm|near|apt|sui)(\.e)?$/i;
 const KNOWN_NAMES = /\b(tether|usd\s*coin|circle|ethereum|bitcoin|binance|solana|ripple|cardano|dogecoin|tron|toncoin|avalanche|polygon|chainlink)\b/i;
+// "1,000,000" is a million; "1,5" means two different amounts to different people, so it is not read at all
 const num = (v) => {
-  const s = String(v ?? '').replace(/[,\s_]/g, '').trim();
+  const t = String(v ?? '').replace(/[\s_]/g, '');
+  const s = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t;
   return /^\d+(\.\d+)?$/.test(s) ? s : '';
 };
 const fmt = (v, d = 4) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d });

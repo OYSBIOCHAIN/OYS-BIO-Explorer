@@ -71,3 +71,31 @@ the pool fee of 0.3% per pool on the way.
 
 > **Not on mainnet yet.** Private transactions come to mainnet only after an independent security
 > audit, a legal opinion and the owner's approval.
+
+## Off-chain transfers
+
+On the [Off-chain transfers](/private/balance) page you pay t{{BASE_SYMBOL}} in once and then send it to
+anyone with a signature. A transfer is a line in OysBio's books, not a transaction, so the explorer has
+nothing to show.
+
+| Step | In the explorer | At OysBio |
+| --- | --- | --- |
+| Add | your address, the amount, the time | the same |
+| Send | nothing | sender, receiver, amount, time |
+| Withdraw | the receiving address, the amount, the time | the same, and whose balance it left |
+
+1. **Open** your balance with a signature. It is not a transaction and costs nothing.
+2. **Add** coins from your own wallet, at least 0.01 t{{BASE_SYMBOL}}. They count after 20 blocks, about a
+   minute. Coins sent from an exchange or a contract cannot be matched to you.
+3. **Send** to any address, free and at once. The receiver opens the same page with that address and
+   finds the coins. A transfer cannot be undone.
+4. **Withdraw** to any address for a small fee that pays the gas, at once or at a moment chosen by
+   chance within a day.
+
+> **OysBio holds these coins and sees every transfer.** If you want privacy from OysBio as well, use
+> Private transactions above: there your own device proves the payment and nobody holds your coins.
+
+Every 10 minutes all balances are written into one published fingerprint. "Check my balance" makes your
+device check that your balance is in it, and your wallet that the coins are on the chain. It shows you
+nothing about others. That the total is right can only be checked by somebody who sees every balance, and
+nobody from outside has done that yet.

@@ -27,7 +27,8 @@
     {
       "key": "ecosystem",
       "label": "Ecosystem and partners",
-      "percent": 20,
+      "percent": 15,
+      "genesisPercent": 20,
       "schedule": {
         "months": [
           1,
@@ -50,12 +51,20 @@
       "timelock": {
         "address": "0x2db75ceb5b281c6ce9d3628556aca060efc57ebe",
         "delaySeconds": 172800
+      },
+      "plan": {
+        "months": [
+          19,
+          48
+        ],
+        "daily": true
       }
     },
     {
       "key": "treasury",
       "label": "Treasury and core development",
-      "percent": 18,
+      "percent": 10,
+      "genesisPercent": 18,
       "schedule": {
         "months": [
           9,
@@ -78,12 +87,20 @@
       "timelock": {
         "address": "0x20577897632de626241f02151f685e9ff420f5ee",
         "delaySeconds": 172800
+      },
+      "plan": {
+        "months": [
+          19,
+          48
+        ],
+        "daily": true
       }
     },
     {
       "key": "private",
       "label": "Private sale",
-      "percent": 15,
+      "percent": 20,
+      "genesisPercent": 15,
       "schedule": {
         "months": [
           7,
@@ -102,6 +119,15 @@
         "offsetDays": 4,
         "atLaunchPercent": 0,
         "beneficiary": "0xcd16a59e1055a0f86cc099a19ac99aa4503920b5"
+      },
+      "plan": {
+        "atLaunchPercent": 20,
+        "months": [
+          1,
+          18
+        ],
+        "daily": true,
+        "dailyPercent": 0.15
       }
     },
     {
@@ -127,6 +153,10 @@
         "offsetDays": 6,
         "atLaunchPercent": 40,
         "beneficiary": "0xb5178fed95e4dadd69960d30ab1c023ac827d457"
+      },
+      "plan": {
+        "atLaunchPercent": 25,
+        "rule": "the rest only while the price is $0.80 or more"
       }
     },
     {
@@ -151,6 +181,13 @@
         "offsetDays": 19,
         "atLaunchPercent": 0,
         "beneficiary": "0x620319780032e493c54137f10b630061fd82e613"
+      },
+      "plan": {
+        "months": [
+          22,
+          48
+        ],
+        "daily": true
       }
     },
     {
@@ -180,12 +217,20 @@
       "timelock": {
         "address": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
         "delaySeconds": 172800
+      },
+      "plan": {
+        "months": [
+          19,
+          48
+        ],
+        "daily": true
       }
     },
     {
       "key": "public",
       "label": "Public sale",
-      "percent": 5,
+      "percent": 10,
+      "genesisPercent": 5,
       "schedule": {
         "months": [
           2,
@@ -205,12 +250,22 @@
         "offsetDays": 9,
         "atLaunchPercent": 20,
         "beneficiary": "0xda533e20e927661cae17a343b665fc06faf92da6"
+      },
+      "plan": {
+        "atLaunchPercent": 20,
+        "months": [
+          1,
+          18
+        ],
+        "daily": true,
+        "dailyPercent": 0.15
       }
     },
     {
       "key": "airdrop",
       "label": "Early user airdrop",
-      "percent": 5,
+      "percent": 3,
+      "genesisPercent": 5,
       "schedule": {
         "months": [
           5,
@@ -229,12 +284,20 @@
         "offsetDays": 14,
         "atLaunchPercent": 0,
         "beneficiary": "0x16a9375f6489a6339bb74b1db1661922151334d1"
+      },
+      "plan": {
+        "months": [
+          19,
+          30
+        ],
+        "daily": true
       }
     },
     {
       "key": "holders",
       "label": "Holder staking rewards",
-      "percent": 4,
+      "percent": 10,
+      "genesisPercent": 4,
       "schedule": {
         "months": [
           1,
@@ -257,6 +320,12 @@
       "timelock": {
         "address": "0x9911cbc4daaff29d041ce068e8c9f073ee0eeeb3",
         "delaySeconds": 172800
+      },
+      "plan": {
+        "months": [
+          1,
+          48
+        ]
       }
     },
     {
@@ -286,12 +355,20 @@
       "timelock": {
         "address": "0x565ee969abccf5c1a08c662d84abce8cb3ea1316",
         "delaySeconds": 172800
+      },
+      "plan": {
+        "atLaunchPercent": 3,
+        "months": [
+          1,
+          36
+        ]
       }
     },
     {
       "key": "advisors",
       "label": "Advisors",
-      "percent": 3,
+      "percent": 2,
+      "genesisPercent": 3,
       "schedule": {
         "months": [
           16,
@@ -310,9 +387,17 @@
         "offsetDays": 21,
         "atLaunchPercent": 0,
         "beneficiary": "0xf7b9f1582de41195558b91edcfb542cd3b3a9190"
+      },
+      "plan": {
+        "months": [
+          25,
+          48
+        ],
+        "daily": true
       }
     }
   ],
-  "allocationsNote": "Proposed, 26 November 2026 (second official genesis): 11 allocations; Team reduced from 12% to 8% to fund the 4% Holder staking rewards (Stake & earn, 5% flexible up to 12% for 2 years on at most 8,000,000 staked). See website/src/content/tokenomics.md.",
-  "launchDate": "2027-07-01T00:00:00.000Z"
+  "allocationsNote": "Tokenomics v3, 14 December 2026: 11 allocations. The genesis vesting contracts hold these amounts since the end of block 520,000 (chain/mainnet/contracts.json, allocationChange). \"schedule\" and \"vesting\" are the dates written into the genesis contracts; \"plan\" is the release plan that replaces them when the release contract is installed before the listing. See website/src/content/tokenomics.md.",
+  "launchDate": "2027-07-01T00:00:00.000Z",
+  "allocationsNotice": "Release plan of tokenomics v3: the private and public sale first, 20% at the listing and then 0.15% a day over 18 months; nothing from the company side before month 19. It runs in a release contract that is tested on the Testnet and is installed on Mainnet before the listing. Until then these allocations stay in the vesting contracts of the genesis, which release nothing before 1 July 2027."
 }
