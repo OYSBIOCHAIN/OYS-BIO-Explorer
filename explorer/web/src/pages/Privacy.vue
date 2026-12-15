@@ -463,14 +463,14 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <PageHead :crumbs="['Private transactions']" title="Private transactions." quiet="Pay in, take out anywhere."
+    <PageHead :crumbs="['Privacy pool']" title="Privacy pool." quiet="Pay in, take out anywhere."
       sub="Put coins into the pool, then take them out to any address. On the chain, the address that paid in and the address that was paid cannot be connected." />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
       <section v-else-if="!info.available" class="card pg-na">
         <div>
-          <h3>{{ isTestnet() ? 'Private transactions are not running here yet' : 'Private transactions are on the testnet for now' }}</h3>
+          <h3>{{ isTestnet() ? 'The privacy pool is not running here yet' : 'The privacy pool is on the testnet for now' }}</h3>
           <p>{{ isTestnet() ? info.reason : 'This feature is being tried out on the testnet first. It reaches Mainnet only after an independent audit and legal review.' }}</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/privacy`">Open it on the testnet</a>
         </div>

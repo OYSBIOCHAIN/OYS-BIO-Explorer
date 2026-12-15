@@ -42,7 +42,7 @@ disconnected until you connect again, even after a reload.
 
 The switch next to the logo moves between the two networks.
 
-- **Mainnet** ({{SYMBOL}} has value). Some programs open at Network Launch; each page says when.
+- **Mainnet** (real {{SYMBOL}}). Some programs open at Network Launch; each page says when.
 - **Testnet** (`app.oys.bio/testnet/`): the same apps with test coins that have no value. Get test
   coins from the [faucet](testnet) and try everything there first.
 

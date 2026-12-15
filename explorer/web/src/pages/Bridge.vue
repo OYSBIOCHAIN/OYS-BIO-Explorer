@@ -1031,7 +1031,7 @@ const steps = computed(() => [
             <h3>Done so far</h3>
             <ol>
               <li><b>On OysBio Chain</b>The bridge's own contracts (Hyperlane 12.3.0) are live on the mainnet since 30 November 2026: every message needs the signatures of both OysBio bridge validators.</li>
-              <li><b>Testnet</b>The bridge and the private bridge run on the testnet with Sepolia: dex.oys.bio/testnet/bridge and app.oys.bio/testnet/private.</li>
+              <li><b>Testnet</b>The bridge and the private bridge run on the testnet with Sepolia: dex.oys.bio/testnet/bridge and app.oys.bio/testnet/private/pool.</li>
               <li><b>Still to do</b>The bridge contracts on Base, then the private pool of bridged ETH and the routers. The contracts have had internal review only; an independent audit and independent validators come later.</li>
             </ol>
           </div>

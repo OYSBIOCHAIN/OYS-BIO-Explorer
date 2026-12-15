@@ -29,8 +29,6 @@ export const PINS = {
       { verifier: '0x6d46e0a38282fa3051221d63fd9216891cf17ea1', deposits: '0x9f6800c77850b4b4454d4dae5568ceb006311aa5' },
       { mode: 'router', router: '0xe685e20e8565891f4dd34823c32005df10e7b945', wrappedNative: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68', deposits: '0x4d07dee542ff60b877c2a182ad5f0252f4d3392e' },
     ],
-    // the ordinary address that holds the coins of off-chain transfers (private-balance/), since 14 December 2026
-    privateBalance: { house: '0x390c872728abc558e618526c79caf02b518faf5c' },
   },
   // Mainnet, since 30 November 2026: the private bridge between other chains through NEAR Intents 1Click (not into or
   // out of OysBio Chain yet). The page checks every quote with 1Click itself against these values: the service, the
@@ -116,7 +114,7 @@ const lc = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
  */
 export function pinMismatch(chainId, section, got, pins = PINS, keys = null) {
   const want = pins && pins[Number(chainId)] && pins[Number(chainId)][section];
-  if (!want) return section === 'privateBalance' ? `this page has no address of the private balance for chain ${chainId}` : `this page has no ${section === 'intents' ? 'OysBio Intents' : 'privacy pool'} contracts for chain ${chainId}`;
+  if (!want) return `this page has no ${section === 'intents' ? 'OysBio Intents' : 'privacy pool'} contracts for chain ${chainId}`;
   for (const k of keys || Object.keys(want)) {
     if (!(k in want) || lc((got || {})[k]) !== lc(want[k])) return `the ${k} the server named is not the one this page knows`;
   }

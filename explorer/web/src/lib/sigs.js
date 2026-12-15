@@ -22,6 +22,9 @@ export const SIGS = {
   '0x4e71d92d': ['claim', []],
   '0xd09de08a': ['increment', []],
   '0xac9650d8': ['multicall', ['bytes[] data']],
+  // operations of the private vault, carried out by the node itself ("OVS1" and "OVP1")
+  '0x4f565331': ['vaultPayout', []],
+  '0x4f565031': ['vaultPause', []],
 };
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

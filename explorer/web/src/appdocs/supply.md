@@ -16,5 +16,5 @@ links to the contract that holds it on the explorer.
 The page shows the release plan: 20% of the private and the public sale at the
 listing and then 0.15% a day over 18 months; the company's own allocations start only
 after that. The plan runs in a release contract that is installed on mainnet before the listing. Until
-then every allocation stays in its vesting contract of the genesis block, and none of them releases
+then 94,720,000 {{SYMBOL}} stay in the vesting contracts of the genesis block, and none of them releases
 anything before 1 July 2027.

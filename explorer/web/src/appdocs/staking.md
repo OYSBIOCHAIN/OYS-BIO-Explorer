@@ -20,7 +20,7 @@ node, and earn a yearly reward on the first 1,000,000 {{SYMBOL}} of the bond.
 
 1. Set up your node and note its signing key (the address it seals blocks with).
 2. On [Validator staking](/staking), under **Your validator**, enter the **Validator name**, the
-   **Signing key** and the amount, choose a lock term and press **Stake**.
+   **Signing key** and the amount, choose a lock term and press **Register and bond**.
 3. Your registration waits for approval by the Validator staking Safe (3 of 4 signatures). The page
    shows **Pending**.
 4. Once approved your validator is active and joins the validator set. Press **Claim rewards** at any
@@ -31,6 +31,5 @@ A candidate that is not accepted gets its whole bond back with **Withdraw stake*
 ## On mainnet
 
 The validator staking contract is deployed on mainnet but closed. It opens only after an independent
-audit. Its rewards start 18 months after the listing, when both sales are fully released: planned for
-January 2029. Running a validator
-needs a node set up as described in the validator guide; contact the OysBio team before you bond.
+audit. Its rewards start in month 19 after the listing, when both sales are fully released: planned for
+December 2028. Running a validator needs a node set up as described in the validator guide; contact the OysBio team before you bond.

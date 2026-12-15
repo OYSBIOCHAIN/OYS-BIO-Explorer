@@ -1,4 +1,4 @@
-# Testnet: faucet and private transactions
+# Testnet: faucet and privacy pool
 
 These tools are on the testnet only, at `app.oys.bio/testnet/`. Test coins (t{{BASE_SYMBOL}}) have no
 value and the testnet may be reset.
@@ -26,9 +26,9 @@ hundreds of test transactions. Once per address and once per connection every 24
 
 Their addresses are on the faucet page; each contract is verified on the testnet explorer.
 
-## Private transactions
+## Privacy pool
 
-Private transactions (Privacy Pools) let you send t{{BASE_SYMBOL}} without a public link between sender and
+The [privacy pool](/privacy) (Privacy Pools) lets you send t{{BASE_SYMBOL}} without a public link between sender and
 receiver, while keeping a way to prove where the money came from.
 
 1. **Unlock**: your wallet signs a message that creates your private keys. It costs nothing. Keep the
@@ -44,10 +44,10 @@ receiver, while keeping a way to prove where the money came from.
 
 A deposit that is flagged can only go back to the address that made it.
 
-## Private: send, swap and bridge
+## Private swap and bridge
 
-The [Private](/private) page puts your private balance at the centre and spends it three ways. It uses
-the same keys as the private transactions page, so both show the same balance.
+The [Private swap and bridge](/private/pool) page puts your balance in the pool at the centre and spends
+it three ways. It uses the same keys as the privacy pool page, so both show the same balance.
 
 1. **Add**: t{{BASE_SYMBOL}} goes straight into the pool. tUSDC, tUSDT, tETH or sepETH from your wallet,
    or ETH from Sepolia, goes to a one-time deposit address that swaps it to t{{BASE_SYMBOL}} and adds it
@@ -69,33 +69,10 @@ the pool fee of 0.3% per pool on the way.
 > **One payment spends one deposit.** The most you can send in one go is your largest approved deposit;
 > what is left of it stays in your private balance.
 
-> **Not on mainnet yet.** Private transactions come to mainnet only after an independent security
+> **Not on mainnet yet.** The privacy pool comes to mainnet only after an independent security
 > audit, a legal opinion and the owner's approval.
 
-## Off-chain transfers
+## Send privately
 
-On the [Off-chain transfers](/private/balance) page you pay t{{BASE_SYMBOL}} in once and then send it to
-anyone with a signature. A transfer is a line in OysBio's books, not a transaction, so the explorer has
-nothing to show.
-
-| Step | In the explorer | At OysBio |
-| --- | --- | --- |
-| Add | your address, the amount, the time | the same |
-| Send | nothing | sender, receiver, amount, time |
-| Withdraw | the receiving address, the amount, the time | the same, and whose balance it left |
-
-1. **Open** your balance with a signature. It is not a transaction and costs nothing.
-2. **Add** coins from your own wallet, at least 0.01 t{{BASE_SYMBOL}}. They count after 20 blocks, about a
-   minute. Coins sent from an exchange or a contract cannot be matched to you.
-3. **Send** to any address, free and at once. The receiver opens the same page with that address and
-   finds the coins. A transfer cannot be undone.
-4. **Withdraw** to any address for a small fee that pays the gas, at once or at a moment chosen by
-   chance within a day.
-
-> **OysBio holds these coins and sees every transfer.** If you want privacy from OysBio as well, use
-> Private transactions above: there your own device proves the payment and nobody holds your coins.
-
-Every 10 minutes all balances are written into one published fingerprint. "Check my balance" makes your
-device check that your balance is in it, and your wallet that the coins are on the chain. It shows you
-nothing about others. That the total is right can only be checked by somebody who sees every balance, and
-nobody from outside has done that yet.
+To pay t{{BASE_SYMBOL}} from a private balance that the validators of the chain keep, without an entry in the
+explorer, see [Send privately](private). The privacy pool above is a separate feature with its own balance.

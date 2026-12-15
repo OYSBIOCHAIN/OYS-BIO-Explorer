@@ -29,9 +29,9 @@ No for NFTs minted with their own data. For folder collections the owner can fix
 calling `freezeMetadata`, which is final.
 
 **When do mining, Stake & earn and validator staking open on mainnet?**
-Mining starts at the Network Launch block (1 July 2027). Stake & earn opens with the release contract,
+Mining starts at the Network Launch block, planned for 1 July 2027. Stake & earn opens with the release contract,
 which is installed before the listing and after its independent audit. Validator staking opens after an
-independent audit; its rewards start 18 months after the listing. Each page shows the date or the state.
+independent audit; its rewards start in month 19 after the listing. Each page shows the date or the state.
 
 **Are private transactions on mainnet?**
 Not yet. See [Testnet: faucet and private transactions](testnet).

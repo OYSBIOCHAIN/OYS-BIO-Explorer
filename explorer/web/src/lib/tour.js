@@ -9,7 +9,7 @@ export const TOURS = {
       { at: 'hero', title: 'Welcome to OysBio App', text: 'Create tokens and NFTs, stake, mine and send OYS. Everything runs from your own wallet; nothing moves unless you confirm it there.' },
       { at: 'network', title: 'Mainnet or testnet', text: 'Switch networks here. On the testnet the coins are free test coins, so it is the place to try everything first.' },
       { at: 'gate', title: 'Connect your wallet', text: 'The apps open once a wallet is connected. Connecting only shares your address: it signs nothing and costs no fee.' },
-      { at: 'apps', title: 'Every app, one wallet', text: 'Stake & earn, mining, multisig, Multi-Send and validator staking, with their rates, limits and dates read from the contracts. They open once your wallet is connected.' },
+      { at: 'apps', title: 'Every app, one wallet', text: 'Stake & earn, mining, multisig, Multi-Send and validator staking, with their rates, limits and dates. They are read from the contracts, and planned ones are marked. They open once your wallet is connected.' },
       { at: 'studio', title: 'Create without code', text: 'Make your own token, meme coin, NFT collection or token lock. The explorer verifies it automatically.' },
       { at: 'learn', title: 'Help is always here', text: 'The docs explain every feature step by step. Start this tour again any time with the ? button at the top.' },
     ],
@@ -27,7 +27,7 @@ export const TOURS = {
 };
 
 // Pages without a tour open the matching part of the docs from the ? button.
-export const DOC_FOR = { trade: 'dex', swap: 'dex', liquidity: 'dex', market: 'dex', bridge: 'dex', earn: 'earn', mining: 'mining', staking: 'staking', multisig: 'multisig', multisend: 'multisend', supply: 'supply', faucet: 'testnet', privacy: 'testnet', private: 'testnet', 'private-balance': 'testnet', docs: 'start', team: 'start' };
+export const DOC_FOR = { trade: 'dex', swap: 'dex', liquidity: 'dex', market: 'dex', bridge: 'dex', earn: 'earn', mining: 'mining', staking: 'staking', multisig: 'multisig', multisend: 'multisend', supply: 'supply', faucet: 'testnet', privacy: 'testnet', private: 'private', shielded: 'private', 'private-pool': 'testnet', docs: 'start', team: 'start' };
 
 export const tour = reactive({ name: '', step: 0, active: false });
 const SEEN = 'oys_tour_seen';

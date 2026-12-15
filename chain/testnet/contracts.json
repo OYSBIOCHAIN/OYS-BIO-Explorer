@@ -469,7 +469,7 @@
       }
     }
   },
-  "updated": "2026-12-13T23:44:55.705Z",
+  "updated": "2026-12-14T17:10:00.069Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
@@ -1054,7 +1054,7 @@
     ],
     "funded": "1000000",
     "funder": "0xeDd810af3e143f8f8226220BE02B5Ee946D06FF8",
-    "note": "Testnet. Decided 26 November 2026: 5% flexible (unstake any time) up to 12% for a 2-year lock (3 months 6%, 6 months 8%, 1 year 10%). Mainnet budget: Holder staking rewards allocation (4%, taken from Team), funded through its timelock."
+    "note": "Testnet. Decided 26 November 2026: 5% flexible (unstake any time) up to 12% for a 2-year lock (3 months 6%, 6 months 8%, 1 year 10%)."
   },
   "holderStakingPrevious": [
     {
@@ -1638,57 +1638,84 @@
     "note": "Trial of the release plan of tokenomics v3 with test coins, 14 December 2026. One day of the plan takes 6 seconds. Internal tests only, not audited.",
     "contracts": {
       "OysBioRelease": {
-        "address": "0x4430f6df5560e60b8d10e00d54e1d68d4a042671",
-        "version": "1.1.0",
+        "address": "0x12bd3b14a5168bb9c3efec3b3c148cc31190c230",
+        "version": "1.2.0",
         "compiler": "v0.8.38+commit.1835d247",
         "verified": true,
-        "verifiedAt": "2026-12-13T23:44:53.002Z",
+        "verifiedAt": "2026-12-14T17:09:57.250Z",
         "verification": {
-          "explorer": "https://explorer-testnet.oys.bio/address/0x4430f6df5560e60b8d10e00d54e1d68d4a042671",
+          "explorer": "https://explorer-testnet.oys.bio/address/0x12bd3b14a5168bb9c3efec3b3c148cc31190c230",
           "match": "exact"
         }
       },
       "OysBioPriceReserve": {
-        "address": "0xd36f281f29816590fcdd253fe76123c8514b232a",
-        "version": "1.0.0",
+        "address": "0xf605ea64917e73ab4514b7db7ec66ab0c30ad306",
+        "version": "1.1.0",
         "compiler": "v0.8.38+commit.1835d247",
         "verified": true,
-        "verifiedAt": "2026-12-13T23:44:55.704Z",
+        "verifiedAt": "2026-12-14T17:10:00.068Z",
         "verification": {
-          "explorer": "https://explorer-testnet.oys.bio/address/0xd36f281f29816590fcdd253fe76123c8514b232a",
+          "explorer": "https://explorer-testnet.oys.bio/address/0xf605ea64917e73ab4514b7db7ec66ab0c30ad306",
           "match": "exact"
         }
       }
     },
-    "earlier": {
-      "OysBioRelease": {
-        "address": "0x2aad04d98b34dfc356694d836526665d4fe314a2",
-        "version": "1.0.0",
-        "compiler": "v0.8.38+commit.1835d247",
-        "verified": true,
-        "verifiedAt": "2026-12-13T22:05:17.327Z",
-        "verification": {
-          "explorer": "https://explorer-testnet.oys.bio/address/0x2aad04d98b34dfc356694d836526665d4fe314a2",
-          "match": "exact"
+    "earlier": [
+      {
+        "OysBioRelease": {
+          "address": "0x4430f6df5560e60b8d10e00d54e1d68d4a042671",
+          "version": "1.1.0",
+          "compiler": "v0.8.38+commit.1835d247",
+          "verified": true,
+          "verifiedAt": "2026-12-13T23:44:53.002Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/address/0x4430f6df5560e60b8d10e00d54e1d68d4a042671",
+            "match": "exact"
+          }
+        },
+        "OysBioPriceReserve": {
+          "address": "0xd36f281f29816590fcdd253fe76123c8514b232a",
+          "version": "1.0.0",
+          "compiler": "v0.8.38+commit.1835d247",
+          "verified": true,
+          "verifiedAt": "2026-12-13T23:44:55.704Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/address/0xd36f281f29816590fcdd253fe76123c8514b232a",
+            "match": "exact"
+          }
         }
       },
-      "OysBioPriceReserve": {
-        "address": "0xf06fa3e7a016e4d668326ed751279addcfda469e",
-        "version": "1.0.0",
-        "compiler": "v0.8.38+commit.1835d247",
-        "verified": true,
-        "verifiedAt": "2026-12-13T22:05:20.440Z",
-        "verification": {
-          "explorer": "https://explorer-testnet.oys.bio/address/0xf06fa3e7a016e4d668326ed751279addcfda469e",
-          "match": "exact"
+      {
+        "OysBioRelease": {
+          "address": "0x2aad04d98b34dfc356694d836526665d4fe314a2",
+          "version": "1.0.0",
+          "compiler": "v0.8.38+commit.1835d247",
+          "verified": true,
+          "verifiedAt": "2026-12-13T22:05:17.327Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/address/0x2aad04d98b34dfc356694d836526665d4fe314a2",
+            "match": "exact"
+          }
+        },
+        "OysBioPriceReserve": {
+          "address": "0xf06fa3e7a016e4d668326ed751279addcfda469e",
+          "version": "1.0.0",
+          "compiler": "v0.8.38+commit.1835d247",
+          "verified": true,
+          "verifiedAt": "2026-12-13T22:05:20.440Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/address/0xf06fa3e7a016e4d668326ed751279addcfda469e",
+            "match": "exact"
+          }
         }
       }
-    }
+    ]
   },
   "privateBalance": {
     "house": "0x390C872728aBC558e618526c79cAf02b518FaF5C",
     "kind": "ordinary address, no contract",
-    "note": "Holds the test coins of off-chain transfers (private-balance/, app.oys.bio/testnet/private/balance). Deposits and withdrawals are ordinary transactions; transfers between users are only in the ledger of the service.",
+    "retired": true,
+    "note": "Held the test coins of the first service for private balances. Its users were paid back on the chain on 15 December 2026 and the rest went to the private vault of the chain; do not send anything here.",
     "since": "2026-12-14"
   }
 }

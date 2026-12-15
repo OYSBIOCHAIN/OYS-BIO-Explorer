@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Addr from '../components/Addr.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
-import { chainName, sym } from '../lib/store.js';
+import { chainName, isTestnet, sym } from '../lib/store.js';
 import { group, units } from '../lib/format.js';
 import { areaChart } from '../lib/charts.js';
 
@@ -44,14 +44,15 @@ const buckets = computed(() => {
     { key: 'circulating', name: 'Circulating', note: 'Free in wallets and contracts outside the allocations', wei: b.circulating },
     { key: 'locked', name: 'Locked', note: 'In vesting and claim contracts, not yet released or claimed', wei: b.locked },
     { key: 'company', name: 'Held by the company', note: 'In the allocation Safes and timelocks', wei: b.company },
-    { key: 'burned', name: 'Burned', note: 'Base fees burned since genesis', wei: b.burned },
+    { key: 'burned', name: 'Burned', note: 'Base fees burned before the fee vault started', wei: b.burned },
   ].map((x) => ({ ...x, pct: share(x.wei) }));
 });
 const curve = computed(() => (d.value && d.value.schedule ? d.value.schedule.curve : null));
 // Tokenomics v3: the release plan that replaces the dates of the genesis contracts before the listing
 const notice = computed(() => (d.value && d.value.schedule && d.value.schedule.notice) || null);
 const byPrice = computed(() => (d.value ? d.value.allocations.filter((a) => a.schedule && a.schedule.rule).reduce((s, a) => s + a.percent * (1 - (a.schedule.atLaunchPercent || 0) / 100), 0) : 0));
-const preLaunch = computed(() => !!d.value && !notice.value && d.value.allocations.some((a) => a.schedule && a.schedule.months) && !d.value.allocations.some((a) => a.releases));
+// test coins have no release plan: the wallets of the Testnet genesis are listed with their balances only
+const testOnly = computed(() => isTestnet());
 const firstAt = (p) => (curve.value ? (curve.value.find((c) => c.percent >= p - 1e-9) || {}).month : null);
 const summary = computed(() => {
   if (!curve.value) return '';
@@ -131,22 +132,22 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
         </div>
         <div class="chart-meta"><div><b>{{ summary }}</b>Share of the supply unlocked, by month after Network Launch</div></div>
         <div ref="chartEl" class="chart" />
-        <p v-if="notice" class="sp-note faint" data-test="plan-notice">{{ notice }}</p>
+        <p v-if="notice" class="sp-note faint" data-test="plan-notice">{{ notice }} The share at the listing is 8,500,000 for the first pool and both sales, and 120,000 for the mining pool.</p>
       </section>
 
       <section class="card">
         <div class="card-h">
           <h2>Allocations</h2>
-          <span class="sub">{{ preLaunch ? `Planned for the official genesis: ${group(units(d.plannedSupply, 18, 0))} ${sym()}` : `${d.allocations.length} allocations` }}</span>
+          <span class="sub">{{ testOnly ? `${d.allocations.length} test wallets` : `${d.allocations.length} allocations` }}</span>
         </div>
         <div class="table-wrap">
           <table class="sp-table">
-            <thead><tr><th>Allocation</th><th class="r">Amount</th><th>Schedule</th><th>Held by</th><th class="r">Balance now</th><th>{{ notice ? 'Starts' : 'Releases' }}</th></tr></thead>
+            <thead><tr><th>Allocation</th><th v-if="!testOnly" class="r">Amount</th><th v-if="!testOnly">Schedule</th><th>Held by</th><th class="r">Balance now</th><th v-if="!testOnly">{{ notice ? 'Starts' : 'Releases' }}</th></tr></thead>
             <tbody>
               <tr v-for="a in d.allocations" :key="a.key">
                 <td><b>{{ a.label }}</b></td>
-                <td class="r" data-l="Amount">{{ group(units(a.amount, 18, 0)) }}<span class="faint">{{ a.percent }}% of the supply</span></td>
-                <td class="sp-sched" data-l="Schedule">{{ scheduleText(a.schedule) }}</td>
+                <td v-if="!testOnly" class="r" data-l="Amount">{{ group(units(a.amount, 18, 0)) }}<span class="faint">{{ a.percent }}% of the supply</span></td>
+                <td v-if="!testOnly" class="sp-sched" data-l="Schedule">{{ scheduleText(a.schedule) }}</td>
                 <td data-l="Held by">
                   <div v-if="a.holders.length" class="sp-holders">
                     <div v-for="h in a.holders" :key="h.address"><span>{{ kindName[h.kind] }}</span><Addr :address="h.address" no-label /></div>
@@ -154,7 +155,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
                   <span v-else class="faint">Published at Network Launch</span>
                 </td>
                 <td class="r" data-l="Balance now">{{ a.holders.length ? group(units(a.holders.reduce((s, h) => (BigInt(s) + BigInt(h.balance)).toString(), '0'), 18, 0)) : '—' }}</td>
-                <td :data-l="notice ? 'Starts' : 'Releases'">
+                <td v-if="!testOnly" :data-l="notice ? 'Starts' : 'Releases'">
                   <template v-if="notice">{{ startText(a.schedule) }}</template>
                   <template v-else-if="a.releases">{{ a.releases.done }} of {{ a.releases.total }}<span class="faint">{{ a.releases.next ? `next ${day(a.releases.next)}` : 'complete' }}</span></template>
                   <span v-else class="faint">{{ a.schedule && a.schedule.months ? 'Not on chain yet' : '—' }}</span>
@@ -163,7 +164,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
             </tbody>
           </table>
         </div>
-        <p v-if="preLaunch" class="sp-note faint">This chain runs before Network Launch: its allocations are held by development addresses from an earlier genesis, so their balances differ from the planned amounts. The official genesis writes the planned amounts and the vesting and claim contracts into block 0.</p>
+        <p v-if="testOnly" class="sp-note faint">Test coins have no value and no release plan. The plan for $OYS is on <a href="https://oys.bio/tokenomics" target="_blank" rel="noopener">oys.bio/tokenomics</a>.</p>
         <p v-else-if="notice" class="sp-note faint">Shares are of the total supply. The balances are read live from the genesis contracts that hold each allocation today.</p>
         <p v-else-if="d.allocations.some((a) => a.releases)" class="sp-note faint">Shares are of the total supply. Release dates and balances are read from the contracts on chain.</p>
         <p v-else class="sp-note faint">Shares are of the total supply. This network has no release schedule; balances are read live from the chain.</p>

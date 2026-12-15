@@ -1463,7 +1463,7 @@
     ],
     "funded": "0",
     "paused": true,
-    "note": "Mainnet, approved 26 November 2026. Paused until Network Launch: the pool is funded from the Holder staking rewards timelock (4,000,000 OYS over months 1-48), then new stakes open with unpause through the same timelock (48-hour public queue, Holder staking Safe 3 of 4)."
+    "note": "Paused and not used by the release plan: holders stake on Mainnet in the release contract at 7% a year, from the Holder staking rewards allocation of 10,000,000 OYS."
   },
   "miningPrevious": [
     {

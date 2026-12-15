@@ -18,7 +18,8 @@ const { decodeAbiString, decodeDecimals } = require('./lib/tokenmeta.js');
 const { scanApprovals } = require('./lib/approvals.js');
 const { createPrivacy } = require('./lib/privacy.js');
 const { createIntents } = require('./lib/intents.js');
-const { createPrivateBalance } = require('./lib/private-balance.js');
+const { createPrivateTx } = require('./lib/private-tx.js');
+const { createShielded } = require('./lib/shielded.js');
 const { createXchain } = require('./lib/xchain.js');
 const { createPrices } = require('./lib/prices.js');
 const { createPortfolio } = require('./lib/portfolio.js');
@@ -108,7 +109,7 @@ const APP_HOST = APP_URL ? new URL(APP_URL).host.toLowerCase() : '';
 const APP_ORIGIN = APP_URL ? new URL(APP_URL).origin : '';
 const EXPLORER_BASE = EXPLORER_URL.replace(/\/+$/, '');
 // Tools served on the app host. Verify contract, network status and governance stay on the explorer.
-const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|supply|create|docs|team|portfolio|revoke)(\/|$)/;
+const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|shielded|supply|create|docs|team|portfolio|revoke)(\/|$)/;
 // Remote networks whose tools this app host also serves, under /<key>/ (APP_REMOTE=testnet). Their pages
 // call the remote explorer's API directly, so the CSP allows it.
 const APP_REMOTE = new Set(String(process.env.APP_REMOTE || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -152,6 +153,8 @@ try {
   process.exit(2);
 }
 const crossAppPost = crossOriginFor({ origins: [APP_ORIGIN, DEX_ORIGIN], faucetOrigin: FAUCET_ORIGIN });
+// version 2 of the private transactions has its page on the app host only
+const appHostPost = crossOriginFor({ origins: [APP_ORIGIN] });
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MAX_BODY = 10 * 1024 * 1024;
 // quotes, deposit reports and relayed withdrawals are a few kilobytes at most
@@ -179,6 +182,10 @@ const TOPIC = {
   Withdrawal: '0x7fcf532c15f0a6db0bd6d0e038bea71d30d808c7d98cb3bf7268a95bf5081b65',
   EtherReleased: '0xda9d4e5f101b8b9b1c5b76d0c5a9f7923571acfc02376aa076b75a8c080c956b',
   ERC20Released: '0xc0e523490dd523c33b1878c9eb14ff46991e3f5b2cd33710918618f2a39cba1b',
+  // written by the node itself at the address of the private vault (testnet, node 1.4.0)
+  VaultPayment: '0x3f17b23f01fde5a76f0208c966c28706d378dac230c0e46e6db93a7303f2660d',
+  VaultBatch: '0x100a3740d4b7f615f1bfa459c13b9a2dd2b4b9925a2be9d5112dba7ea8c5b1ea',
+  VaultPause: '0x23fbef630e4fca02d166ba112b450eb9ebba4d8130c135c92acd2ebc00780916',
 };
 const RE_HASH = /^0x[0-9a-fA-F]{64}$/;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -282,6 +289,9 @@ function createNetwork(NETWORK, prefix) {
   const TOTAL_SUPPLY = Number(TOTAL_SUPPLY_WEI / 10n ** 18n);
   const FEE_VAULT = feeVaultOf(network); // null on a network without the fee vault rule
   if (FEE_VAULT) labels[FEE_VAULT.address] = 'Fee vault';
+  if (network.privateVault) labels[network.privateVault.address.toLowerCase()] = 'Private vault';
+  // the address of the first service for private balances, in use on 14 December 2026 only (testnet)
+  if (network.testnet) labels['0x390c872728abc558e618526c79caf02b518faf5c'] = 'Private balance, retired (OysBio)';
 
   const callGuard = createCallGuard(CALL_GUARD_OPTS);
   let rpcId = 0;
@@ -581,8 +591,16 @@ function createNetwork(NETWORK, prefix) {
   }
   const bridge = createBridge({ db, rpc, systemContracts: () => systemContracts(), network, httpError, log });
   const intents = createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log, swap, bridge, clientKey: (r) => ipKey(clientIp(r)) });
-  // balances kept off the chain by a service of its own on this machine (testnet, private-balance/): passed through only
-  const privateBalance = createPrivateBalance({ NETWORK, network, envFor, httpError, rateLimit, readJson: (r) => readJson(r, 8 * 1024), clientKey: (r) => ipKey(clientIp(r)), log, onHouse: (a) => { labels[a] = 'Private balance (OysBio)'; } });
+  // private transactions signed by the validators (testnet, private-tx/): sealed boxes, passed through only
+  const privateTx = createPrivateTx({ NETWORK, network, envFor, httpError, rateLimit, readJson, clientKey: (r) => ipKey(clientIp(r)), log });
+  // version 2 of them (testnet, shielded/service/): public data, orders with their proof and sealed messages, passed through only
+  const shieldedTx = createShielded({ NETWORK, network, envFor, httpError, rateLimit, readJson, clientIp, log });
+  async function shielded(req, p, params) {
+    if (req.method === 'GET' || req.method === 'HEAD') return shieldedTx.get(req, p, params);
+    if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
+    if (appHostPost(req, '/shielded' + p)) { if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.'); } else auth.checkSameSite(req);
+    return shieldedTx.post(req, p);
+  }
   // the private bridge between other chains (NEAR Intents 1Click): quotes and their state, no funds held here
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
   // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on
@@ -771,6 +789,16 @@ function createNetwork(NETWORK, prefix) {
         return { name: 'EtherReleased', args: { amount: U(word(l.data, 0)) } };
       case TOPIC.ERC20Released:
         if (t.length === 2) return { name: 'ERC20Released', args: { token: A(topicAddr(t[1])), amount: U(word(l.data, 0)) } };
+        break;
+      case TOPIC.VaultPayment:
+        if (t.length === 3) return { name: 'VaultPayment', args: { to: A(topicAddr(t[1])), batch: U(t[2]), amount: U(word(l.data, 0)) } };
+        break;
+      case TOPIC.VaultBatch:
+        if (t.length === 2) return { name: 'VaultBatch', args: { batch: U(t[1]), digest: { type: 'bytes32', value: word(l.data, 0) }, book: { type: 'bytes32', value: word(l.data, 1) }, total: U(word(l.data, 2)) } };
+        break;
+      case TOPIC.VaultPause:
+        // one attestor pauses until a block; attestor 0: all of them ended the pause in this block
+        if (t.length === 3) return { name: 'VaultPause', args: { counter: U(t[1]), attestor: A(topicAddr(t[2])), until: U(word(l.data, 0)) } };
         break;
     }
     return null;
@@ -1980,7 +2008,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/studio/verify') return changed({ body: await studio.apiVerify(req) });
     if (p === '/privacy/relay') return { body: await privacy.apiRelay(req) };
     if (p === '/intents/quote') return { body: await intents.apiQuote(req) };
-    if (p.startsWith('/private-balance/')) return { body: await privateBalance.apiPost(req, p.slice(16)) };
+    if (p.startsWith('/private/')) return { body: await privateTx.apiPost(req, p.slice(8)) };
     if (p === '/xchain/quote') return { body: await xchain.apiQuote(req) };
     if (p === '/intents/deposit-tx') return { body: await intents.apiDepositTx(req) };
     if (p === '/mining/submit') return { body: await mining.apiSubmit(req) };
@@ -2067,7 +2095,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/market') return market.apiInfo();
     if (p === '/bridge') return bridge.apiInfo();
     if (p === '/intents') return intents.apiInfo();
-    if (p.startsWith('/private-balance/')) return privateBalance.apiGet(req, p.slice(16));
+    if (p.startsWith('/private/')) return privateTx.apiGet(req, p.slice(8));
     if (p === '/prices') {
       rateLimit(req, 'prices', 240, 60);
       return prices.apiPrices();
@@ -2232,7 +2260,7 @@ function createNetwork(NETWORK, prefix) {
   }
 
   return {
-    key: NETWORK, prefix, network, publicRpcUrl: PUBLIC_RPC_URLS[0] || PUBLIC_RPC_URL, publicRpcUrls: PUBLIC_RPC_URLS, log, api, apiPost, live, start, close, metrics, picture,
+    key: NETWORK, prefix, network, publicRpcUrl: PUBLIC_RPC_URLS[0] || PUBLIC_RPC_URL, publicRpcUrls: PUBLIC_RPC_URLS, log, api, apiPost, live, start, close, metrics, picture, shielded,
     csv: apiAddressCsv,
     sourcify: (req, sub, params) => sourcify.handle(req, sub, params),
     get ready() {
@@ -2294,6 +2322,16 @@ function serveStatic(pathname, res) {
   }
   const immutable = rel.startsWith('/assets/') || rel.startsWith('/vendor/');
   const extra = immutable ? { 'cache-control': 'public, max-age=31536000, immutable' } : {};
+  const { size } = fs.statSync(file);
+  if (size > 1 << 20) {
+    // the circuit files of the private transactions (up to 47 MB): in small parts, never as a whole in the memory
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'content-length': size, ...SECURITY_HEADERS, ...extra });
+    if (res.req.method === 'HEAD') return res.end();
+    const part = fs.createReadStream(file);
+    part.on('error', () => res.destroy());
+    res.on('close', () => part.destroy());
+    return part.pipe(res);
+  }
   send(res, 200, fs.readFileSync(file), TYPES[path.extname(file)] || 'application/octet-stream', extra);
 }
 
@@ -2503,6 +2541,23 @@ const server = http.createServer(async (req, res) => {
       } catch (e) {
         const status = e.status || 500;
         return send(res, status, JSON.stringify(e.body || { customCode: status === 429 ? 'too_many_requests' : 'internal_error', message: status === 500 ? 'Internal error.' : e.message, errorId: require('node:crypto').randomUUID() }), 'application/json', cors);
+      }
+    }
+    // version 2 of the private transactions: the service's own status, errors with a code, Retry-After, and pages as bytes
+    if (p.startsWith('/api/shielded/')) {
+      const sub = p.slice('/api/shielded'.length), from = appHostPost(req, p.slice(4));
+      if (req.method === 'OPTIONS') {
+        if (!from) return send(res, 403, 'Cross-site request refused.', 'text/plain');
+        res.writeHead(204, { 'access-control-allow-origin': from, 'access-control-allow-methods': 'GET, POST', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '600', vary: 'Origin' });
+        return res.end();
+      }
+      const cors = req.method === 'POST' ? (from ? { 'access-control-allow-origin': from, 'access-control-expose-headers': 'retry-after', vary: 'Origin' } : {}) : { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'retry-after' };
+      try {
+        const r = await net.shielded(req, sub, url.searchParams);
+        return send(res, r.status, r.body, r.type, { ...r.headers, ...cors });
+      } catch (e) {
+        if (!e.status) net.log(`private transactions version 2: ${e.message}`); // never the path: an address may stand in it
+        return send(res, e.status || 502, JSON.stringify({ error: e.status ? e.message : 'The private service does not answer right now. Try again in a minute.' }), 'application/json', { ...(e.status === 429 ? { 'retry-after': '60' } : {}), ...cors });
       }
     }
     if (req.method === 'OPTIONS' && p.startsWith('/api/')) {

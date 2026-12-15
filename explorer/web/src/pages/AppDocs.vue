@@ -10,18 +10,20 @@ import { PageHead } from '../components/Ui.js';
 import { net, explorerHref } from '../lib/net.js';
 import { store, copy, isTestnet } from '../lib/store.js';
 import { startTour } from '../lib/tour.js';
+import { v2 } from '../lib/private-v2.js';
 
 const files = import.meta.glob('../appdocs/*.md', { query: '?raw', import: 'default', eager: true });
+// private transactions: the guide of version 2 once it is open (lib/private-v2.js)
 const GROUPS = [
   ['Start', [['start', 'Getting started'], ['safety', 'Safety'], ['faq', 'Questions']]],
   ['Trade', [['dex', 'OysBio DeFi: trade, swap, market']]],
   ['Create', [['create', 'Tokens, meme coins, NFTs, locks'], ['nft-json', 'NFT pictures, JSON, folders']]],
   ['Earn', [['earn', 'Stake & earn'], ['staking', 'Validator staking'], ['mining', 'Mining']]],
   ['Move', [['multisig', 'Multisig'], ['multisend', 'Multi-Send']]],
-  ['More', [['supply', 'Supply & unlocks'], ['testnet', 'Testnet tools']]],
+  ['More', [['supply', 'Supply & unlocks'], ['private', 'Private transactions'], ['testnet', 'Testnet tools']]],
 ];
 const DOCS = GROUPS.flatMap(([g, list]) => list.map((d) => [...d, g]));
-const source = (k) => files[`../appdocs/${k}.md`] || '';
+const source = (k) => files[`../appdocs/${k === 'private' && v2.open ? 'shielded' : k}.md`] || '';
 const route = useRoute();
 const router = useRouter();
 const doc = computed(() => (DOCS.some(([k]) => k === route.params.doc) ? route.params.doc : 'start'));

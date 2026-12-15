@@ -1,8 +1,8 @@
 <script setup>
 // Stake & earn (OysBioHolderStaking): any holder stakes OYS in a plan, from flexible at 5% (unstake any
 // time) to locked for 2 years at 12%, and earns per second from the reward pool. These plans run on the Testnet. On
-// Mainnet (tokenomics v3, 14 December 2026) one rate of 7% a year replaces them, inside the release contract that is
-// installed before the listing: until then the page says only that.
+// Mainnet everybody earns one rate, 7% a year, inside the release contract that is installed before the listing: until
+// then the page says only that.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { encodeFunctionData, parseEther, formatEther } from 'viem';
 import Icon from '../components/Icon.vue';
@@ -11,7 +11,6 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
 import { isTestnet, sym } from '../lib/store.js';
-import { net } from '../lib/net.js';
 import { dateText, lockText, short } from '../lib/format.js';
 import { EARN_ABI } from '../lib/earn-core.js';
 
@@ -41,7 +40,6 @@ const planOptions = computed(() => (info.value ? info.value.plans.map((p) => ({
 })) : []));
 // before the opening on the mainnet: paused and never used
 const notOpen = computed(() => !!info.value && info.value.paused && !isTestnet() && Number(info.value.totalStaked) === 0);
-const testnetPath = computed(() => (net.list.find((n) => n.key === 'testnet') || { path: '/testnet' }).path);
 const capShare = computed(() => (info.value && Number(info.value.cap) > 0 ? Math.min(1, Number(info.value.totalStaked) / Number(info.value.cap)) : 0));
 // Rewards grow per second on the page between refreshes.
 const loadedAt = ref(Date.now() / 1000);
@@ -138,7 +136,7 @@ watch(() => wallet.account, () => loadMine());
             <div><dt>Rewards</dt><dd>Counted every second, from the Holder staking allocation of 10,000,000 {{ S }}; no new coins</dd></div>
             <div><dt>Taking it out</dt><dd>Ask at any time. It leaves when the market has room, buyers of the sales first</dd></div>
           </dl>
-          <p class="pg-small">The rate is a target paid from a fixed pool, not a promise of profit. The plans of 5% to 12% on the <a :href="testnetPath + '/earn'">Testnet</a> are an earlier trial with test coins.</p>
+          <p class="pg-small">The rate is a target paid from a fixed pool, not a promise of profit.</p>
         </div>
       </section>
     </template>

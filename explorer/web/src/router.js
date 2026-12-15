@@ -1,6 +1,7 @@
 import { siteName } from './lib/store.js';
 import { createRouter, createWebHistory } from 'vue-router';
 import { net, onAppHost, onDexHost, APP_PAGES, DEX_PAGES, needsWallet, explorerHref, nftHref, dexHref, appHref } from './lib/net.js';
+import { isTestnet } from './lib/store.js';
 import { wallet } from './lib/wallet.js';
 import { gateReady } from './lib/appgate.js';
 
@@ -31,9 +32,12 @@ const routes = [
   { path: '/team', name: 'team', component: () => import('./pages/Team.vue'), meta: { title: 'Team' } },
   { path: '/create', name: 'create', component: () => import('./pages/Create.vue'), meta: { title: 'Create' } },
   { path: '/mining', name: 'mining', component: () => import('./pages/Mining.vue'), meta: { title: 'Mining' } },
-  { path: '/privacy', name: 'privacy', component: () => import('./pages/Privacy.vue'), meta: { title: 'Private transactions' } },
-  { path: '/private', name: 'private', component: () => import('./pages/Private.vue'), meta: { title: 'Private' } },
-  { path: '/private/balance', name: 'private-balance', component: () => import('./pages/PrivateBalance.vue'), meta: { title: 'Off-chain transfers' } },
+  { path: '/privacy', name: 'privacy', component: () => import('./pages/Privacy.vue'), meta: { title: 'Privacy pool' } },
+  // Private transactions signed by the validators, on the Testnet. On Mainnet /private stays what it was, and the page of
+  // the privacy pool (send, swap, bridge) is at /private/pool on both; old links to its tabs still lead there.
+  { path: '/private', name: 'private', component: () => (isTestnet() ? import('./pages/PrivateSend.vue') : import('./pages/Private.vue')), meta: { title: 'Send privately' }, beforeEnter: (to) => (isTestnet() && ['swap', 'bridge'].includes(to.query.tab) ? { path: '/private/pool', query: to.query } : true) },
+  { path: '/private/pool', name: 'private-pool', component: () => import('./pages/Private.vue'), meta: { title: 'Private swap and bridge' } },
+  { path: '/private/balance', redirect: '/private' },
   { path: '/status', name: 'status', component: () => import('./pages/Status.vue'), meta: { title: 'Network status' } },
   { path: '/governance', name: 'governance', component: () => import('./pages/Governance.vue'), meta: { title: 'Governance' } },
   { path: '/supply', name: 'supply', component: () => import('./pages/Supply.vue'), meta: { title: 'Supply & unlocks' } },

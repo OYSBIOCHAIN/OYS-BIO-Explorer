@@ -274,7 +274,7 @@ onBeforeUnmount(() => {
         <Icon name="zap" />
         <div>
           <h3>{{ isTestnet() ? 'Mining is not running on this server' : 'Mining runs on the testnet for now' }}</h3>
-          <p>{{ isTestnet() ? info.reason : 'Mainnet mining starts after the independent audit of the mining contract and the approval of the reward pool. Try it now on the testnet: the rules are the same, the coins are test coins.' }}</p>
+          <p>{{ isTestnet() ? info.reason : 'Mainnet mining opens at Network Launch, planned for 1 July 2027, after the independent audit of the mining contract. Try it now on the testnet: the rules are the same, the coins are test coins.' }}</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/mining`">Open testnet mining</a>
         </div>
       </section>

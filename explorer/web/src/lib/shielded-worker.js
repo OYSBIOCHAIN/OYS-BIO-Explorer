@@ -1,0 +1,47 @@
+// Runs in a Web Worker: makes the zero-knowledge proof of an order of private transactions version 2, so the page stays responsive. What it
+// gets (the spending key among it) stays in this tab; the circuit files come from this site and are checked against their SHA-256 first.
+import * as snarkjs from 'snarkjs';
+
+const files = new Map(); // in the memory of the worker only
+const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+async function file(f, id, name) {
+  if (files.has(f.url)) return files.get(f.url);
+  const r = await fetch(f.url, { credentials: 'omit' });
+  if (!r.ok) throw new Error(`The circuit file could not be loaded (${r.status}).`);
+  const total = f.bytes || Number(r.headers.get('content-length')) || 0;
+  const parts = [];
+  let got = 0, told = 0;
+  const reader = r.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    got += value.length;
+    if (got - told > 1 << 20) { told = got; self.postMessage({ id, progress: 'download', name, got, total }); }
+  }
+  const all = new Uint8Array(got);
+  let o = 0;
+  for (const p of parts) { all.set(p, o); o += p.length; }
+  if (hex(await crypto.subtle.digest('SHA-256', all)) !== f.sha256) throw new Error('A circuit file is not the one this page expects. Nothing was proven.');
+  files.set(f.url, all);
+  self.postMessage({ id, progress: 'download', name, got, total: got });
+  return all;
+}
+
+self.onmessage = async (e) => {
+  const m = e.data || {};
+  try {
+    if (m.op === 'prove') {
+      const wasm = await file(m.wasm, m.id, 'wasm');
+      const zkey = await file(m.zkey, m.id, 'zkey');
+      self.postMessage({ id: m.id, progress: 'prove' });
+      const t0 = performance.now();
+      // snarkjs would spread the work over helper workers made from blob: URLs, which the security policy of the site does not allow
+      const { proof } = await snarkjs.groth16.fullProve(m.input, wasm, zkey, undefined, undefined, { singleThread: true });
+      self.postMessage({ id: m.id, ok: true, result: { proof, ms: Math.round(performance.now() - t0) } });
+    } else throw new Error('unknown request');
+  } catch (err) {
+    self.postMessage({ id: m.id, ok: false, error: String((err && err.message) || err) });
+  }
+};

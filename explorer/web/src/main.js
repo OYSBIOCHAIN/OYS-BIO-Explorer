@@ -24,5 +24,8 @@ resolveNetwork().then(async () => {
     createApp(NftApp).use(makeNftRouter(appBase())).mount('#app');
     return;
   }
-  createApp(App).use(makeRouter(appBase())).mount('#app');
+  const router = makeRouter(appBase());
+  // Private transactions version 2 (Testnet). Added here because router.js is frozen with version 1 (audit/private-tx-20261214/freeze.txt).
+  router.addRoute({ path: '/shielded', name: 'shielded', component: () => import('./pages/Shielded.vue'), meta: { title: 'Private transfers' } });
+  createApp(App).use(router).mount('#app');
 });

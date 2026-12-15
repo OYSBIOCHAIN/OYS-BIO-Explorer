@@ -399,5 +399,5 @@
   ],
   "allocationsNote": "Tokenomics v3, 14 December 2026: 11 allocations. The genesis vesting contracts hold these amounts since the end of block 520,000 (chain/mainnet/contracts.json, allocationChange). \"schedule\" and \"vesting\" are the dates written into the genesis contracts; \"plan\" is the release plan that replaces them when the release contract is installed before the listing. See website/src/content/tokenomics.md.",
   "launchDate": "2027-07-01T00:00:00.000Z",
-  "allocationsNotice": "Release plan of tokenomics v3: the private and public sale first, 20% at the listing and then 0.15% a day over 18 months; nothing from the company side before month 19. It runs in a release contract that is tested on the Testnet and is installed on Mainnet before the listing. Until then these allocations stay in the vesting contracts of the genesis, which release nothing before 1 July 2027."
+  "allocationsNotice": "Release plan: the private and public sale first, 20% at the listing and then 0.15% a day over 18 months; nothing from the company side before month 19. It runs in a release contract that is tested on the Testnet and is installed on Mainnet before the listing. Until then 94,720,000 OYS stay in the vesting contracts of the genesis, which release nothing before 1 July 2027."
 }

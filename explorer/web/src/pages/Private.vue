@@ -905,7 +905,7 @@ onBeforeUnmount(() => {
             <p>Send ETH privately from OysBio Chain to Base, Ethereum, Robinhood Chain, Arbitrum, Bitcoin, Solana, TRON (USDT), BNB Chain and Dogecoin. Into OysBio Chain only through the OysBio bridge from Base; beyond Base through Across or NEAR Intents, whichever delivers more.</p>
             <p>It opens on Mainnet as soon as the OysBio bridge to Base is live. Until then you can try it on the testnet.</p>
           </template>
-          <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/private`">Open it on the testnet</a>
+          <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/private/pool`">Open it on the testnet</a>
         </div>
       </section>
 

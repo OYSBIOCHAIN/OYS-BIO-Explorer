@@ -8,6 +8,7 @@ import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import { api } from '../lib/api.js';
 import { store, chainName, isTestnet, sym, copy, toast, onBlock } from '../lib/store.js';
+import { v2 } from '../lib/private-v2.js';
 import { explorerHref } from '../lib/net.js';
 import { group, short, avatarStyle, units } from '../lib/format.js';
 import { wallet, wallets, hasWallet, addOrSwitch, walletError, rpcCall } from '../lib/wallet.js';
@@ -24,7 +25,7 @@ const APPS = [
   { key: 'liquidity', to: '/liquidity', title: 'Liquidity', text: 'Earn the fee on every swap of a pool' },
   { key: 'market', to: '/market', title: 'Market', text: 'NFTs, kept by the seller until sold' },
   { key: 'bridge', to: '/bridge', title: 'Bridge', text: isTestnet() ? 'Between Sepolia and this testnet' : 'Base, Ethereum, Solana, TRON and more' },
-  { key: 'earn', to: '/earn', title: 'Stake & earn', text: 'Counted every second, with or without a lock' },
+  { key: 'earn', to: '/earn', title: 'Stake & earn', text: 'Rewards counted every second' },
   { key: 'mining', to: '/mining', title: 'Mining', text: 'In the browser, on any device' },
   { key: 'multisig', to: '/multisig', title: 'Multisig', text: 'Safe wallets: several owners approve before coins move.' },
   { key: 'multisend', to: '/multisend', title: 'Multi-Send', text: 'Pay many addresses at once, from a list or a CSV file.' },
@@ -67,9 +68,10 @@ const moreTools = computed(() => [
   { key: 'create', to: '/create', title: 'Create', text: 'Tokens, meme coins, NFT collections and token locks, without code.' },
   ...(isTestnet() ? [
     { key: 'faucet', to: '/faucet', title: 'Testnet faucet', text: 'Free test coins to try the apps and to build.' },
-    { key: 'private', to: '/private', title: 'Private', text: 'Send, swap and bridge from a private balance. Testnet only.' },
-    { key: 'privacy', to: '/privacy', title: 'Private transactions', text: 'Pool deposits in detail and reports for an auditor. Testnet only.' },
-    { key: 'private-balance', to: '/private/balance', title: 'Off-chain transfers', text: 'Send coins with a signature and no transaction on the chain. Testnet only.' },
+    v2.open ? { key: 'private', to: '/shielded', title: 'Private transfers', text: 'Pay from a private balance with a proof made on your device. Testnet only.' }
+      : { key: 'private', to: '/private', title: 'Send privately', text: 'To one wallet or many, without a transaction and without a gas fee. Testnet only.' },
+    { key: 'private-pool', to: '/private/pool', title: 'Private swap and bridge', text: 'Send, swap and bridge from a balance in the privacy pool. Testnet only.' },
+    { key: 'privacy', to: '/privacy', title: 'Privacy pool', text: 'Pool deposits in detail and reports for an auditor. Testnet only.' },
   ] : []),
 ]);
 
@@ -122,7 +124,7 @@ const status = computed(() => {
   out.mining = !m ? { text: m === false ? 'Status unavailable' : 'Checking…' } : !m.enabled ? { text: m.reason || 'Not available' }
     : m.notStarted ? { text: `Starts ${dateOf(m.startEstimate || Date.now() + m.startsInSeconds * 1000)}`, tone: 'soon' } : m.paused ? { text: 'Paused', tone: 'soon' } : { text: 'Live', tone: 'ok' };
   out.staking = !s ? { text: s === false ? 'Status unavailable' : 'Checking…' } : !s.enabled ? { text: s.reason || 'Not available' }
-    : { text: `${s.totals.active} of ${s.params.maxValidators} slots taken`, tone: s.totals.active >= s.params.maxValidators ? 'soon' : 'ok' };
+    : s.paused ? { text: 'Opens after its audit', tone: 'soon' } : { text: `${s.totals.active} of ${s.params.maxValidators} slots taken`, tone: s.totals.active >= s.params.maxValidators ? 'soon' : 'ok' };
   return out;
 });
 
@@ -286,7 +288,7 @@ onBeforeUnmount(() => {
       <div class="wrap hx-lead" data-tour="hero">
         <p class="n-chip ah-kick" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Test coins, no value' : 'Mainnet' }}<em v-if="store.stats">Chain ID {{ store.stats.network.chainId }}</em></p>
         <h1>Trade, swap and create <em>from your own wallet.</em></h1>
-        <p class="hx-intro">You hold the keys and sign every action. The rates, limits and dates on this page are read from the contracts.</p>
+        <p class="hx-intro">You hold the keys and sign every action. The rates, limits and dates on this page are read from the contracts; planned ones are marked.</p>
       </div>
 
       <div class="wrap desk ah-desk">
