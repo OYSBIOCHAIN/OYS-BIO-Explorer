@@ -13,7 +13,7 @@ import { store, loadStats, connectLive, toast, chainName, isTestnet } from './li
 import { net, apiBase, onAppHost, onDexHost, DEX_PAGES, needsWallet, explorerHref, nftHref, dexHref, appHref as appLink } from './lib/net.js';
 import { wallet, refreshSession, addOrSwitch, walletError } from './lib/wallet.js';
 import { gateReady } from './lib/appgate.js';
-import { v2, askV2 } from './lib/private-v2.js';
+import { v2, offeredV2, leavingV2, askV2 } from './lib/private-v2.js';
 import { group } from './lib/format.js';
 
 const route = useRoute();
@@ -94,7 +94,7 @@ const netEl = ref(null);
 const nets = net.list;
 const netName = (n) => n.key.charAt(0).toUpperCase() + n.key.slice(1);
 const current = computed(() => nets.find((n) => n.key === net.key) || null);
-const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'private-pool', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats']);
+const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats']);
 const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/');
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
@@ -129,7 +129,7 @@ onMounted(async () => {
     await loadStats();
   } catch {
   }
-  if (tools.value.some(([to]) => to === '/private')) askV2(); // the menu leads to version 2 of private transactions once it is open
+  if (app || tools.value.some(([to]) => to === '/private')) askV2(); // the menu leads to version 2 of private transactions once it is open
 });
 onBeforeUnmount(() => {
   window.removeEventListener('scroll', onScroll);
@@ -168,7 +168,7 @@ const appTools = computed(() => [
     ['/multisend', 'Multi-Send', 'multisend', 'Send to many addresses at once'],
   ] : []),
   ['/supply', 'Supply & unlocks', 'supply', 'Where the supply is, when it unlocks'],
-  ...(isTestnet() ? [['/faucet', 'Testnet faucet', 'faucet', 'Free test coins'], v2.open ? ['/shielded', 'Private transfers', 'shielded', 'Paid with a proof made on your device'] : ['/private', 'Send privately', 'private', 'Without a transaction, without a gas fee'], ['/private/pool', 'Private swap and bridge', 'swap', 'From a balance in the privacy pool'], ['/privacy', 'Privacy pool', 'privacy', 'Deposits in detail, reports for an auditor']] : []),
+  ...(isTestnet() ? [['/faucet', 'Testnet faucet', 'faucet', 'Free test coins'], v2.open ? ['/shielded', 'Private transfers', 'shielded', 'Paid with a proof made on your device'] : ['/private', 'Send privately', 'private', 'Without a transaction, without a gas fee'], ['/private/pool', 'Private swap and bridge', 'swap', 'From a balance in the privacy pool'], ['/privacy', 'Privacy pool', 'privacy', 'Deposits in detail, reports for an auditor']] : offeredV2.value ? [['/shielded', 'Private transfers', 'shielded', 'An optional trial, with limits']] : leavingV2.value ? [['/shielded', 'Private transfers', 'shielded', 'The trial is over: withdraw']] : []),
 ]);
 // network status and governance are in the Explorer menu (2 December 2026)
 const explorerTools = [

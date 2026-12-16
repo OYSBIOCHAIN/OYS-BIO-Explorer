@@ -6,9 +6,10 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
+import PenLine from '../components/PenLine.vue';
 import { api } from '../lib/api.js';
 import { store, chainName, isTestnet, sym, copy, toast, onBlock } from '../lib/store.js';
-import { v2 } from '../lib/private-v2.js';
+import { v2, offeredV2, leavingV2 } from '../lib/private-v2.js';
 import { explorerHref } from '../lib/net.js';
 import { group, short, avatarStyle, units } from '../lib/format.js';
 import { wallet, wallets, hasWallet, addOrSwitch, walletError, rpcCall } from '../lib/wallet.js';
@@ -68,10 +69,14 @@ const moreTools = computed(() => [
   { key: 'create', to: '/create', title: 'Create', text: 'Tokens, meme coins, NFT collections and token locks, without code.' },
   ...(isTestnet() ? [
     { key: 'faucet', to: '/faucet', title: 'Testnet faucet', text: 'Free test coins to try the apps and to build.' },
-    v2.open ? { key: 'private', to: '/shielded', title: 'Private transfers', text: 'Pay from a private balance with a proof made on your device. Testnet only.' }
+    v2.open ? { key: 'private', to: '/shielded', title: 'Private transfers', text: 'Pay from a private balance with a proof made on your device.' }
       : { key: 'private', to: '/private', title: 'Send privately', text: 'To one wallet or many, without a transaction and without a gas fee. Testnet only.' },
     { key: 'private-pool', to: '/private/pool', title: 'Private swap and bridge', text: 'Send, swap and bridge from a balance in the privacy pool. Testnet only.' },
     { key: 'privacy', to: '/privacy', title: 'Privacy pool', text: 'Pool deposits in detail and reports for an auditor. Testnet only.' },
+  ] : offeredV2.value ? [
+    { key: 'private', to: '/shielded', title: 'Private transfers', text: 'An optional trial: pay from a private balance with a proof made on your device.' },
+  ] : leavingV2.value ? [
+    { key: 'private', to: '/shielded', title: 'Private transfers: withdraw', text: 'The trial is over. Take your private balance back to the chain.' },
   ] : []),
 ]);
 
@@ -339,6 +344,7 @@ onBeforeUnmount(() => {
               </p>
             </template>
 
+            <PenLine v-if="!acct" />
             <!-- How signing works, next to the button that starts it. -->
             <dl class="ah-how">
               <div><dt>Connect</dt><dd>Your wallet shares its address. No signature, no fee.</dd></div>

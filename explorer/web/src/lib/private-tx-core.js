@@ -11,11 +11,23 @@ import { sha256 } from '@noble/hashes/sha2';
 import { keccak_256 } from '@noble/hashes/sha3';
 import { getAddress, hashTypedData, isAddress } from 'viem/utils';
 
-export const VAULT = '0x4f797342696f2070726976617465207661756c74'; // the ASCII text "OysBio private vault"
-// What is fixed for each network: who signs, and where the service is. The mainnet has no entry.
+const NODE_VAULT = '0x4f797342696f2070726976617465207661756c74'; // the ASCII text "OysBio private vault"
+// The vault of the network this program works with. One page and one server work with one network, so it is one value: it stands in everything
+// that is signed, and it starts with the one of the Testnet, where the vault is a rule of the node. On the Mainnet it is a contract: useNetwork
+// names it, once, before anything else is done. Whoever imports VAULT sees the new value.
+export let VAULT = NODE_VAULT;
+// What is fixed for each network: who signs, and where the service is.
 export const NETWORKS = {
-  69798: { chainId: 69798, vault: VAULT, attestors: ['0x8aeae45474eeaf762eba0e8c2b05cd2f7db41fdf', '0xe3576956a049b5b24bc5458a7477e51c662026af', '0xe5b69fbc46078769dd267170e64d175866bf7f73'], threshold: 2, api: 'https://explorer-testnet.oys.bio/api/private', rpc: 'https://testnet-rpc.oys.bio' },
+  69798: { chainId: 69798, vault: NODE_VAULT, attestors: ['0x8aeae45474eeaf762eba0e8c2b05cd2f7db41fdf', '0xe3576956a049b5b24bc5458a7477e51c662026af', '0xe5b69fbc46078769dd267170e64d175866bf7f73'], threshold: 2, api: 'https://explorer-testnet.oys.bio/api/private', rpc: 'https://testnet-rpc.oys.bio' },
+  69797: { chainId: 69797, vault: '0x1a0f22d8bf6542006d4011925b016489992d2817', attestors: ['0x389b73704898c55d535e8c897e47b2977c36b967', '0xde0528f4679bc38cdff66a57259dd48259549bb0', '0xf6e2f4c488013517b005607f98e1b93fd0f4b6a6'], threshold: 2, api: 'https://explorer.oys.bio/api/private', rpc: 'https://rpc.oys.bio' }, // a contract, optional trial (audit/private-mainnet-20261216)
 };
+// which: the number of a network in the list above, or { vault } of one that is not in it (a rehearsal). Returns the network.
+export function useNetwork(which) {
+  const net = which && typeof which === 'object' ? which : NETWORKS[which];
+  if (!net || !/^0x[0-9a-f]{40}$/.test(net.vault)) throw new Error('There are no private transactions on this network.');
+  VAULT = net.vault;
+  return net;
+}
 export const LIMITS = {
   minAmount: 10n ** 16n, // 0.01 OYS: a send, a withdrawal
   minDeposit: 10n ** 18n, // 1 OYS: adding coins. A smaller transfer to the vault is not counted, and nobody can get it back
@@ -155,7 +167,7 @@ export const TYPES = {
   PrivateHistoryKey: [['action', 'string'], ['owner', 'address'], ['key', 'bytes32'], ['number', 'uint32'], ['time', 'uint64']],
 };
 const fields = (list) => list.map(([name, type]) => ({ name, type }));
-const domainOf = (chainId) => ({ name: 'OysBio Private Transactions', version: '1', chainId, verifyingContract: VAULT });
+const domainOf = (chainId, vault) => ({ name: 'OysBio Private Transactions', version: '1', chainId, verifyingContract: vault });
 
 // The hash of a list of recipients: keccak256 of (address 20 | amount 32) for each, in the order of the list.
 export const listHash = (recipients) => keccak(...recipients.flatMap(([a, v]) => [fromHex(a, 20), num(v, 32)]));
@@ -217,7 +229,8 @@ export const signerField = (order) => (order.type === 'key' ? order.owner : orde
 
 // What the wallet shows: the first line is a sentence, the rest is the same in single fields. The service builds this
 // again from the order and checks the signature against it, so the sentence cannot say anything else than the fields.
-export function typedData(order, chainId) {
+// vault: a wallet that works with more than one network names it with the chain
+export function typedData(order, chainId, vault = VAULT) {
   let primaryType, message;
   const tail = { nonce: String(order.nonce), deadline: String(order.deadline), salt: order.salt };
   if (order.type === 'one') {
@@ -234,12 +247,12 @@ export function typedData(order, chainId) {
     primaryType = 'PrivateHistoryKey';
     message = { action: 'Let this key open the private history of this wallet. It pays nothing.', owner: getAddress(order.owner), key: order.key, number: String(order.number), time: String(order.time) };
   } else throw new Error('unknown order');
-  return { types: { EIP712Domain: fields(DOMAIN), [primaryType]: fields(TYPES[primaryType]) }, primaryType, domain: domainOf(chainId), message };
+  return { types: { EIP712Domain: fields(DOMAIN), [primaryType]: fields(TYPES[primaryType]) }, primaryType, domain: domainOf(chainId, vault), message };
 }
 // The object for eth_signTypedData_v4. The list of a send to many wallets lies next to it, unsigned: a wallet that knows it
 // checks it against `list`, `recipients` and `total` and shows it; others ignore it.
 export const walletRequest = (order, chainId) => ({ ...typedData(order, chainId), ...(order.type === 'many' ? { recipients: order.recipients } : {}) });
-export const orderHash = (order, chainId) => hashTypedData(typedData(order, chainId));
+export const orderHash = (order, chainId, vault = VAULT) => hashTypedData(typedData(order, chainId, vault));
 // the order was signed by the account it takes from
 export const orderSigned = (order, chainId, signature) => signerOf(orderHash(order, chainId), signature) === signerField(order);
 

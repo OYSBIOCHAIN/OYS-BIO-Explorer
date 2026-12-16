@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import SwapTicket from '../components/SwapTicket.vue';
 import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
+import PoolCurve from '../components/PoolCurve.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { dex, NATIVE, loadDex, loadAccount, showToken, pairLabel, num, money, percent, lpFee, prefs } from '../lib/dex.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
@@ -71,7 +72,10 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
           <section class="card iv pg-act dx-ticket" aria-label="Swap"><SwapTicket :from="from" :to="to" @pair="onPair" /></section>
           <section class="card pg-win dx-win" aria-labelledby="mk-h">
             <div class="card-h"><h2 id="mk-h">Markets</h2><span class="sub">{{ markets.length }} {{ markets.length === 1 ? 'pool' : 'pools' }}<template v-if="markets.length">, deepest first</template></span></div>
-            <p v-if="!markets.length" class="pg-empty" data-test="no-pools"><b>No pools yet</b>A pool starts with its first deposit: <RouterLink to="/liquidity">add liquidity</RouterLink> for two tokens and they can be swapped here.</p>
+            <template v-if="!markets.length">
+              <p class="sw-none" data-test="no-pools"><b>No pools yet.</b> A pool starts with its first deposit: <RouterLink to="/liquidity">add liquidity</RouterLink> for two tokens and they can be swapped here. This is how it will set the price:</p>
+              <PoolCurve />
+            </template>
             <div v-else class="table-wrap"><table class="sw-mk">
               <thead><tr><th>Pool</th><th class="r">Price</th><th class="r hide-xs">24h</th><th class="r hide-s">Liquidity</th></tr></thead>
               <tbody>
@@ -98,6 +102,9 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 
 <style scoped>
 .sw-mk td { height: 58px; }
+.sw-none { margin: 0; padding: 20px 24px 8px; font-size: 15px; line-height: 1.6; color: var(--t2); }
+.sw-none b { font-weight: 600; color: var(--t1); }
+.sw-none a { border-bottom: 1px solid var(--link); color: var(--t1); }
 .sw-c { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 @media (max-width: 720px) { .sw-c { font-size: 20px !important; } }
 </style>

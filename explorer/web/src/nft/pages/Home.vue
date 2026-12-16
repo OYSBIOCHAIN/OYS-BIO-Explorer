@@ -7,6 +7,7 @@ import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
 import NCol from '../components/NCol.vue';
 import NMark from '../components/NMark.vue';
+import NShells from '../components/NShells.vue';
 import Icon from '../../components/Icon.vue';
 import { api } from '../../lib/api.js';
 import { appHref, explorerHref } from '../../lib/net.js';
@@ -111,12 +112,13 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
         </article>
       </section>
       <section v-else class="pg-deal n-show" data-test="n-hero">
-        <!-- no collection yet: the frames wait for the first pictures -->
-        <div class="card n-wall" aria-hidden="true"><span class="n-hang c3"><i class="t0">#1</i><i class="t1">#2</i><i class="t2">#3</i></span></div>
+        <!-- no collection yet: until the first pictures come, the frames hold shells drawn from the hashes of new blocks -->
+        <div class="card n-wall" aria-hidden="true"><NShells /></div>
         <article class="card iv pg-act n-label">
           <header class="n-label-h"><span>{{ market.collections ? 'The first collection' : 'Collections' }}</span></header>
-          <div class="n-label-t"><h2>{{ market.collections ? 'These frames are still empty' : 'Reading the collections…' }}</h2></div>
-          <p v-if="market.collections">Make the first collection in OysBio Studio: your pictures, their traits and a royalty. Its source is verified on the explorer the moment it is made.</p>
+          <div class="n-label-t"><h2>{{ market.collections ? 'The first one could be yours' : 'Reading the collections…' }}</h2></div>
+          <p v-if="market.collections">Make it in OysBio Studio: your pictures, their traits and a royalty. Its source is verified on the explorer the moment it is made.</p>
+          <p v-if="market.collections">Until then the frames show shells. The chain draws them: each one grows from the hash of a new block. They are pictures only, not NFTs.</p>
           <div class="pg-do"><a class="btn primary pg-cta" :href="appHref('/create')">Make a collection <span aria-hidden="true">↗</span></a></div>
         </article>
       </section>

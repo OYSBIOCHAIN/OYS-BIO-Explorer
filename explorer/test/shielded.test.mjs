@@ -1,5 +1,6 @@
 // The explorer's pass-through to version 2 of the private transactions (lib/shielded.js): the public paths of the service only, on the
-// testnet, to this machine only, and nothing of the visitor but the address its requests are counted by.
+// networks of OysBio, to this machine only, and nothing of the visitor but the address its requests are counted by. On the Mainnet it also
+// keeps the countries out where the trial is not offered, and lets everybody take out what is his.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -7,6 +8,7 @@ import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
 const { createShielded } = require('../lib/shielded.js');
+const { REFUSED, regionOf } = require('../lib/private-regions.js');
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const A = `0x${'ab'.repeat(20)}`, FOREVER = 'public, max-age=31536000, immutable';
 
@@ -21,9 +23,9 @@ async function upstream(t, handler) {
   t.after(() => { server.closeAllConnections(); server.close(); });
   return { seen, url: `http://127.0.0.1:${server.address().port}` };
 }
-const make = (url, o = {}) => {
+const make = (url, { env = {}, ...o } = {}) => {
   const logs = [], limited = [], sizes = [];
-  const tx = createShielded({ NETWORK: 'testnet', network: { testnet: true, chainId: 69798 }, envFor: (n) => (n === 'SHIELDED_URL' ? url : undefined), httpError, rateLimit: (r, b, max, sec) => limited.push(`${b} ${max}/${sec}`), readJson: async (r, max) => { sizes.push(max); return r.json; }, clientIp: () => '203.0.113.7', log: (m) => logs.push(m), ...o });
+  const tx = createShielded({ NETWORK: 'testnet', network: { testnet: true, chainId: 69798 }, envFor: (n) => (n === 'SHIELDED_URL' ? url : env[n]), httpError, rateLimit: (r, b, max, sec) => limited.push(`${b} ${max}/${sec}`), readJson: async (r, max) => { sizes.push(max); return r.json; }, clientIp: () => '203.0.113.7', log: (m) => logs.push(m), ...o });
   return { tx, logs, limited, sizes };
 };
 const req = (json) => ({ headers: { cookie: 'oys_session=secret', authorization: 'Bearer x', 'x-forwarded-for': '198.51.100.9', 'x-client-ip': '198.51.100.9', 'x-client-key': 'mine', 'user-agent': 'a browser' }, json });
@@ -138,9 +140,79 @@ test('a service that is down, cuts off, answers nonsense or too much: one plain 
   await check(half.url, '/page/0', 'busy');
 });
 
-test('off on the mainnet, without an address, and with an address that is not this machine', async () => {
+// version, shape, key, deadline, receiver, amount, price, as encodeOrder writes them; the rest does not matter to the explorer
+const orderOf = (out, rest = 400) => Buffer.concat([Buffer.from([2, 1]), Buffer.alloc(4, 7), Buffer.alloc(8, 1), Buffer.alloc(20, out ? 9 : 0), (() => { const b = Buffer.alloc(8); b.writeBigUInt64BE(BigInt(out)); return b; })(), Buffer.alloc(8), Buffer.alloc(rest)]).toString('base64url');
+const from = (country, json) => { const r = req(json); if (country !== undefined) r.headers['cf-ipcountry'] = country; return r; };
+
+test('the Mainnet: from countries where it is not offered nobody registers, sends or claims, and everybody reads and withdraws', async (t) => {
+  const up = await upstream(t, (r, res) => ok(res, { open: true, url: r.url }));
+  const { tx } = make(up.url, { NETWORK: 'mainnet', network: { chainId: 69797 } });
+  assert.equal(tx.on, true);
+  const send = { order: orderOf(0) }, leave = { order: orderOf(5_000_000_000n) };
+  for (const c of ['ID', 'SG', 'JP', 'GB', 'CH', 'id']) {
+    assert.deepEqual(JSON.parse((await tx.get(from(c), '/info')).body), { open: true, url: '/info', region: { country: c.toUpperCase(), allowed: true } }, c);
+    for (const [p, body] of [...Object.entries(good), ['/order', send], ['/order', leave]]) assert.equal((await tx.post(from(c, body), p)).status, 200, `${c} ${p}`);
+  }
+  // a country that is not known, Tor, and a header that says anything else are refused like the countries on the list
+  for (const c of ['US', 'DE', 'FR', 'NO', 'PR', 'RE', 'CN', 'RU', 'us', 'XX', 'T1', '', undefined, 'ID, US', 'IDN', 'ID\u0000', ['ID', 'US']]) {
+    const region = JSON.parse((await tx.get(from(c), '/info')).body).region;
+    assert.equal(region.allowed, false, String(c));
+    const n = up.seen.length;
+    for (const [p, body] of [['/register', good['/register']], ['/claim', good['/claim']], ['/order', send], ['/order', { ...send, work: '000000000000b753' }], ['/order', good['/order']]]) {
+      const r = await tx.post(from(c, body), p);
+      assert.deepEqual([r.status, JSON.parse(r.body).error.code], [451, 'region'], `${c} ${p}`);
+    }
+    assert.equal(up.seen.length, n, 'nothing of it left the explorer');
+    for (const p of ['/statement', '/pages', '/withdrawals', `/waiting/${A}`, `/registered/${A}`]) assert.equal((await tx.get(from(c), p)).status, 200, p);
+    assert.equal((await tx.post(from(c, leave), '/order')).status, 200, 'an order that takes coins out');
+    assert.equal((await tx.post(from(c, good['/withdraw']), '/withdraw')).status, 200, 'what waits under an address goes back');
+    assert.equal((await tx.post(from(c, good['/link']), '/link')).status, 200, 'the other validators are in Europe');
+  }
+  for (const c of ['US', 'DE', 'CU', 'IR']) assert.ok(REFUSED.has(c));
+  assert.equal(REFUSED.size, 51);
+  assert.deepEqual(regionOf({ headers: {} }), { country: null, allowed: false });
+  // the answer of a service that is down stays what it is
+  const down = make('http://127.0.0.1:19', { NETWORK: 'mainnet', network: { chainId: 69797 } });
+  const a = await down.tx.get(from('ID'), '/info');
+  assert.deepEqual([a.status, JSON.parse(a.body).region], [503, undefined]);
+});
+
+test('the trial is over: in every country only the way out stays', async (t) => {
+  const up = await upstream(t, (r, res) => ok(res, { open: true }));
+  const { tx } = make(up.url, { NETWORK: 'mainnet', network: { chainId: 69797 }, env: { SHIELDED_LEAVING: 'on' } });
+  for (const c of ['ID', 'US', undefined]) {
+    const info = JSON.parse((await tx.get(from(c), '/info')).body);
+    assert.deepEqual([info.leaving, info.region.allowed], [true, false]);
+    for (const [p, body] of [['/register', good['/register']], ['/claim', good['/claim']], ['/order', { order: orderOf(0) }]]) {
+      const r = await tx.post(from(c, body), p);
+      assert.equal(r.status, 451);
+      assert.match(JSON.parse(r.body).error.message, /has ended.*can still be withdrawn/);
+    }
+    assert.equal((await tx.post(from(c, { order: orderOf(10_000_000n) }), '/order')).status, 200);
+    assert.equal((await tx.post(from(c, good['/withdraw']), '/withdraw')).status, 200);
+    assert.equal((await tx.post(from(c, good['/link']), '/link')).status, 200);
+  }
+  // the setting says nothing on the Testnet, and nothing but "on" means it
+  const testnet = make(up.url, { env: { SHIELDED_LEAVING: 'on' } });
+  assert.equal((await testnet.tx.post(from('ID', good['/register']), '/register')).status, 200);
+  assert.deepEqual(JSON.parse((await testnet.tx.get(from('ID'), '/info')).body), { open: true });
+  const no = make(up.url, { NETWORK: 'mainnet', network: { chainId: 69797 }, env: { SHIELDED_LEAVING: 'off' } });
+  assert.equal((await no.tx.post(from('ID', good['/register']), '/register')).status, 200);
+});
+
+test('the Testnet has no countries: test coins are for everybody', async (t) => {
+  const up = await upstream(t, (r, res) => ok(res, { open: true }));
+  const { tx } = make(up.url);
+  for (const c of ['US', 'XX', undefined]) {
+    assert.deepEqual(JSON.parse((await tx.get(from(c), '/info')).body), { open: true });
+    assert.equal((await tx.post(from(c, good['/register']), '/register')).status, 200);
+  }
+});
+
+test('off on other networks, without an address, and with an address that is not this machine', async () => {
   for (const [url, o, logged] of [
-    ['http://127.0.0.1:4351', { NETWORK: 'mainnet', network: { chainId: 69797 } }, true],
+    ['http://127.0.0.1:4351', { NETWORK: 'mainnet', network: { chainId: 1 } }, true],
+    ['http://10.0.0.5:4351', { NETWORK: 'mainnet', network: { chainId: 69797 } }, true],
     ['http://127.0.0.1:4351', { network: { testnet: 'yes', chainId: 69798 } }, true],
     ['http://127.0.0.1:4351', { network: { testnet: true, chainId: 69797 } }, true],
     ['', {}, false], [undefined, {}, false],

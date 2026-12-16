@@ -11,9 +11,10 @@ import { net, explorerHref } from '../lib/net.js';
 import { store, copy, isTestnet } from '../lib/store.js';
 import { startTour } from '../lib/tour.js';
 import { v2 } from '../lib/private-v2.js';
+import { NETWORKS as PRIVATE_NETWORKS } from '../lib/private-tx-core.js';
 
 const files = import.meta.glob('../appdocs/*.md', { query: '?raw', import: 'default', eager: true });
-// private transactions: the guide of version 2 once it is open (lib/private-v2.js)
+// private transactions: the guide of version 2 once it is open (lib/private-v2.js); the Mainnet has its own, for the trial with real coins
 const GROUPS = [
   ['Start', [['start', 'Getting started'], ['safety', 'Safety'], ['faq', 'Questions']]],
   ['Trade', [['dex', 'OysBio DeFi: trade, swap, market']]],
@@ -23,7 +24,8 @@ const GROUPS = [
   ['More', [['supply', 'Supply & unlocks'], ['private', 'Private transactions'], ['testnet', 'Testnet tools']]],
 ];
 const DOCS = GROUPS.flatMap(([g, list]) => list.map((d) => [...d, g]));
-const source = (k) => files[`../appdocs/${k === 'private' && v2.open ? 'shielded' : k}.md`] || '';
+const privateDoc = () => (isTestnet() ? (v2.open ? 'shielded' : 'private') : v2.open ? 'shielded-mainnet' : 'shielded');
+const source = (k) => (files[`../appdocs/${k === 'private' ? privateDoc() : k}.md`] || '');
 const route = useRoute();
 const router = useRouter();
 const doc = computed(() => (DOCS.some(([k]) => k === route.params.doc) ? route.params.doc : 'start'));
@@ -41,7 +43,7 @@ const values = computed(() => {
   const symbol = n ? n.symbol : 'OYS';
   return {
     NAME: n ? n.name : 'OysBio Chain', CHAIN_ID: n ? String(n.chainId) : '…', SYMBOL: symbol, BASE_SYMBOL: symbol.replace(/^t/, ''),
-    LP: 'OysBio DeFi LP (OYS-LP)', RPC_URL: n ? n.publicRpcUrl : '…', EXPLORER: explorerHref('').replace(/\/$/, '') || 'explorer.oys.bio',
+    LP: 'OysBio DeFi LP (OYS-LP)', RPC_URL: n ? n.publicRpcUrl : '…', PRIVATE_VAULT: PRIVATE_NETWORKS[69797]?.vault ?? '…', EXPLORER: explorerHref('').replace(/\/$/, '') || 'explorer.oys.bio',
   };
 });
 

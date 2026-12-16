@@ -17,4 +17,4 @@ export const ENDED = 'Every balance of version 1 was moved to version 2, and onl
 
 // Version 2 is open: its ledger has a first step that is final, so two of the three validators signed it. Before that the explorer answers
 // { available: false, open: false }, or the service { open: false, final: 0 }. The wallet has the same rule (wallet/src/core/private-v2.js).
-export const opened = (info) => !!info && info.chainId === 69798 && info.open === true && Number.isSafeInteger(info.final) && info.final >= 1;
+export const opened = (info, chainId = 69798) => !!info && info.chainId === chainId && info.open === true && Number.isSafeInteger(info.final) && info.final >= 1;

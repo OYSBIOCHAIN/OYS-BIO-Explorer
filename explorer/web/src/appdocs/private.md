@@ -69,7 +69,7 @@ and your wallet that the coins are on the chain.
 - This page comes from OysBio's web server, and the checks run in it. The OysBio Wallet has its own copy of them
   and does not depend on that server.
 - The web server keeps the internet address and the time of requests for 14 days, not what is in them.
-- There has been no independent audit yet. Private transactions come to mainnet only after one.
+- There has been no independent audit.
 
 Every entry of your history has a receipt with the signatures of two validators. You can save it and show it
 to somebody as proof of that one transfer.

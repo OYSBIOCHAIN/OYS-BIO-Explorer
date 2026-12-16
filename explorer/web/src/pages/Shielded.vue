@@ -1,5 +1,5 @@
 <script setup>
-// Private transactions version 2 (Testnet): notes and zero-knowledge proofs. The coins lie in the private vault of the chain; adding and
+// Private transactions version 2: notes and zero-knowledge proofs. On the Testnet, and on the Mainnet as an optional trial with limits. The coins lie in the private vault of the chain; adding and
 // withdrawing are visible there, what happens in between is a proof that the three validators check without seeing who pays whom or how
 // much (audit/shielded-20261215/SPEC.md, shielded/service/DESIGN.md).
 //
@@ -8,8 +8,9 @@
 //   - the keys come from one signature of a fixed text, asked for twice before anything is registered or added (F1), and stay in this tab;
 //   - the proof is made here, in a worker; the service gets the order with its proof, nothing else;
 //   - the private address of a 0x address comes from the list with its owner's signature.
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { getAddress, stringToHex } from 'viem';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
+import { getAddress, stringToHex, toFunctionSelector } from 'viem';
 import { PageHead, Loading } from '../components/Ui.js';
 import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransaction, signTypedData, rpcCall, waitForReceipt, walletError } from '../lib/wallet.js';
 import { store, loadStats, isTestnet, sym, copy } from '../lib/store.js';
@@ -23,6 +24,7 @@ import { v2, learnV2 } from '../lib/private-v2.js';
 import { prove, stop as stopProver } from '../lib/shielded-prover.js';
 
 const TABS = [['send', 'Send'], ['add', 'Add'], ['withdraw', 'Withdraw']];
+const main = !isTestnet(); // the Mainnet: real coins, a trial
 const GAS_KEEP = 2n * 10n ** 15n;
 const CLOCK = 900;
 const PRICE = c.LIMITS.price;
@@ -30,8 +32,11 @@ const PRICE = c.LIMITS.price;
 const info = ref(null);
 const s = ref(null); // the newest state two validators signed
 const loadError = ref('');
-const me = ref(null); // { owner, number, address }: the balance is open
-const view = reactive({ claimed: false, balance: 0n, notes: 0, history: [], reading: '' });
+// { owner, number, listed, old, lost, address }: the balance is open; old: with the keys of an earlier registration; lost: and this wallet does not
+// make the newest ones, so nothing may be paid to the own address from here
+const me = ref(null);
+const earlier = (n) => Array.from({ length: Math.min(n - 1, 40) }, (_, i) => n - 1 - i);
+const view = reactive({ claimed: false, balance: 0n, notes: 0, history: [], reading: '', turn: 0 }); // turn: goes up with every reading; what is worked out from the notes is worked out again then
 const waiting = ref(null); // { amount, nonce, blocked } in gwei, of the own address
 const walletBal = ref(null);
 const tab = ref('send');
@@ -43,18 +48,33 @@ const busy = ref('');
 const msg = ref('');
 const done = ref(null);
 const held = ref(null); // an order with its proof whose answer is not known yet
+const agreed = ref(false); // the Mainnet: the terms of the trial, before the first coins go in
 const adding = ref(null); // { from, hash, amount (wei), block }
-const loose = ref(null); // the account of a wallet that signs the key text in two ways: refused (F1)
+const loose = ref(null); // the account that gets no private address: its wallet signs the key text in two ways (F1), or it is in a country where this is not offered
+const looseWhy = ref('loose'); // 'loose' | 'region' | 'blocked'
 const otherKeys = ref(null); // the list has other keys of this address: { number }
 const pieces = ref(false); // the balance is in too many notes for this order
 const proving = ref(null); // { stage, got, total, t0, seconds }
 const head = ref(0);
 const slow = ref(false); // the calculation of the registration is a long one today
 let svc = null;
-let keys = null, feed = null, dir = null, notes = null, offset = 0, openOut = [], openAt = 0, waited = [];
+let keys = null, feed = null, dir = null, notes = null, offset = 0, openOut = [], openAt = 0, openReads = 0, waited = [];
 
 const S = computed(() => sym());
 const on = computed(() => !!(info.value && info.value.open && s.value));
+// not offered in the country of the visitor (the Mainnet only): what is inside can be read and withdrawn, nothing else
+const leaving = computed(() => info.value?.leaving === true); // the trial is over: the same for everybody
+const refused = computed(() => info.value?.region?.allowed === false);
+const refusal = computed(() => (leaving.value ? { title: 'The trial is over.', label: 'The trial is over', text: sc.trial.ended } : { title: 'Not offered where you are.', label: 'Not offered where you are', text: sc.trial.region }));
+const tabs = computed(() => (refused.value ? TABS.filter(([k]) => k === 'withdraw') : me.value?.old ? TABS.filter(([k]) => k !== 'add') : TABS));
+const prefix = computed(() => (info.value ? c.NETWORKS[sc.CHAIN].prefix : 'oyst'));
+// the limits of the vault for deposits, where it is a contract: { until, most, held } in seconds and gwei
+const limits = computed(() => { const d = info.value?.deposits; return d ? { until: d.until, most: BigInt(d.most), held: d.held === null ? null : BigInt(d.held) } : null; });
+const ended = computed(() => !!limits.value && Math.floor(Date.now() / 1000) + offset >= limits.value.until);
+const room = computed(() => (limits.value && limits.value.held !== null ? (limits.value.most > limits.value.held ? limits.value.most - limits.value.held : 0n) : null));
+const endText = computed(() => (limits.value ? new Date(limits.value.until * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''));
+// nine days after the end of the deposits: a full vault needs about 15 days to empty, and the trial is closed before the release
+const outText = computed(() => (limits.value ? new Date((limits.value.until + 9 * 86_400) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''));
 const lower = (a) => String(a || '').trim().toLowerCase();
 const who = (a) => (/^0x/.test(a) ? short(getAddress(a), 8, 6) : short(a, 10, 6));
 const fmt = (gwei) => sc.show(gwei);
@@ -68,7 +88,8 @@ const MB = (n) => (n / 1e6).toFixed(n < 1e7 ? 1 : 0);
 async function load() {
   try {
     const n = (store.stats || (await loadStats())).network;
-    if (!c.NETWORKS[n.chainId]) { info.value = { open: false }; return; }
+    if (!sc.offered(n.chainId)) { info.value = { open: false }; return; }
+    if (sc.CHAIN !== n.chainId || c.VAULT !== sc.NETWORK.vault) sc.useChain(n.chainId);
     svc ||= sc.service(`${apiBase()}/shielded`);
     const i = await svc.get('/info');
     learnV2(i);
@@ -78,12 +99,12 @@ async function load() {
     // with another time a service could get an order that it holds back until the deadline
     if (!Number.isFinite(d) || Math.abs(d) > CLOCK) throw Object.assign(new Error('The clock of this device and the one of the private service differ by more than 15 minutes. Let your device set its time by itself, then open this page again.'), { code: 'clock' });
     offset = Math.abs(d) > 5 ? Math.trunc(d) : 0;
-    s.value = sc.checkStatement(await svc.get('/statement'));
+    await fresh();
     info.value = i;
     loadError.value = '';
   } catch (e) {
     // before the start there may be no service yet that could answer: the page says when it starts, not that something is wrong
-    if (!v2.open && SWITCH_DATE && !late() && !['service', 'clock', 'statement'].includes(e.code)) { info.value = { open: false }; loadError.value = ''; return; }
+    if (!main && !v2.open && SWITCH_DATE && !late() && !['service', 'clock', 'statement'].includes(e.code)) { info.value = { open: false }; loadError.value = ''; return; }
     if (!info.value || ['service', 'clock', 'statement'].includes(e.code)) { info.value = null; s.value = null; loadError.value = e.message; }
   }
 }
@@ -91,7 +112,27 @@ async function load() {
 const asked = { page: false, directory: false };
 const read = (kind) => (n) => svc.bytes(`/${kind}/${n}`, asked[kind]);
 const unfit = (e) => { if (e.code === 'feed') asked.page = true; if (e.code === 'list') asked.directory = true; };
-async function fresh() { s.value = sc.checkStatement(await svc.get('/statement')); return s.value; }
+const checked = (p) => p.catch((e) => { unfit(e); throw e; });
+// Never back to an older state than the one that was shown: an answer that was overtaken on its way, or a service that shows old ones again.
+// `top` outlives a failed loading, and two states for one step end it for this page: the next good answer does not make that right again.
+let top = null, forked = false;
+function newer(n) {
+  if (top && n.seq === top.seq && n.head !== top.head) forked = true;
+  if (forked) throw Object.assign(new Error('Two different states were signed for the same step. Nothing can be sent from here. Please tell OysBio.'), { code: 'statement' });
+  if (!top || n.seq > top.seq) top = n;
+  return (s.value = top);
+}
+async function fresh() { return newer(sc.checkStatement(await svc.get('/statement'))); }
+// One reading of the feed and of the list after the other, each with one signed state for both: two at once would each read the same pages, and the
+// later one might put an older state in the place of a newer one.
+let line = Promise.resolve(), inLineNow = 0;
+function inLine(work) {
+  inLineNow++;
+  const p = line.then(work).finally(() => { inLineNow--; });
+  line = p.catch(() => {});
+  return p;
+}
+const readList = () => inLine(async () => { const state = await fresh(); dir = await checked((dir || new sc.Directory()).update(state, read('directory'))); });
 
 // ---- opening: the keys, the registration, the notes ----
 async function ownKey() { // a contract cannot sign the text, and its coins belong to nobody here
@@ -102,8 +143,10 @@ async function ownKey() { // a contract cannot sign the text, and its coins belo
 }
 const readWaiting = (a) => svc.get(`/waiting/${a}`).then((w) => ({ amount: BigInt(w.amount), nonce: w.nonce, blocked: !!w.blocked }));
 const LOOSE = () => Object.assign(new Error(sc.LOOSE), { code: 'loose' });
-async function open(again = false) {
-  const renew = again === true;
+// old: the keys of an earlier registration of this address (a number below the listed one). What was paid to them still belongs to them: they
+// read, send and withdraw. Nothing is registered or added with them.
+async function open(again = false, old = 0) {
+  const renew = again === true, lost = !!old && (!!otherKeys.value || me.value?.lost === true);
   busy.value = 'Check your wallet…';
   msg.value = '';
   loose.value = null;
@@ -111,16 +154,17 @@ async function open(again = false) {
   waiting.value = null;
   try {
     const account = await ownKey();
-    await fresh();
-    dir = await (dir || new sc.Directory()).update(s.value, read('directory'));
+    await readList();
     const listed = dir.find(account);
-    const number = renew ? (listed ? listed.number + 1 : 1) : listed ? listed.number : 1;
+    if (old && !(listed && old < listed.number)) throw new Error('This address was not registered that often.');
+    const number = old || (renew ? (listed ? listed.number + 1 : 1) : listed ? listed.number : 1);
     // what waits under the address (version 1, or coins added before a registration) becomes private with the registration; a wallet that
     // is refused below can still take it out
     if (!listed || renew) waiting.value = await readWaiting(account);
     // the first time the text is signed twice: a wallet that signs it in two ways is refused here, before anything is registered or added
     // (review F1). The keys of a registered wallet are compared with the list; when they differ, one more signature tells which case it is.
     const twice = !listed || renew;
+    if (twice && refused.value) throw Object.assign(new Error(refusal.value.text), { code: 'region' }); // nothing is signed; what waits can be taken out
     let asked = 0;
     const sign = (text) => {
       asked += 1;
@@ -128,7 +172,7 @@ async function open(again = false) {
       return rpcCall('personal_sign', [stringToHex(text), account]);
     };
     const k = await sc.openKeys({ owner: account, sign, number, twice });
-    if (listed && !renew && listed.pk !== k.pk) {
+    if (listed && !renew && !old && listed.pk !== k.pk) {
       busy.value = 'Sign the fixed text once more…';
       const again2 = await sc.openKeys({ owner: account, sign: (text) => rpcCall('personal_sign', [stringToHex(text), account]), number, twice: false });
       if (!sc.sameKeys(again2, k)) throw LOOSE();
@@ -138,32 +182,42 @@ async function open(again = false) {
     if (wallet.account !== account) throw new Error('Your wallet uses another account now. Open it again.');
     keys = k;
     if (twice) {
-      if (waiting.value?.blocked) throw new Error('This address is on the list of blocked addresses. It cannot get a private address.');
+      if (waiting.value?.blocked) throw Object.assign(new Error('blocked'), { code: 'blocked' });
       await register(account);
     }
     waiting.value = null; // with the registration it became a private piece: the history shows it
-    me.value = { owner: account, number: keys.number, address: c.addressText(keys, sc.CHAIN) };
+    me.value = { owner: account, number: keys.number, listed: listed && !renew ? listed.number : keys.number, old: !!old, lost, address: c.addressText(keys, sc.CHAIN) };
+    Object.assign(view, { claimed: false, balance: 0n, notes: 0, history: [] }); // what other keys of this address have shown
+    if (!tabs.value.some(([x]) => x === tab.value)) setTab('withdraw');
     notes = new sc.Wallet(keys);
     await refresh(true);
     refreshWallet();
-    if (view.balance === 0n && !view.history.length && tab.value === 'send') setTab('add');
+    if (view.balance === 0n && !view.history.length && tab.value === 'send' && !refused.value && !old) setTab('add');
+    await ownBlocked(account);
+    if (dropped?.owner === account && now() < dropped.over) msg.value = `Your last transfer was not confirmed when you closed this balance. It can still be carried out until ${clock(dropped.over)}: look at your history then, before you send it again.`;
   } catch (e) {
     const w = waiting.value;
     unfit(e);
     close(true);
-    if (e.code === 'loose') { loose.value = wallet.account; waiting.value = w; }
+    if (['loose', 'region', 'blocked'].includes(e.code)) { loose.value = wallet.account; looseWhy.value = e.code; waiting.value = w; }
     else if (e.code !== 'other') msg.value = walletError(e);
   } finally {
     busy.value = '';
     view.reading = '';
   }
 }
+// What somebody on the list of blocked addresses has added waits under the address in public, and can only go back to it. The list is public, so
+// the service is asked about an address only when it is on it.
+async function ownBlocked(account) {
+  const { list } = await svc.get('/blocked').catch(() => ({ list: [] }));
+  if (list.includes(account) && me.value?.owner === account) waiting.value = await readWaiting(account).catch(() => null);
+}
 // A refused wallet takes out what waits under its address with a signed withdraw order of version 1, back to the same address.
 const WAIT_FEE = v1.LIMITS.withdrawFee;
 const waitMin = computed(() => BigInt(info.value?.limits?.minWaitingWithdrawal ?? 10n ** 8n) * v1.GWEI);
-const waitOut = computed(() => (waiting.value && !waiting.value.blocked && waiting.value.amount * v1.GWEI >= waitMin.value + WAIT_FEE ? waiting.value.amount * v1.GWEI - WAIT_FEE : 0n));
+const waitOut = computed(() => (waiting.value && waiting.value.amount * v1.GWEI >= waitMin.value + WAIT_FEE ? waiting.value.amount * v1.GWEI - WAIT_FEE : 0n));
 async function takeOut() {
-  const from = loose.value, amount = waitOut.value;
+  const from = loose.value || me.value?.owner, amount = waitOut.value, here = () => from === (loose.value || me.value?.owner);
   busy.value = 'Sign the withdrawal in your wallet…';
   msg.value = '';
   try {
@@ -173,11 +227,11 @@ async function takeOut() {
     busy.value = 'Asking for the payout…';
     const a = await svc.post('/withdraw', { order, signature });
     waited.push(a.order);
-    if (loose.value !== from) return;
+    if (!here()) return;
     waiting.value = await readWaiting(from).catch(() => null);
     done.value = { waited: amount, to: from, final: a.state === 'final' };
   } catch (e) {
-    if (loose.value === from) msg.value = walletError(e);
+    if (here()) msg.value = walletError(e);
   } finally {
     busy.value = '';
   }
@@ -208,10 +262,11 @@ async function takeBack() {
 }
 // the withdrawals on their way, all of them; with more than one page not more often than every half minute
 async function openList(again = false) {
-  if (!again && openOut.length > 500 && Date.now() - openAt < 30_000) return openOut;
-  const all = [];
+  if (!again && openOut.length > 500 && Math.abs(now() - openAt) < 30) return openOut;
+  const all = [], at = now();
   for (let more = true; more;) { const r = await svc.get(`/withdrawals?from=${all.length}&limit=500`); all.push(...r.list); more = r.list.length === 500 && all.length < r.count; }
-  openAt = Date.now();
+  openAt = at;
+  openReads++;
   return (openOut = all);
 }
 async function register(account) {
@@ -229,14 +284,14 @@ async function register(account) {
     }
   } finally { slow.value = false; }
   for (let i = 0; i < 40; i++) { // it counts once two validators have signed the step
-    await fresh();
-    await dir.update(s.value, read('directory'));
+    await readList();
     if (dir.find(account)?.pk === keys.pk) return;
     await new Promise((r) => setTimeout(r, 1500));
   }
   throw new Error('The registration is not signed by two validators yet. Open your balance again in a minute.');
 }
 function close(keep = false) {
+  if (held.value && me.value) dropped = { owner: me.value.owner, over: held.value.deadline + 120 };
   keys = null;
   notes = null;
   me.value = null;
@@ -251,30 +306,47 @@ function close(keep = false) {
   stopProver(); // the worker had the spending key of the last order
   if (keep === true) return;
   waited = [];
-  tab.value = 'send'; // another account starts at the beginning
+  tab.value = tabs.value[0][0]; // another account starts at the beginning
   adding.value = null;
+  agreed.value = false;
   loose.value = null;
   otherKeys.value = null;
   clearForm();
 }
+// An order that is not confirmed yet is forgotten with the balance, and can still be carried out: the page asks first, and says so when the same
+// balance is opened again.
+const closeNow = () => { if (!held.value || window.confirm('A private transfer is not confirmed yet, and it can still be carried out. Close the balance all the same?')) close(); };
+let dropped = null; // { owner, over }: until when that can happen
 function clearForm() {
   rows.value = [{ to: '', amount: '' }];
   Object.assign(paste, { open: false, text: '', problem: '' });
   Object.assign(out, { to: '', amount: '' });
   addAmount.value = '';
 }
-// the newest signed state, the pages that are new, the notes in them
-async function refresh(first = false) {
+// the newest signed state, the pages that are new, the notes in them. Returns that state: another one may stand in `s` a moment later
+const refresh = (first = false) => inLine(() => readAll(first));
+async function readAll(first) {
   const k = keys;
   if (!k) return;
-  await fresh();
-  feed = await (feed || new sc.Feed()).update(s.value, read('page'), (a, b) => { if (first && b > 1) view.reading = `Reading the transfers: page ${a} of ${b}`; });
-  if (keys !== k) return;
-  await dir.update(s.value, read('directory'));
+  let state;
+  for (let again = false; ; again = true) { // what does not fit may come from what the browser has kept: asked of the service itself once more
+    try {
+      state = await fresh();
+      feed = await checked((feed || new sc.Feed()).update(state, read('page'), (a, b) => { if (first && b > 1) view.reading = `Reading the transfers: page ${a} of ${b}`; }));
+      if (keys !== k) return;
+      await checked(dir.update(state, read('directory')));
+      break;
+    } catch (e) { if (again || keys !== k || !['feed', 'list'].includes(e.code)) throw e; }
+  }
+  if (keys !== k) return; // closed meanwhile
   await notes.scan(feed, (a, b) => { if (first && b > 1) view.reading = `Looking for your coins: page ${a} of ${b}`; });
   if (keys !== k) return;
-  if (notes.sent.some((x) => x.out > 0n)) await openList().catch(() => {});
-  Object.assign(view, { claimed: notes.claimed, balance: notes.balance, notes: notes.unspent.length, history: sc.historyOf(notes, dir, { open: openOut }) });
+  // a withdrawal that is not in the list was paid, when the list is newer than the withdrawal: of a younger one the page says that it does not know
+  let until = Infinity;
+  if (notes.sent.some((x) => x.out > 0n)) { const had = openReads; await openList().catch(() => {}); if (openReads === had) until = openAt - 10; }
+  if (keys !== k) return;
+  Object.assign(view, { claimed: notes.claimed, balance: notes.balance, notes: notes.unspent.length, history: sc.historyOf(notes, dir, { open: openOut, until }), turn: view.turn + 1 });
+  return state;
 }
 async function refreshWallet() {
   const account = me.value ? me.value.owner : wallet.account;
@@ -285,10 +357,14 @@ watch(() => wallet.account, (a) => {
   if (me.value ? a !== me.value.owner : adding.value ? a !== adding.value.from : loose.value || otherKeys.value) close();
   else if (!me.value) { walletBal.value = null; if (done.value?.back) done.value = null; }
 });
-async function sameAccount() {
+async function sameAccount() { // the same account, on this network: the addresses and the block numbers are read through the wallet
   if ((await connect()) !== me.value.owner) throw new Error('Your wallet uses another account now. Open its balance first.');
+  await ensureChain();
+  if (wallet.account !== me.value?.owner) throw new Error('Your wallet uses another account now. Open its balance first.');
   return me.value.owner;
 }
+
+watch(refused, (yes) => { if (yes && !held.value && !proving.value) tab.value = 'withdraw'; });
 
 // ---- the form ----
 function setTab(k) {
@@ -300,18 +376,35 @@ function setTab(k) {
   pieces.value = false;
   if (k === 'add') refreshWallet();
 }
+// How much the contract of the vault lets out right now; more than that is paid in parts. The Testnet has no such number to ask for.
+const ROOM_OUT = toFunctionSelector('outflowRoom()');
+const outRoom = ref(null);
+async function readOutRoom() {
+  if (!main) return;
+  try { outRoom.value = BigInt(await rpcCall('eth_call', [{ to: c.VAULT, data: ROOM_OUT }, 'latest'])) / v1.GWEI; } catch { outRoom.value = null; }
+}
+watch([tab, me], () => { if (tab.value === 'withdraw' && me.value) readOutRoom(); }); // also where withdrawing is the only tab, and nobody clicks on it
+const leaves = (v) => {
+  if (info.value?.pause) return `The vault is paused on the chain until about ${clock(info.value.pause.until)}: it is paid after that.`;
+  if (info.value?.waits) return 'One validator is away: it is paid when all three answer again.';
+  if (outRoom.value !== null && v > outRoom.value) return `The vault pays it in parts: at most ${fmt(outRoom.value)} ${S.value} can leave it at the moment, the rest over the next days.`;
+  return 'It leaves the vault in about a minute, or later when many others are in front.';
+};
 const touched = () => { if (busy.value || held.value) return; msg.value = ''; done.value = null; pieces.value = false; };
 watch([rows, out, addAmount], touched, { deep: true });
 
 const many = computed(() => rows.value.length > 1);
-const self = computed(() => (me.value && keys ? keys : null));
+const self = computed(() => (me.value && keys ? (me.value.old ? { pk: keys.pk, owner: null } : keys) : null)); // earlier keys may pay their own address: that goes to the newest ones
 const lines = computed(() => {
   const seen = new Map();
-  view.notes; // read again when the list is new
+  view.turn;
   return rows.value.map((r, i) => {
     const t = r.to.trim(), amount = gwei(r.amount);
     let to = null, bad = '';
-    if (t && me.value && dir) { try { to = sc.recipient(t, dir, { self: self.value }); } catch (e) { bad = e.message; } }
+    if (t && me.value && dir) {
+      try { to = sc.recipient(t, dir, { self: self.value }); } catch (e) { bad = e.message; }
+      if (to && me.value.lost && to.pk === dir.find(me.value.owner)?.pk) { to = null; bad = 'This wallet does not make the newest keys of this address: coins sent to it could not be opened with it.'; }
+    }
     const id = to ? String(to.pk) : lower(t);
     if (!bad && t && seen.has(id)) bad = `The same receiver as on line ${seen.get(id) + 1}.`;
     if (t && !seen.has(id)) seen.set(id, i);
@@ -321,12 +414,22 @@ const lines = computed(() => {
 });
 const problems = computed(() => lines.value.filter((l) => l.bad).length);
 const total = computed(() => lines.value.reduce((n, l) => n + (l.amount || 0n), 0n));
-const fee = computed(() => (many.value ? PRICE.L : PRICE.S));
+// what the order will cost: the circuit for 31 receivers also serves one receiver when the coins lie in three or four pieces, and costs more
+const planned = (pay, o) => {
+  view.turn;
+  if (!me.value || !notes) return { fee: pay.length > 1 ? PRICE.L : PRICE.S };
+  try { return { fee: sc.plan(notes.unspent, { pay, out: o }).fee }; } catch (e) { return { fee: pay.length > 1 || e.code === 'pieces' ? PRICE.L : PRICE.S, code: e.code }; }
+};
+const sendPlan = computed(() => planned(rows.value.length > sc.MOST ? [] : lines.value.map((l) => ({ v: l.amount || 0n })), 0n));
+const outPlan = computed(() => planned([], gwei(out.amount) || 0n));
+const fee = computed(() => sendPlan.value.fee);
+const upTo = computed(() => { view.turn; return me.value && notes ? sc.mostAtOnce(notes.unspent) : 0n; }); // in one go, to one receiver
+const inParts = computed(() => upTo.value > 0n && view.balance - upTo.value > PRICE.L);
 const addRow = () => { if (rows.value.length < sc.MOST) rows.value.push({ to: '', amount: '' }); };
 const dropRow = (i) => { rows.value.splice(i, 1); if (!rows.value.length) rows.value.push({ to: '', amount: '' }); };
 function useList() {
   const text = paste.text.split(/\r?\n/).map((l) => l.replace(/"/g, '').trim()).filter(Boolean);
-  if (text.length && !/^(0x|oyst1)/i.test(text[0]) && /addr|wallet|recipient/i.test(text[0])) text.shift();
+  if (text.length && !/^(0x|oyst?1)/i.test(text[0]) && /addr|wallet|recipient/i.test(text[0])) text.shift();
   paste.problem = '';
   if (!text.length) { paste.problem = 'There is no address in this list.'; return; }
   const add = text.map((l) => { const [to, ...rest] = l.split(/[\s,;]+/).filter(Boolean); return { to: to || '', amount: rest.join(' ') }; });
@@ -346,7 +449,8 @@ const action = computed(() => {
   if (!hasWallet()) return no('Install a wallet to open it');
   if (busy.value) return no(busy.value);
   if (held.value) return { ok: true, label: 'Ask again', run: deliver };
-  if (loose.value) return no('Not with this wallet');
+  if (loose.value) return no(looseWhy.value === 'region' ? refusal.value.label : 'Not with this wallet');
+  if (otherKeys.value && refused.value) return no(refusal.value.label);
   if (otherKeys.value) return { ok: true, label: 'Register new keys', run: () => open(true) };
   if (!me.value) return { ok: true, label: 'Open my private balance', run: open };
   if (info.value.state === 'stopped') return no('Stopped: nothing can be sent or added');
@@ -355,14 +459,19 @@ const action = computed(() => {
   if (tab.value === 'add') {
     const a = v1.parseAmount(addAmount.value);
     if (adding.value) return no('Waiting for your last one first');
+    if (ended.value) return no('Deposits have ended');
+    if (info.value.pause) return no('The vault is paused at the moment');
+    if (room.value !== null && room.value * v1.GWEI < MIN_ADD) return no('The vault is full at the moment');
     if (!addAmount.value) return no('Enter an amount');
     if (a === null) return no(decimals(addAmount.value));
     if (a < MIN_ADD) return no(`At least ${v1.formatAmount(MIN_ADD)} ${S.value}`);
+    if (room.value !== null && a / v1.GWEI > room.value) return no(`At most ${fmt(room.value)} ${S.value} at the moment`);
     if (walletBal.value !== null && a > addMax.value) return no('Not enough in your wallet');
+    if (main && !agreed.value) return no('Read and tick the box above');
     return { ok: true, label: `Add ${fmt(a / v1.GWEI)} ${S.value}`, run: add };
   }
-  if (pieces.value) return { ok: true, label: 'Combine the pieces first', run: () => move('combine') };
-  if (!view.balance) return { ok: true, label: 'Add coins first', run: () => setTab('add') };
+  if (pieces.value && !refused.value) return { ok: true, label: 'Combine the pieces first', run: () => move('combine') };
+  if (!view.balance) return refused.value ? no('There is nothing to withdraw') : me.value.old ? no('There is nothing under these keys') : { ok: true, label: 'Add coins first', run: () => setTab('add') };
   if (tab.value === 'withdraw') {
     const a = gwei(out.amount);
     if (!out.to.trim()) return no('Enter the address');
@@ -370,7 +479,8 @@ const action = computed(() => {
     if (!out.amount) return no('Enter an amount');
     if (a === null) return no(decimals(out.amount));
     if (a < c.LIMITS.minWithdraw) return no(`At least ${fmt(c.LIMITS.minWithdraw)} ${S.value}`);
-    if (a + PRICE.S > view.balance) return no('Not enough in your private balance');
+    if (outPlan.value.code === 'balance') return no('Not enough in your private balance');
+    if (outPlan.value.code === 'pieces' && refused.value) return no(`At most ${fmt(upTo.value)} ${S.value} in one go`);
     return { ok: true, label: `Withdraw ${fmt(a)} ${S.value}`, run: () => move('withdraw') };
   }
   if (!many.value) {
@@ -384,7 +494,7 @@ const action = computed(() => {
     if (problems.value) return no(problems.value === 1 ? 'One line needs a look' : `${problems.value} lines need a look`);
     if (!lines.value.every((l) => l.ready)) return no('Fill in every line');
   }
-  if (total.value + fee.value > view.balance) return no('Not enough in your private balance');
+  if (sendPlan.value.code === 'balance') return no('Not enough in your private balance');
   return { ok: true, label: many.value ? `Send ${fmt(total.value)} ${S.value} to ${rows.value.length} wallets` : `Send ${fmt(total.value)} ${S.value}`, run: () => move('send') };
 });
 async function go() {
@@ -419,7 +529,7 @@ async function move(kind) {
     if (keys !== k) return;
     proving.value = null;
     const text = sc.toBase64url(c.encodeOrder(c.withProof(built.order, proof)));
-    held.value = { text, kind, pay: pay.map((x) => ({ to: x.address ?? c.addressText(x, sc.CHAIN), v: x.v })), out: outV, to, fee: p.fee, ms, deadline: built.order.deadline, again: false };
+    held.value = { text, kind, pay: pay.map((x) => ({ to: x.address ?? c.addressText(x, sc.CHAIN), v: x.v })), out: outV, to, fee: p.fee, ms, deadline: built.order.deadline, spend: p.spend.map((x) => x.pos), tries: 0, again: false };
   } catch (e) {
     proving.value = null;
     if (keys === k) msg.value = e.code === 'pieces' && kind !== 'combine' ? `${e.message} One transfer to yourself puts up to four pieces together, for ${fmt(PRICE.L)} ${S.value}.` : walletError(e);
@@ -434,7 +544,7 @@ async function deliver() {
   const t0 = performance.now(), said = busy.value;
   // while many orders wait, the service asks for a small calculation first: for the same order, with the same proof
   const onWork = (x) => { if (held.value === h) busy.value = `Many transfers wait: a small calculation… ${Math.round(x * 100)}%`; };
-  const hand = async () => { const a = await sc.sendOrder(svc, h.text, { bits: info.value?.limits?.orderWorkBits ?? 0, kept: h, onWork }); if (held.value === h) busy.value = said; return a; };
+  const hand = async () => { h.tries++; const a = await sc.sendOrder(svc, h.text, { bits: info.value?.limits?.orderWorkBits ?? 0, kept: h, onWork }); if (held.value === h) busy.value = said; return a; };
   try {
     let a = await hand();
     for (let i = 0; a.state !== 'final' && i < 10; i++) { await new Promise((r) => setTimeout(r, 1500)); a = await hand(); }
@@ -443,6 +553,7 @@ async function deliver() {
     if (a.state === 'final') {
       held.value = null;
       clearForm();
+      if (h.kind === 'withdraw') readOutRoom();
       done.value = { ...h, seconds: (performance.now() - t0) / 1000 };
       await refresh().catch(() => {});
     } else msg.value = 'One validator has it, the second has not signed yet. Ask again sends the same order: its coins can be spent only once.';
@@ -450,6 +561,20 @@ async function deliver() {
     if (held.value !== h) return;
     h.again = true;
     if (e.code === 'busy' || e.code === 'offline' || e.code === 'unknown' || e.code === 'waiting') { msg.value = `${e.message} Ask again sends the same order: its coins can be spent only once.`; return; }
+    // an answer that says nothing about an earlier try of the same order (review M1): the feed shows whether its coins are spent
+    if (!sc.settled(e.code, h.tries)) {
+      const seen = await refresh().then((x) => x ?? null, () => null);
+      if (held.value !== h) return;
+      const over = h.deadline + 120, spent = !!seen && h.spend.some((pos) => !notes.unspent.some((x) => x.pos === pos));
+      // "Nothing was sent" needs a signed state from after the deadline in which the coins are still there. On a quiet day there is none for a long
+      // time: then the service has to say that no step of its ledger is waiting for a signature.
+      const quiet = async () => { const i = await svc.get('/info').catch(() => null); return !!i && i.final === i.steps && i.final === seen.seq; };
+      if (spent) { held.value = null; clearForm(); await nextTick(); msg.value = 'The coins of this order are spent now: the history shows it.'; } // a changed form clears the message first
+      else if (seen && seen.at > over) { held.value = null; msg.value = 'The time of this order is over and its coins are still in your balance. Nothing was sent.'; }
+      else if (seen && now() > over && await quiet() && held.value === h) { held.value = null; msg.value = 'The time of this order is over, its coins are still in your balance, and the service says that it was not carried out.'; }
+      else if (held.value === h) msg.value = `${e.message} Whether the first try has arrived is not known yet. Ask again later: after ${clock(over)} this order cannot be carried out any more.`;
+      return;
+    }
     held.value = null; // refused: nothing of it was carried out
     msg.value = e.code === 'root' || e.code === 'spent' ? `${e.message} Nothing was sent.` : `${e.message}${/Nothing was sent/.test(e.message) ? '' : ' Nothing was sent.'}`;
     await refresh().catch(() => {});
@@ -466,12 +591,20 @@ async function add() {
   busy.value = 'Check your wallet…';
   try {
     from = await sameAccount();
+    // what is added goes to the newest keys of the address: they must be the ones that are open here (another device may have registered new ones)
+    busy.value = 'Reading the latest transfers…';
+    await refresh();
+    busy.value = 'Check your wallet…';
+    if (gone() || !keys) throw new Error('Your wallet uses another account now. Open its balance first.');
+    if (dir.find(from)?.pk !== keys.pk) throw new Error('Newer keys were registered for this address. Close your balance and open it again before you add coins. Nothing was sent.');
+    if (info.value.pause || ended.value) throw new Error('The vault does not take deposits at the moment. Nothing was sent.');
     const hash = await sendTransaction({ to: c.VAULT, value });
+    if (gone()) throw new Error('Your wallet uses another account now. If it sent the coins, they belong to the private balance of the account that sent them.');
     addAmount.value = '';
     adding.value = { from, hash, amount: value, block: 0, had: view.balance };
     busy.value = 'Waiting for the block…';
     const rc = await waitForReceipt(hash, { isStopped: gone });
-    if (gone()) return;
+    if (gone() || adding.value?.hash !== hash) return; // another account, or the balance was closed meanwhile: the coins come all the same
     if (!rc) { adding.value = null; throw new Error('The transaction is not in a block yet. It comes to your private balance once it is, also when this page is closed.'); }
     if (rc.status !== '0x1') { adding.value = null; throw new Error('The transaction failed. Only its gas fee was paid.'); }
     adding.value = { ...adding.value, block: Number(rc.blockNumber) };
@@ -518,7 +651,7 @@ async function beat() {
   if (adding.value) head.value = Number(await rpcCall('eth_blockNumber', []).catch(() => head.value));
   if (beats % 10 === 0 && !busy.value) await load();
   const moving = !!adding.value || view.history.some((x) => x.kind === 'withdrawal' && !x.paid);
-  if (me.value && !busy.value && !held.value && !proving.value && (moving || beats % (expecting.value ? 4 : 8) === 0)) await refresh().catch(() => {});
+  if (me.value && !busy.value && !held.value && !proving.value && !inLineNow && (moving || beats % (expecting.value ? 4 : 8) === 0)) await refresh().catch(() => {});
   const a = adding.value;
   if (a && a.block && me.value && view.history.some((x) => x.kind === 'added' && lower(x.tx) === lower(a.hash))) {
     adding.value = null;
@@ -526,11 +659,16 @@ async function beat() {
     refreshWallet();
   }
 }
+// An order on its way, or a proof that is being made, is lost with the page: the browser asks first.
+const unfinished = () => !!held.value || !!proving.value;
+const asks = (e) => { if (unfinished()) { e.preventDefault(); e.returnValue = ''; } };
+onBeforeRouteLeave(() => !unfinished() || window.confirm('A private transfer is not confirmed yet. Leave the page all the same? Whether it was carried out is seen in your history the next time you open it.'));
 onMounted(async () => {
+  window.addEventListener('beforeunload', asks);
   await Promise.all([load(), restoreAccount().catch(() => {})]);
   timer = setInterval(() => beat().catch(() => {}), 1000);
 });
-onBeforeUnmount(() => { clearInterval(timer); close(); });
+onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearInterval(timer); close(); });
 </script>
 
 <template>
@@ -542,9 +680,10 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
       <Loading v-else-if="!info" />
       <section v-else-if="!on" class="card pg-na" data-test="sh-closed">
         <div>
-          <template v-if="!isTestnet()">
-            <h3>On the testnet only</h3>
-            <p>Private transfers are being tried with test coins. They come to Mainnet only after an independent audit and an outside contribution to the trusted setup.</p>
+          <template v-if="main">
+            <h3>Not open at the moment</h3>
+            <p>Private transfers are an optional trial next to the chain. They are always open with test coins on the testnet.</p>
+            <p data-test="sh-closed-holders">{{ sc.trial.closed }}</p>
           </template>
           <template v-else-if="SWITCH_DATE">
             <h3 data-test="sh-starts">{{ late() ? 'Not open yet' : `Starts on ${SWITCH_DATE}` }}</h3>
@@ -560,22 +699,32 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
       </section>
 
       <template v-else>
-        <p class="notice warn" data-test="sh-notice"><b>Testnet, test coins without value.</b> {{ sc.TEXTS.privacy }} {{ sc.TEXTS.audit }}</p>
+        <p v-if="!main" class="notice warn" data-test="sh-notice"><b>Testnet, test coins without value.</b> {{ sc.TEXTS.privacy }} {{ sc.TEXTS.audit }}</p>
+        <p v-else class="notice warn" data-test="sh-notice"><b>{{ sc.trial.title }}</b> <template v-if="limits">{{ sc.trial.text({ most: fmt(limits.most), end: endText, out: outText }) }}{{ ' ' }}</template>{{ sc.TEXTS.privacy }} {{ sc.TEXTS.audit }}</p>
+        <p v-if="refused" class="notice err" data-test="sh-region"><b>{{ refusal.title }}</b> {{ refusal.text }}</p>
         <p v-if="info.state === 'stopped'" class="notice err" data-test="sh-stopped"><b>Stopped.</b> The validators have seen something that does not fit, and nothing moves until an operator has looked at it. Your balance can be read. Do not add coins.</p>
         <p v-else-if="info.state === 'paused'" class="notice err" data-test="sh-paused"><b>Paused.</b> Balances are kept and can be read. Sending and withdrawing go on when the validators have finished their check.</p>
         <p v-else-if="info.state === 'waiting'" class="notice warn" data-test="sh-waiting"><b>Waiting for a second validator.</b> Two have to sign everything, and at the moment that does not work. Sending and withdrawing go on as soon as it does.</p>
         <p v-if="info.limited && info.state === 'open'" class="notice warn" data-test="sh-limited"><b>Withdrawals are slower at the moment.</b> One of the three validators is away. Until it is back, less leaves the vault each day for everybody together, and a large withdrawal is paid in parts. Private transfers are not touched by it.</p>
-        <p v-if="info.pause" class="notice warn" data-test="sh-vault-paused"><b>The vault is paused on the chain.</b> Nothing can leave it until about {{ clock(info.pause.until) }}. Withdrawals wait and are paid after that.</p>
+        <p v-if="info.waits && info.state === 'open'" class="notice warn" data-test="sh-waits"><b>Withdrawals wait at the moment.</b> All three validators have to sign what leaves the vault, and one of them is away. They are paid when it is back. Private transfers are not touched by it.</p>
+        <p v-if="info.pause" class="notice warn" data-test="sh-vault-paused"><b>The vault is paused on the chain.</b> Nothing can leave it or be added until about {{ clock(info.pause.until) }}. Withdrawals wait and are paid after that.</p>
         <div class="pg-deal sh-open">
           <div class="pg-col">
             <section class="card sh-bal" aria-label="Private balance">
-              <div class="card-h"><h2>Private balance</h2><button v-if="me" type="button" class="sh-link" data-test="sh-lock" @click="close">Close</button><span v-else class="tag-r">Closed</span></div>
+              <div class="card-h"><h2>Private balance</h2><button v-if="me" type="button" class="sh-link" data-test="sh-lock" @click="closeNow">Close</button><span v-else class="tag-r">Closed</span></div>
               <div class="sh-balb">
                 <template v-if="me">
                   <b class="sh-num" data-test="sh-balance">{{ fmt(view.balance) }} <i>{{ S }}</i></b>
                   <p class="sh-sub">Of <span class="mono">{{ who(me.owner) }}</span>, in {{ view.notes === 1 ? 'one piece' : `${view.notes} pieces` }}, found with keys that only your wallet can make.</p>
                   <p v-if="expecting" class="sh-sub" role="status" data-test="sh-expecting">If this address had a balance in version 1, it arrives here by itself, usually within a minute.</p>
-                  <p class="sh-sub sh-addr">Your private address <button type="button" class="sh-link mono" title="Copy" data-test="sh-address" @click="copy(me.address)">{{ short(me.address, 12, 8) }}</button></p>
+                  <template v-if="me.old">
+                    <p class="sh-sub" data-test="sh-old">These are the keys of registration {{ me.number }} of {{ me.listed }}. <template v-if="me.lost">This wallet does not make the newest keys of {{ who(me.owner) }}: withdraw the coins, or send them to another wallet.</template><template v-else>Send the coins to your own address, {{ who(me.owner) }}, to bring them to your newest keys, or withdraw them.</template></p>
+                    <p v-if="!me.lost" class="sh-sub sh-addr"><button type="button" class="sh-link" :disabled="!!busy || !!held || !!proving" data-test="sh-newest" @click="open()">Open the newest keys</button></p>
+                  </template>
+                  <template v-else>
+                    <p class="sh-sub sh-addr">Your private address <button type="button" class="sh-link mono" title="Copy" data-test="sh-address" @click="copy(me.address)">{{ short(me.address, 12, 8) }}</button></p>
+                    <p v-if="me.number > 1" class="sh-sub sh-addr" data-test="sh-earlier">This address was registered {{ me.number }} times. Coins of before: <button v-for="n in earlier(me.number)" :key="n" type="button" class="sh-link" :disabled="!!busy || !!held || !!proving" :data-test="`sh-earlier-${n}`" @click="open(false, n)">open keys {{ n }}</button></p>
+                  </template>
                 </template>
                 <template v-else>
                   <b class="sh-num sh-hidden" aria-label="Hidden until you open it"><span aria-hidden="true">0,000.00 {{ S }}</span></b>
@@ -599,7 +748,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                     </details>
                     <small>
                       <a v-if="e.kind === 'added'" :href="explorerHref(`/tx/${e.tx}`)" target="_blank" rel="noopener">transaction</a>
-                      <span v-else-if="e.kind === 'withdrawal'">{{ e.paid ? 'paid out by the vault' : 'on its way out' }}</span>
+                      <span v-else-if="e.kind === 'withdrawal'">{{ e.paid ? 'paid out by the vault' : e.paid === null ? 'asked for; whether it is paid cannot be read now' : 'on its way out' }}</span>
                       <span v-else-if="['received', 'waiting', 'claim'].includes(e.kind)">no transaction</span>
                       <span v-if="e.by">moved here by {{ who(e.by) }}</span>
                       <span v-if="e.fee">price {{ fmt(e.fee) }}</span>
@@ -621,14 +770,14 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                   <tr><th scope="row">Withdraw</th><td>The receiving address, the amount, the time</td><td>The same</td></tr>
                 </tbody>
               </table>
-              <p class="pg-cap">Adding and withdrawing are visible on the chain with their amounts. The same amount going in and out soon after can be connected by anybody: use other amounts, another address and some time in between. That an address has a private address is public.</p>
+              <p class="pg-cap">Adding and withdrawing are visible on the chain with their amounts. The same amount going in and out soon after can be connected by anybody: use other amounts, another address and some time in between. That an address has a private address is public. The server that takes your order sees your internet address and the time, as with every web page.</p>
             </section>
 
             <section class="card" data-test="sh-disclosure">
               <div class="card-h"><h2>The disclosure key</h2><span class="tag-r mono">{{ s.key.tag }}</span></div>
               <dl class="sh-rules">
                 <div><dt>What it is</dt><dd>Every transfer carries a record of who paid whom and how much, sealed to one public key. The proof shows that the record is right. An offline disclosure key can open a single transfer when the law requires it.</dd></div>
-                <div><dt>Who holds it</dt><dd data-test="sh-holders">{{ sc.TEXTS.holders }}</dd></div>
+                <div><dt>Who holds it</dt><dd data-test="sh-holders">{{ main ? sc.trial.holders : sc.TEXTS.holders }}</dd></div>
                 <div><dt>This key</dt><dd>Key number {{ s.key.n }}, tag <span class="mono">{{ s.key.tag }}</span>. Your device checks that each transfer you make is sealed to this key and to no other.</dd></div>
               </dl>
             </section>
@@ -651,7 +800,8 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
               <dl class="sh-rules">
                 <div><dt>Review</dt><dd>{{ sc.TEXTS.audit }} An internal review of the circuits and the code was made; it is no replacement for an outside one.</dd></div>
                 <div><dt>Setup</dt><dd><span data-test="sh-setup">{{ sc.TEXTS.setup }}</span> {{ sc.TEXTS.setupHow }} <a :href="sc.SETUP_TRANSCRIPT" target="_blank" rel="noopener" data-test="sh-transcript">Transcript of the setup</a></dd></div>
-                <div><dt>Validators</dt><dd>Every transfer needs two of the three validators, and each checks every proof itself. All three are run by OysBio on the testnet. They cannot spend your coins or see them, but together they could stop the service or refuse a transfer.</dd></div>
+                <div><dt>Validators</dt><dd>Every transfer needs two of the three validators, and each checks every proof itself. All three are run by OysBio{{ main ? '' : ' on the testnet' }}. They cannot see your transfers or spend your private coins with a key of yours, but together they could stop the service or refuse a transfer{{ main ? ', and all three together control the vault' : '' }}.</dd></div>
+                <div v-if="main"><dt>The vault</dt><dd data-test="sh-vault">{{ sc.trial.vault }} <a :href="explorerHref(`/address/${c.VAULT}`)" target="_blank" rel="noopener">The vault in the explorer</a></dd></div>
                 <div><dt>Your key</dt><dd>{{ sc.TEXTS.key }} The page does not keep it: it is gone when you leave the page.</dd></div>
               </dl>
             </section>
@@ -660,10 +810,10 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
               <div class="card-h"><h2>The rules</h2></div>
               <dl class="sh-rules">
                 <div><dt>Optional</dt><dd data-test="sh-optional">{{ sc.TEXTS.optional }}</dd></div>
-                <div><dt>Send</dt><dd>Any amount above 0 to a wallet that has opened this page once, or to a private address (oyst1…). One wallet costs {{ fmt(PRICE.S) }} {{ S }}, up to {{ sc.MOST }} wallets in one go {{ fmt(PRICE.L) }} {{ S }}; all of them are paid or none. It cannot be undone. 100,000 private transfers a day for everybody together; a send to many wallets counts as 31. When many transfers wait, your device does a small calculation first.</dd></div>
+                <div><dt>Send</dt><dd>Any amount above 0 to a wallet that has opened this page once, or to a private address ({{ prefix }}1…). One wallet costs {{ fmt(PRICE.S) }} {{ S }}, or {{ fmt(PRICE.L) }} {{ S }} when the amount needs three or four pieces of your balance; up to {{ sc.MOST }} wallets in one go {{ fmt(PRICE.L) }} {{ S }}; all of them are paid or none. It cannot be undone. 100,000 private transfers a day for everybody together; a send to many wallets counts as 31, and the last 20,000 are kept for withdrawals of at most two pieces. When many transfers wait, your device does a small calculation first.</dd></div>
                 <div><dt>Receive</dt><dd>Open this page once with your wallet. Somebody who has never opened it cannot be paid privately.</dd></div>
-                <div><dt>Add</dt><dd>From {{ v1.formatAmount(MIN_ADD) }} {{ S }}, from a wallet whose private address is registered. Counted after {{ info.confirmations }} blocks, about a minute.</dd></div>
-                <div><dt>Withdraw</dt><dd>From {{ fmt(c.LIMITS.minWithdraw) }} {{ S }}, for the price of a transfer, to an address that is not a contract. Paid by the vault in about a minute, or in parts when the limit of the chain for 24 hours is used up. Coins that wait under an address without a private address can go back to it from {{ v1.formatAmount(waitMin) }} {{ S }}, for a fee of {{ v1.formatAmount(WAIT_FEE) }} {{ S }}, at most {{ perSigner }} times at once.</dd></div>
+                <div><dt>Add</dt><dd>From {{ v1.formatAmount(MIN_ADD) }} {{ S }}, from a wallet whose private address is registered. Counted after {{ info.confirmations }} blocks, about a minute.<template v-if="limits"> The vault takes deposits until {{ endText }} and as long as it holds less than {{ fmt(limits.most) }} {{ S }}<template v-if="limits.held !== null">; now it holds {{ fmt(limits.held) }} {{ S }}</template>.</template></dd></div>
+                <div><dt>Withdraw</dt><dd>From {{ fmt(c.LIMITS.minWithdraw) }} {{ S }}, for the price of a transfer, to an address that is not a contract. Paid by the vault in about a minute, or in parts when the limit {{ main ? 'of the vault' : 'of the chain' }} for 24 hours is used up.<template v-if="limits"> Withdraw by {{ outText }}: emptying a full vault takes about 15 days, and the trial is closed at the end of that month.</template> Coins that wait under an address without a private address can go back to it from {{ v1.formatAmount(waitMin) }} {{ S }}, for a fee of {{ v1.formatAmount(WAIT_FEE) }} {{ S }}, at most {{ perSigner }} times at once.</dd></div>
                 <div v-if="fromV1"><dt>Version 1</dt><dd>A balance of version 1 becomes a private piece of its address when that address opens this page. Nobody but the validators sees its amount, or that there was one. Or it goes back to the same address on the chain, in public: see Withdraw. Nobody else can take it.</dd></div>
               </dl>
             </section>
@@ -671,18 +821,18 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 
           <section class="card iv pg-act sh-ticket" data-test="sh-form" aria-label="Move coins">
             <div class="sh-tabs" role="tablist" aria-label="What to do">
-              <button v-for="[k, label] in TABS" :key="k" type="button" role="tab" :aria-selected="tab === k" :class="{ on: tab === k }" :disabled="!!busy || !!held || !!proving" :data-test="`sh-tab-${k}`" @click="setTab(k)">{{ label }}</button>
+              <button v-for="[k, label] in tabs" :key="k" type="button" role="tab" :aria-selected="tab === k" :class="{ on: tab === k }" :disabled="!!busy || !!held || !!proving" :data-test="`sh-tab-${k}`" @click="setTab(k)">{{ label }}</button>
             </div>
             <form class="sh-form" novalidate @submit.prevent="go">
               <template v-if="tab === 'send' && !many">
                 <label class="sh-to">
                   <span>To</span>
-                  <input v-model="rows[0].to" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x… or oyst1…" maxlength="140" :disabled="!!busy || !!held" data-test="sh-to">
+                  <input v-model="rows[0].to" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" :placeholder="`0x… or ${prefix}1…`" maxlength="140" :disabled="!!busy || !!held" data-test="sh-to">
                   <small v-if="lines[0].bad && rows[0].to" class="bad" data-test="sh-to-bad">{{ lines[0].bad }}</small>
                   <small v-else>A wallet that has opened this page once, or its private address.</small>
                 </label>
                 <div class="sh-leg">
-                  <div class="sh-row"><span>Amount</span><span v-if="me" class="sh-max">up to <b class="mono">{{ fmt(view.balance > PRICE.S ? view.balance - PRICE.S : 0n) }}</b></span></div>
+                  <div class="sh-row"><span>Amount</span><span v-if="me" class="sh-max">up to <b class="mono">{{ fmt(upTo) }}</b>{{ inParts ? ' in one go' : '' }}</span></div>
                   <div class="sh-in"><input v-model="rows[0].amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${S}`" :disabled="!!busy || !!held" data-test="sh-amount"><b>{{ S }}</b></div>
                 </div>
               </template>
@@ -692,7 +842,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                 <ol class="sh-lines" data-test="sh-lines">
                   <li v-for="(r, i) in rows" :key="i" :class="{ bad: lines[i].bad }">
                     <i>{{ i + 1 }}</i>
-                    <input v-model="r.to" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" placeholder="0x… or oyst1…" maxlength="140" :aria-label="`Address ${i + 1}`" :disabled="!!busy || !!held" :data-test="`sh-line-to-${i}`">
+                    <input v-model="r.to" type="text" autocomplete="off" spellcheck="false" autocapitalize="off" :placeholder="`0x… or ${prefix}1…`" maxlength="140" :aria-label="`Address ${i + 1}`" :disabled="!!busy || !!held" :data-test="`sh-line-to-${i}`">
                     <input v-model="r.amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount ${i + 1}`" :disabled="!!busy || !!held" :data-test="`sh-line-amount-${i}`">
                     <button type="button" :aria-label="`Remove line ${i + 1}`" :disabled="!!busy || !!held" @click="dropRow(i)">×</button>
                     <small v-if="lines[i].bad" :data-test="`sh-line-bad-${i}`">{{ lines[i].bad }}</small>
@@ -705,21 +855,22 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                 <button type="button" class="sh-link" :disabled="!!busy || !!held" data-test="sh-paste" @click="paste.open = !paste.open">{{ paste.open ? 'Close the list' : 'Paste a list' }}</button>
               </div>
               <div v-if="tab === 'send' && paste.open" class="sh-paste">
-                <textarea v-model="paste.text" rows="5" spellcheck="false" aria-label="One wallet and amount on each line" :placeholder="'0x1111…1111, 1.5\noyst1…, 20'" data-test="sh-paste-text" />
-                <div><button type="button" class="btn sm" :disabled="!paste.text.trim()" data-test="sh-paste-use" @click="useList">Use this list</button></div>
+                <textarea v-model="paste.text" rows="5" spellcheck="false" aria-label="One wallet and amount on each line" :placeholder="`0x1111…1111, 1.5\n${prefix}1…, 20`" data-test="sh-paste-text" />
+                <div><button type="button" class="btn sm" :disabled="!paste.text.trim() || !!busy || !!held" data-test="sh-paste-use" @click="useList">Use this list</button></div>
                 <small v-if="paste.problem" class="bad" role="alert">{{ paste.problem }}</small>
               </div>
               <dl v-if="tab === 'send' && me && total > 0n" class="sh-facts" data-test="sh-sum">
                 <div><dt>{{ many ? 'Together' : 'They receive' }}</dt><dd class="mono" data-test="sh-total">{{ fmt(total) }} {{ S }}</dd></div>
                 <div><dt>Price</dt><dd class="mono" data-test="sh-fee">{{ fmt(fee) }} {{ S }}</dd></div>
-                <div><dt>Left in your balance</dt><dd class="mono" data-test="sh-left">{{ total + fee <= view.balance ? `${fmt(view.balance - total - fee)} ${S}` : 'not enough' }}</dd></div>
+                <div><dt>Left in your balance</dt><dd class="mono" data-test="sh-left">{{ sendPlan.code !== 'balance' && total + fee <= view.balance ? `${fmt(view.balance - total - fee)} ${S}` : 'not enough' }}</dd></div>
               </dl>
 
               <div v-if="tab === 'add'" class="sh-leg">
                 <div class="sh-row"><span>From your wallet</span><span v-if="walletBal !== null && me" class="sh-max">up to <b class="mono">{{ v1.formatAmount(addMax) }}</b></span></div>
                 <div class="sh-in"><input v-model="addAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${S}`" :disabled="!!busy || !me" data-test="sh-add-amount"><b>{{ S }}</b></div>
               </div>
-              <small v-if="tab === 'add'" class="sh-hint" data-test="sh-add-first">From {{ v1.formatAmount(MIN_ADD) }} {{ S }}. <template v-if="!me && !loose">Open your private balance first: the page checks that your wallet can open it again later before any coin goes in.</template></small>
+              <small v-if="tab === 'add'" class="sh-hint" data-test="sh-add-first">From {{ v1.formatAmount(MIN_ADD) }} {{ S }}. <template v-if="!me && !loose">Open your private balance first: the page checks that your wallet can open it again later before any coin goes in.</template><template v-if="room !== null && !ended"> Room in the vault: {{ fmt(room) }} {{ S }}.</template></small>
+              <label v-if="tab === 'add' && main" class="sh-agree" data-test="sh-agree"><input v-model="agreed" type="checkbox" :disabled="!!busy"><span>I know that this is an optional trial that nobody independent has audited, that deposits end on {{ endText }}, that I have to withdraw by {{ outText }}, and that I add only what I can do without.</span></label>
               <div v-if="adding" class="sh-way" role="status" data-test="sh-adding">
                 <b>{{ fmt(adding.amount / v1.GWEI) }} {{ S }} on its way in</b>
                 <span>{{ adding.block ? `block ${addSteps} of ${info.confirmations}` : 'waiting for the block' }}</span>
@@ -736,13 +887,15 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                   <small v-else>An address of your own. An exchange may not notice coins that come from the vault.</small>
                 </label>
                 <div class="sh-leg">
-                  <div class="sh-row"><span>They receive</span><span v-if="me" class="sh-max">up to <b class="mono">{{ fmt(view.balance > PRICE.S ? view.balance - PRICE.S : 0n) }}</b></span></div>
+                  <div class="sh-row"><span>They receive</span><span v-if="me" class="sh-max">up to <b class="mono">{{ fmt(upTo) }}</b>{{ inParts ? ' in one go' : '' }}</span></div>
                   <div class="sh-in"><input v-model="out.amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${S}`" :disabled="!!busy || !!held" data-test="sh-out-amount"><b>{{ S }}</b></div>
                 </div>
                 <small v-if="outSame" class="sh-hint" data-test="sh-out-same">The same amount as one of your deposits: anybody can connect the two. Another amount, or a later time, connects less.</small>
+                <small v-if="me && inParts" class="sh-hint" data-test="sh-out-parts">Your balance is in {{ view.notes }} pieces, and one withdrawal can spend four. {{ refused ? 'The rest can follow in the next one.' : 'The rest can follow in the next one, or put the pieces together first.' }}</small>
+                <small v-if="main && outRoom !== null" class="sh-hint" data-test="sh-out-room">Up to {{ fmt(outRoom) }} {{ S }} can leave the vault at the moment, for everybody together. More is paid in parts over the next days.</small>
                 <dl v-if="me && gwei(out.amount)" class="sh-facts">
-                  <div><dt>Price</dt><dd class="mono">{{ fmt(PRICE.S) }} {{ S }}</dd></div>
-                  <div><dt>Leaves your balance</dt><dd class="mono" data-test="sh-out-total">{{ fmt(gwei(out.amount) + PRICE.S) }} {{ S }}</dd></div>
+                  <div><dt>Price</dt><dd class="mono" data-test="sh-out-fee">{{ fmt(outPlan.fee) }} {{ S }}</dd></div>
+                  <div><dt>Leaves your balance</dt><dd class="mono" data-test="sh-out-total">{{ fmt(gwei(out.amount) + outPlan.fee) }} {{ S }}</dd></div>
                 </dl>
               </template>
 
@@ -756,11 +909,21 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
               <small v-if="slow" class="sh-hint" role="status" data-test="sh-slow">Many wallets opened a private balance today, so this takes longer: up to some minutes on a phone. Keep this page open.</small>
               <p v-if="msg" class="sh-msg" role="alert" data-test="sh-msg">{{ msg }}</p>
               <div v-if="loose && !busy" class="sh-held" role="alert" data-test="sh-loose">
-                <b>This wallet cannot hold a private balance here</b>
-                <p>It signed the same text in two different ways, so the keys of this visit would not open what is paid to it later. Use a wallet with an ordinary key.</p>
-                <p><strong>Nothing was registered, and do not add coins with this wallet.</strong></p>
+                <template v-if="looseWhy === 'blocked'">
+                  <b>This address is on the public list of blocked addresses</b>
+                  <p>It cannot get a private address. What waits under it can only go back to it. <strong>Do not add coins with this wallet.</strong></p>
+                </template>
+                <template v-else-if="looseWhy === 'region'">
+                  <b>{{ refusal.label }}</b>
+                  <p>This address has no private balance, and none can be opened from here. <strong>Nothing was signed or registered. Do not send coins to the vault.</strong></p>
+                </template>
+                <template v-else>
+                  <b>This wallet cannot hold a private balance here</b>
+                  <p>It signed the same text in two different ways, so the keys of this visit would not open what is paid to it later. Use a wallet with an ordinary key.</p>
+                  <p><strong>Nothing was registered, and do not add coins with this wallet.</strong></p>
+                </template>
                 <p v-if="fromV1" data-test="sh-loose-v1">A balance of version 1 can still go back to this address, in public: see <button type="button" class="sh-link" @click="setTab('withdraw')">Withdraw</button>.</p>
-                <p v-if="waiting?.amount && !waitOut && !waiting.blocked" data-test="sh-wait-small">{{ fmt(waiting.amount) }} {{ S }} waits under this address. The smallest withdrawal of it is {{ v1.formatAmount(waitMin) }} {{ S }}, plus the fee.</p>
+                <p v-if="waiting?.amount && !waitOut" data-test="sh-wait-small">{{ fmt(waiting.amount) }} {{ S }} waits under this address. The smallest withdrawal of it is {{ v1.formatAmount(waitMin) }} {{ S }}, plus the fee.</p>
                 <template v-if="waitOut">
                   <p data-test="sh-wait-amount">{{ fmt(waiting.amount) }} {{ S }} waits under this address. It can go back to the same address on the chain, less a fee of {{ v1.formatAmount(WAIT_FEE) }} {{ S }}; the explorer shows the address and the amount.</p>
                   <div><button type="button" class="btn sm" :disabled="!!busy" data-test="sh-wait-out" @click="takeOut">Withdraw {{ v1.formatAmount(waitOut) }} {{ S }} to this address</button></div>
@@ -768,14 +931,20 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
               </div>
               <div v-if="otherKeys && !busy" class="sh-held" role="alert" data-test="sh-other-keys">
                 <b>Other keys are registered for this address</b>
-                <p>This wallet makes other keys than the ones in the list (number {{ otherKeys.number }}). Coins paid to the registered keys cannot be opened with it. New keys can be registered: what comes later goes to them.</p>
+                <p>This wallet makes other keys than the ones in the list (number {{ otherKeys.number }}). Coins paid to the registered keys cannot be opened with it.<template v-if="!refused"> New keys can be registered: what comes later goes to them. The coins of before are not lost by that: the wallet that made the registered keys can still open them here.</template></p>
+                <p v-if="otherKeys.number > 1" data-test="sh-other-earlier">Keys of an earlier registration: <button v-for="n in earlier(otherKeys.number)" :key="n" type="button" class="sh-link" :data-test="`sh-other-earlier-${n}`" @click="open(false, n)">open keys {{ n }}</button></p>
+              </div>
+              <div v-if="me && waiting?.blocked && waitOut && !busy" class="sh-held" data-test="sh-blocked">
+                <b>{{ fmt(waiting.amount) }} {{ S }} waits under this address</b>
+                <p>The address is on the public list of blocked addresses, so this did not become private. It can go back to the same address on the chain, less a fee of {{ v1.formatAmount(WAIT_FEE) }} {{ S }}.</p>
+                <div><button type="button" class="btn sm" data-test="sh-blocked-out" @click="takeOut">Withdraw {{ v1.formatAmount(waitOut) }} {{ S }} to this address</button></div>
               </div>
               <div v-if="done" class="sh-done" role="status" data-test="sh-done">
-                <template v-if="done.waited"><b>{{ v1.formatAmount(done.waited) }} {{ S }} will go back to {{ who(done.to) }}</b><p>{{ done.final ? 'Signed by two validators.' : 'One validator has it; the second signs in a moment.' }} It leaves the vault in about a minute.</p></template>
-                <template v-else-if="done.back && done.v"><b>{{ fmt(done.v) }} {{ S }} from version 1 goes back to {{ who(done.to) }}</b><p>This withdrawal is public: the explorer shows the address and the amount. {{ done.final ? 'Signed by two validators.' : 'One validator has it; the second signs in a moment.' }} It leaves the vault in about a minute.</p></template>
+                <template v-if="done.waited"><b>{{ v1.formatAmount(done.waited) }} {{ S }} will go back to {{ who(done.to) }}</b><p>{{ done.final ? 'Signed by two validators.' : 'One validator has it; the second signs in a moment.' }} {{ leaves(done.waited / v1.GWEI) }}</p></template>
+                <template v-else-if="done.back && done.v"><b>{{ fmt(done.v) }} {{ S }} from version 1 goes back to {{ who(done.to) }}</b><p>This withdrawal is public: the explorer shows the address and the amount. {{ done.final ? 'Signed by two validators.' : 'One validator has it; the second signs in a moment.' }} {{ leaves(done.v) }}</p></template>
                 <template v-else-if="done.back"><b>The balance of version 1 of {{ who(done.to) }} is taken</b><p>It is not on its way out any more: it was paid to this address, or it became a private piece of it. The explorer shows payments to the address.</p></template>
                 <template v-else-if="done.added"><b>{{ fmt(done.added / v1.GWEI) }} {{ S }} added</b><p>It is a private piece of your balance now.</p></template>
-                <template v-else-if="done.kind === 'withdraw'"><b>{{ fmt(done.out) }} {{ S }} will go to {{ who(done.to) }}</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device, signed by two validators in {{ done.seconds.toFixed(1) }} s. It leaves the vault in about a minute. This page can be closed.</p></template>
+                <template v-else-if="done.kind === 'withdraw'"><b>{{ fmt(done.out) }} {{ S }} will go to {{ who(done.to) }}</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device, signed by two validators in {{ done.seconds.toFixed(1) }} s. {{ leaves(done.out) }} This page can be closed.</p></template>
                 <template v-else-if="done.kind === 'combine'"><b>Pieces put together</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device.</p></template>
                 <template v-else><b>{{ fmt(done.pay.reduce((t, p) => t + p.v, 0n)) }} {{ S }} sent to {{ done.pay.length > 1 ? `${done.pay.length} wallets` : who(done.pay[0].to) }}</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device, signed by two validators in {{ done.seconds.toFixed(1) }} s. No transaction was made: the receiver finds it when they open this page.</p></template>
               </div>
@@ -899,6 +1068,8 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 .sh-way a { color: var(--t2); text-underline-offset: 3px; }
 @keyframes sh-run { 0% { opacity: .35; } 50% { opacity: 1; } 100% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .sh-way em.busy { animation: none; } }
+.sh-agree { display: grid; grid-template-columns: 20px 1fr; gap: 12px; align-items: start; padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.55; cursor: pointer; }
+.sh-agree input { width: 20px; height: 20px; margin: 1px 0 0; accent-color: currentColor; cursor: pointer; }
 .sh-held { padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.55; }
 .sh-held b { display: block; font-weight: 500; }
 .sh-held p { margin: 6px 0 0; }

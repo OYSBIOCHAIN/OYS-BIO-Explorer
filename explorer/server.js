@@ -1494,6 +1494,7 @@ function createNetwork(NETWORK, prefix) {
       nonce: num(tx.nonce),
       index: tx.transactionIndex != null ? num(tx.transactionIndex) : null,
       type: num(tx.type),
+      r: tx.r, s: tx.s, // the signature of the sender
       input: tx.input,
       decodedInput: tx.to ? decodeInputWithAbi(tx.to.toLowerCase(), tx.input) : null,
       toVerified: tx.to ? !!abiOf(tx.to.toLowerCase()) : false,

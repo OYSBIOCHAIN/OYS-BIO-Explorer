@@ -499,7 +499,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
         <div>
           <h3>{{ isTestnet() ? 'Not running here yet' : 'On the testnet only' }}</h3>
           <p v-if="isTestnet()">Come back later.</p>
-          <p v-else>Private transactions are being tried with test coins. They come to Mainnet only after an independent audit.</p>
+          <p v-else>This version works with test coins only.</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/private`">Open it on the testnet</a>
         </div>
       </section>

@@ -1,4 +1,4 @@
-// Private transactions version 2 (Testnet), on the side of the page: what the page takes from the service only after checking it against
+// Private transactions version 2, on the side of the page: what the page takes from the service only after checking it against
 // what two validators signed, the notes of a wallet read from the public feed, and the plan of an order. The format of everything is in
 // shielded-core.js; the service is shielded/service (DESIGN.md). Nothing here keeps anything outside the memory of the tab.
 //
@@ -8,10 +8,13 @@
 //   - the private address of a 0x address comes from the list, with the signature of its owner: a server cannot swap it;
 //   - the page asks for no note and no path: it reads the whole feed, so the service does not learn which notes are whose.
 import * as c from './shielded-core.js';
-import { NETWORKS, GWEI, formatAmount, keccak, signerOf } from './private-tx-core.js';
+import { NETWORKS, GWEI, formatAmount, keccak, signerOf, useNetwork } from './private-tx-core.js';
 
-export const CHAIN = 69798;
-export const NETWORK = NETWORKS[CHAIN]; // the three validators that sign, and how many must
+// The network of this page: the Testnet until useChain names another one, once, before anything is read or signed.
+export let CHAIN = 69798;
+export let NETWORK = NETWORKS[CHAIN]; // the three validators that sign, how many must, and the vault
+export function useChain(chainId) { NETWORK = useNetwork(chainId); CHAIN = chainId; return NETWORK; }
+export const offered = (chainId) => !!NETWORKS[chainId];
 export const ONE = 10n ** 18n; // wei of one OYS
 export const toWei = (gwei) => BigInt(gwei) * GWEI;
 export const toGwei = (wei) => (wei === null || wei % GWEI ? null : wei / GWEI);
@@ -22,11 +25,22 @@ const fault = (code, message, more = {}) => Object.assign(new Error(message), { 
 export const TEXTS = {
   privacy: 'Private from the public, the explorer and the validators. Not anonymous: an offline disclosure key can open a single transfer when the law requires it.',
   audit: 'Not independently audited.',
-  setup: 'The second phase of the trusted setup of the circuits was made by OysBio alone so far, so today you trust OysBio not to have kept its secret parts; an outside contribution is required before any Mainnet use.',
+  setup: 'The second phase of the trusted setup of the circuits was made by OysBio alone, without a contribution from outside, so you trust OysBio not to have kept its secret parts.',
   setupHow: 'It had three contributions, one on each validator server, and after them a public beacon: the hash of an Ethereum Mainnet block that was announced before the last contribution.',
   holders: 'Its secret is made of two halves. On the Testnet OysBio keeps both, apart from each other and never on a server. Opening one transfer needs both, and each opening is written into a log that can be shown to an auditor. No validator and no web server holds it.',
   optional: 'This is an optional service next to the chain. OYS itself stays a transparent coin, and every transaction on the chain is public. Nobody uses the service unless they open it.',
   key: 'Your wallet signs one fixed text that names app.oys.bio. Whoever has that signature can spend your private balance: sign it only on app.oys.bio.',
+};
+// The same on the Mainnet, where it is a trial with real coins. end: the last day for deposits, from the contract of the vault.
+export const trial = {
+  title: 'A trial with real coins, optional and limited.',
+  // out: nine days after the end of the deposits. A full vault needs about 15 days to empty (25% a day), and the trial is closed before 1 July 2027.
+  text: ({ most, end, out }) => `The vault holds at most ${most} OYS of everybody together. Deposits end on ${end}. Withdraw by ${out}: emptying a full vault takes about 15 days, and the trial is closed at the end of that month. Use small amounts.`,
+  holders: 'Its secret is made of two halves. OysBio keeps both, apart from each other and never on a server. Opening one transfer needs both, and each opening is written into a log that can be shown to an auditor. No validator and no web server holds it.',
+  vault: 'The coins lie in a public contract. They leave it only with the signatures of all three validators, within a limit for every 24 hours, and one validator alone can stop it for a while. Its rules, also which servers sign, can be changed only by the OysBio Treasury, 48 hours after everybody could see the change.',
+  closed: 'Did you hold a private balance here before? It is not lost: the ledger, its keys and the coins in the vault are kept. When it can be withdrawn is announced on oys.bio/announcements.',
+  region: 'Private transfers are not offered in your country, or your country cannot be told. Nothing can be added or sent from here. If you already hold a private balance, open it and withdraw.',
+  ended: 'The trial of private transfers on OysBio Chain is over. Nothing can be added or sent any more. If you hold a private balance, open it and withdraw.',
 };
 export const SETUP_TRANSCRIPT = 'https://docs.oys.bio/downloads/shielded-setup/transcript.json'; // published with the real keys
 
@@ -70,38 +84,49 @@ export function entryBytes(bytes) {
   return out;
 }
 const WRONG_FEED = 'The transfers that the service sent do not match what two validators signed. Nothing was read from them. Try again later.';
+// Two readings at the same time would mix what they add to the same object: the second one begins when the first one is done.
+const inTurn = (o, f) => { const p = (o.turn ?? Promise.resolve()).then(f); o.turn = p.catch(() => {}); return p; };
 export class Feed {
-  constructor(chainId = CHAIN) { Object.assign(this, { chainId, full: [], open: null, tree: null, rows: new Map() }); }
+  constructor(chainId = CHAIN) { Object.assign(this, { chainId, turn: null }); this.forget(); }
+  forget() { Object.assign(this, { full: [], open: null, tree: null, rows: new Map(), signed: null }); }
   // Reads what is new up to the signed statement s. get(n) -> the bytes of page n. onPage(done, all) tells how far it is.
-  async update(s, get, onPage = () => {}) {
-    const want = s.feed.pages;
+  update(s, get, onPage = () => {}) { return inTurn(this, () => this.read(s, get, onPage)); }
+  async read(s, get, onPage) {
+    const want = s.feed.pages, was = this.signed;
+    // The same entries as last time: nothing to fetch and nothing to work out again (the page asks every few seconds).
+    if (was && was.pages === want && was.chain === s.feed.chain && was.open === s.feed.open && was.root === s.tree.root && was.size === s.tree.size) return this;
     try {
-      if (this.full.length > want) throw new Error('fewer pages than before');
-      for (let n = this.full.length; n < want; n++) {
+      const full = this.full.slice();
+      if (full.length > want) throw new Error('fewer pages than before');
+      for (let n = full.length; n < want; n++) {
         const bytes = await get(n);
         const page = c.decodePage(bytes, { chainId: this.chainId, number: n });
         const leaves = c.pageLeaves(page);
-        this.full.push({ number: n, digest: c.pageDigest(bytes), root: hex32(c.pageRoot(leaves)), page, leaves });
+        full.push({ number: n, digest: c.pageDigest(bytes), root: hex32(c.pageRoot(leaves)), page, leaves });
         onPage(n + 1, want + 1);
       }
       let chain = ZERO;
-      for (const p of this.full) chain = feedChain(chain, p);
+      for (const p of full) chain = feedChain(chain, p);
       if (chain !== s.feed.chain) throw new Error('the chain of the full pages');
       const bytes = await get(want);
       const page = c.decodePage(bytes, { chainId: this.chainId, number: want });
-      let open = ZERO;
-      for (const b of entryBytes(bytes)) open = openChain(open, b);
+      // a step can become final between the signed state and this page: the entries that s does not hold yet are left for the next time
+      const list = [...entryBytes(bytes)];
+      let open = ZERO, held = 0, same = 0; // same: how many entries the tree holds from last time
+      while (open !== s.feed.open && held < list.length) { open = openChain(open, list[held++]); if (was && was.pages === want && open === was.open) same = held; }
       if (open !== s.feed.open) throw new Error('the open page');
-      const tree = new c.Tree();
-      for (const p of this.full) tree.push(BigInt(p.root));
-      for (const e of page.entries) tree.append(e.shape ? e.cm : [e.cm]);
+      page.entries = page.entries.slice(0, held);
+      // a hash of the tree takes the device about a millisecond, so only new entries are added to it
+      const tree = same ? this.tree : new c.Tree({ open: c.pageLeaves(page) });
+      if (same) for (const e of page.entries.slice(same)) tree.append(e.shape ? e.cm : [e.cm]);
+      else for (const p of full) tree.push(BigInt(p.root));
       if (hex32(tree.root()) !== s.tree.root || tree.size !== s.tree.size) throw new Error('the root of the tree');
-      Object.assign(this, { open: page, tree });
+      Object.assign(this, { full, open: page, tree, signed: { pages: want, chain, open, root: s.tree.root, size: s.tree.size } });
       onPage(want + 1, want + 1);
       return this;
     } catch (e) {
-      Object.assign(this, { full: [], open: null, tree: null, rows: new Map() }); // nothing of it is used again
-      if (e.code === 'offline' || e.status) throw e;
+      if (e.code === 'offline' || e.status) throw e; // no answer: what was read and checked before stays
+      this.forget(); // nothing of it is used again
       throw fault('feed', WRONG_FEED);
     }
   }
@@ -118,43 +143,58 @@ export class Feed {
 
 // ---- the list of private addresses: who registered which keys, each signed by the owner of the 0x address ----
 const WRONG_LIST = 'The list of private addresses that the service sent does not match what two validators signed. Try again later.';
+// A signature is checked when somebody looks for an address, not for the whole list: one check takes a device 10 ms and more, and anybody can add
+// registrations for nothing, so a long list would hold the page still at every reading (review of 16 December 2026, page finding 1). An entry
+// never changes, so one answer for it is enough.
 export class Directory {
-  constructor(chainId = CHAIN) { Object.assign(this, { chainId, full: [], count: 0, owners: new Map() }); }
-  async update(s, get) {
-    const { count } = s.registrations, whole = Math.floor(count / c.PAGE), R = c.REGISTRATION_BYTES;
+  constructor(chainId = CHAIN) { Object.assign(this, { chainId, turn: null, looked: new Map() }); this.forget(); }
+  forget() { Object.assign(this, { full: [], count: 0, signed: null, index: new Map(), newest: new Map() }); }
+  update(s, get) { return inTurn(this, () => this.read(s, get)); }
+  async read(s, get) {
+    const { count } = s.registrations, whole = Math.floor(count / c.PAGE), R = c.REGISTRATION_BYTES, was = this.signed;
+    if (was && was.count === count && was.chain === s.registrations.chain && was.open === s.registrations.open) return this;
     try {
-      if (this.full.length > whole) throw new Error('fewer pages than before');
-      for (let n = this.full.length; n < whole; n++) {
+      const full = this.full.slice();
+      if (full.length > whole) throw new Error('fewer pages than before');
+      for (let n = full.length; n < whole; n++) {
         const bytes = await get(n);
         if (bytes.length !== c.PAGE * R) throw new Error('a page of the list');
-        this.full.push({ number: n, digest: c.pageDigest(bytes), bytes });
+        full.push({ number: n, digest: c.pageDigest(bytes), bytes });
       }
       let chain = ZERO;
-      for (const p of this.full) chain = listChain(chain, p);
+      for (const p of full) chain = listChain(chain, p);
       if (chain !== s.registrations.chain) throw new Error('the chain of the list');
-      const rest = count % c.PAGE, bytes = rest ? await get(whole) : new Uint8Array(0);
-      if (bytes.length !== rest * R) throw new Error('the open page of the list');
+      const rest = count % c.PAGE, last = rest ? await get(whole) : new Uint8Array(0);
+      if (last.length < rest * R || last.length % R) throw new Error('the open page of the list');
+      const bytes = last.subarray(0, rest * R); // more than that: registrations that s does not hold yet
       let open = ZERO;
       for (let o = 0; o < bytes.length; o += R) open = openChain(open, bytes.subarray(o, o + R));
       if (open !== s.registrations.open) throw new Error('the open page of the list');
-      // the newest good entry of each address counts: a server could add none that its owner did not sign
-      const owners = new Map();
-      for (const b of [...this.full.map((p) => p.bytes), bytes]) {
-        for (let o = 0; o < b.length; o += R) {
-          let e;
-          try { e = c.decodeRegistration(b.subarray(o, o + R)); } catch { continue; }
-          if (!c.registrationProblem(e, this.chainId)) owners.set(e.owner, e);
-        }
-      }
-      Object.assign(this, { count, owners });
+      const add = (index, page) => { for (let o = 0; o < page.length; o += R) { const a = c.toHex(page.subarray(o, o + 20)), l = index.get(a), e = page.subarray(o, o + R); if (l) l.push(e); else index.set(a, [e]); } return index; };
+      for (const p of full.slice(this.full.length)) add(this.index, p.bytes);
+      Object.assign(this, { full, count, newest: add(new Map(), bytes), signed: { count, chain, open } });
       return this;
     } catch (e) {
-      Object.assign(this, { full: [], count: 0, owners: new Map() });
       if (e.code === 'offline' || e.status) throw e;
+      this.forget();
       throw fault('list', WRONG_LIST);
     }
   }
-  find(address) { return this.owners.get(String(address ?? '').toLowerCase()) ?? null; }
+  // the newest good entry of the address: a server could add none that its owner did not sign
+  find(address) {
+    const a = String(address ?? '').toLowerCase();
+    for (const list of [this.newest.get(a), this.index.get(a)]) for (let i = (list?.length ?? 0) - 1; i >= 0; i--) { const e = this.good(list[i]); if (e) return e; }
+    return null;
+  }
+  good(bytes) {
+    const id = c.toHex(bytes);
+    if (!this.looked.has(id)) {
+      let e = null;
+      try { e = c.decodeRegistration(bytes); if (c.registrationProblem(e, this.chainId)) e = null; } catch { e = null; }
+      this.looked.set(id, e);
+    }
+    return this.looked.get(id);
+  }
 }
 
 // ---- the keys of a wallet, from one signature of the fixed text (shielded-core.js keyText), asked for twice the first time ----
@@ -217,6 +257,11 @@ export async function sendOrder(svc, order, { bits = 0, kept = {}, onWork = () =
   }
 }
 
+// Refusals that settle an order for good: the service has looked at it and it is not in the ledger. Every other answer to an order that was sent
+// before (a country, a pause, a web server) says nothing about the first try.
+const SETTLED = new Set(['form', 'order', 'fee', 'proof', 'twice', 'spent', 'root', 'key', 'expired', 'contract', 'blocked', 'day', 'full']);
+export const settled = (code, tries) => tries < 2 || SETTLED.has(code);
+
 // ---- a balance of version 1, for a wallet without a private address: back to the same address on the chain, all of it, in public ----
 // (With a private address nothing has to be asked: the servers turn the balance into a private note after the registration.)
 // How much it is nobody is told before: the answer says only that the claim is in, and the withdrawal it became stands in the public list.
@@ -233,15 +278,24 @@ export function claimedBack(list, owner, not = []) {
 
 // ---- the notes of a wallet: everything in the feed is read, full pages once ----
 export class Wallet {
-  constructor(keys) { Object.assign(this, { keys, done: [], known: new Map(), notes: [], unspent: [], sent: [], balance: 0n, claimed: false }); }
-  async scan(feed, onPage = () => {}) {
-    for (let n = this.done.length; n < feed.full.length; n++) {
-      const page = feed.full[n].page;
+  constructor(keys) { Object.assign(this, { keys, turn: null, seen: null, done: [], known: new Map(), notes: [], unspent: [], sent: [], balance: 0n, claimed: false }); }
+  scan(feed, onPage = () => {}) { return inTurn(this, () => this.look(feed, onPage)); }
+  async look(feed, onPage) {
+    const pages = feed.full, open = feed.open; // as they are now: the feed may go on while the secrets are worked out
+    if (open === this.seen?.open && pages.length === this.done.length) return this;
+    if (pages.length < this.done.length) Object.assign(this, { done: [], known: new Map(), seen: null }); // another feed: from the beginning
+    for (let n = this.done.length; n < pages.length; n++) {
+      const page = pages[n].page;
       this.done.push(this.read(page, this.known, await c.sharedSecrets(this.keys.x, c.pagePoints(page))));
-      onPage(n + 1, feed.full.length + 1);
+      onPage(n + 1, pages.length + 1);
     }
-    const known = new Map(this.known), open = feed.open; // the open page is read again each time: it grows
-    const last = this.read(open, known, await c.sharedSecrets(this.keys.x, c.pagePoints(open)));
+    // the open page grows: what it held last time is not worked out again
+    const known = new Map(this.known), points = c.pagePoints(open), old = this.seen?.open.number === open.number ? this.seen : { points: [], shared: [] };
+    let same = 0;
+    while (same < old.points.length && same < points.length && old.points[same].every((x, i) => x === points[same][i])) same++;
+    const shared = [...old.shared.slice(0, same), ...(await c.sharedSecrets(this.keys.x, points.slice(same)))];
+    const last = this.read(open, known, shared);
+    this.seen = { open, points, shared };
     const all = [...this.done, last];
     const used = new Set(all.flatMap((r) => r.spent.map((n) => n.nf)));
     this.notes = all.flatMap((r) => r.notes);
@@ -259,8 +313,8 @@ export class Wallet {
 }
 
 // What the history shows, newest first. directory: to name a sender only when he registered the key that wrote the note.
-// open: the withdrawals on their way ({ to, amount (gwei), at }), to tell which are paid.
-export function historyOf(wallet, directory, { chainId = CHAIN, open = [] } = {}) {
+// open: the withdrawals on their way ({ to, amount (gwei), at }), to tell which are paid. until: the list says nothing about younger ones (paid: null).
+export function historyOf(wallet, directory, { chainId = CHAIN, open = [], until = Infinity } = {}) {
   const out = [];
   for (const n of wallet.notes) {
     if (n.change) continue;
@@ -272,7 +326,7 @@ export function historyOf(wallet, directory, { chainId = CHAIN, open = [] } = {}
   for (const s of wallet.sent) {
     const fee = c.LIMITS.price[s.shape], lines = (s.lines ?? []).map((l) => ({ to: l.address ?? c.addressText({ pk: l.pk, E: l.E }, chainId), v: l.v, memo: l.memo }));
     const base = { time: s.time, pos: s.first, fee, lines };
-    if (s.out > 0n) out.push({ ...base, kind: 'withdrawal', to: s.to, v: s.out, paid: !open.some((w) => w.to === s.to && BigInt(w.amount) === s.out && w.at === s.time) });
+    if (s.out > 0n) out.push({ ...base, kind: 'withdrawal', to: s.to, v: s.out, paid: open.some((w) => w.to === s.to && BigInt(w.amount) === s.out && w.at === s.time) ? false : s.time <= until ? true : null });
     else if (lines.length) out.push({ ...base, kind: 'sent', v: lines.reduce((t, l) => t + l.v, 0n) });
     else out.push({ ...base, kind: 'combined', v: 0n });
   }
@@ -293,6 +347,13 @@ export function plan(unspent, { pay = [], out = 0n } = {}) {
   if (have < total + c.LIMITS.price[shapes[0]]) throw fault('balance', 'Not enough in your private balance, with the price of the transfer.');
   throw fault('pieces', 'Your private balance is in more pieces than one transfer can spend. Combine them first.');
 }
+// The most that one order to one receiver can move out of these notes: the two largest for the price of S, or the four largest for that of L.
+export function mostAtOnce(unspent) {
+  const down = unspent.map((n) => n.v).sort((a, b) => (a < b ? 1 : a > b ? -1 : 0));
+  const of = (shape) => down.slice(0, c.SHAPES[shape].nIn).reduce((t, v) => t + v, 0n) - c.LIMITS.price[shape];
+  const [S, L] = [of('S'), of('L')], most = S > L ? S : L;
+  return most > 0n ? most : 0n;
+}
 // Up to four small notes into one, for the price of an order L (two into one for the price of S when there are only two or three).
 export function planCombine(unspent) {
   const shape = unspent.length >= 4 ? 'L' : 'S', fee = c.LIMITS.price[shape];
@@ -301,16 +362,18 @@ export function planCombine(unspent) {
   return { shape, spend, fee, total: 0n };
 }
 
-// A recipient as typed: a 0x address (found in the list) or a private address (oyst1…). Returns { pk, E, address } or throws a text.
+// A recipient as typed: a 0x address (found in the list) or a private address (oyst1…, on the Mainnet oys1…). Returns { pk, E, address } or throws a text.
 export function recipient(text, directory, { self, chainId = CHAIN } = {}) {
   const t = String(text ?? '').trim();
   if (!t) throw fault('to', 'Enter an address.');
-  if (/^oyst1/i.test(t)) {
+  const mine = `${c.NETWORKS[chainId].prefix}1`;
+  if (/^oyst?1/i.test(t)) {
+    if (!t.toLowerCase().startsWith(mine)) throw fault('to', `That private address belongs to another network. Here they start with ${mine}.`);
     const a = c.readAddress(t, chainId);
     if (self && a.pk === self.pk) throw fault('to', 'That is your own private address.');
     return { pk: a.pk, E: a.E, address: null };
   }
-  if (!/^0x[0-9a-fA-F]{40}$/.test(t)) throw fault('to', 'An address is 0x followed by 40 characters, or a private address that starts with oyst1.');
+  if (!/^0x[0-9a-fA-F]{40}$/.test(t)) throw fault('to', `An address is 0x followed by 40 characters, or a private address that starts with ${mine}.`);
   const a = t.toLowerCase();
   if (self && a === self.owner) throw fault('to', 'That is your own address.');
   const e = directory.find(a);
@@ -319,19 +382,46 @@ export function recipient(text, directory, { self, chainId = CHAIN } = {}) {
 }
 
 // ---- talking to the service: JSON and bytes; a refusal has { code, message }, too much to do is 503 with Retry-After ----
-export function service(base, { fetch = globalThis.fetch.bind(globalThis) } = {}) {
-  const fail = async (r) => {
+// An answer 5xx without a code comes from a web server on the way: whether what was sent has arrived it does not know ("unknown").
+// quiet: ms without a single byte after which a reading is given up; everything on the page waits for it. sending: the same for something that is sent,
+// which is not known to have failed then.
+export function service(base, { fetch = globalThis.fetch.bind(globalThis), quiet = 45_000, sending = 90_000 } = {}) {
+  const away = () => fault('offline', 'The private service does not answer right now. Try again in a moment.');
+  const fail = async (r, sent = false) => {
     let j = {};
     try { j = await r.json(); } catch { /* not JSON */ }
-    const e = j && j.error;
-    return fault(typeof e === 'object' && e ? e.code : r.status === 503 ? 'busy' : r.status === 429 ? 'busy' : 'service', typeof e === 'object' && e ? e.message : typeof e === 'string' ? e : `The private service answered ${r.status}.`, { status: r.status, retry: Number(r.headers.get('retry-after')) || 0, bits: e?.bits });
+    const e = j && j.error, told = typeof e === 'object' && !!e, more = { status: r.status, retry: Number(r.headers.get('retry-after')) || 0, bits: e?.bits };
+    if (!told && sent && r.status >= 500) return fault('unknown', 'It is not clear whether the private service has taken this.', more);
+    return fault(told ? e.code : r.status === 503 || r.status === 429 ? 'busy' : r.status >= 500 ? 'offline' : 'service', told ? e.message : typeof e === 'string' ? e : `The private service answered ${r.status}.`, more);
   };
   const call = async (path, init) => {
-    try { return await fetch(base + path, { credentials: 'omit', ...init }); } catch { throw fault('offline', 'The private service does not answer right now. Try again in a moment.'); }
+    try { return await fetch(base + path, { credentials: 'omit', ...init }); } catch { throw away(); }
+  };
+  // a reading, from the question to the last byte
+  const reading = async (path, init, take) => {
+    const stop = new AbortController();
+    let timer = null;
+    const again = () => { clearTimeout(timer); timer = setTimeout(() => stop.abort(), quiet); };
+    again();
+    try {
+      const r = await call(path, { ...init, signal: stop.signal });
+      again();
+      if (!r.ok) throw await fail(r);
+      return await take(r, again);
+    } catch (e) { throw typeof e.code === 'string' ? e : away(); } finally { clearTimeout(timer); }
+  };
+  const whole = async (r, again) => {
+    if (!r.body?.getReader) return new Uint8Array(await r.arrayBuffer());
+    const parts = [], from = r.body.getReader();
+    for (;;) { const { done, value } = await from.read(); if (done) break; again(); parts.push(value); }
+    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let at = 0;
+    for (const p of parts) { all.set(p, at); at += p.length; }
+    return all;
   };
   return {
-    async get(path) { const r = await call(path, { cache: 'no-store' }); if (!r.ok) throw await fail(r); return r.json(); },
-    async bytes(path, again = false) { const r = await call(path, again ? { cache: 'reload' } : {}); if (!r.ok) throw await fail(r); return new Uint8Array(await r.arrayBuffer()); },
-    async post(path, body) { const r = await call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw await fail(r); return r.json(); },
+    get: (path) => reading(path, { cache: 'no-store' }, (r) => r.json()),
+    bytes: (path, again = false) => reading(path, again ? { cache: 'reload' } : {}, whole),
+    async post(path, body) { const r = await call(path, { method: 'POST', signal: AbortSignal.timeout?.(sending), headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (!r.ok) throw await fail(r, true); return r.json().catch(() => { throw fault('unknown', 'It is not clear whether the private service has taken this.'); }); },
   };
 }

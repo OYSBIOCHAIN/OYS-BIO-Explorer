@@ -34,7 +34,8 @@ which is installed before the listing and after its independent audit. Validator
 independent audit; its rewards start in month 19 after the listing. Each page shows the date or the state.
 
 **Are private transactions on mainnet?**
-Not yet. See [Testnet: faucet and private transactions](testnet).
+Only as an optional trial, with limits and an end date, and not in every country: see
+[Private transactions](private). It is not independently audited, and nothing on the chain needs it.
 
 ## Words
 

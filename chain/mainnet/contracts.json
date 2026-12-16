@@ -277,6 +277,37 @@
         "explorer": "https://explorer.oys.bio/address/0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
         "match": "exact"
       }
+    },
+    "OysBioPrivateVault": {
+      "address": "0x1a0f22d8bf6542006d4011925b016489992d2817",
+      "version": "1.0.0",
+      "deployTx": "0xfe0b08fb1a5cae7a3dabcbc42d588640291cc151f73ec98b73c7c918afb58b84",
+      "block": 587770,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-16T17:06:45.417Z",
+      "gasUsed": 2424688,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioPrivateVault.sol",
+      "runtimeCodeKeccak": "0xcb1d8d40d44b2fd622cb21ac8ba28a5e70a81e87b3d3628e01f7a256076bf48a",
+      "owner": "0x20577897632de626241f02151f685e9ff420f5ee",
+      "attestors": [
+        "0x389b73704898c55d535e8c897e47b2977c36b967",
+        "0xde0528f4679bc38cdff66a57259dd48259549bb0",
+        "0xf6e2f4c488013517b005607f98e1b93fd0f4b6a6"
+      ],
+      "threshold": 3,
+      "maxHeldOys": 100000,
+      "depositsUntil": "2027-06-01T00:00:00.000Z",
+      "verified": true,
+      "purpose": "Vault of the optional trial of private transactions",
+      "review": "Internal review only (Foundry tests, a model test, mutation tests, tests with the real service). Not independently audited.",
+      "approval": "Owner, 16 December 2026: optional trial without an independent audit, limits 100,000 OYS, deposits end 1 June 2027",
+      "verifiedAt": "2026-12-16T17:09:04.731Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x1a0f22d8bf6542006d4011925b016489992d2817",
+        "match": "exact"
+      }
     }
   },
   "genesisSafes": [
@@ -1368,7 +1399,7 @@
       }
     ]
   },
-  "updated": "2026-12-12T17:13:06.757Z",
+  "updated": "2026-12-16T17:09:04.733Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,

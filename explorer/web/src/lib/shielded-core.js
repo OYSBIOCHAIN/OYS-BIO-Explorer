@@ -1,4 +1,4 @@
-// Private transactions of OysBio Chain, version 2 (Testnet): notes and zero-knowledge proofs instead of balances. Everything a wallet,
+// Private transactions of OysBio Chain, version 2: notes and zero-knowledge proofs instead of balances. Everything a wallet,
 // a page and the validators' service need, without a page around it: keys, addresses, notes, the tree, what is encrypted for the
 // receivers, the sender and the disclosure key, the bytes of an order and of a feed page, and the check of a proof.
 // Design: audit/shielded-20261215/SPEC.md and decisions.md. The circuit: shielded/circuits/transfer.circom.
@@ -21,8 +21,8 @@ import { VAULT, concat, fromHex, historyKeyProblem, keccak, num, personalHash, r
 
 export { VAULT, concat, fromHex, num, randomBytes, toHex };
 
-// What is fixed for each network. The mainnet has no entry.
-export const NETWORKS = { 69798: { chainId: 69798, prefix: 'oyst' } };
+// What is fixed for each network: another prefix, so that an address of the one is never paid on the other.
+export const NETWORKS = { 69798: { chainId: 69798, prefix: 'oyst' }, 69797: { chainId: 69797, prefix: 'oys' } };
 export const SHAPES = { S: { id: 1, nIn: 2, nOut: 2 }, L: { id: 2, nIn: 4, nOut: 32 } };
 const SHAPE_OF = { 1: 'S', 2: 'L' };
 export const DEPTH = 32; // of the tree

@@ -1,5 +1,5 @@
 'use strict';
-// The way from the explorer's public API to version 2 of the private transactions on the same machine (shielded/service/, Testnet).
+// The way from the explorer's public API to version 2 of the private transactions on the same machine (shielded/service/).
 // Everything that passes is public data or sealed and signed already; the explorer holds no key and writes nothing down. It passes on the
 // service's own answers: status, text with the code of a refusal, Retry-After, and the bytes of the pages as they are.
 //   GET  /api/shielded/info, statement, pages, page/<n>, directory/<n>, registered/<address>, waiting/<address>, withdrawals, blocked, keys
@@ -7,8 +7,13 @@
 //   POST /api/shielded/link                                  messages of the two other validator servers, encrypted and signed
 // The numbers for the operators (/health) are not passed on. The service counts its limits by x-client-ip: the address this explorer sees the
 // visitor with. A header of that name from the visitor himself is never read.
-// SHIELDED_URL_TESTNET=http://127.0.0.1:4351 turns it on. The Mainnet has no such service.
+// SHIELDED_URL_TESTNET=http://127.0.0.1:4351 turns it on, SHIELDED_URL_MAINNET the one of the Mainnet (a trial, with a vault of its own).
+// On the Mainnet it is not offered everywhere (private-regions.js): from those countries nobody registers or takes a balance over, and an order
+// is passed on only when it takes coins out. This is a rule of the offer and no wall: whoever withdraws a little can move the rest inside in
+// the same order (the proof hides it), and a visitor can come over another country. Everything can be read and withdrawn from everywhere.
+// SHIELDED_LEAVING_MAINNET=on ends the trial: the same rule then holds for every country, and /info says leaving: true. The answer of /info tells the page where the visitor stands: region { country, allowed }.
 const http = require('node:http');
+const { regionOf, REGION_TEXT, ENDED_TEXT } = require('./private-regions.js');
 
 const LOCAL = /^http:\/\/127\.0\.0\.1:\d{2,5}$/;
 const ADDRESS = '0x[0-9a-f]{40}';
@@ -29,6 +34,9 @@ const POST = {
   '/claim': { body: 2_000, wait: 30_000, fields: { from: text(64), to: text(200), until: Number.isSafeInteger, signature: text(200) } },
   '/link': { body: 901_000, wait: 45_000, fields: { box: letters(900_000) } }, // private-tx/link.js, MAX_BOX; a message waits until there is something to say
 };
+// An order that takes coins out to an address on the chain: the 8 bytes behind its version, shape, key, deadline and receiver are the amount
+// (encodeOrder in explorer/web/src/lib/shielded-core.js). Anything else that comes here as an order only moves something inside.
+const leaves = (order) => { const b = Buffer.from(String(order).slice(0, 56), 'base64url'); return b.length === 42 && b.readBigUInt64BE(34) > 0n; };
 const WAIT = 15_000;
 const MAX = 2 * 1024 * 1024, MAX_LINK = 8 * 1024 * 1024; // answers
 const PASSED = new Set([200, 400, 403, 404, 413, 422, 429, 503]);
@@ -42,8 +50,11 @@ const ipOf = (ip) => { const s = String(ip ?? '').trim().split('%')[0]; return /
 
 function createShielded({ NETWORK, network, envFor, httpError, rateLimit, readJson, clientIp, log }) {
   const url = String(envFor('SHIELDED_URL', NETWORK) || '').replace(/\/+$/, '');
-  const on = network.testnet === true && Number(network.chainId) === 69798 && LOCAL.test(url);
-  if (url && !on) log('Private transactions version 2 stay off: they run on the OysBio Testnet only, at an address of this machine');
+  const mainnet = network.testnet !== true && Number(network.chainId) === 69797;
+  const on = (mainnet || (network.testnet === true && Number(network.chainId) === 69798)) && LOCAL.test(url);
+  const leaving = mainnet && String(envFor('SHIELDED_LEAVING', NETWORK) || '').trim() === 'on';
+  const regionFor = (req) => { const r = regionOf(req); return leaving ? { ...r, allowed: false } : r; };
+  if (url && !on) log('Private transactions version 2 stay off: they run on the networks of OysBio only, at an address of this machine');
 
   // Returns { status, type, body, headers }. data: the body as text, or undefined.
   function ask(req, method, path, { data, bytes = false, wait = WAIT, max = MAX } = {}) {
@@ -85,11 +96,13 @@ function createShielded({ NETWORK, network, envFor, httpError, rateLimit, readJs
     const found = GET.find(([re]) => re.test(path));
     if (!found) throw httpError(404, 'Not found.');
     if (!on) { if (path === '/info') return json(200, { available: false, open: false }); throw off(); }
+    const region = mainnet && path === '/info' ? regionFor(req) : null;
     const [, names, kind] = found, q = new URLSearchParams();
     for (const n of names) { const v = params.get(n); if (v === null) continue; if (!/^\d{1,9}$/.test(v)) throw httpError(400, `${n} is a whole number`); q.set(n, v); }
     // a wallet reads the whole feed, page by page: as many as the service itself lets one sender read
     if (kind === 'bytes') rateLimit(req, 'shielded-read', 1200, 60); else rateLimit(req, 'shielded', 240, 60);
-    return ask(req, 'GET', path + (q.size ? `?${q}` : ''), { bytes: kind === 'bytes' });
+    const a = await ask(req, 'GET', path + (q.size ? `?${q}` : ''), { bytes: kind === 'bytes' });
+    return region && a.status === 200 ? { ...a, body: JSON.stringify({ ...JSON.parse(a.body), region, ...(leaving ? { leaving } : {}) }) } : a;
   }
   async function post(req, path) {
     if (!Object.hasOwn(POST, path)) throw httpError(404, 'Not found.');
@@ -100,9 +113,11 @@ function createShielded({ NETWORK, network, envFor, httpError, rateLimit, readJs
     const passed = {};
     for (const [k, good] of Object.entries(fields)) { if (!Object.hasOwn(given, k) || !good(given[k])) throw httpError(400, 'This request cannot be read.'); passed[k] = given[k]; }
     for (const [k, good] of Object.entries(may)) if (Object.hasOwn(given, k)) { if (!good(given[k])) throw httpError(400, 'This request cannot be read.'); passed[k] = given[k]; }
+    // /link: the other validator servers; /withdraw: what waits under an address, back on the chain
+    if (mainnet && path !== '/link' && path !== '/withdraw' && !(path === '/order' && leaves(passed.order)) && !regionFor(req).allowed) return json(451, { error: { code: 'region', message: leaving ? ENDED_TEXT : REGION_TEXT } });
     return ask(req, 'POST', path, { data: JSON.stringify(passed), wait, max: path === '/link' ? MAX_LINK : MAX });
   }
   return { on, get, post };
 }
 
-module.exports = { createShielded };
+module.exports = { createShielded, leaves };

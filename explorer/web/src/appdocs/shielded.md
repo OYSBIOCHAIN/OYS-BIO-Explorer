@@ -61,10 +61,8 @@ Version 1 has ended. Every balance of it was moved over, and only its own addres
 
 - All three validators are run by OysBio on the testnet. They cannot spend your coins or see them, but together they
   could stop the service or refuse a transfer.
-- The second phase of the trusted setup of the circuits was made by OysBio alone so far. An outside contribution is
-  required before any mainnet use.
+- The second phase of the trusted setup of the circuits was made by OysBio alone, without a contribution from outside.
+  You trust OysBio not to have kept its secret parts.
 - The disclosure key is made of two halves. On the testnet OysBio keeps both, apart from each other and never on a
   server.
 - This page comes from OysBio's web server, and the checks run in it.
-
-Private transfers come to mainnet only after an independent audit.
