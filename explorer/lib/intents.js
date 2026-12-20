@@ -1,5 +1,5 @@
 'use strict';
-// OysBio Intents for the explorer, after NEAR Intents and its 1Click API: quotes with a deposit address, the status of
+// OysBio Intents for the explorer, after Intents and its 1Click API: quotes with a deposit address, the status of
 // each quote, and the keeper that settles them. Two modes (registry "intents.mode"):
 //   router (since 30 November 2026): the deposit address swaps through the OysBio DeFi pools itself
 //          (contracts/src/intents/OysBioRouterDeposits.sol); nobody holds an inventory.
@@ -121,7 +121,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   // the leg beyond Base (a bridge transfer on through Across): the chain, the remote deposit address and its terms, the
   // transaction on Base that made the Across deposit
   const have = new Set(db.prepare('PRAGMA table_info(intents_quotes)').all().map((r) => r.name));
-  // remote_info: the router of that leg (Across or NEAR Intents) and, for NEAR Intents, its deposit address and quote
+  // remote_info: the router of that leg (Across or Intents) and, for Intents, its deposit address and quote
   for (const [col, type] of [['remote_chain', 'INTEGER'], ['remote_deposit', 'TEXT'], ['remote_terms', 'TEXT'], ['remote_tx', 'TEXT'], ['remote_info', 'TEXT']]) {
     if (!have.has(col)) db.exec(`ALTER TABLE intents_quotes ADD COLUMN ${col} ${type}`);
   }
@@ -145,7 +145,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     relaying: db.prepare("UPDATE intents_quotes SET status = 'RELAYING', remote_tx = ?, received = ?, reason = NULL, updated = ? WHERE id = ?"),
     received: db.prepare('UPDATE intents_quotes SET received = ? WHERE id = ?'),
   };
-  // NEAR Intents: a partner key lowers its fee (without one 1Click adds 0.25%); kept in explorer.env, never in the registry
+  // Intents: a partner key lowers its fee (without one 1Click adds 0.25%); kept in explorer.env, never in the registry
   const ext = R.createRemote({ solver, bridge, log, nearKey: envFor('INTENTS_NEAR_KEY', NETWORK) || '' });
   const infoOf = (q) => {
     try { return q.remote_info ? JSON.parse(q.remote_info) : { router: 'across' }; } catch { return { router: 'across' }; }
@@ -270,12 +270,12 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       bridge: c.bridge, privacy: c.privacy ? { entrypoint: c.privacy.entrypoint, pool: c.privacy.pool, minimumDeposit: c.privacy.minimumDeposit.toString(), asset: c.privacy.asset } : null,
       remote: c.remote ? {
         chainId: c.remote.chainId, name: c.remote.name, deposits: c.remote.deposits, spokePool: c.remote.spokePool, wrappedNative: c.remote.wrappedNative,
-        warp: c.remote.warp, homeDomain: c.remote.homeDomain, maxFeeBps: c.remote.maxFeeBps, router: c.remote.near && c.remote.chains.length ? 'Across or NEAR Intents' : c.remote.near ? 'NEAR Intents' : 'Across',
+        warp: c.remote.warp, homeDomain: c.remote.homeDomain, maxFeeBps: c.remote.maxFeeBps, router: c.remote.near && c.remote.chains.length ? 'Across or Intents' : c.remote.near ? 'Intents' : 'Across',
         near: c.remote.near ? { api: c.remote.near.api, originAsset: c.remote.near.originAsset, maxFeeBps: c.remote.near.maxFeeBps } : null,
         chains: c.remote.dests.map((d) => ({
           id: d.id, chainId: d.chainId, name: d.name, symbol: d.symbol, decimals: d.decimals, evm: d.evm, explorer: d.explorer, txUrl: d.txUrl,
           wrappedNative: d.across ? d.across.wrappedNative : null, nearAsset: d.near ? d.near.asset : null, addressHint: d.near && !d.evm ? d.near.addressHint : null,
-          routers: [...(d.across ? ['Across'] : []), ...(d.near ? ['NEAR Intents'] : [])],
+          routers: [...(d.across ? ['Across'] : []), ...(d.near ? ['Intents'] : [])],
         })),
       } : null,
       spreadBps: Number(c.spreadBps), quoteTtlSec: c.ttl, minValue: c.minValue.toString(), counts,
@@ -318,7 +318,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     let remote = ZERO32;
     let pre = 0n;
     // a bridge transfer beyond Base: where it goes (registry "intents.remote": an EVM chain by its id, another chain by
-    // its NEAR Intents name), on from Base through Across or NEAR Intents
+    // its Intents name), on from Base through Across or Intents
     let far = null;
     const wantId = b.chainId == null ? null : String(b.chainId);
     if (wantId != null && wantId !== String(c.bridge ? c.bridge.destination : -1) && !(c.remote && wantId === String(c.remote.chainId))) {
@@ -334,7 +334,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       if (!c.bridge) throw httpError(400, 'No bridge route is set up.');
       if (kOut !== c.bridge.route) throw httpError(400, `A bridge transfer delivers the bridged token (${c.bridge.route}).`);
       if (far && !far.evm) {
-        // an address of that chain's own form (checked again by NEAR Intents); a refund on Base needs an address there
+        // an address of that chain's own form (checked again by Intents); a refund on Base needs an address there
         if (typeof b.recipient !== 'string' || b.recipient.length > 128 || !far.near.addressRe.test(b.recipient)) throw httpError(400, `recipient must be an address on ${far.name}${far.near.addressHint ? ` (${far.near.addressHint})` : ''}.`);
         if (!RE_ADDR.test(String(b.remoteRefundTo || '')) || lc(b.remoteRefundTo) === ZERO) throw httpError(400, `remoteRefundTo must be an address on ${c.remote.name}: a transfer that cannot be completed goes back there.`);
       } else {
@@ -377,7 +377,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     }
     // beyond Base: what reaches the remote deposit address there (all of the bridged amount: the route takes no fee on
     // the amount) goes on through the better of the two routers: Across (at no less than the quote's minimum, held by
-    // the contracts) or NEAR Intents (to its deposit address on Base; its quote holds the minimum)
+    // the contracts) or Intents (to its deposit address on Base; its quote holds the minimum)
     let leg = null;
     const now0 = Math.floor(Date.now() / 1000);
     if (far) {
@@ -418,7 +418,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
         };
         leg = { far, router: 'across', across: a, terms, recipient, backTo, info: { router: 'across', id: far.id } };
       } else {
-        // a live NEAR Intents quote (a dry request keeps the estimate): its deposit address on Base is where the remote
+        // a live Intents quote (a dry request keeps the estimate): its deposit address on Base is where the remote
         // deposit address pays, and it must stay open well past the remote deposit address's own deadline
         let nq = nd;
         if (!b.dry) {
@@ -427,7 +427,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
           } catch (e) {
             throw httpError(503, `No route to ${far.name} right now (${reasonOf(e)}). Try again in a minute.`);
           }
-          if (nq.inactiveAt < remoteDeadline + 600) throw httpError(503, `The NEAR Intents quote to ${far.name} ends too soon. Try again in a minute.`);
+          if (nq.inactiveAt < remoteDeadline + 600) throw httpError(503, `The Intents quote to ${far.name} ends too soon. Try again in a minute.`);
         }
         const terms = {
           action: R.PAY, minAmountIn: minAmountOut, destinationChainId: 0n, recipient: nq.depositAddress ? getAddress(nq.depositAddress) : ZERO, outputToken: ZERO,
@@ -472,7 +472,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       const d = leg.far;
       const viaNear = leg.router === 'near';
       out.remote = {
-        id: d.id, chainId: d.chainId, name: d.name, via: c.remote.name, router: viaNear ? 'NEAR Intents' : 'Across', deposits: c.remote.deposits, depositAddress: leg.deposit,
+        id: d.id, chainId: d.chainId, name: d.name, via: c.remote.name, router: viaNear ? 'Intents' : 'Across', deposits: c.remote.deposits, depositAddress: leg.deposit,
         terms: R.stringify(leg.terms), symbol: d.symbol, decimals: d.decimals, txUrl: d.txUrl,
         // what the recipient gets, in the far chain's own units
         amountOut: (viaNear ? leg.near.amountOut : leg.across.outputAmount).toString(),
@@ -524,7 +524,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
         const i = infoOf(q);
         return {
           chainId: q.remote_chain, depositAddress: q.remote_deposit, terms: JSON.parse(q.remote_terms), tx: q.remote_tx || null,
-          router: i.router === 'near' ? 'NEAR Intents' : 'Across', symbol: i.symbol || 'ETH', decimals: Number.isInteger(i.decimals) ? i.decimals : 18, txUrl: i.txUrl || null,
+          router: i.router === 'near' ? 'Intents' : 'Across', symbol: i.symbol || 'ETH', decimals: Number.isInteger(i.decimals) ? i.decimals : 18, txUrl: i.txUrl || null,
           near: i.near ? { depositAddress: i.near.depositAddress } : null,
         };
       })() : null,
@@ -775,7 +775,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       return;
     }
     if (q.status === 'RELAYING' && viaNear) {
-      // NEAR Intents: its own word on its deposit address
+      // Intents: its own word on its deposit address
       if (!r.near) return;
       let st;
       try {
@@ -787,11 +787,11 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
         if (st.amountOut) Q.received.run(st.amountOut, q.id);
         Q.delivered.run(st.outTx, now, q.id);
       } else if (st.status === 'REFUNDED') {
-        Q.refund.run(null, `NEAR Intents could not complete it and paid it back to ${rt.refundTo} on ${r.name}${st.refundReason ? ` (${st.refundReason})` : ''}.`, now, q.id);
+        Q.refund.run(null, `Intents could not complete it and paid it back to ${rt.refundTo} on ${r.name}${st.refundReason ? ` (${st.refundReason})` : ''}.`, now, q.id);
       } else if (st.status === 'FAILED') {
-        Q.set.run('FAILED', `NEAR Intents reports the swap as failed${st.refundReason ? ` (${st.refundReason})` : ''}. Its deposit address is ${info.near.depositAddress}.`, now, q.id);
+        Q.set.run('FAILED', `Intents reports the swap as failed${st.refundReason ? ` (${st.refundReason})` : ''}. Its deposit address is ${info.near.depositAddress}.`, now, q.id);
       } else if (st.status === 'INCOMPLETE_DEPOSIT') {
-        const why = 'NEAR Intents saw less than its quote asked for; it pays it back to the refund address on Base.';
+        const why = 'Intents saw less than its quote asked for; it pays it back to the refund address on Base.';
         if (q.reason !== why) Q.set.run('RELAYING', why, now, q.id);
       }
       return;
@@ -838,13 +838,13 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       return;
     }
     if (viaNear) {
-      // all of it to the NEAR Intents deposit address, while its quote is still open (else it waits for the refund)
+      // all of it to the Intents deposit address, while its quote is still open (else it waits for the refund)
       if (!r.near || !info.near || !info.near.depositAddress || lc(info.near.depositAddress) !== lc(rt.recipient)) {
-        Q.set.run('FORWARDING', 'The NEAR Intents route is not set up on this server; the transfer goes back after the deadline.', now, q.id);
+        Q.set.run('FORWARDING', 'The Intents route is not set up on this server; the transfer goes back after the deadline.', now, q.id);
         return;
       }
       if (info.near.inactiveAt && baseNow > info.near.inactiveAt - 600) {
-        const why = 'The NEAR Intents quote has ended; the transfer goes back to the refund address on Base after the deadline.';
+        const why = 'The Intents quote has ended; the transfer goes back to the refund address on Base after the deadline.';
         if (q.reason !== why) Q.set.run('FORWARDING', why, now, q.id);
         return;
       }
@@ -861,7 +861,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       }
       await ext.nearSubmit(r, rc.hash, info.near.depositAddress);
       Q.relaying.run(rc.hash, null, now, q.id);
-      log(`Intents: ${q.deposit} passed on through NEAR Intents (${rc.hash})`);
+      log(`Intents: ${q.deposit} passed on through Intents (${rc.hash})`);
       return;
     }
     const far = r.chains.find((x) => BigInt(x.chainId) === rt.destinationChainId);
@@ -897,7 +897,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   }
 
   // What the routers take on the way from Base to a far chain, for an estimate on the page before a quote: the better
-  // of Across and NEAR Intents where both go there.
+  // of Across and Intents where both go there.
   async function apiRouteFee(params) {
     const c = config();
     if (!c || !c.remote) throw httpError(404, 'No route beyond the bridge here.');
@@ -922,7 +922,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     const useNear = nOk && (!aOk || (nGood && (!aGood || nd.amountOut > a.outputAmount)));
     const base = { id: far.id, chainId: far.chainId, name: far.name, symbol: far.symbol, decimals: far.decimals, amount: amount.toString() };
     if (useNear) {
-      return { ...base, router: 'NEAR Intents', outputAmount: nd.amountOut.toString(), minOutputAmount: nd.minAmountOut.toString(), fee: null, feeBps: nd.feeBps, maxFeeBps: r.near.maxFeeBps, tooLow: !nGood, fillTimeSec: nd.fillTimeSec };
+      return { ...base, router: 'Intents', outputAmount: nd.amountOut.toString(), minOutputAmount: nd.minAmountOut.toString(), fee: null, feeBps: nd.feeBps, maxFeeBps: r.near.maxFeeBps, tooLow: !nGood, fillTimeSec: nd.fillTimeSec };
     }
     return {
       ...base, router: 'Across', outputAmount: a.outputAmount.toString(), fee: a.fee.toString(), feeBps: a.feeBps,

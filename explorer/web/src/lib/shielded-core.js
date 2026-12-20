@@ -37,12 +37,17 @@ export const LIMITS = {
 // What a withdrawal costs more than a transfer (decided 20 December 2026): a part of its amount, which goes to the fee vault of the chain. Only a
 // withdrawal has it: its amount is public. The price of a transfer stays the same for everybody, because the price is public, and a part of a hidden
 // amount would show the amount. from: the time of the first step with this rule (every step carries its time, so old steps stay right).
-export const CUT = {
-  69797: { from: 1_797_768_000, per10000: 500n, to: '0x842f1b0b10b44e374d8a80dd9fac17542908794c' },
-  69798: { from: 1_797_768_000, per10000: 500n, to: '0xe6063c83766d29dc35956c3389674b00a92c64ea' },
+// A change of the rate or of the address is a new line at the end of a list, with its start in the future; a line that has started is never edited,
+// because a server that takes the ledger from the beginning works every old step out again (audit of 20 December 2026, F6).
+export const CUTS = {
+  69797: [{ from: 1_797_768_000, per10000: 500n, to: '0x842f1b0b10b44e374d8a80dd9fac17542908794c' }],
+  69798: [{ from: 1_797_768_000, per10000: 500n, to: '0xe6063c83766d29dc35956c3389674b00a92c64ea' }],
 };
+export const CUT = Object.fromEntries(Object.entries(CUTS).map(([id, l]) => [id, l[l.length - 1]])); // the newest line of each network
+// the line that holds for a step of that time, or null
+export const cutRule = (chainId, at) => (CUTS[chainId] || []).filter((r) => r.from <= at).pop() ?? null;
 // in gwei, rounded up
-export const cutOf = (out, chainId, at) => { const r = CUT[chainId]; return r && out > 0n && at >= r.from ? (out * r.per10000 + 9_999n) / 10_000n : 0n; };
+export const cutOf = (out, chainId, at) => { const r = cutRule(chainId, at); return r && out > 0n ? (out * r.per10000 + 9_999n) / 10_000n : 0n; };
 // the fee that an order has to name, at the time of the step that takes it in
 export const priceOf = (shape, out, chainId, at) => LIMITS.price[shape] + cutOf(out, chainId, at);
 export const MEMO = 24; // bytes

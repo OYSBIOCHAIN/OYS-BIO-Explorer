@@ -1,9 +1,9 @@
 'use strict';
-// The private bridge between other chains, through NEAR Intents 1Click (since 30 November 2026, with no liquidity of
+// The private bridge between other chains, through Intents 1Click (since 30 November 2026, with no liquidity of
 // OysBio's; into and out of OysBio Chain comes later): from one chain to another (Base, Ethereum, Arbitrum, Robinhood Chain, Bitcoin,
 // Solana, TRON, BNB Chain, Dogecoin), never into or out of OysBio Chain for now. 1Click's solvers fill from their own
 // funds (no liquidity of OysBio's). Every quote is a confidential swap ("deposits and withdrawals cannot be tracked to
-// each other", NEAR Intents docs) and carries OysBio's fee as a 1Click app fee to the OysBio vault.
+// each other", Intents docs) and carries OysBio's fee as a 1Click app fee to the OysBio vault.
 //
 // The user pays the deposit address of a quote on the origin chain (from any wallet or exchange); 1Click delivers to
 // the recipient on the destination chain, or pays everything back to the refund address on the origin chain. This
@@ -13,7 +13,7 @@
 //
 // The standard bridge (since 30 November 2026, so that users compare the price, the fee and the speed themselves): the
 // page compares routers itself (Relay, Across and deBridge are
-// asked straight from the browser, web/src/lib/smart-bridge.js) and NEAR Intents through this server, then without the
+// asked straight from the browser, web/src/lib/smart-bridge.js) and Intents through this server, then without the
 // confidential setting. The registry's "standard" switch turns that mode, or single routers, off.
 //
 // Registry: chain/<network>/contracts.json "xchain":
@@ -45,7 +45,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
       .filter((a) => a.re && a.sample && a.re.test(a.sample));
     if (assets.length < 2) return null;
     return {
-      api: String(c.api).replace(/\/+$/, ''), router: String(c.router || 'NEAR Intents'), confidentiality: ['basic', 'advanced'].includes(c.confidentiality) ? c.confidentiality : 'advanced',
+      api: String(c.api).replace(/\/+$/, ''), router: String(c.router || 'Intents'), confidentiality: ['basic', 'advanced'].includes(c.confidentiality) ? c.confidentiality : 'advanced',
       feeBps: Number.isInteger(c.feeBps) && c.feeBps >= 0 && c.feeBps <= 300 ? c.feeBps : 200, feeRecipient: c.feeRecipient.toLowerCase(),
       slippageBps: Number.isInteger(c.slippageBps) ? c.slippageBps : 100, maxLossBps: Number.isInteger(c.maxLossBps) ? c.maxLossBps : 500,
       ttl: Number.isInteger(c.quoteTtlSec) ? c.quoteTtlSec : 3600, assets,
@@ -60,14 +60,14 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     const res = await fetchImpl(`${c.api}${p}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
     let j = null;
     try { j = await res.json(); } catch {}
-    if (!res.ok || !j || typeof j !== 'object') throw httpError(res.status >= 500 || !res.status ? 503 : 409, `NEAR Intents: ${(j && (j.message || j.error)) || `HTTP ${res.status}`}`);
+    if (!res.ok || !j || typeof j !== 'object') throw httpError(res.status >= 500 || !res.status ? 503 : 409, `Intents: ${(j && (j.message || j.error)) || `HTTP ${res.status}`}`);
     return j;
   }
 
   // private (confidential) unless the request says otherwise; the standard mode only while the registry has NEAR in it
   function privacyOf(c, v) {
     const priv = !(v === false || v === 'false' || v === '0' || v === 0);
-    if (!priv && !c.standard.includes('near')) throw httpError(404, 'The standard bridge through NEAR Intents is not open on this network.');
+    if (!priv && !c.standard.includes('near')) throw httpError(404, 'The standard bridge through Intents is not open on this network.');
     return priv;
   }
 
@@ -98,10 +98,10 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     const q = j.quote || {};
     const qr = j.quoteRequest || {};
     for (const k of ['originAsset', 'destinationAsset', 'recipient', 'refundTo', 'swapType', 'depositType', 'recipientType', 'refundType']) {
-      if (String(qr[k]) !== String(req[k])) throw httpError(502, `NEAR Intents answered for another ${k}.`);
+      if (String(qr[k]) !== String(req[k])) throw httpError(502, `Intents answered for another ${k}.`);
     }
-    if (String(qr.amount) !== req.amount || String(q.amountIn) !== req.amount) throw httpError(502, 'NEAR Intents answered for another amount.');
-    if (!RE_UINT.test(String(q.amountOut || '')) || !RE_UINT.test(String(q.minAmountOut || ''))) throw httpError(502, 'NEAR Intents gave no usable quote.');
+    if (String(qr.amount) !== req.amount || String(q.amountIn) !== req.amount) throw httpError(502, 'Intents answered for another amount.');
+    if (!RE_UINT.test(String(q.amountOut || '')) || !RE_UINT.test(String(q.minAmountOut || ''))) throw httpError(502, 'Intents gave no usable quote.');
     const inUsd = Number(q.amountInUsd);
     const outUsd = Number(q.amountOutUsd);
     const lossBps = inUsd > 0 && outUsd >= 0 ? Math.max(0, Math.round((1 - outUsd / inUsd) * 10000)) : null;
@@ -146,8 +146,8 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     const j = await near(c, 'POST', '/v0/quote', r, 'quote');
     const v = checked(c, ask, r, j);
     const q = j.quote || {};
-    if (!q.depositAddress || typeof q.depositAddress !== 'string' || q.depositAddress.length > 128) throw httpError(502, 'NEAR Intents gave no deposit address.');
-    if (q.depositMemo) throw httpError(502, 'NEAR Intents asked for a memo with the deposit; this page does not take those.');
+    if (!q.depositAddress || typeof q.depositAddress !== 'string' || q.depositAddress.length > 128) throw httpError(502, 'Intents gave no deposit address.');
+    if (q.depositMemo) throw httpError(502, 'Intents asked for a memo with the deposit; this page does not take those.');
     if (v.tooLow) throw httpError(409, `This amount would lose ${(v.lossBps / 100).toFixed(2)}% on the way (fees there are mostly fixed); send more.`);
     log(`Xchain: quote ${ask.from.id} -> ${ask.to.id}${ask.priv ? '' : ' (standard)'}`);
     // 1Click's signed answer as it came, for the page to check the signature itself

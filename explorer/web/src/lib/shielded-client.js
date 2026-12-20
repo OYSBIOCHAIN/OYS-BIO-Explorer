@@ -1,6 +1,7 @@
 // Private transactions version 2, on the side of the page: what the page takes from the service only after checking it against
 // what two validators signed, the notes of a wallet read from the public feed, and the plan of an order. The format of everything is in
-// shielded-core.js; the service is shielded/service (DESIGN.md). Nothing here keeps anything outside the memory of the tab.
+// shielded-core.js; the service is shielded/service (DESIGN.md). Nothing here keeps anything outside the memory of the tab (the page itself
+// keeps two things in the browser: the number and time of the last step it has seen, and a new disclosure key the user has accepted).
 //
 //   - the state the page shows is a step that two of the three validators signed (their addresses are built into the page);
 //   - every page of the feed and of the list of private addresses is checked against the chains in that state before it is used;
@@ -26,7 +27,7 @@ export const TEXTS = {
   privacy: 'Private from the public, the explorer and the validators. Not anonymous: an offline disclosure key can open a single transfer when the law requires it.',
   audit: 'Not independently audited.',
   setup: 'The second phase of the trusted setup of the circuits was made by OysBio alone, without a contribution from outside, so you trust OysBio not to have kept its secret parts.',
-  setupHow: 'It had three contributions, one on each validator server, and after them a public beacon: the hash of an Ethereum Mainnet block that was announced before the last contribution.',
+  setupHow: 'It had three contributions, made on different servers of OysBio, and after them a public beacon: the hash of an Ethereum Mainnet block that was announced before the last contribution.',
   holders: 'Its secret is made of two halves. On the Testnet OysBio keeps both, apart from each other and never on a server. Opening one transfer needs both, and each opening is written into a log that can be shown to an auditor. No validator and no web server holds it.',
   optional: 'This is an optional service next to the chain. OYS itself stays a transparent coin, and every transaction on the chain is public. Nobody uses the service unless they open it.',
   key: 'Your wallet signs one fixed text that names app.oys.bio. Whoever has that signature can spend your private balance: sign it only on app.oys.bio.',
@@ -63,7 +64,15 @@ export const listChain = (chain, { number, digest }) => sha(b32(chain), c.num(nu
 export const openChain = (chain, bytes) => sha(b32(chain), bytes);
 export const hex32 = (v) => c.toHex(c.num(v, 32));
 
-const NOT_SIGNED = 'What the service sent is not signed by two validators. Nothing was read from it, and nothing can be sent.';
+// The disclosure keys that OysBio has announced. Two validators together can name another one, and whoever holds its secret could read later transfers,
+// so a page does not seal anything to a key it does not know before the user has said so (audit of 20 December 2026, F1).
+export const KNOWN_KEYS = { 69797: ['0x10798e915dbc11659827d51f98b297f961293ef1a0b4532c569d58c16c0240961b3bf3d15a65755fa5f1a513fe451958ea789e303496c911e6ec7f16b0bdfb9e'], 69798: ['0x24862728483669e197e073079acfc33a74a82b732eb6dbc48589dfc88b1f42c82cc4ef410d108c91fbb6210c445d2298ba43d2fa2f5c708dd72aabe31d71c6a0'] };
+// The chain gives a step at least every 1,000 blocks (about 50 minutes). An older state is not used to send (F4).
+export const STALE = 3 * 3600;
+// The time until which an order is valid: what the service asks for, but never above the rule (F3).
+export const validFor = (asked) => Math.min(Number.isSafeInteger(asked) && asked > 0 ? asked : 600, c.LIMITS.maxValid - 60);
+
+const NOT_SIGNED = 'What the service sent is not signed by the validators. Nothing was read from it, and nothing can be sent.';
 // /statement: { step: { seq, at, prev, op, state, head, signatures }, statement }. Returns the statement with the head and who signed it.
 export function checkStatement(answer, { chainId = CHAIN, network = NETWORK } = {}) {
   const step = answer?.step, s = answer?.statement;
@@ -85,7 +94,7 @@ export function entryBytes(bytes) {
   for (let o = HEAD; o < bytes.length;) { const n = SIZE[bytes[o]]; if (!n || o + n > bytes.length) throw fault('feed', 'A page of the feed cannot be read.'); out.push(bytes.subarray(o, o + n)); o += n; }
   return out;
 }
-const WRONG_FEED = 'The transfers that the service sent do not match what two validators signed. Nothing was read from them. Try again later.';
+const WRONG_FEED = 'The transfers that the service sent do not match what the validators signed. Nothing was read from them. Try again later.';
 // Two readings at the same time would mix what they add to the same object: the second one begins when the first one is done.
 const inTurn = (o, f) => { const p = (o.turn ?? Promise.resolve()).then(f); o.turn = p.catch(() => {}); return p; };
 export class Feed {
@@ -144,7 +153,7 @@ export class Feed {
 }
 
 // ---- the list of private addresses: who registered which keys, each signed by the owner of the 0x address ----
-const WRONG_LIST = 'The list of private addresses that the service sent does not match what two validators signed. Try again later.';
+const WRONG_LIST = 'The list of private addresses that the service sent does not match what the validators signed. Try again later.';
 // A signature is checked when somebody looks for an address, not for the whole list: one check takes a device 10 ms and more, and anybody can add
 // registrations for nothing, so a long list would hold the page still at every reading (review of 16 December 2026, page finding 1). An entry
 // never changes, so one answer for it is enough.
@@ -326,7 +335,7 @@ export function historyOf(wallet, directory, { chainId = CHAIN, open = [], until
     else out.push({ kind: 'received', time: n.time, pos: n.pos, v: n.v, from: n.from && c.senderMatches(n.from, directory.find(n.from.address)) ? n.from.address : null, memo: n.memo });
   }
   for (const s of wallet.sent) {
-    const fee = c.priceOf(s.shape, s.out, chainId, s.time), lines = (s.lines ?? []).map((l) => ({ to: l.address ?? c.addressText({ pk: l.pk, E: l.E }, chainId), v: l.v, memo: l.memo }));
+    const fee = c.priceOf(s.shape, s.out, chainId, s.time), lines = (s.lines ?? []).map((l) => ({ id: String(l.pk), to: l.address ?? c.addressText({ pk: l.pk, E: l.E }, chainId), v: l.v, memo: l.memo }));
     const base = { time: s.time, pos: s.first, fee, lines };
     if (s.out > 0n) out.push({ ...base, kind: 'withdrawal', to: s.to, v: s.out, paid: open.some((w) => w.to === s.to && BigInt(w.amount) === s.out && w.at === s.time) ? false : s.time <= until ? true : null });
     else if (lines.length) out.push({ ...base, kind: 'sent', v: lines.reduce((t, l) => t + l.v, 0n) });
@@ -359,8 +368,8 @@ export function mostAtOnce(unspent) {
 }
 // The most that one withdrawal can pay out of these notes: what is left for the receiver after his part for the fee vault of the chain.
 export function mostOut(unspent, { at = clock(), chainId = CHAIN } = {}) {
-  const all = mostAtOnce(unspent), r = c.CUT[chainId];
-  if (!all || !r || at < r.from) return all;
+  const all = mostAtOnce(unspent), r = c.cutRule(chainId, at);
+  if (!all || !r) return all;
   let out = (all * 10_000n) / (10_000n + r.per10000) + 1n;
   while (out + c.cutOf(out, chainId, at) > all) out -= 1n;
   return out;
@@ -373,6 +382,13 @@ export function planCombine(unspent) {
   return { shape, spend, fee, total: 0n };
 }
 
+// A private address is a point that has to be worked out from its text: once for each text, a list of a thousand is read again at every key press.
+const decoded = new Map();
+function addressOf(t, chainId) {
+  const k = `${chainId}/${t}`;
+  if (!decoded.has(k)) { const a = c.readAddress(t, chainId); if (decoded.size > 5000) decoded.clear(); decoded.set(k, a); }
+  return decoded.get(k);
+}
 // A recipient as typed: a 0x address (found in the list) or a private address (oyst1…, on the Mainnet oys1…). Returns { pk, E, address } or throws a text.
 export function recipient(text, directory, { self, chainId = CHAIN } = {}) {
   const t = String(text ?? '').trim();
@@ -380,7 +396,7 @@ export function recipient(text, directory, { self, chainId = CHAIN } = {}) {
   const mine = `${c.NETWORKS[chainId].prefix}1`;
   if (/^oyst?1/i.test(t)) {
     if (!t.toLowerCase().startsWith(mine)) throw fault('to', `That private address belongs to another network. Here they start with ${mine}.`);
-    const a = c.readAddress(t, chainId);
+    const a = addressOf(t, chainId);
     if (self && a.pk === self.pk) throw fault('to', 'That is your own private address.');
     return { pk: a.pk, E: a.E, address: null };
   }

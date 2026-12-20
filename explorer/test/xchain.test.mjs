@@ -1,4 +1,4 @@
-// explorer/lib/xchain.js (the private bridge between other chains, NEAR Intents 1Click) and the page's own check of a
+// explorer/lib/xchain.js (the private bridge between other chains, Intents 1Click) and the page's own check of a
 // quote (web/src/lib/xchain-client.js verifyXQuote), against a stand-in 1Click API on a local HTTP server.
 //   node --test explorer/test/xchain.test.mjs
 import { test, before, after } from 'node:test';
@@ -148,7 +148,7 @@ test('the page checks the 1Click signature and every signed field: accepted as a
   assert.throws(() => verifyXQuote(t2.signed, 69797, { from: 'base-eth', to: 'sol', amount: '7000', recipient: EVM, refundTo: EVM }, { pins: TEST_PINS }), /assets/);
 });
 
-test('standard bridge: NEAR Intents without the confidential setting (same fee and key); off when the registry leaves it out', async () => {
+test('standard bridge: Intents without the confidential setting (same fee and key); off when the registry leaves it out', async () => {
   assert.deepEqual(X.apiInfo().standard, { routers: ['relay', 'across', 'debridge', 'near'] });
   const e = await X.apiEstimate({}, new URLSearchParams({ from: 'base-eth', to: 'arb-eth', amount: '50000000000000000', private: '0' }));
   const a = S.asked.at(-1);
@@ -166,7 +166,7 @@ test('standard bridge: NEAR Intents without the confidential setting (same fee a
   const keep = reg.xchain;
   reg.xchain = { ...keep, standard: { status: 'live', routers: ['relay'] } };
   try {
-    await assert.rejects(quote(want), /standard bridge through NEAR Intents is not open/);
+    await assert.rejects(quote(want), /standard bridge through Intents is not open/);
     assert.deepEqual(X.apiInfo().standard, { routers: ['relay'] });
     reg.xchain = { ...keep, standard: undefined };
     assert.deepEqual(X.apiInfo().standard, { routers: [] });

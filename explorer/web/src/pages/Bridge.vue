@@ -182,7 +182,7 @@ const update = (key, patch) => { jobs.value = jobs.value.map((j) => (j.key === k
 // the newest transfer, and older ones that still need something (delivery or the swap after arrival)
 const shownJobs = computed(() => jobs.value.filter((j, i) => i === 0 || needsAttention(j)).slice(0, 3));
 
-// ---- the private bridge between other chains (mainnet, NEAR Intents 1Click; not into or out of OysBio Chain yet) ----
+// ---- the private bridge between other chains (mainnet, Intents 1Click; not into or out of OysBio Chain yet) ----
 // The explorer asks 1Click for a quote; this page checks it with 1Click itself (lib/xchain-client.js) before it shows
 // the deposit address. Transfers are kept in this browser only.
 const xi = ref(null);
@@ -273,8 +273,8 @@ async function xGo() {
     const want = { from: x.value.from, to: x.value.to, amount: xUnits.value.toString(), recipient: x.value.recipient.trim(), refundTo: refundOf() };
     xBusy.value = 'Getting a deposit address…';
     const q = await requestXQuote(want);
-    xBusy.value = 'Checking the quote signed by NEAR Intents…';
-    // the quote as NEAR Intents signed it (its key is built into this page), not as the server describes it
+    xBusy.value = 'Checking the signed quote…';
+    // the quote as Intents signed it (its key is built into this page), not as the server describes it
     const v = verifyXQuote(q.signed, xi.value.chainId, want);
     job = { ...want, depositAddress: v.depositAddress, amountOut: v.amountOut, minAmountOut: v.minAmountOut, lossBps: v.lossBps, endsAt: v.endsAt, created: Date.now(), status: 'PENDING_DEPOSIT' };
     xJobs.value = [job, ...xJobs.value].slice(0, 10);
@@ -316,8 +316,8 @@ async function xPay(j, auto = false) {
 const X_STATE = { PENDING_DEPOSIT: 'Waiting for your payment', KNOWN_DEPOSIT_TX: 'Payment seen', PROCESSING: 'Swapping', INCOMPLETE_DEPOSIT: 'Less than the amount arrived', SUCCESS: 'Delivered', REFUNDED: 'Refunded', FAILED: 'Failed' };
 
 // ---- the standard bridge: a smart router (lib/smart-bridge.js) ----
-// Relay, Across, deBridge and NEAR Intents are asked at once; each route shows what arrives, what it costs and how long
-// it takes, and the user picks one. The private bridge (NEAR Intents, confidential) stays the other mode (xMode, declared
+// Relay, Across, deBridge and Intents are asked at once; each route shows what arrives, what it costs and how long
+// it takes, and the user picks one. The private bridge (Intents, confidential) stays the other mode (xMode, declared
 // with the form above).
 const sp = computed(() => (xOn.value ? standardPins(xi.value.chainId) : null));
 const sOpen = computed(() => (sp.value && xi.value.standard && Array.isArray(xi.value.standard.routers) ? xi.value.standard.routers : []));
@@ -424,7 +424,7 @@ async function sGo() {
     try {
       xBusy.value = 'Getting a deposit address…';
       const qq = await requestXQuote(want);
-      xBusy.value = 'Checking the quote signed by NEAR Intents…';
+      xBusy.value = 'Checking the signed quote…';
       const v = verifyXQuote(qq.signed, xi.value.chainId, want);
       job = { ...want, depositAddress: v.depositAddress, amountOut: v.amountOut, minAmountOut: v.minAmountOut, lossBps: v.lossBps, endsAt: v.endsAt, created: Date.now(), status: 'PENDING_DEPOSIT', standard: true };
       xJobs.value = [job, ...xJobs.value].slice(0, 10);
@@ -718,11 +718,11 @@ const fmtNum = (v) => (v == null ? '—' : num(v));
 
 // closed state (no live route on this network)
 // the mainnet plan (30 November 2026): ETH from Base over the OysBio bridge, OysBio's two validators, every
-// transfer through the private bridge, and beyond Base a router (Across or NEAR Intents, whichever delivers more)
+// transfer through the private bridge, and beyond Base a router (Across or Intents, whichever delivers more)
 const routesPlanned = [
   ['ETH', 'Base', 'First', 'ETH locked on Base, the same amount issued on OysBio Chain by the OysBio bridge'],
-  ['ETH to Ethereum, Robinhood Chain, Arbitrum', 'Base, then Across or NEAR Intents', 'With it', 'Whichever router delivers more; no liquidity of OysBio is needed'],
-  ['BTC, SOL, USDT (TRON), BNB, DOGE', 'Base, then NEAR Intents', 'With it', 'Swapped and delivered by NEAR Intents solvers from their own funds'],
+  ['ETH to Ethereum, Robinhood Chain, Arbitrum', 'Base, then a router', 'With it', 'Whichever router delivers more; no liquidity of OysBio is needed'],
+  ['BTC, SOL, USDT (TRON), BNB, DOGE', 'Base, then a router', 'With it', 'Swapped and delivered by independent solvers from their own funds'],
 ];
 const allSent = ref(false);
 const xOutText = computed(() => (isStd.value ? (sRoute.value ? `≈ ${xFmt(sRoute.value.amountOut, xTo.value)}` : '') : xEst.value && !xEst.value.error ? `≈ ${xFmt(xEst.value.amountOut, xTo.value)}` : ''));
@@ -960,8 +960,8 @@ const steps = computed(() => [
               </div>
             </template>
             <dl v-if="!isStd" class="st-facts wide">
-              <div><dt>Route</dt><dd>NEAR Intents, confidential swap <small>the payment in and the payout are not matched on the chains</small></dd></div>
-              <div><dt>Fee</dt><dd>{{ xi.feeBps / 100 }}% OysBio <small>+ NEAR Intents and the network fee there{{ xEst && !xEst.error && xEst.lossBps != null ? `: about ${(xEst.lossBps / 100).toFixed(2)}% in all` : '' }}</small></dd></div>
+              <div><dt>Route</dt><dd>Confidential swap <small>the payment in and the payout are not matched on the chains</small></dd></div>
+              <div><dt>Fee</dt><dd>{{ xi.feeBps / 100 }}% OysBio <small>+ the router and the network fee there{{ xEst && !xEst.error && xEst.lossBps != null ? `: about ${(xEst.lossBps / 100).toFixed(2)}% in all` : '' }}</small></dd></div>
               <div v-if="xEst && !xEst.error"><dt>At least</dt><dd class="mono">{{ xFmt(xEst.minAmountOut, xTo) }} {{ xTo.symbol }}</dd></div>
               <div><dt>Arrives</dt><dd>{{ xEst && xEst.timeEstimate ? `about ${xEst.timeEstimate < 120 ? `${xEst.timeEstimate} seconds` : `${Math.round(xEst.timeEstimate / 60)} minutes`} after your payment` : 'a few minutes after your payment' }}</dd></div>
             </dl>
@@ -970,7 +970,7 @@ const steps = computed(() => [
             <div v-if="!isStd" class="st-end">
               <button class="btn primary st-go" type="button" :disabled="!xAction.ok" data-test="xchain-go" @click="xGo">{{ xAction.label }}</button>
               <p v-if="xMsg" class="st-msg" data-test="xchain-msg">{{ xMsg }}</p>
-              <p class="st-note">Use a new receiving address with no history with your wallets. OysBio holds nothing: NEAR Intents solvers deliver from their own funds, or everything goes back to your refund address.</p>
+              <p class="st-note">Use a new receiving address with no history with your wallets. OysBio holds nothing: independent solvers deliver from their own funds, or everything goes back to your refund address.</p>
             </div>
           </section>
           <div class="pg-col">
@@ -983,8 +983,8 @@ const steps = computed(() => [
               <p class="xc-small"><a v-if="xA(j.from) && xA(j.from).explorer" :href="`${xA(j.from).explorer}/tx/${j.hash}`" target="_blank" rel="noopener">Your transaction ↗</a><template v-if="trackUrl(j)"> · <a :href="trackUrl(j)" target="_blank" rel="noopener">Follow on {{ ROUTER_NAMES[j.router] }} ↗</a></template><template v-if="j.outTx && xA(j.to) && xA(j.to).txUrl"> · <a :href="xA(j.to).txUrl + j.outTx" target="_blank" rel="noopener">Delivery ↗</a></template></p>
             </div>
             <div v-for="j in xJobs" :key="j.depositAddress" class="xc-job" data-test="xchain-job">
-              <div class="xc-job-h"><b>{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }} → {{ xA(j.to) ? xLabel(xA(j.to)) : j.to }}<small class="xc-via"> · {{ j.standard ? 'NEAR Intents' : 'private' }}</small></b><span class="dx-pill" :class="j.status === 'SUCCESS' ? 'ok' : ['REFUNDED', 'FAILED'].includes(j.status) ? 'bad' : 'run'">{{ X_STATE[j.status] || j.status }}</span></div>
-              <p v-if="j.payTx && ['PENDING_DEPOSIT', 'KNOWN_DEPOSIT_TX'].includes(j.status)" class="xc-small" data-test="xchain-paid">Paid from your wallet<template v-if="xA(j.from) && xA(j.from).txUrl"> · <a :href="xA(j.from).txUrl + j.payTx" target="_blank" rel="noopener">transaction ↗</a></template>; NEAR Intents delivers it once the payment is confirmed on {{ xA(j.from) ? xA(j.from).chain : '' }}. Deposit address <code class="mono">{{ short(j.depositAddress, 8, 6) }}</code> <button class="st-link" type="button" @click="copy(j.depositAddress)">Copy</button></p>
+              <div class="xc-job-h"><b>{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }} → {{ xA(j.to) ? xLabel(xA(j.to)) : j.to }}<small class="xc-via"> · {{ j.standard ? 'Intents' : 'private' }}</small></b><span class="dx-pill" :class="j.status === 'SUCCESS' ? 'ok' : ['REFUNDED', 'FAILED'].includes(j.status) ? 'bad' : 'run'">{{ X_STATE[j.status] || j.status }}</span></div>
+              <p v-if="j.payTx && ['PENDING_DEPOSIT', 'KNOWN_DEPOSIT_TX'].includes(j.status)" class="xc-small" data-test="xchain-paid">Paid from your wallet<template v-if="xA(j.from) && xA(j.from).txUrl"> · <a :href="xA(j.from).txUrl + j.payTx" target="_blank" rel="noopener">transaction ↗</a></template>; it is delivered once the payment is confirmed on {{ xA(j.from) ? xA(j.from).chain : '' }}. Deposit address <code class="mono">{{ short(j.depositAddress, 8, 6) }}</code> <button class="st-link" type="button" @click="copy(j.depositAddress)">Copy</button></p>
               <template v-else-if="['PENDING_DEPOSIT', 'INCOMPLETE_DEPOSIT'].includes(j.status) && j.endsAt > Date.now()">
                 <p>Send exactly <b class="mono">{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }}</b> on {{ xA(j.from) ? xA(j.from).chain : '' }}, from any wallet or exchange, before {{ new Date(j.endsAt).toLocaleString() }}, to:</p>
                 <div class="xc-pay">

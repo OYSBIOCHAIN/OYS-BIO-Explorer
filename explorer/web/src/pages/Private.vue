@@ -1,6 +1,6 @@
 <script setup>
 // Private: one private balance to send, swap and bridge from (the flow of private payment apps such as app.rail20.org,
-// on the plumbing of NEAR Intents and its 1Click API). Testnet, and Mainnet with a pool of ETH bridged from Base:
+// on the plumbing of OysBio Intents). Testnet, and Mainnet with a pool of ETH bridged from Base:
 // there a bridge transfer goes to Base over the OysBio bridge, or on from Base through Across to the other chains the
 // registry names (Ethereum, Robinhood Chain, Arbitrum). Into OysBio Chain only the OysBio bridge is used.
 //
@@ -31,7 +31,7 @@ import { dex, loadDex, loadAccount, tokenOf, toUnits, num } from '../lib/dex.js'
 import { bestExactIn } from '../lib/swap-core.js';
 import * as P from '../lib/privacy-core.js';
 import * as prover from '../lib/privacy-prover.js';
-import { loadIntents, requestQuote, quoteStatus, reportDeposit, checkQuote, checkRemoteQuote, verifyNearQuote, knownDestinations, isDepositAddressOf, termsArgs, firstFreeIndex, intentsPinMismatch, TERMINAL } from '../lib/intents-client.js';
+import { loadIntents, requestQuote, quoteStatus, reportDeposit, checkQuote, checkRemoteQuote, verifyNearQuote, paysDeposit, knownDestinations, isDepositAddressOf, termsArgs, firstFreeIndex, intentsPinMismatch, TERMINAL } from '../lib/intents-client.js';
 import { pinMismatch } from '../lib/pins.js';
 
 const ERC20 = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
@@ -83,7 +83,7 @@ const route = computed(() => (binfo.value && binfo.value.enabled ? binfo.value.r
 const R = computed(() => (binfo.value && binfo.value.enabled ? binfo.value.remote : null));
 const bridgeOn = computed(() => !!(intentsOn.value && route.value && iinfo.value.bridge && iinfo.value.bridge.route === route.value.local));
 // Where a bridge transfer can go: the chain the OysBio bridge reaches (Base), and beyond it the chains the routers
-// (Across, NEAR Intents) reach from there, where this page knows the contracts and assets (lib/pins.js). Into OysBio
+// (Across, Intents) reach from there, where this page knows the contracts and assets (lib/pins.js). Into OysBio
 // Chain only the OysBio bridge is used.
 const dests = computed(() => {
   const list = R.value ? [{ id: String(R.value.chainId), chainId: Number(R.value.chainId), name: R.value.name, explorer: R.value.explorer, symbol: 'ETH', decimals: 18, evm: true, re: /^0x[0-9a-fA-F]{40}$/, far: false }] : [];
@@ -539,7 +539,7 @@ async function makeReview() {
       // if the swap cannot settle before the quote ends, the coin goes to the recipient's address on this chain:
       // nothing comes back to a wallet of the sender, which would link the two
       if (isFar.value) {
-        // beyond Base: the OysBio bridge to a deposit address on Base, then a router (Across, or NEAR Intents) to the
+        // beyond Base: the OysBio bridge to a deposit address on Base, then a router (Across, or Intents) to the
         // recipient there. If it stops on the way, the ETH goes to the recipient's own address on OysBio Chain or on
         // Base; for a chain without 0x addresses, to the refund address on Base the user gave.
         const dest = { id: D.value.id, chainId: D.value.chainId, name: D.value.name, symbol: D.value.symbol, decimals: D.value.decimals, txUrl: D.value.txUrl || null, explorer: D.value.explorer || null, evm: D.value.evm, far: true };
@@ -550,9 +550,9 @@ async function makeReview() {
         checkRemoteQuote(qt, iinfo.value, want);
         let minOut = qt.remote.minAmountOut;
         let estOut = qt.remote.amountOut;
-        if (qt.remote.router === 'NEAR Intents') {
-          // what NEAR Intents itself says of this quote, not what the server says it says
-          busy.value = 'Checking the quote with NEAR Intents…';
+        if (paysDeposit(qt)) {
+          // what Intents itself says of this quote, not what the server says it says
+          busy.value = 'Checking the quote with the router…';
           const v = await verifyNearQuote(qt, iinfo.value, want);
           minOut = v.minAmountOut;
           estOut = v.amountOut;
@@ -591,7 +591,7 @@ async function runPrivate(kind) {
     if (r) {
       if (r.far) {
         checkRemoteQuote(r.q, iinfo.value, r.want);
-        if (r.q.remote.router === 'NEAR Intents') await verifyNearQuote(r.q, iinfo.value, r.want);
+        if (paysDeposit(r.q)) await verifyNearQuote(r.q, iinfo.value, r.want);
       } else checkQuote(r.q, iinfo.value, r.want);
     }
     const W = r ? r.W : amountUnits.value;
@@ -902,7 +902,7 @@ onBeforeUnmount(() => {
           <h3>{{ isTestnet() ? 'Not running here yet' : 'Private bridge: opening soon' }}</h3>
           <p v-if="isTestnet()">{{ pinfo.reason }}</p>
           <template v-else>
-            <p>Send ETH privately from OysBio Chain to Base, Ethereum, Robinhood Chain, Arbitrum, Bitcoin, Solana, TRON (USDT), BNB Chain and Dogecoin. Into OysBio Chain only through the OysBio bridge from Base; beyond Base through Across or NEAR Intents, whichever delivers more.</p>
+            <p>Send ETH privately from OysBio Chain to Base, Ethereum, Robinhood Chain, Arbitrum, Bitcoin, Solana, TRON (USDT), BNB Chain and Dogecoin. Into OysBio Chain only through the OysBio bridge from Base; beyond Base through the router that delivers more.</p>
             <p>It opens on Mainnet as soon as the OysBio bridge to Base is live. Until then you can try it on the testnet.</p>
           </template>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/private/pool`">Open it on the testnet</a>

@@ -1404,7 +1404,7 @@
     "name": "OysBio Intents (testnet)",
     "status": "live",
     "mode": "router",
-    "design": "Private payments without an inventory: one-time deposit addresses (1Click style) that swap through the OysBio DeFi pools themselves and pay out, bridge to Sepolia or shield into the privacy pool; only the OysBio relayer key executes them, close to the price of that moment, and it pays the gas.",
+    "design": "Private payments without an inventory: one-time deposit addresses that swap through the OysBio DeFi pools themselves and pay out, bridge to Sepolia or shield into the privacy pool; only the OysBio relayer key executes them, close to the price of that moment, and it pays the gas.",
     "deposits": "0xa49582aabd5ef4124bc058aa4a7e9d72df6fdd34",
     "router": "0xe685e20e8565891f4dd34823c32005df10e7b945",
     "wrappedNative": "0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68",

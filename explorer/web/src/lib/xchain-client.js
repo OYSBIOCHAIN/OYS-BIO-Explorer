@@ -1,4 +1,4 @@
-// The private bridge between other chains (NEAR Intents 1Click), from the page: the explorer API asks 1Click for
+// The private bridge between other chains (Intents 1Click), from the page: the explorer API asks 1Click for
 // quotes (with OysBio's partner key, which a confidential swap's state is only shown to) and passes on 1Click's signed
 // answer. The page checks that signature against 1Click's own key (pinned in lib/pins.js, the key of 1Click's SDK) and
 // then every signed field: the assets (pinned), the amount, the recipient, the refund address, the deposit address and
@@ -12,7 +12,7 @@ import { api, post } from './api.js';
 import { PINS } from './pins.js';
 
 export const loadXchain = () => api('/xchain');
-// priv false: the standard bridge (no confidential setting at NEAR Intents)
+// priv false: the standard bridge (no confidential setting at Intents)
 export const estimateX = (from, to, amount, priv = true) => api(`/xchain/estimate?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&amount=${amount}${priv ? '' : '&private=0'}`);
 export const requestXQuote = (body) => post('/xchain/quote', body);
 export const xStatus = (depositAddress) => api(`/xchain/status?depositAddress=${encodeURIComponent(depositAddress)}`);
@@ -77,7 +77,7 @@ export function quoteSigned(r, managerKey) {
  * refundTo }, asset ids and the amount in the smallest unit). Returns the deposit address and the amounts.
  */
 export function verifyXQuote(signed, chainId, want, { pins = PINS, maxLossBps = 500, now = Date.now() } = {}) {
-  const fail = (what) => { throw new Error(`NEAR Intents does not confirm this quote (${what}). Do not send anything.`); };
+  const fail = (what) => { throw new Error(`The router does not confirm this quote (${what}). Do not send anything.`); };
   const p = pins[Number(chainId)] && pins[Number(chainId)].xchain;
   if (!p) fail('no private bridge on this page');
   if (!signed || !quoteSigned(signed, p.managerKey)) fail('signature');

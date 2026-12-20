@@ -17,7 +17,7 @@ test('every network whose registry has a privacy pool or OysBio Intents is pinne
     const r = reg(net);
     const id = Number(r.chainId);
     const live = r.intents && r.intents.status === 'live';
-    // the private bridge between other chains (NEAR Intents): the page's pins equal the registry's
+    // the private bridge between other chains (Intents): the page's pins equal the registry's
     const x = r.xchain && r.xchain.status === 'live' ? r.xchain : null;
     if (x) {
       const px = PINS[id] && PINS[id].xchain;

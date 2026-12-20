@@ -2,21 +2,21 @@
 // the fee and the speed themselves. For one transfer it asks
 // several routers at once and lists, for each, what arrives, what it costs and how long it takes; the user picks one.
 // None of them needs liquidity of OysBio's: their solvers or relayers deliver from their own funds. OysBio's 2% goes to
-// the OysBio vault through each router's own fee field (Relay app fee, Across app fee, deBridge affiliate fee, NEAR
-// Intents app fee).
+// the OysBio vault through each router's own fee field (Relay app fee, Across app fee, deBridge affiliate fee, the
+// Intents network app fee).
 //
 //   Relay, Across, deBridge: asked straight from this page (their APIs allow it), so the OysBio server is not in the
 //     way. The wallet sends one transaction on the origin chain (and, for a token, an approval of exactly the amount).
 //     Before anything is signed the page checks the router's answer against what was asked: the assets and the amount,
 //     that the transaction goes to one of the router's contracts built into this page (pins.js), that it carries the
 //     sender and the recipient, and the value. A router that answered otherwise is refused.
-//   NEAR Intents: through the OysBio server (its partner key stays there), without the confidential setting; the page
+//   Intents: through the OysBio server (its partner key stays there), without the confidential setting; the page
 //     checks the signed quote as for the private bridge (xchain-client.js) and shows a deposit address.
 import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, parseAbi, parseAbiParameters } from 'viem';
 import { base58 } from '@scure/base';
 import { PINS } from './pins.js';
 
-export const ROUTER_NAMES = { relay: 'Relay', across: 'Across', debridge: 'deBridge', near: 'NEAR Intents' };
+export const ROUTER_NAMES = { relay: 'Relay', across: 'Across', debridge: 'deBridge', near: 'Intents' };
 export const PLACEHOLDER = '0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e';
 const Z = '0x0000000000000000000000000000000000000000';
 export const ERC20 = parseAbi(['function approve(address spender, uint256 amount) returns (bool)', 'function allowance(address owner, address spender) view returns (uint256)']);
@@ -52,7 +52,7 @@ const hex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join(''
 
 export const standardPins = (chainId, pins = PINS) => (pins[Number(chainId)] && pins[Number(chainId)].xchain && pins[Number(chainId)].xchain.standard) || null;
 
-/** The routers that can carry `from` -> `to`: known to the router on both sides; all but NEAR need an EVM origin. */
+/** The routers that can carry `from` -> `to`: known to the router on both sides; all but Intents need an EVM origin. */
 export function routersFor(sp, from, to, open) {
   const f = sp && sp.assets[from];
   const t = sp && sp.assets[to];
@@ -325,7 +325,7 @@ export async function debridgeQuote({ sp, from, to, amount, sender, recipient, f
   return out;
 }
 
-/** NEAR Intents' estimate (from the OysBio server), in the same shape. */
+/** Intents' estimate (from the OysBio server), in the same shape. */
 export function fromNear(e) {
   const inUsd = num(e.amountInUsd);
   const outUsd = num(e.amountOutUsd);

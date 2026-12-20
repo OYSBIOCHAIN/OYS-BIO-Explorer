@@ -10,7 +10,7 @@ const { sharedKeyBudget } = require('./key-budget.js');
 // The remote deposit address can only do what its terms say (recipient, chain, token and the least the recipient gets
 // are all in the terms); this server picks the relay parameters of a fresh Across quote and pays the gas on Base. The
 // contract can also send ETH into the OysBio bridge (WARP); this server does not use that.
-// The second router (since 30 November 2026): NEAR Intents 1Click, whose
+// The second router (since 30 November 2026): Intents 1Click, whose
 // solvers also fill from their own funds. It reaches chains Across does not (Bitcoin, Solana, TRON, ...) and competes
 // on the EVM chains both serve (the better quote wins). Its quote gives a deposit address on Base; the remote deposit
 // address pays all of it there (PAY) and 1Click swaps and delivers it, or pays it back to the refund address on Base.
@@ -36,7 +36,7 @@ const ACROSS = 0;
 const WARP = 1;
 const PAY = 2;
 const NO_QUOTE = { outputAmount: 0n, exclusiveRelayer: ZERO, quoteTimestamp: 0, fillDeadline: 0, exclusivityDeadline: 0 };
-// a NEAR Intents quote must stay usable this long after the remote deposit address's own deadline
+// a Intents quote must stay usable this long after the remote deposit address's own deadline
 const NEAR_MARGIN = 3600;
 // the longest an Across deposit made by a remote deposit address may wait for its fill (the contract allows 3 hours)
 const FILL_WINDOW = 3600;
@@ -70,7 +70,7 @@ function remoteConfig(r, homeChainId) {
       chainId: x.chainId, name: String(x.name || `chain ${x.chainId}`), spokePool: lc(x.spokePool), wrappedNative: lc(x.wrappedNative),
       explorer: String(x.explorer || ''), walletRpc: String(x.walletRpc || urls(x.rpc)[0] || ''), rpc: urls(x.rpc), symbol: 'ETH',
     }));
-  // NEAR Intents 1Click: its destinations, each one asset on one chain
+  // Intents 1Click: its destinations, each one asset on one chain
   let near = null;
   const n = r.near;
   if (n && /^https?:\/\/[^\s/]+/.test(String(n.api || '')) && /^nep\d+:[\w.:-]+$/.test(String(n.originAsset || '')) && Array.isArray(n.destinations)) {
@@ -191,20 +191,20 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
     return { status: String(j.status || 'pending'), fillTx: RE_HASH.test(String(j.fillTx || '')) ? lc(j.fillTx) : null, refundTx: RE_HASH.test(String(j.depositRefundTxHash || '')) ? lc(j.depositRefundTxHash) : null };
   }
 
-  // ---- NEAR Intents 1Click (1click.chaindefuser.com), read from this server ----
+  // ---- Intents 1Click (1click.chaindefuser.com), read from this server ----
   // kind: 'estimate' (dry quote), 'quote' or 'status'; with the partner key the shared budget applies (OYS-313)
   async function near(r, method, p, body, kind = 'status') {
-    if (nearKey && !keyBudget.take(kind)) throw new Error('NEAR Intents: many requests right now, try again in a minute.');
+    if (nearKey && !keyBudget.take(kind)) throw new Error('Intents: many requests right now, try again in a minute.');
     const headers = { accept: 'application/json', 'user-agent': 'oysbio-explorer', ...(body ? { 'content-type': 'application/json' } : {}), ...(nearKey ? { 'x-api-key': nearKey } : {}) };
     const res = await fetchImpl(`${r.near.api}${p}`, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) });
     let j = null;
     try { j = await res.json(); } catch {}
-    if (!res.ok || !j || typeof j !== 'object') throw new Error(`NEAR Intents: ${(j && (j.message || j.error)) || `HTTP ${res.status}`}`);
+    if (!res.ok || !j || typeof j !== 'object') throw new Error(`Intents: ${(j && (j.message || j.error)) || `HTTP ${res.status}`}`);
     return j;
   }
   const nearCache = new Map();
   /**
-   * A NEAR Intents quote: `amount` of ETH on Base (exactly that much) for the destination's asset, to `recipient`
+   * A Intents quote: `amount` of ETH on Base (exactly that much) for the destination's asset, to `recipient`
    * there, paid back to `refundTo` on Base if it cannot be done. Checked here: the answer is for exactly what was asked,
    * in whole numbers, and (not dry) names a plain deposit address on Base, no memo. `deadline` in unix seconds.
    */
@@ -221,10 +221,10 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
     const q = j.quote || {};
     const qr = j.quoteRequest || {};
     for (const k of ['originAsset', 'destinationAsset', 'recipient', 'refundTo', 'swapType', 'depositType', 'recipientType', 'refundType']) {
-      if (String(qr[k]) !== String(req[k])) throw new Error(`NEAR Intents answered for another ${k}.`);
+      if (String(qr[k]) !== String(req[k])) throw new Error(`Intents answered for another ${k}.`);
     }
-    if (String(qr.amount) !== req.amount || String(q.amountIn) !== req.amount) throw new Error('NEAR Intents answered for another amount.');
-    if (!RE_UINT.test(String(q.amountOut || '')) || !RE_UINT.test(String(q.minAmountOut || '')) || BigInt(q.minAmountOut) > BigInt(q.amountOut)) throw new Error('NEAR Intents gave no usable quote.');
+    if (String(qr.amount) !== req.amount || String(q.amountIn) !== req.amount) throw new Error('Intents answered for another amount.');
+    if (!RE_UINT.test(String(q.amountOut || '')) || !RE_UINT.test(String(q.minAmountOut || '')) || BigInt(q.minAmountOut) > BigInt(q.amountOut)) throw new Error('Intents gave no usable quote.');
     const inUsd = Number(q.amountInUsd);
     const outUsd = Number(q.amountOutUsd);
     const out = {
@@ -233,11 +233,11 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
       feeBps: inUsd > 0 && outUsd >= 0 ? Math.max(0, Math.round((1 - outUsd / inUsd) * 10000)) : null,
     };
     if (!dry) {
-      if (!RE_ADDR.test(String(q.depositAddress || '')) || q.depositMemo) throw new Error('NEAR Intents gave no plain deposit address on Base.');
+      if (!RE_ADDR.test(String(q.depositAddress || '')) || q.depositMemo) throw new Error('Intents gave no plain deposit address on Base.');
       out.depositAddress = lc(q.depositAddress);
       // the earlier of the deadline asked for (when its refund begins) and the time the deposit address goes inactive
       out.inactiveAt = Math.min(deadline, Math.floor(Date.parse(q.timeWhenInactive || q.deadline) / 1000));
-      if (!Number.isFinite(out.inactiveAt)) throw new Error('NEAR Intents gave no deadline.');
+      if (!Number.isFinite(out.inactiveAt)) throw new Error('Intents gave no deadline.');
     } else {
       if (nearCache.size > 500) nearCache.clear();
       nearCache.set(key, { at: Date.now(), q: out });
@@ -311,7 +311,7 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
     return send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'execute', args: [terms, q] }));
   }
   const refund = (r, terms) => send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'refund', args: [terms] }));
-  /** Pays all the deposit address's ETH to the one address of its terms (a NEAR Intents deposit address). */
+  /** Pays all the deposit address's ETH to the one address of its terms (a Intents deposit address). */
   const forwardPay = (r, terms) => send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'execute', args: [terms, NO_QUOTE] }));
 
   return { rrpc, rcall, held, addressOf, quote, status, nearQuote, nearStatus, nearSubmit, codeOn, send, forwardAcross, forwardPay, refund, executedOf, log };

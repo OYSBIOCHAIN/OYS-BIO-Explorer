@@ -150,7 +150,7 @@ export function remotePinMismatch(info, pins = PINS) {
   if (!want) return 'this page has no route beyond the bridge for this chain';
   for (const k of ['deposits', 'spokePool', 'wrappedNative', 'warp']) if (String(r[k] || '').toLowerCase() !== want[k]) return `the ${k} the server named is not the one this page knows`;
   if (Number(r.homeDomain) !== Number(want.homeDomain) || Number(r.chainId) !== Number(want.chainId)) return 'the chain the server named is not the one this page knows';
-  if (r.near && (!want.near || r.near.api !== want.near.api || r.near.originAsset !== want.near.originAsset)) return 'the NEAR Intents service the server named is not the one this page knows';
+  if (r.near && (!want.near || r.near.api !== want.near.api || r.near.originAsset !== want.near.originAsset)) return 'the router that the server named is not the one this page knows';
   for (const x of r.chains || []) {
     const id = x.id != null ? String(x.id) : String(x.chainId);
     const p = want.chains[id];
@@ -197,11 +197,11 @@ export function checkRemoteQuote(q, info, want, pins = PINS) {
   if (lc(t.refundTo) !== lc(refundTo)) fail('refund address');
   if (BigInt(t.minAmountIn) !== BigInt(want.amountIn)) fail('amount');
   if (Number(t.action) === 2) {
-    // NEAR Intents: everything to its deposit address on Base; what happens next is in its quote, which the page asks
-    // NEAR Intents itself about (verifyNearQuote) before anything is sent
+    // Intents: everything to its deposit address on Base; what happens next is in its quote, which the page asks
+    // Intents itself about (verifyNearQuote) before anything is sent
     if (!far.near || !p.near || !r.near) fail('router');
     if (BigInt(t.destinationChainId) !== 0n || lc(t.outputToken) !== ZERO || BigInt(t.minAmountOut) !== 0n) fail('delivery');
-    if (lc(t.recipient) !== lc(r.near.depositAddress) || !/^0x[0-9a-f]{40}$/.test(lc(t.recipient))) fail('NEAR Intents deposit address');
+    if (lc(t.recipient) !== lc(r.near.depositAddress) || !/^0x[0-9a-f]{40}$/.test(lc(t.recipient))) fail('deposit address of the router');
   } else {
     if (Number(t.action) !== 0 || !far.wrappedNative) fail('delivery');
     if (BigInt(t.destinationChainId) !== BigInt(id)) fail('destination chain');
@@ -217,16 +217,22 @@ export function checkRemoteQuote(q, info, want, pins = PINS) {
 }
 
 /**
- * The NEAR Intents leg of a quote, checked with NEAR Intents itself (not with the server that made the quote): its
+ * Does the leg beyond Base pay a deposit address? Then that address has to be confirmed (verifyNearQuote) before anything is sent. This
+ * goes by the terms, which the deposit address is computed from, never by the name of the router that the server wrote beside them.
+ */
+export const paysDeposit = (q) => Number(q && q.remote && q.remote.terms && q.remote.terms.action) !== 0;
+
+/**
+ * The Intents leg of a quote, checked with Intents itself (not with the server that made the quote): its
  * deposit address must carry a quote for exactly this amount of ETH on Base, to this recipient, in the destination's
  * asset built into this page, paid back to this refund address on Base, open well past the deadline on Base, and
  * losing at most `maxLossBps` of the value on the way. Returns what the recipient gets and at least gets.
  */
 export async function verifyNearQuote(q, info, want, { pins = PINS, fetchImpl = fetch, maxLossBps = 500 } = {}) {
-  const fail = (what) => { throw new Error(`NEAR Intents does not confirm the quote (${what}). Nothing was sent.`); };
+  const fail = (what) => { throw new Error(`The router does not confirm the quote (${what}). Nothing was sent.`); };
   const p = pins[Number(info.chainId)] && pins[Number(info.chainId)].remote;
   const far = p && p.chains[String(want.id)];
-  if (!p || !p.near || !far || !far.near) fail('no NEAR Intents route on this page');
+  if (!p || !p.near || !far || !far.near) fail('no such route on this page');
   const dep = q.remote && q.remote.near && q.remote.near.depositAddress;
   const res = await fetchImpl(`${p.near.api}/v0/status?depositAddress=${encodeURIComponent(dep)}`, { headers: { accept: 'application/json' } });
   if (!res.ok) fail(`answer ${res.status}`);

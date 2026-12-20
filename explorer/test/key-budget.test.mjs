@@ -1,4 +1,4 @@
-// OYS-313 (12 December 2026): one budget per process for requests with the NEAR Intents 1Click partner key.
+// OYS-313 (12 December 2026): one budget per process for requests with the Intents 1Click partner key.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

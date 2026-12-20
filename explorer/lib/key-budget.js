@@ -1,5 +1,5 @@
 'use strict';
-// A budget per explorer process for the requests that carry OysBio's NEAR Intents 1Click partner key (OYS-313,
+// A budget per explorer process for the requests that carry OysBio's Intents 1Click partner key (OYS-313,
 // 12 December 2026). The per-IP limits stay; this caps what all callers together can spend of the key in one minute, so
 // many addresses cannot use it up. Estimates (dry quotes anyone can ask for without signing in) have their own, smaller
 // share, so a flood of them never takes the room of real quotes and status checks of people who are paying.

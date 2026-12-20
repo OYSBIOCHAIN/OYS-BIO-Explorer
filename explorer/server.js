@@ -613,7 +613,7 @@ function createNetwork(NETWORK, prefix) {
     if (appHostPost(req, '/shielded' + p) || req.headers.origin === WALLET_ORIGIN) { if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.'); } else auth.checkSameSite(req);
     return shieldedTx.post(req, p);
   }
-  // the private bridge between other chains (NEAR Intents 1Click): quotes and their state, no funds held here
+  // the private bridge between other chains (Intents 1Click): quotes and their state, no funds held here
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
   // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on
   // Mainnet only (Testnet coins have no value), and what one address holds across chains for the Portfolio page
@@ -2305,7 +2305,7 @@ const SECURITY_HEADERS = {
     "font-src 'self' https://fonts.gstatic.com",
     // NFT pictures of a remote network come from its explorer (the NFT host's testnet pages)
     `img-src 'self' data:${[...APP_REMOTE_URL.values()].map((u) => ' ' + u).join('')}`,
-    // the Private page asks NEAR Intents itself about a quote it routes through it (lib/intents-client.js verifyNearQuote);
+    // the Private page asks Intents itself about a quote it routes through it (lib/intents-client.js verifyNearQuote);
     // the Bridge page's smart router asks Relay, Across and deBridge for quotes itself (lib/smart-bridge.js)
     `connect-src 'self'${[...APP_REMOTE_URL.values()].map((u) => ' ' + u).join('')} https://1click.chaindefuser.com https://api.relay.link https://app.across.to https://dln.debridge.finance`,
     "frame-ancestors 'none'",
@@ -2408,7 +2408,7 @@ const networksView = () => ({
 // Sign-in stays same-site only.
 // POSTs that use no session or cookie and change nothing here, taken from any origin: a quote for the bridge between
 // chains, which OysBio Wallet asks for from its own extension page (30 November 2026, the bridge inside the wallet).
-// The answer is NEAR Intents' signed quote, which the asker checks itself; the rate limit of the endpoint still applies.
+// The answer is Intents' signed quote, which the asker checks itself; the rate limit of the endpoint still applies.
 const OPEN_POST = new Set(['/xchain/quote']);
 // crossAppPost(req, p): a POST from the app host, the DEX host or the faucet site on another origin: the origin to
 // answer with (CORS), else '' (defined above, from lib/cross-origin.js).

@@ -30,7 +30,7 @@ export const PINS = {
       { mode: 'router', router: '0xe685e20e8565891f4dd34823c32005df10e7b945', wrappedNative: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68', deposits: '0x4d07dee542ff60b877c2a182ad5f0252f4d3392e' },
     ],
   },
-  // Mainnet, since 30 November 2026: the private bridge between other chains through NEAR Intents 1Click (not into or
+  // Mainnet, since 30 November 2026: the private bridge between other chains through Intents 1Click (not into or
   // out of OysBio Chain yet). The page checks every quote with 1Click itself against these values: the service, the
   // asset of each choice, the confidential swap and OysBio's fee and where it goes.
   69797: {
@@ -61,7 +61,7 @@ export const PINS = {
         'eth-usdc': '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
         'eth-usdt': '0xdac17f958d2ee523a2206206994597c13d831ec7',
       },
-      // The standard bridge (since 30 November 2026): a smart router that asks Relay, Across, deBridge and NEAR Intents
+      // The standard bridge (since 30 November 2026): a smart router that asks Relay, Across, deBridge and Intents
       // and lets the user compare what arrives, the cost and the time (lib/smart-bridge.js). OysBio's 2% goes to the
       // same vault through each router's own fee field. The page sends a wallet transaction only to these contracts
       // (taken from each router's API and checked on 30 November 2026: Relay's /chains, Across's /suggested-fees and

@@ -37,7 +37,7 @@ function relayAnswer({ native = true, amount = '10000000000000000', depositor = 
 }
 const relayAsk = (over = {}) => ({ sp, from: 'base-eth', to: 'arb-eth', amount: '10000000000000000', sender: SENDER, recipient: RCPT, ...over });
 
-test('routers: which carry a pair (an EVM origin for the wallet routers; NEAR Intents for every pair)', () => {
+test('routers: which carry a pair (an EVM origin for the wallet routers; Intents for every pair)', () => {
   const all = ['relay', 'across', 'debridge', 'near'];
   assert.deepEqual(routersFor(sp, 'base-eth', 'arb-eth', all), all);
   assert.deepEqual(routersFor(sp, 'base-eth', 'sol', all), ['relay', 'debridge', 'near'], 'Across is EVM to EVM here');
