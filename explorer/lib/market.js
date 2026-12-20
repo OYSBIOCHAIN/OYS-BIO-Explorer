@@ -3,6 +3,7 @@
 // recent sales, totals, and the NFTs a wallet holds that it could list. Read-only.
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector, parseAbi, formatEther, parseEther } = require('viem');
 const { decodeAbiString } = require('./tokenmeta.js');
+const { createHeavy } = require('./heavy.js');
 
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RESCAN = 64;
@@ -10,6 +11,12 @@ const CHUNK = 2000;
 const TTL = 4000;
 // Listings checked with isLive per refresh (newest first); older ones wait until newer ones sell or end.
 const MAX_LISTINGS = 200;
+// listings looked at to find MAX_LISTINGS that are still live on the contract (internal review, 21 December 2026, L12: the
+// limit came before the check, and 200 listings that ended elsewhere emptied the list)
+const MAX_SCAN = 2000;
+// Collections in the list (with sales first, then verified source, then new ones), tokens of one collection read for its pages.
+const MAX_COLLECTIONS = 500;
+const MAX_ITEMS = 10_000;
 const lc = (a) => String(a || '').toLowerCase();
 // Gas cap for every read: collections are anyone's code (isLive calls into them), and a read that burns gas on
 // purpose must not cost the node more than this (normal reads use well under 50,000).
@@ -45,7 +52,7 @@ const ABI = parseAbi([
 ]);
 const NFT_ABI = parseAbi(['function name() view returns (string)', 'function symbol() view returns (string)', 'function ownerOf(uint256) view returns (address)']);
 
-function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, log, nftMedia = null }) {
+function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, log, nftMedia = null, heavy = createHeavy({ db }) }) {
   db.exec(`CREATE TABLE IF NOT EXISTS market_events (
              block INTEGER NOT NULL, tx TEXT NOT NULL, log_idx INTEGER NOT NULL, ts INTEGER, kind TEXT NOT NULL,
              collection TEXT NOT NULL, token_id TEXT NOT NULL, seller TEXT, buyer TEXT, price TEXT, expires INTEGER,
@@ -62,11 +69,19 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   const Q = {
     del: db.prepare('DELETE FROM market_events WHERE market = ? AND block >= ?'),
     ins: db.prepare('INSERT OR REPLACE INTO market_events (market, block, tx, log_idx, ts, kind, collection, token_id, seller, buyer, price, expires, fee, royalty, royalty_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
-    // the last event of every item in the market of today; a listing is open when that last event is "listed"
-    open: db.prepare(`SELECT e.* FROM market_events e JOIN (
+    // The last event of every item in the market of today; a listing is open when that last event is "listed". Anyone can list
+    // anything: verified collections come first, and within them the newest listing of every collection before the second one
+    // of any, so a flood from one collection cannot push the others out; among those, the collections the market has known
+    // longest come first, so many new collections cannot push an established one out either (internal review, 21 December
+    // 2026, L12).
+    open: db.prepare(`WITH seen AS (SELECT collection, MIN(block) AS since FROM market_events WHERE market = @market GROUP BY collection)
+                      SELECT e.*, EXISTS (SELECT 1 FROM contracts c WHERE c.address = e.collection) AS verified, s.since,
+                        ROW_NUMBER() OVER (PARTITION BY e.collection ORDER BY e.block DESC, e.log_idx DESC) AS nth FROM market_events e JOIN (
                         SELECT collection, token_id, MAX(block * 100000 + log_idx) AS k FROM market_events WHERE market = @market GROUP BY collection, token_id
                       ) m ON m.collection = e.collection AND m.token_id = e.token_id AND m.k = e.block * 100000 + e.log_idx
-                      WHERE e.market = @market AND e.kind = 'listed' ORDER BY e.block DESC LIMIT 500`),
+                      JOIN seen s ON s.collection = e.collection
+                      WHERE e.market = @market AND e.kind = 'listed' AND (COALESCE(e.expires, 0) = 0 OR e.expires > @now)
+                      ORDER BY verified DESC, nth, s.since ASC, e.block DESC LIMIT ${MAX_SCAN}`),
     sales: db.prepare("SELECT * FROM market_events WHERE kind = 'sold' ORDER BY block DESC, log_idx DESC LIMIT ?"),
     totals: db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(CAST(price AS REAL)), 0) AS v FROM market_events WHERE kind = 'sold'"),
     day: db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(CAST(price AS REAL)), 0) AS v FROM market_events WHERE kind = 'sold' AND ts >= ?"),
@@ -199,16 +214,17 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     await fresh();
     const now = Math.floor(Date.now() / 1000);
     const [feeBps, paused] = await Promise.all([call(c.address, ABI, 'feeBps'), call(c.address, ABI, 'paused')]);
-    // Anyone can list anything. When there are more open listings than the page reads, collections with a verified
-    // contract come first, so a flood of listings from a throwaway collection cannot push the others out.
-    const open = Q.open.all({ market: c.address }).filter((r) => !r.expires || r.expires > now);
-    const isVerified = (r) => (Q.verified.get(r.collection) ? 0 : 1);
-    const rows = (open.length > MAX_LISTINGS ? [...open].sort((x, y) => isVerified(x) - isVerified(y)) : open).slice(0, MAX_LISTINGS);
-    const liveRaw = await many(rows.map((r) => [c.address, IS_LIVE + addr32(r.collection) + u256(r.token_id)]));
-    const live = liveRaw.map((h) => !!h && /^0x0{63}1$/.test(h));
+    // in the order of choice, a part at a time, until MAX_LISTINGS live ones are found; shown newest first
+    const all = Q.open.all({ market: c.address, now });
+    const rows = [];
+    for (let at = 0; at < all.length && rows.length < MAX_LISTINGS; at += MAX_LISTINGS) {
+      const part = all.slice(at, at + MAX_LISTINGS);
+      const liveRaw = await many(part.map((r) => [c.address, IS_LIVE + addr32(r.collection) + u256(r.token_id)]));
+      part.forEach((r, i) => { if (rows.length < MAX_LISTINGS && liveRaw[i] && /^0x0{63}1$/.test(liveRaw[i])) rows.push(r); });
+    }
+    rows.sort((x, y) => y.block - x.block || y.log_idx - x.log_idx);
     const listings = [];
     for (let i = 0; i < rows.length; i++) {
-      if (!live[i]) continue;
       const r = rows[i];
       listings.push({ collection: r.collection, tokenId: r.token_id, seller: r.seller, price: formatEther(BigInt(r.price)), priceWei: r.price, expires: r.expires || null, listedAt: r.ts, tx: r.tx, ...(await collection(r.collection)), itemName: nameFromTraits(r.collection, r.token_id) });
     }
@@ -267,12 +283,11 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   const PAGE_ITEMS = 48;
   const MAX_TRAIT_ITEMS = 1000;
   const N = {
-    collections: db.prepare("SELECT address, name, symbol, first_block FROM tokens WHERE kind = 'ERC-721'"),
+    collections: db.prepare(`SELECT t.address, t.name, t.symbol, t.first_block FROM tokens t
+                             LEFT JOIN (SELECT collection, SUM(CAST(price AS REAL)) AS v FROM market_events WHERE kind = 'sold' GROUP BY collection) s ON s.collection = t.address
+                             WHERE t.kind = 'ERC-721'
+                             ORDER BY COALESCE(s.v, 0) DESC, EXISTS (SELECT 1 FROM contracts c WHERE c.address = t.address) DESC, t.first_block DESC LIMIT ${MAX_COLLECTIONS}`),
     isNft: db.prepare("SELECT address, name, symbol, first_block FROM tokens WHERE address = ? AND kind = 'ERC-721'"),
-    // the current holder of every token of a collection: the recipient of its last transfer
-    owners: db.prepare(`SELECT token_id, recipient AS owner FROM (
-                          SELECT token_id, recipient, ROW_NUMBER() OVER (PARTITION BY token_id ORDER BY block DESC, log_idx DESC) AS rn
-                          FROM transfers WHERE token = ? AND value IS NULL AND token_id IS NOT NULL) WHERE rn = 1`),
     mints: db.prepare('SELECT token_id, MIN(ts) AS ts FROM transfers WHERE token = ? AND value IS NULL AND sender = ? GROUP BY token_id'),
     salesBy: db.prepare(`SELECT collection, COUNT(*) AS n, COALESCE(SUM(CAST(price AS REAL)), 0) AS v,
                            SUM(CASE WHEN ts >= @d1 THEN 1 ELSE 0 END) AS n1, COALESCE(SUM(CASE WHEN ts >= @d1 THEN CAST(price AS REAL) ELSE 0 END), 0) AS v1,
@@ -284,7 +299,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     itemTransfers: db.prepare('SELECT tx, log_idx, block, ts, sender, recipient FROM transfers WHERE token = ? AND token_id = ? AND value IS NULL ORDER BY block DESC, log_idx DESC LIMIT 100'),
     itemEvents: db.prepare('SELECT * FROM market_events WHERE collection = ? AND token_id = ? ORDER BY block DESC, log_idx DESC LIMIT 100'),
     byAccount: db.prepare('SELECT * FROM market_events WHERE seller = ? OR buyer = ? ORDER BY block DESC, log_idx DESC LIMIT 60'),
-    created: db.prepare("SELECT t.address FROM tokens t JOIN txs x ON x.contract = t.address WHERE t.kind = 'ERC-721' AND x.sender = ?"),
+    created: db.prepare("SELECT t.address FROM tokens t JOIN txs x ON x.contract = t.address WHERE t.kind = 'ERC-721' AND x.sender = ? ORDER BY t.first_block DESC LIMIT 100"),
     creator: db.prepare('SELECT hash, sender, ts FROM txs WHERE contract = ? LIMIT 1'),
     activity: {
       all: db.prepare('SELECT * FROM market_events ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
@@ -317,32 +332,25 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     };
   }
 
-  // the items of a collection with their holder, and its summary (cached for a few seconds)
-  const holders = new Map();
-  function itemsOf(a) {
-    const hit = holders.get(a);
-    if (hit && Date.now() - hit.at < TTL) return hit.v;
-    const rows = N.owners.all(a).filter((r) => r.owner !== ZERO);
-    rows.sort((x, y) => cmpId(x.token_id, y.token_id));
-    const v = { rows, owners: new Set(rows.map((r) => r.owner)).size };
-    if (holders.size > 500) holders.clear();
-    holders.set(a, { at: Date.now(), v });
-    return v;
+  // the items of a collection (by number) with their holder, and the counts of it, worked out away from the visitors (lib/heavy.js)
+  const itemsOf = (a) => heavy.ask(`owners:${a}`, 'owners', { token: a, limit: MAX_ITEMS }, TTL);
+  async function countsOf(a) {
+    const v = await itemsOf(a);
+    return { items: v.items, owners: v.owners, first: v.rows.length ? v.rows[0].token_id : null };
   }
   function salesMap() {
     const now = Math.floor(Date.now() / 1000);
     return new Map(N.salesBy.all({ d1: now - D.day, d2: now - 2 * D.day, d7: now - D.week }).map((r) => [r.collection, r]));
   }
-  function summary(t, meta, sales, listings) {
+  function summary(t, meta, sales, listings, counts) {
     const a = t.address;
-    const { rows, owners } = itemsOf(a);
     const mine = listings.filter((l) => l.collection === a);
     const floor = mine.reduce((m, l) => (m == null || BigInt(l.priceWei) < BigInt(m) ? l.priceWei : m), null);
     const s = sales.get(a) || { n: 0, v: 0, n1: 0, v1: 0, v1p: 0, n7: 0, v7: 0, last: null };
-    const cover = mine.length ? [...mine].sort((x, y) => (BigInt(x.priceWei) < BigInt(y.priceWei) ? -1 : 1))[0].tokenId : rows.length ? rows[0].token_id : null;
+    const cover = mine.length ? [...mine].sort((x, y) => (BigInt(x.priceWei) < BigInt(y.priceWei) ? -1 : 1))[0].tokenId : counts.first;
     return {
       address: a, name: meta.name, symbol: meta.symbol, verified: meta.verified, studio: meta.studio, firstBlock: t.first_block,
-      items: rows.length, owners, listed: mine.length, floor: floor == null ? null : eth(floor), floorWei: floor,
+      items: counts.items, owners: counts.owners, listed: mine.length, floor: floor == null ? null : eth(floor), floorWei: floor,
       sales: s.n, volume: s.v / 1e18, sales24h: s.n1, volume24h: s.v1 / 1e18, volumePrev24h: s.v1p / 1e18, sales7d: s.n7, volume7d: s.v7 / 1e18, lastSale: s.last,
       cover, logo: hasLogo(a),
     };
@@ -373,6 +381,8 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   }
 
   let colCache = null;
+  const countsKept = new Map(), countsAt = new Map();
+  let countsRound = null; // the answer of the worker that was merged last (the same one is given again while it is fresh)
   async function collectionsList() {
     if (colCache && Date.now() - colCache.at < TTL * 3) return colCache.v;
     const info = await apiInfo();
@@ -380,7 +390,14 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const sales = salesMap();
     const tokens = N.collections.all();
     const metas = await Promise.all(tokens.map((t) => collection(t.address)));
-    const v = tokens.map((t, i) => summary(t, metas[i], sales, listings)).filter((c) => c.items > 0);
+    // the counts of earlier rounds are kept; a round that ran out of time counts the collections it did not reach first the
+    // next time (heavy.js, counts)
+    const order = [...tokens].sort((a, b) => (countsAt.get(a.address) || 0) - (countsAt.get(b.address) || 0)).map((t) => t.address);
+    const fresh = await heavy.ask('counts', 'counts', { tokens: order }, TTL * 3);
+    const now = Date.now();
+    if (fresh !== countsRound) { countsRound = fresh; for (const [a, c] of Object.entries(fresh)) { countsKept.set(a, c); countsAt.set(a, now); } }
+    const counts = Object.fromEntries(tokens.map((t) => [t.address, countsKept.get(t.address)]).filter(([, c]) => c));
+    const v = tokens.map((t, i) => (counts[t.address] ? summary(t, metas[i], sales, listings, counts[t.address]) : null)).filter((c) => c && c.items > 0);
     colCache = { at: Date.now(), v };
     warmLogos(v.map((c) => c.address));
     return v;
@@ -415,8 +432,8 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const a = t.address;
     const info = await apiInfo();
     const meta = await collection(a);
-    const s = summary(t, meta, salesMap(), info.enabled ? info.listings : []);
-    const { rows } = itemsOf(a);
+    const s = summary(t, meta, salesMap(), info.enabled ? info.listings : [], await countsOf(a));
+    const { rows } = await itemsOf(a);
     const sample = s.cover || (rows[0] && rows[0].token_id);
     const [royalty, supply] = await Promise.all([
       sample == null ? null : call(a, NFT_MORE, 'royaltyInfo', [BigInt(sample), 10000n]).catch(() => null),
@@ -479,9 +496,10 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     }
     return st;
   }
-  function traitView(a, ids) {
+  // total: all items of the collection, also when `ids` holds only the first of them
+  function traitView(a, ids, total) {
+    if (total > MAX_TRAIT_ITEMS) return { ready: false, done: 0, total, tooLarge: true, traits: [], items: {} };
     const st = traitState(a, ids);
-    const total = ids.length;
     const done = ids.filter((id) => st.byId.has(id) || st.failed.has(id)).length;
     const count = new Map();
     for (const id of ids) {
@@ -521,7 +539,8 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   }
   async function apiTraits(addr) {
     const t = await nftCollection(addr);
-    return traitView(t.address, itemsOf(t.address).rows.map((r) => r.token_id));
+    const v = await itemsOf(t.address);
+    return traitView(t.address, v.rows.map((r) => r.token_id), v.items);
   }
 
   const ITEM_SORTS = new Set(['price_asc', 'price_desc', 'recent', 'id_asc', 'id_desc', 'rarity']);
@@ -532,8 +551,14 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const listed = new Map((info.enabled ? info.listings : []).filter((l) => l.collection === a).map((l) => [l.tokenId, l]));
     const last = new Map();
     for (const r of N.lastSales.all(a)) if (!last.has(r.token_id)) last.set(r.token_id, { price: eth(r.price), priceWei: r.price, ts: r.ts });
-    const { rows } = itemsOf(a);
-    const tv = traitView(a, rows.map((r) => r.token_id));
+    const { rows: first, items: itemCount } = await itemsOf(a);
+    const rows = [...first];
+    const tv = traitView(a, rows.map((r) => r.token_id), itemCount);
+    // a collection larger than what is read here: the tokens for sale are in the list whatever their number is
+    if (itemCount > rows.length) {
+      const read = new Set(rows.map((r) => r.token_id));
+      for (const l of listed.values()) if (!read.has(l.tokenId)) rows.push({ token_id: l.tokenId, owner: l.seller });
+    }
     const status = params.get('status') === 'listed' ? 'listed' : 'all';
     const sort = ITEM_SORTS.has(params.get('sort')) ? params.get('sort') : status === 'listed' ? 'price_asc' : 'id_asc';
     const q = String(params.get('q') || '').trim().toLowerCase().slice(0, 60);
@@ -609,11 +634,11 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
       ...N.itemTransfers.all(a, id).filter((r) => !sold.has(r.tx)).map((r) => ({ kind: r.sender === ZERO ? 'mint' : r.recipient === ZERO ? 'burn' : 'transfer', collection: a, tokenId: id, from: r.sender, to: r.recipient, price: null, priceWei: null, ts: r.ts, block: r.block, tx: r.tx, logIdx: r.log_idx })),
     ].sort((x, y) => y.block - x.block || (y.logIdx || 0) - (x.logIdx || 0));
     const salesHist = events.filter((r) => r.kind === 'sold').map((r) => ({ ts: r.ts, price: eth(r.price) })).reverse();
-    const { rows } = itemsOf(a);
+    const { rows, items: itemCount } = await itemsOf(a);
     const info = await apiInfo();
     const listedIds = info.enabled ? info.listings.filter((l) => l.collection === a && l.tokenId !== id).map((l) => l.tokenId) : [];
     const more = [...new Set([...listedIds, ...rows.map((r) => r.token_id).filter((x) => x !== id)])].slice(0, 8);
-    const tv = traitView(a, rows.map((r) => r.token_id));
+    const tv = traitView(a, rows.map((r) => r.token_id), itemCount);
     const it = tv.items[id];
     let traitsOut = null;
     if (it) {
@@ -622,7 +647,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
       traitsOut = it.attrs.map(([type, value]) => ({ type, value, count: freq.get(type + '\u0000' + value) || null, of: tv.total }));
     }
     return {
-      collection: { address: a, name: meta.name, symbol: meta.symbol, verified: meta.verified, studio: meta.studio, items: rows.length },
+      collection: { address: a, name: meta.name, symbol: meta.symbol, verified: meta.verified, studio: meta.studio, items: itemCount },
       tokenId: id, owner, market: c ? c.address : null, coin: network.symbol, feeBps: info.feeBps || 0,
       listing, royaltyBps: royalty && listing ? Number((royalty[1] * 10000n) / BigInt(listing.priceWei || 1)) : royalty ? Number(royalty[1] / 10n ** 14n) : null,
       royaltyTo: royalty && royalty[1] > 0n ? lc(royalty[0]) : null,
@@ -636,9 +661,10 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const held = await apiHeld(a);
     if (!held.enabled) return { enabled: false, address: a, collected: [], listed: [], activity: [], created: [], credit: '0' };
     const info = await apiInfo();
-    const created = await Promise.all(N.created.all(a).map(async (r) => {
-      const first = itemsOf(r.address).rows[0];
-      return { address: r.address, ...(await collection(r.address)), cover: first ? first.token_id : null, logo: hasLogo(r.address) };
+    const mineOf = N.created.all(a);
+    const counts = mineOf.length ? await heavy.ask(`counts:${a}`, 'counts', { tokens: mineOf.map((r) => r.address) }, TTL) : {};
+    const created = await Promise.all(mineOf.map(async (r) => {
+      return { address: r.address, ...(await collection(r.address)), cover: (counts[r.address] || {}).first || null, logo: hasLogo(r.address) };
     }));
     warmLogos(created.map((c) => c.address));
     const listed = info.listings.filter((l) => l.seller === a);

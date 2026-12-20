@@ -193,7 +193,7 @@ test('Across: the deposit is read in full: chain, payer, amount, pool, asset, am
 test('Across: a swap on the origin chain before the bridge (swapAndBridge) is read in full too', async () => {
   const swap = (over = {}) => encodeFunctionData({ abi: ACROSS, functionName: 'swapAndBridge', args: [{
     submissionFees: { amount: over.subFee ?? 0n, recipient: over.subFee ? EVIL : Z },
-    depositData: { inputToken: '0x4200000000000000000000000000000000000006', outputToken: b32(ARB_WETH), outputAmount: OUT, depositor: over.payer || SENDER, recipient: b32(HANDLER), destinationChainId: 42161n, exclusiveRelayer: b32(Z), quoteTimestamp: 1, fillDeadline: 2, exclusivityParameter: 3, message: instructions(coinCalls(over), over.fallback) },
+    depositData: { inputToken: over.inputToken || '0x4200000000000000000000000000000000000006', outputToken: b32(ARB_WETH), outputAmount: OUT, depositor: over.payer || SENDER, recipient: b32(HANDLER), destinationChainId: 42161n, exclusiveRelayer: b32(Z), quoteTimestamp: 1, fillDeadline: 2, exclusivityParameter: 3, message: instructions(coinCalls(over), over.fallback) },
     swapToken: over.swapToken || USDC, exchange: '0x0000000000001ff3684f28c67538d4d072c22734', transferType: 0, swapTokenAmount: over.amount ?? 20000000n, minExpectedInputTokenAmount: over.minIn ?? 10_000_000_000_000_000n, routerCalldata: '0x1234', enableProportionalAdjustment: true, spokePool: over.pool || BASE_SPOKE, nonce: 0n,
   }] });
   const sw = (data) => acrossQuote({ ...acrossAsk({ from: 'base-usdc', amount: '20000000' }), fetchImpl: json(acrossAnswer({ value: '0', inAddr: USDC, inputAmount: '20000000', data })) });
@@ -204,6 +204,13 @@ test('Across: a swap on the origin chain before the bridge (swapAndBridge) is re
   await assert.rejects(sw(swap({ amount: 1n })), /another asset or amount/);
   await assert.rejects(sw(swap({ swapToken: '0x' + '33'.repeat(20) })), /another asset or amount/);
   await assert.rejects(sw(swap({ drainTo: EVIL, fallback: RCPT })), /hand the asset to someone else/);
+  // the swap has to give at least what the deposit promises, and what the payment is worth (audit 21 Dec 2026)
+  await assert.rejects(sw(swap({ minIn: 1n })), /much less than you pay/);
+  await assert.rejects(sw(swap({ minIn: OUT - 10n ** 9n })), /less than the deposit promises/);
+  await assert.rejects(sw(swap({ inputToken: '0x' + '33'.repeat(20) })), /asset this page does not know/);
+  const priced = (data, usd) => acrossQuote({ ...acrossAsk({ from: 'base-usdc', amount: '20000000' }), usd, fetchImpl: json(acrossAnswer({ value: '0', inAddr: USDC, inputAmount: '20000000', data })) });
+  assert.ok(await priced(swap(), { usd: 1, eth: 2000 }), '20 dollars for 0.01 ether at 2,000 dollars');
+  await assert.rejects(priced(swap(), { usd: 1, eth: 1000 }), /much less than you pay/);
 });
 
 // ---- deBridge ----
@@ -262,14 +269,19 @@ test('deBridge: the order is read in full (audit 3 Dec 2026): what is given and 
   await bad(order({ affiliate: affiliate(FEE, 1000000000000000n) }), /above OysBio/);
   await bad(`0xb9303701${pad(SENDER)}${pad(RCPT)}`, /cannot read/);
   // the forwarder: a swap first (the coin to USDC), then the order with the swap's result
-  const fwd = (over = {}) => encodeFunctionData({ abi: DLN_ABI, functionName: 'strictlySwapAndCall', args: [over.tin || Z, over.ain ?? 10000000000000000n, '0x', '0xc87de04e2ec1f4282dff2933a2d58199f688fc3d', '0x1234', USDC, 16513502n, '0x502ea3d95122b5914850e7a4a4cb9e96cf75a35f', over.target || DLN, order({ give: USDC, giveAmount: 16513502n, ...over })] });
-  const f = (data) => debridgeQuote({ ...dlnAsk(), fetchImpl: json(dlnAnswer({ to: FORWARDER, data })) });
+  const fwd = (over = {}) => encodeFunctionData({ abi: DLN_ABI, functionName: 'strictlySwapAndCall', args: [over.tin || Z, over.ain ?? 10000000000000000n, '0x', '0xc87de04e2ec1f4282dff2933a2d58199f688fc3d', '0x1234', over.give || USDC, over.giveAmount ?? 16513502n, '0x502ea3d95122b5914850e7a4a4cb9e96cf75a35f', over.target || DLN, order({ give: USDC, giveAmount: 16513502n, ...over })] });
+  const f = (data, usd = { usd: 1, eth: 1650 }) => debridgeQuote({ ...dlnAsk(), usd, fetchImpl: json(dlnAnswer({ to: FORWARDER, data })) });
   assert.equal((await f(fwd())).plan.tx.to, FORWARDER);
   await assert.rejects(f(fwd({ ain: 1n })), /swap of another asset or amount/);
   await assert.rejects(f(fwd({ tin: USDC })), /swap of another asset or amount/);
   await assert.rejects(f(fwd({ target: EVIL })), /contract this page does not know/);
   await assert.rejects(f(fwd({ target: FORWARDER })), /contract this page does not know/);
   await assert.rejects(f(fwd({ receiver: EVIL, authority: RCPT })), /another recipient/);
+  // what the swap gives above the expected amount is not the user's: the expected amount has to be worth the payment (audit 21 Dec 2026)
+  await assert.rejects(f(fwd({ giveAmount: 1n })), /much less than you pay/);
+  await assert.rejects(f(fwd({ giveAmount: 15_000_000n })), /much less than you pay/);
+  await assert.rejects(f(fwd({ give: '0x' + '33'.repeat(20) })), /asset this page does not know/);
+  await assert.rejects(f(fwd(), null), /cannot be checked now/);
 });
 
 test('ranking: cost in dollars (deBridge\'s fixed fee priced in the coin), best price and fastest, too costly set apart, failures last', () => {

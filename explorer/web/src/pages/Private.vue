@@ -348,10 +348,10 @@ function useMax() {
   else if (f.tokenIn === 'native') v -= GAS_KEEP;
   f.amount = v > 0n ? formatUnits(v, inDec.value) : '0';
 }
-const toOk = computed(() => (farNonEvm.value ? D.value.re.test(f.to.trim()) : isAddress(f.to.trim(), { strict: false }) && !/^0x0{40}$/i.test(f.to.trim())));
+const toOk = computed(() => (farNonEvm.value ? D.value.re.test(f.to.trim()) : isAddress(f.to.trim()) && !/^0x0{40}$/i.test(f.to.trim())));
 const toIsMine = computed(() => toOk.value && !farNonEvm.value && wallet.account && f.to.trim().toLowerCase() === wallet.account);
 // where a transfer to a chain without 0x addresses goes back if it cannot be completed: an address of the user on Base
-const refundOk = computed(() => !farNonEvm.value || (isAddress(f.refund.trim(), { strict: false }) && !/^0x0{40}$/i.test(f.refund.trim())));
+const refundOk = computed(() => !farNonEvm.value || (isAddress(f.refund.trim()) && !/^0x0{40}$/i.test(f.refund.trim())));
 
 function setTab(k) {
   if (busy.value) return;

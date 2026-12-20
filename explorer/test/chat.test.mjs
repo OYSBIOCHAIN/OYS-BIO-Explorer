@@ -1,0 +1,276 @@
+// OysBio Chat on the explorer server (lib/chat.js) against a real EVM (anvil) with the real contract (contracts/src/OysBioChat.sol),
+// and messages locked by the app's own code (web/src/lib/chat-crypto.js). ANVIL names the program when it is not on the path;
+// without anvil the test is skipped. Keys of tests only.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { keccak_256 } from '@noble/hashes/sha3';
+import * as cc from '../web/src/lib/chat-crypto.js';
+
+const require = createRequire(import.meta.url);
+const { encodeFunctionData, parseAbi } = require('viem');
+const { privateKeyToAccount } = require('viem/accounts');
+const { createChat, ENVELOPE, KEY_BYTES, BATCH_LIMIT, TX_DATA_MAX, netOf } = require('../lib/chat.js');
+const ART = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'contracts', 'artifacts', 'OysBioChat.json'), 'utf8'));
+const ABI = parseAbi(['function setKey(bytes)', 'function send(address,bytes) payable', 'function post(bytes32,bytes)', 'function postMany(bytes32[],bytes[])']);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
+const SECRETS = { alice: '0x' + '11'.repeat(32), bob: '0x' + '22'.repeat(32), carol: '0x' + '33'.repeat(32), relay: '0x' + '44'.repeat(32) };
+const ACC = Object.fromEntries(Object.entries(SECRETS).map(([k, v]) => [k, privateKeyToAccount(v)]));
+const A = (who) => ACC[who].address.toLowerCase();
+
+function personalSign(who, text) {
+  const m = new TextEncoder().encode(text);
+  const h = keccak_256(new Uint8Array([...new TextEncoder().encode(`\x19Ethereum Signed Message:\n${m.length}`), ...m]));
+  const s = secp256k1.sign(h, SECRETS[who].slice(2));
+  return '0x' + s.toCompactHex() + (27 + s.recovery).toString(16);
+}
+
+let anvil = null;
+let url;
+let id = 0;
+async function rpc(method, params = []) {
+  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method, params }) });
+  const j = await r.json();
+  if (j.error) throw Object.assign(new Error(j.error.message), { data: j.error.data });
+  return j.result;
+}
+async function sendTx(who, { to, data, value = 0n }) {
+  const acc = ACC[who];
+  const nonce = Number(BigInt(await rpc('eth_getTransactionCount', [acc.address, 'pending'])));
+  const raw = await acc.signTransaction({ chainId: 31337, type: 'eip1559', to, data, value, gas: 3_000_000n, nonce, maxFeePerGas: 10n ** 10n, maxPriorityFeePerGas: 10n ** 9n });
+  return rpc('eth_sendRawTransaction', [raw]);
+}
+async function mined(hash) {
+  for (;;) { const r = await rpc('eth_getTransactionReceipt', [hash]); if (r) return r; await sleep(50); }
+}
+
+let chatAddr, deployBlock, chat;
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+const hits = new Map();
+const rateLimit = (req, bucket, max) => { const k = bucket + req.ip; const n = (hits.get(k) || 0) + 1; hits.set(k, n); if (n > max) throw httpError(429, 'Too many requests.'); };
+const params = (o) => new URLSearchParams(o);
+
+test.before(async () => {
+  const port = await freePort();
+  url = `http://127.0.0.1:${port}`;
+  const prog = process.env.ANVIL || 'anvil';
+  anvil = spawn(prog, ['--port', String(port), '--hardfork', 'paris', '--silent'], { stdio: 'ignore' });
+  let gone = null;
+  anvil.on('error', (e) => { gone = e; });
+  for (let i = 0; ; i++) { if (gone) break; try { await rpc('eth_chainId'); break; } catch (e) { if (i > 100) throw e; await sleep(100); } }
+  if (gone) { anvil = null; return; }
+  for (const who of Object.keys(ACC)) await rpc('anvil_setBalance', [ACC[who].address, '0x' + (10n ** 22n).toString(16)]);
+  const hash = await rpc('eth_sendTransaction', [{ from: ACC.alice.address, data: ART.bytecode, gas: '0x2dc6c0' }]).catch(async () => {
+    const nonce = Number(BigInt(await rpc('eth_getTransactionCount', [ACC.alice.address, 'pending'])));
+    return rpc('eth_sendRawTransaction', [await ACC.alice.signTransaction({ chainId: 31337, type: 'eip1559', data: ART.bytecode, gas: 3_000_000n, nonce, maxFeePerGas: 10n ** 10n, maxPriorityFeePerGas: 10n ** 9n })]);
+  });
+  const r = await mined(hash);
+  chatAddr = r.contractAddress.toLowerCase();
+  deployBlock = Number(BigInt(r.blockNumber));
+  chat = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock, version: '1.0.0' } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000' })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+  });
+});
+test.after(() => { if (anvil) anvil.kill('SIGKILL'); });
+
+const keysOf = (who) => cc.keysFrom(personalSign(who, cc.keyText(A(who))));
+const call = (to, fn, args, value) => ({ to, data: encodeFunctionData({ abi: ABI, functionName: fn, args }), value });
+
+test('info, keys and their history', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  const info = await chat.apiInfo();
+  assert.equal(info.available, true);
+  assert.equal(info.address, chatAddr);
+  assert.equal(info.envelope, ENVELOPE);
+  assert.equal(info.relay.on, true);
+  assert.equal((await chat.get('/key', params({ addr: A('alice') }))).key, null);
+  const old = '0x' + '01'.repeat(40);
+  await mined(await sendTx('alice', call(chatAddr, 'setKey', [old])));
+  const k = keysOf('alice');
+  await mined(await sendTx('alice', call(chatAddr, 'setKey', [k.bundleHex])));
+  const got = await chat.get('/key', params({ addr: A('alice'), all: '1' }));
+  assert.equal(got.key, k.bundleHex);
+  assert.equal(got.valid, true);
+  assert.deepEqual(got.keys.map((x) => x.key), [k.bundleHex, old]);
+  await mined(await sendTx('bob', call(chatAddr, 'setKey', [keysOf('bob').bundleHex])));
+  assert.equal((await chat.get('/key', params({ addr: A('bob') }))).key, keysOf('bob').bundleHex);
+  await assert.rejects(chat.get('/key', params({ addr: 'nope' })), /Give an address/);
+});
+
+test('messages to and from an address, newest first, also several in one block, with coins', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  const ka = keysOf('alice'), kb = keysOf('bob');
+  const msg = (text) => cc.toHex(cc.seal({ me: ka, from: A('alice'), to: A('bob'), toBundle: kb.bundleHex, text }));
+  await mined(await sendTx('alice', call(chatAddr, 'send', [A('bob'), msg('one')])));
+  // two in one block
+  await rpc('evm_setAutomine', [false]);
+  const h2 = await sendTx('alice', call(chatAddr, 'send', [A('bob'), msg('two')]));
+  const h3 = await sendTx('alice', call(chatAddr, 'send', [A('bob'), msg('three')], 5n * 10n ** 18n));
+  await rpc('evm_mine', []);
+  await rpc('evm_setAutomine', [true]);
+  const r2 = await mined(h2), r3 = await mined(h3);
+  assert.equal(r2.blockNumber, r3.blockNumber);
+  await mined(await sendTx('bob', call(chatAddr, 'send', [A('alice'), cc.toHex(cc.seal({ me: kb, from: A('bob'), to: A('alice'), toBundle: ka.bundleHex, text: 'answer' }))])));
+
+  const inbox = await chat.get('/messages', params({ addr: A('bob'), dir: 'in' }));
+  assert.deepEqual(inbox.messages.map((m) => cc.open(m.data, kb).body.m), ['three', 'two', 'one']);
+  assert.equal(inbox.messages[0].value, (5n * 10n ** 18n).toString());
+  assert.equal(inbox.next, 0);
+  for (const m of inbox.messages) assert.equal(cc.checkFrom(cc.open(m.data, kb), { onChain: m, me: A('bob'), senderKeys: [ka.bundleHex] }), 'ok');
+  const sent = await chat.get('/messages', params({ addr: A('alice'), dir: 'out' }));
+  assert.deepEqual(sent.messages.map((m) => cc.open(m.data, ka).body.m), ['three', 'two', 'one']);
+  const aliceIn = await chat.get('/messages', params({ addr: A('alice'), dir: 'in' }));
+  assert.deepEqual(aliceIn.messages.map((m) => cc.open(m.data, ka).body.m), ['answer']);
+  // carol reads nothing of it
+  const kc = keysOf('carol');
+  assert.ok(inbox.messages.every((m) => cc.open(m.data, kc) === null));
+  // paging: starting from an older block gives only what is older
+  const older = await chat.get('/messages', params({ addr: A('bob'), dir: 'in', before: String(Number(BigInt(r2.blockNumber)) - 1) }));
+  assert.deepEqual(older.messages.map((m) => cc.open(m.data, kb).body.m), ['one']);
+});
+
+test('the relay puts sealed messages on the chain in batches; only their receiver and sender find them', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  const ka = keysOf('alice'), kb = keysOf('bob'), kc = keysOf('carol');
+  const ids = [];
+  for (const [from, to, me, toK, text] of [['alice', 'bob', ka, kb, 'secret one'], ['bob', 'alice', kb, ka, 'secret two'], ['alice', 'bob', ka, kb, 'secret three']]) {
+    const data = cc.toHex(cc.seal({ me, from: A(from), to: A(to), toBundle: toK.bundleHex, text }));
+    ids.push((await chat.apiRelay({ ip: '1', body: { data } })).id);
+  }
+  assert.equal((await chat.get('/relay', params({ id: ids[0] }))).state, 'queued');
+  await chat._test.flush();
+  const st = await chat.get('/relay', params({ id: ids[2] }));
+  assert.equal(st.state, 'done');
+  assert.match(st.tx, /^0x[0-9a-f]{64}$/);
+  const tx = await rpc('eth_getTransactionByHash', [st.tx]);
+  assert.equal(tx.from.toLowerCase(), A('relay'));
+  const sealed = await chat.get('/sealed', params({}));
+  assert.equal(sealed.messages.length, 3);
+  assert.ok(sealed.messages.every((m) => m.tx === st.tx));
+  const forBob = sealed.messages.map((m) => cc.open(m.data, kb)).filter(Boolean).map((o) => o.body.m).sort();
+  assert.deepEqual(forBob, ['secret one', 'secret three', 'secret two']);
+  assert.ok(sealed.messages.every((m) => cc.open(m.data, kc) === null));
+  // nothing in the chain names alice or bob
+  const receipt = await rpc('eth_getTransactionReceipt', [st.tx]);
+  const all = JSON.stringify(receipt).toLowerCase() + tx.input.toLowerCase();
+  assert.ok(!all.includes(A('alice').slice(2)) && !all.includes(A('bob').slice(2)));
+});
+
+test('the relay takes only sealed messages of the one size, within its limits', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  const good = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'x' }));
+  await assert.rejects(chat.apiRelay({ ip: '2', body: { data: good.slice(0, -2) } }), /not a sealed/);
+  await assert.rejects(chat.apiRelay({ ip: '2', body: { data: '0x03' + good.slice(4) } }), /not a sealed/);
+  await assert.rejects(chat.apiRelay({ ip: '2', body: { data: good.slice(0, -2) + 'zz' } }), /not a sealed/);
+  await assert.rejects(chat.apiRelay({ ip: '2', body: {} }), /not a sealed/);
+  assert.equal(KEY_BYTES, cc.KEY_BYTES);
+  assert.equal(ENVELOPE, cc.ENVELOPE);
+  await assert.rejects(chat.get('/relay', params({ id: 'f'.repeat(32) })), /Unknown/);
+  const fresh = () => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'x' }));
+  for (let i = 0; i < 60; i++) await chat.apiRelay({ ip: '3', body: { data: fresh() } });
+  await assert.rejects(chat.apiRelay({ ip: '3', body: { data: fresh() } }), /Too many/);
+  chat._test.queue.length = 0;
+});
+
+// final audit 21 Dec 2026, M1: a geth node takes no transaction above 128 KiB
+test('a full relay batch stays under the size a node takes, and a batch that is too large goes in halves', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  const kb = keysOf('bob');
+  const envs = Array.from({ length: BATCH_LIMIT }, (_, i) => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: kb.bundleHex, text: 'm' + i })));
+  const data = encodeFunctionData({ abi: ABI, functionName: 'postMany', args: [envs.map(() => '0x' + 'ab'.repeat(32)), envs] });
+  assert.ok((data.length - 2) / 2 <= TX_DATA_MAX, `call data ${(data.length - 2) / 2}`);
+  const raw = await ACC.relay.signTransaction({ type: 'eip1559', chainId: 69797, nonce: 123456, to: chatAddr, value: 0n, data, gas: 30_000_000n, maxFeePerGas: 10n ** 12n, maxPriorityFeePerGas: 10n ** 12n });
+  assert.ok((raw.length - 2) / 2 < 131072, `signed ${(raw.length - 2) / 2} bytes`);
+  // a node that refuses large transactions (as geth does with "oversized data"): the batch is sent in halves, nothing fails
+  let refused = 0;
+  const strict = async (method, p) => {
+    if (method === 'eth_sendRawTransaction' && (p[0].length - 2) / 2 > 3 * 4600) { refused++; throw new Error('oversized data'); }
+    return rpc(method, p);
+  };
+  const c2 = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc: strict,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_BATCH_MAX: '4' })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+  });
+  const ids = [];
+  for (let i = 0; i < 4; i++) ids.push((await c2.apiRelay({ ip: 'h' + i, body: { data: envs[i] } })).id);
+  for (let i = 0; i < 4 && c2._test.queue.length; i++) await c2._test.flush();
+  assert.equal(refused, 1);
+  for (const id of ids) assert.equal((await c2.get('/relay', params({ id }))).state, 'done');
+});
+
+// final audit 21 Dec 2026, M2: the relay does not post a copy of a message for free
+test('the relay refuses an envelope it carries or carried in the last hour', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  const data = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'once' }));
+  await chat.apiRelay({ ip: 'c1', body: { data } });
+  await assert.rejects(chat.apiRelay({ ip: 'c2', body: { data } }), (e) => e.status === 409 && /on its way or on the chain/.test(e.message));
+  await chat._test.flush();
+  await assert.rejects(chat.apiRelay({ ip: 'c3', body: { data: data.toUpperCase().replace('0X', '0x') } }), (e) => e.status === 409);
+});
+
+// final audit 21 Dec 2026, M3: anyone can post to the contract for a few wei
+test('the sealed list holds only envelopes of the one size that a relay put on the chain', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  const before = (await chat.get('/sealed', params({}))).messages.length;
+  const lookalike = '0x0102' + 'cd'.repeat(ENVELOPE - 2);
+  await mined(await sendTx('carol', call(chatAddr, 'post', ['0x' + '01'.repeat(32), lookalike])));
+  await mined(await sendTx('carol', call(chatAddr, 'post', ['0x' + '02'.repeat(32), '0x' + 'ee'.repeat(8192)])));
+  const listed = await chat.get('/sealed', params({}));
+  assert.equal(listed.messages.length, before, 'nothing of carol');
+  assert.ok(listed.messages.every((m) => m.data.length === 2 + ENVELOPE * 2));
+  // another relay of the network, named in CHAT_RELAY_ADDRESSES: its envelopes count, junk of another size never does
+  const c3 = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_RELAY_ADDRESSES: ` ${ACC.carol.address}, nope ` })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+  });
+  const both = await c3.get('/sealed', params({}));
+  assert.equal(both.messages.length, before + 1);
+  assert.equal(both.messages[0].data, lookalike);
+});
+
+// final audit 21 Dec 2026, L3
+test('a few addresses of one network cannot use up the relay for everybody', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  assert.equal(netOf('203.0.113.77'), '203.0.113.0/24');
+  assert.equal(netOf('2001:db8:aa:bb::/64'), '2001:db8:aa::/48');
+  assert.equal(netOf('?'), '?');
+  let who = '198.51.100.1';
+  const c4 = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_RELAY_PER_NET: '3' })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+    clientKey: () => who,
+  });
+  const env = () => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'n' }));
+  for (let i = 1; i <= 3; i++) { who = '198.51.100.' + i; await c4.apiRelay({ ip: 'n' + i, body: { data: env() } }); }
+  who = '198.51.100.9';
+  await assert.rejects(c4.apiRelay({ ip: 'n9', body: { data: env() } }), (e) => e.status === 429 && /busy/.test(e.message));
+  who = '192.0.2.1';
+  await c4.apiRelay({ ip: 'n10', body: { data: env() } });
+  assert.equal((await c4.apiInfo()).chainId, 31337);
+});
+
+test('a relay without gas refuses and says why', async (t) => {
+  if (!anvil) return t.skip('anvil not found');
+  await rpc('anvil_setBalance', [ACC.relay.address, '0x0']);
+  const poor = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: () => '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+  });
+  const info = await poor.apiInfo();
+  assert.equal(info.relay.ready, false);
+  assert.match(info.relay.reason, /no gas/);
+  const good = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'x' }));
+  await assert.rejects(poor.apiRelay({ ip: '9', body: { data: good } }), /no gas/);
+});

@@ -11,23 +11,26 @@ import TxTable from '../components/TxTable.vue';
 import TransferTable from '../components/TransferTable.vue';
 import InternalTable from '../components/InternalTable.vue';
 import ContractPanel from '../components/ContractPanel.vue';
+import AddressMessages from '../components/AddressMessages.vue';
+import AddressNetworks from '../components/AddressNetworks.vue';
 import { TxLink } from '../components/Links.js';
 import { MatchBadge } from '../components/Badges.js';
 import { Tabs, Pager, Meter, EmptyState, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { avatarStyle, group, units, utc } from '../lib/format.js';
-import { sym } from '../lib/store.js';
+import { sym, isTestnet } from '../lib/store.js';
 import { ensNames, wantEns } from '../lib/ens.js';
 
-const TABS = ['txs', 'internal', 'transfers', 'holdings', 'contract'];
+const TABS = ['txs', 'internal', 'transfers', 'holdings', 'networks', 'messages', 'contract'];
 const tabOf = (route) => (TABS.includes(route.query.tab) ? route.query.tab : 'txs');
 const page = (route) => Math.max(1, Number(route.query.page) || 1);
 const { data: a, error } = useLoad((route) => {
-  const tab = tabOf(route) === 'contract' ? 'code' : tabOf(route);
+  // the Messages tab reads its own list (AddressMessages.vue); the page itself loads as for transactions
+  const tab = tabOf(route) === 'contract' ? 'code' : ['messages', 'networks'].includes(tabOf(route)) ? 'txs' : tabOf(route);
   return api(`/address/${encodeURIComponent(route.params.addr)}?tab=${tab}&page=${page(route)}&plain=1`);
 });
-const NOTE = 'Operations of service contracts are not listed here. They stay public on the chain, and each one can be opened by its hash.';
+const NOTE = 'Operations of service contracts are not listed here. They stay public on the chain, and each one can be opened by its hash. The CSV file leaves them out too.';
 // the primary ENS name of the address (chosen by its owner on Ethereum), when it has no OysBio label
 const ensName = computed(() => {
   if (!a.value || a.value.label) return null;
@@ -43,6 +46,8 @@ const tabItems = computed(() => {
     { key: 'transfers', label: 'Token transfers', count: a.value.counts.transfers },
     { key: 'holdings', label: 'Token holdings', count: a.value.counts.holdings },
   ];
+  if (!a.value.isContract && !isTestnet()) items.push({ key: 'networks', label: 'Other networks' });
+  if (!a.value.isContract) items.push({ key: 'messages', label: 'Messages' });
   if (a.value.isContract) items.push({ key: 'contract', label: a.value.verified ? 'Contract ✓' : 'Contract' });
   return items;
 });
@@ -64,7 +69,9 @@ const tabItems = computed(() => {
             <span v-if="a.isValidator" class="badge b-ok">Validator</span>
             <MatchBadge v-if="a.verified" :match="a.verified.match" />
           </h1>
-          <div class="idline"><span class="mono">{{ a.address }}</span><CopyBtn :text="a.address" label="Copy address" /></div>
+          <div class="idline"><span class="mono">{{ a.address }}</span><CopyBtn :text="a.address" label="Copy address" />
+            <RouterLink v-if="!a.isContract" class="btn sm ad-chat" :to="{ query: { tab: 'messages' } }" title="Write a public message to this address here, or a locked one in OysBio Chat" data-test="addr-chat"><Icon name="chat" /> Send message</RouterLink>
+          </div>
         </div>
       </div>
     </div>
@@ -78,7 +85,7 @@ const tabItems = computed(() => {
         <section class="card"><div class="card-b">
           <h3>More info</h3>
           <div class="row"><span>Transactions sent</span><div><template v-if="a.isContract">—</template><template v-else>{{ group(a.nonce) }} <span class="faint">(nonce)</span></template></div></div>
-          <div class="row"><span>First seen</span><div><template v-if="a.firstSeen"><Ago :ts="a.firstSeen" /> <span class="faint">{{ utc(a.firstSeen) }}</span></template><template v-else>{{ a.label && !a.service ? 'Funded at genesis' : '—' }}</template></div></div>
+          <div class="row"><span>First seen</span><div><template v-if="a.firstSeen"><Ago :ts="a.firstSeen" /> <span class="faint">{{ utc(a.firstSeen) }}</span></template><template v-else>{{ a.label && !a.service && (a.isContract || !a.nonce) ? 'Funded at genesis' : '—' }}</template></div></div>
           <div class="row"><span>Last active</span><div><Ago v-if="a.lastSeen" :ts="a.lastSeen" /><template v-else>—</template></div></div>
         </div></section>
         <section class="card"><div class="card-b">
@@ -144,6 +151,10 @@ const tabItems = computed(() => {
           <EmptyState v-else title="No tokens held" sub="ERC-20, ERC-721 and ERC-1155 balances appear here." />
         </template>
 
+        <AddressMessages v-else-if="tabOf($route) === 'messages' && !a.isContract" :address="a.address" />
+
+        <AddressNetworks v-else-if="tabOf($route) === 'networks' && !a.isContract && !isTestnet()" :address="a.address" />
+
         <ContractPanel v-else-if="tabOf($route) === 'contract' && a.isContract" :address="a.address" :code="a.code || ''" :code-size="a.codeSize" :verified="a.verified" />
 
         <template v-else>
@@ -161,5 +172,7 @@ const tabItems = computed(() => {
 </template>
 
 <style scoped>
+.ad-chat { text-decoration: none; }
+.ad-chat :deep(.icon) { width: 14px; height: 14px; }
 .ad-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair, var(--line)); font-size: 13px; line-height: 1.55; color: var(--t3, var(--muted)); }
 </style>

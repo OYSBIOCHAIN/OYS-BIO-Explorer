@@ -86,13 +86,22 @@ export function batchOperationId({ targets, values, payloads, predecessor = zero
   ));
 }
 
+// An address a person typed or pasted: its capital and small letters must fit (EIP-55), otherwise a letter is wrong.
+// viem's getAddress alone would write the wrong address down as if it were right.
+function typedAddress(v, what) {
+  const a = String(v ?? '').trim();
+  if (!isAddress(a, { strict: false })) throw new Error(`The ${what} must be an address (0x followed by 40 hex characters).`);
+  if (!isAddress(a)) throw new Error(`The ${what} ${a} has a typing error: its capital and small letters do not fit. Copy it again from the source.`);
+  return getAddress(a);
+}
+
 function checkAction(a) {
-  if (!isAddress(String(a.target || ''), { strict: false })) throw new Error('The target must be an address (0x followed by 40 hex characters).');
+  const target = typedAddress(a.target, 'target');
   const data = a.data && a.data !== '' ? String(a.data) : '0x';
   if (!/^0x([0-9a-fA-F]{2})*$/.test(data)) throw new Error('The call data must be hex (0x...).');
   const value = BigInt(a.value ?? 0);
   if (value < 0n) throw new Error('The amount cannot be negative.');
-  return { target: getAddress(a.target), value, data: data.toLowerCase() };
+  return { target, value, data: data.toLowerCase() };
 }
 
 export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, delay = GOVERNANCE_DELAY_SECONDS }) {
@@ -115,14 +124,14 @@ export function cancelTx({ timelock, id }) {
 }
 
 export const actions = {
-  sendNative: ({ to, amount }) => ({ target: getAddress(to), value: parseUnits(String(amount), 18), data: '0x' }),
-  sendToken: ({ token, to, amount, decimals }) => ({ target: getAddress(token), value: 0n, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [getAddress(to), parseUnits(String(amount), Number(decimals))] }) }),
-  pause: ({ contract }) => ({ target: getAddress(contract), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'pause' }) }),
-  unpause: ({ contract }) => ({ target: getAddress(contract), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'unpause' }) }),
-  setGuardian: ({ contract, guardian }) => ({ target: getAddress(contract), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'setGuardian', args: [getAddress(guardian)] }) }),
+  sendNative: ({ to, amount }) => ({ target: typedAddress(to, 'recipient'), value: parseUnits(String(amount), 18), data: '0x' }),
+  sendToken: ({ token, to, amount, decimals }) => ({ target: typedAddress(token, 'token'), value: 0n, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [typedAddress(to, 'recipient'), parseUnits(String(amount), Number(decimals))] }) }),
+  pause: ({ contract }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'pause' }) }),
+  unpause: ({ contract }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'unpause' }) }),
+  setGuardian: ({ contract, guardian }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'setGuardian', args: [typedAddress(guardian, 'guardian')] }) }),
   updateDelay: ({ timelock, seconds }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'updateDelay', args: [BigInt(seconds)] }) }),
-  grantRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'grantRole', args: [ROLES[role] || role, getAddress(account)] }) }),
-  revokeRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'revokeRole', args: [ROLES[role] || role, getAddress(account)] }) }),
+  grantRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'grantRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
+  revokeRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'revokeRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
   call: ({ target, value = 0n, data }) => checkAction({ target, value, data }),
 };
 
@@ -133,11 +142,23 @@ const fmtDelay = (s) => {
   return `${n} seconds`;
 };
 
+/**
+ * What a call does, in one sentence, and the facts under it: kind, text, to, sent (coins that travel with it, or null), fn (the
+ * first four bytes of the data, or null), bytes. tokens: { address: { symbol, decimals, listed } }; a token that is not marked
+ * as listed is named with its address, because anyone can give a token any name.
+ */
 export function describeAction({ target, value = 0n, data = '0x' }, { symbol = 'OYS', tokens = {}, names = {} } = {}) {
   const t = getAddress(target);
   const name = names[t.toLowerCase()] || t;
   const v = BigInt(value);
-  if (!data || data === '0x') return { kind: 'send', text: `Send ${formatUnits(v, 18)} ${symbol} to ${name}` };
+  const sent = v > 0n ? `${formatUnits(v, 18)} ${symbol}` : null;
+  const facts = { to: t, sent, fn: data && data.length >= 10 ? data.slice(0, 10).toLowerCase() : null, bytes: data ? (data.length - 2) / 2 : 0 };
+  if (!data || data === '0x') return { ...facts, kind: 'send', text: `Send ${formatUnits(v, 18)} ${symbol} to ${name}` };
+  const d = sentenceOf({ t, name, data, tokens, names });
+  // a call this page knows may carry coins too: they are part of what runs
+  return { ...facts, kind: d.kind, text: sent ? `${d.text}, together with ${sent} sent to ${name}` : d.text };
+}
+function sentenceOf({ t, name, data, tokens, names }) {
   for (const abi of [PAUSABLE_ABI, TIMELOCK_ABI, ERC20]) {
     let d;
     try {
@@ -157,13 +178,13 @@ export function describeAction({ target, value = 0n, data = '0x' }, { symbol = '
       case 'cancel': return { kind: 'timelock', text: `Cancel operation ${a[0]}` };
       case 'transfer': {
         const tok = tokens[t.toLowerCase()];
-        return { kind: 'token', text: tok ? `Send ${formatUnits(a[1], tok.decimals)} ${tok.symbol} to ${names[a[0].toLowerCase()] || a[0]}` : `Token transfer of ${a[1]} units to ${a[0]} (token ${t})` };
+        return { kind: 'token', text: tok ? `Send ${formatUnits(a[1], tok.decimals)} ${tok.symbol}${tok.listed ? '' : ` (token ${t}, not on the OysBio list)`} to ${names[a[0].toLowerCase()] || a[0]}` : `Token transfer of ${a[1]} units to ${a[0]} (token ${t})` };
       }
       default:
         break;
     }
   }
-  return { kind: 'call', text: `Contract call to ${name}${v ? ` with ${formatUnits(v, 18)} ${symbol}` : ''} (${(data.length - 2) / 2} bytes of data)` };
+  return { kind: 'call', text: `Contract call to ${name} (${(data.length - 2) / 2} bytes of data)` };
 }
 
 export function decodeTimelockTx({ to, data }, timelock) {

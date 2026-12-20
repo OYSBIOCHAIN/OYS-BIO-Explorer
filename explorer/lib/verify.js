@@ -2,11 +2,14 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { Worker } = require('node:worker_threads');
+const { fork } = require('node:child_process');
 const { decodeAbiParameters } = require('viem');
 
 const BIN_URL = 'https://binaries.soliditylang.org/bin/';
 const COMPILE_TIMEOUT_MS = 180000;
+// The service may take 2 GB in all (MemoryMax) and slows down from 1.5 GB (MemoryHigh); the explorer itself needs about 0.4 GB.
+const COMPILE_MEMORY = Number(process.env.COMPILE_MEMORY_MB || 1024) * 1048576;
+const memoryOf = (pid) => { try { return Number(fs.readFileSync(`/proc/${pid}/statm`, 'utf8').split(' ')[1]) * 4096; } catch { return 0; } };
 const MAX_SOURCE_BYTES = 8 * 1024 * 1024;
 const EVM_VERSIONS = ['homestead', 'tangerineWhistle', 'spuriousDragon', 'byzantium', 'constantinople',
   'petersburg', 'istanbul', 'berlin', 'london', 'paris', 'shanghai', 'cancun'];
@@ -97,27 +100,34 @@ function createVerifier({ dataDir, log = () => {} }) {
     return file;
   }
 
+  // One compilation in a process of its own. Its memory is read five times a second and it is ended above the limit, so
+  // an input made to eat memory ends its own compilation and nothing else.
   function compile(soljson, input, timeoutMs = COMPILE_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
-      const w = new Worker(path.join(__dirname, 'compile-worker.js'), {
-        workerData: { soljson, input: JSON.stringify(input) },
-        resourceLimits: { maxOldGenerationSizeMb: 2048 },
-      });
+      const p = fork(path.join(__dirname, 'compile-worker.js'), [], { env: {}, execArgv: ['--no-warnings', '--max-old-space-size=1024'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'advanced' });
+      let done = false;
+      const end = (f, v) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        clearInterval(watch);
+        p.kill('SIGKILL');
+        f(v);
+      };
       const timer = setTimeout(() => {
-        w.terminate();
         const more = timeoutMs < COMPILE_TIMEOUT_MS ? ` The Verify page of the explorer (after sign-in) allows ${COMPILE_TIMEOUT_MS / 1000} s.` : '';
-        reject(verifyError(`Compilation took longer than ${timeoutMs / 1000} s and was stopped.${more}`));
+        end(reject, verifyError(`Compilation took longer than ${timeoutMs / 1000} s and was stopped.${more}`));
       }, timeoutMs);
-      w.once('message', (m) => {
-        clearTimeout(timer);
-        w.terminate();
-        if (m.error) reject(verifyError('Compiler crashed: ' + m.error));
-        else resolve(JSON.parse(m.output));
+      const watch = setInterval(() => {
+        if (memoryOf(p.pid) > COMPILE_MEMORY) end(reject, verifyError(`Compilation needed more than ${COMPILE_MEMORY / 1048576} MB of memory and was stopped.`));
+      }, 200);
+      p.once('message', (m) => {
+        if (m.error) return end(reject, verifyError('Compiler crashed: ' + m.error));
+        try { end(resolve, JSON.parse(m.output)); } catch (e) { end(reject, verifyError('Compiler crashed: ' + e.message)); }
       });
-      w.once('error', (e) => {
-        clearTimeout(timer);
-        reject(verifyError('Compiler crashed: ' + e.message));
-      });
+      p.once('error', (e) => end(reject, verifyError('Compiler crashed: ' + e.message)));
+      p.once('exit', (code, signal) => end(reject, verifyError(`Compiler crashed: ${signal || `code ${code}`}`)));
+      p.send({ soljson, input: JSON.stringify(input) }, (e) => { if (e) end(reject, verifyError('Compiler crashed: ' + e.message)); });
     });
   }
 
@@ -287,7 +297,7 @@ function createVerifier({ dataDir, log = () => {} }) {
     );
   }
 
-  return { versions, verify, refusal, reserve, buildInput, queued: () => waiting };
+  return { versions, verify, refusal, reserve, buildInput, compile, queued: () => waiting };
 }
 
 function splice(hex, start, length, fill) {

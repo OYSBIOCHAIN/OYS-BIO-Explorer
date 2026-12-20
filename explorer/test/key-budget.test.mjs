@@ -19,7 +19,7 @@ test('estimates have their own smaller share; quotes and status keep room', () =
 
 test('bad settings fall back to the defaults', () => {
   const b = createKeyBudget({ env: { INTENTS_NEAR_KEY_ESTIMATES_PER_MIN: 'x', INTENTS_NEAR_KEY_CALLS_PER_MIN: '-4' } });
-  assert.deepEqual(b.limits, { estimate: 60, all: 300 });
+  assert.deepEqual(b.limits, { estimate: 60, all: 300, status: 180, lookup: 36 });
 });
 
 test('xchain: with the key, estimates past the budget get 503 and never reach 1Click', async () => {

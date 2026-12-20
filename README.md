@@ -65,7 +65,7 @@
     </td>
     <td width="33%" valign="top">
       <b>Tools</b><br>
-      <sub>Multi-Send, Safe multisig and governance (timelock). On the Testnet, the faucet.</sub>
+      <sub>OysBio Chat with a Messages tab on every address, Multi-Send, Safe multisig and governance (timelock). On the Testnet, the faucet.</sub>
     </td>
     <td width="33%" valign="top">
       <b>API and live data</b><br>
@@ -134,6 +134,7 @@ With several networks, add `_MAINNET` or `_TESTNET` to the per-network ones.
 | `CALL_PER_CLIENT`, `CALL_TOTAL` | `4`, `16` | Contract calls (`/api/call`) that run at once, per client and per network |
 | `CALL_MS_PER_MIN`, `CALL_TIMEOUT_MS` | `15000`, `10000` | Node time a client gets per minute, and when one call gives up, in milliseconds |
 | `OYS_PRICE_TWAP_SECONDS` | `1800` (Mainnet), `0` (Testnet) | The OYS price from a pool is its average over this many seconds; `0` uses the current pool price |
+| `CHAT_RELAY`, `CHAT_RELAY_KEY_DIR` | on, `keys/<network>/chat-relay` | `off` stops the relay of private chat messages; the folder of its key file and `password.txt` (per network) |
 | `INTENTS_NEAR_KEY_ESTIMATES_PER_MIN`, `INTENTS_NEAR_KEY_CALLS_PER_MIN` | `60`, `300` | Requests a minute that may use the partner key of the intents network, all callers together: dry quotes, and all requests |
 
 No key is needed to browse or verify. Services that sign (the Testnet faucet and the relayers) start only when their
@@ -155,6 +156,7 @@ WorkingDirectory=/opt/oysbio-explorer
 Environment=NETWORK=mainnet RPC_URL=http://127.0.0.1:8545 TRUST_PROXY=1
 ExecStart=/usr/bin/node --no-warnings explorer/server.js
 Restart=always
+OOMPolicy=continue
 User=oysbio-explorer
 ```
 

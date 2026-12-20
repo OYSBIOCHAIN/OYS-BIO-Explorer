@@ -25,6 +25,7 @@ const routes = [
   { path: '/faucet', name: 'faucet', component: () => import('./pages/Faucet.vue'), meta: { title: 'Faucet' } },
   { path: '/staking', name: 'staking', component: () => import('./pages/Staking.vue'), meta: { title: 'Validator staking' } },
   { path: '/earn', name: 'earn', component: () => import('./pages/Earn.vue'), meta: { title: 'Stake & earn' } },
+  { path: '/chat', name: 'chat', component: () => import('./pages/Chat.vue'), meta: { title: 'Chat' } },
   { path: '/portfolio', name: 'portfolio', component: () => import('./pages/Portfolio.vue'), meta: { title: 'Portfolio' } },
   { path: '/stats', name: 'stats', component: () => import('./pages/Stats.vue'), meta: { title: 'Chain statistics' } },
   { path: '/revoke', name: 'revoke', component: () => import('./pages/Revoke.vue'), meta: { title: 'Token approvals' } },

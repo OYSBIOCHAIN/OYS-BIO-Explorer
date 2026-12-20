@@ -12,7 +12,8 @@
 //     sender and the recipient, and the value. A router that answered otherwise is refused.
 //   Intents: through the OysBio server (its partner key stays there), without the confidential setting; the page
 //     checks the signed quote as for the private bridge (xchain-client.js) and shows a deposit address.
-import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, parseAbi, parseAbiParameters } from 'viem';
+import { decodeAbiParameters, decodeFunctionData, encodeFunctionData, isAddress, parseAbi, parseAbiParameters } from 'viem';
+import { sha256 } from '@noble/hashes/sha2';
 import { base58 } from '@scure/base';
 import { PINS } from './pins.js';
 
@@ -44,6 +45,56 @@ const WRAPPED_NATIVE = { 1: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', 10: '0
 const DLN_FORWARDER = parseAbi(['function strictlySwapAndCall(address _srcTokenIn, uint256 _srcAmountIn, bytes _srcTokenInPermitEnvelope, address _srcSwapRouter, bytes _srcSwapCalldata, address _srcTokenOut, uint256 _srcTokenExpectedAmountOut, address _srcTokenRefundRecipient, address _target, bytes _targetData)']);
 const DLN_ORDER = parseAbi(['function createSaltedOrder((address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) _orderCreation, uint64 _salt, bytes _affiliateFee, uint32 _referralCode, bytes _permitEnvelope, bytes _metadata)']);
 const lc = (a) => String(a == null ? '' : a).toLowerCase();
+
+// What an asset is worth, for the check of a swap on the origin chain (audit 21 Dec 2026): its kind and its decimals. The assets
+// of the list by the end of their name, the tokens routers swap into by their address. Anything else cannot be checked and
+// its route is refused.
+const KIND_OF = { eth: ['eth', 18], usdc: ['usd', 6], usdt: ['usd', 6], bnb: ['bnb', 18], sol: ['sol', 9] };
+const kindOf = (key) => KIND_OF[String(key).split('-').pop()] || null;
+const MIDDLE = {
+  1: { '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48': ['usd', 6], '0xdac17f958d2ee523a2206206994597c13d831ec7': ['usd', 6] },
+  56: { '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d': ['usd', 18], '0x55d398326f99059ff775485246999027b3197955': ['usd', 18], '0x2170ed0880ac9a755fd29b2688956bd959f933f8': ['eth', 18] },
+  8453: { '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913': ['usd', 6] },
+  42161: { '0xaf88d065e77c8cc2239327c5edb3a432268e5831': ['usd', 6], '0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9': ['usd', 6] },
+};
+function middleOf(chainId, token) {
+  const a = lc(token);
+  const coin = chainId === 56 ? ['bnb', 18] : ['eth', 18];
+  if (a === Z || a === WRAPPED_NATIVE[chainId]) return coin;
+  return (MIDDLE[chainId] || {})[a] || null;
+}
+/** The prices the checks use, from GET /api/prices: { usd, eth, bnb, sol } in US dollars (missing when not known). */
+export function usdPrices(j) {
+  const p = (k) => { const v = j && !j.stale && j.assets && j.assets[k] && Number(j.assets[k].usd); return v > 0 ? v : undefined; };
+  return { usd: 1, eth: p('eth'), bnb: p('bnb'), sol: p('sol') };
+}
+const units = (amount, dec) => Number(big(amount)) / 10 ** dec;
+/**
+ * A swap on the origin chain gives at least `mid` (its [kind, decimals] and amount) for what the user pays, or nothing happens.
+ * That has to be worth the payment, less the most a route may cost, whatever the router's answer says: by kind, else by price,
+ * else at least what is delivered on the other side.
+ */
+function worthIt(router, { sp, from, to, amount, minOut, mid, midAmount, usd }) {
+  const f = kindOf(from);
+  const t = kindOf(to);
+  const floor = 1 - Number(sp.maxLossBps || 500) / 10000;
+  if (!mid) refuse(router, 'a swap into an asset this page does not know');
+  const got = units(midAmount, mid[1]);
+  let ok = false;
+  if (f && f[0] === mid[0]) ok = got >= units(amount, f[1]) * floor;
+  else if (f && usd && usd[f[0]] && usd[mid[0]]) ok = got * usd[mid[0]] >= units(amount, f[1]) * usd[f[0]] * floor;
+  else if (t && t[0] === mid[0]) ok = got >= units(minOut, t[1]);
+  else refuse(router, 'a swap whose value cannot be checked now');
+  if (!ok) refuse(router, 'a swap that may give much less than you pay');
+}
+/** What is delivered against what is paid, at the prices of this site (a router's own dollar values are only its word). */
+function fair(router, { sp, from, to, amount, minOut, usd }) {
+  const f = kindOf(from);
+  const t = kindOf(to);
+  if (!f || !t || !usd || !usd[f[0]] || !usd[t[0]]) return;
+  const floor = 1 - Number(sp.maxLossBps || 500) / 10000;
+  if (units(minOut, t[1]) * usd[t[0]] < units(amount, f[1]) * usd[f[0]] * floor) refuse(router, 'much less than you pay');
+}
 const isEvm = (a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || ''));
 const same = (a, b) => (isEvm(a) || isEvm(b) ? lc(a) === lc(b) : String(a) === String(b));
 const big = (v) => { try { return BigInt(v == null || v === '' ? 0 : v); } catch { return -1n; } };
@@ -62,12 +113,15 @@ export function routersFor(sp, from, to, open) {
   return out;
 }
 
-/** The bytes of an address as they appear in a transaction (an EVM address, a Solana key, a TRON address). */
+/**
+ * The bytes of an address as they appear in a transaction (an EVM address, a Solana key, a TRON address), or null. TRON addresses
+ * and EVM addresses with capital letters carry a checksum: one with a typing error is no address.
+ */
 export function addressHex(a) {
-  if (isEvm(a)) return a.slice(2).toLowerCase();
+  if (isEvm(a)) return isAddress(a) ? a.slice(2).toLowerCase() : null;
   try {
     const b = base58.decode(String(a));
-    if (/^T/.test(a) && b.length === 25) return hex(b.slice(1, 21));
+    if (/^T/.test(a) && b.length === 25) return b[0] === 0x41 && hex(sha256(sha256(b.slice(0, 21))).slice(0, 4)) === hex(b.slice(21)) ? hex(b.slice(1, 21)) : null;
     if (b.length === 32) return hex(b);
   } catch {}
   return null;
@@ -92,7 +146,7 @@ async function getJson(fetchImpl, url, init) {
 // { router, amountIn, amountOut, minOut, timeSec, extraNative, costUsd, inUsd, nativeUsdPerWei, plan, track }
 //   plan (firm only): { chainId, approve: { token, spender, amount } | null, tx: { to, data, value } }
 
-export async function relayQuote({ sp, from, to, amount, sender, recipient, fetchImpl = fetch }) {
+export async function relayQuote({ sp, from, to, amount, sender, recipient, usd, fetchImpl = fetch }) {
   const f = sp.assets[from];
   const t = sp.assets[to];
   const [fc, fcur] = f.relay;
@@ -114,6 +168,7 @@ export async function relayQuote({ sp, from, to, amount, sender, recipient, fetc
   if (gas && num(gas.amountUsd) && big(gas.amount) > 0n && gas.currency && Number(gas.currency.chainId) === fc) out.nativeUsdPerWei = num(gas.amountUsd) / Number(gas.amount);
   if (!/^\d+$/.test(out.amountOut) || big(out.amountOut) <= 0n) refuse('relay', 'no amount to deliver');
   if (!sender) return out;
+  fair('relay', { sp, from, to, amount, minOut: out.minOut, usd });
   // the transactions: an approval (replaced by one for exactly the amount) and the deposit into Relay's depository
   let approve = null;
   let tx = null;
@@ -149,7 +204,7 @@ export async function relayQuote({ sp, from, to, amount, sender, recipient, fetc
   return out;
 }
 
-export async function acrossQuote({ sp, from, to, amount, sender, recipient, fetchImpl = fetch }) {
+export async function acrossQuote({ sp, from, to, amount, sender, recipient, usd, fetchImpl = fetch }) {
   const f = sp.assets[from];
   const t = sp.assets[to];
   const [fc, fcur] = f.across;
@@ -167,6 +222,7 @@ export async function acrossQuote({ sp, from, to, amount, sender, recipient, fet
   if (fee && fee.pct && out.costUsd != null && Number(fee.pct) > 0) out.inUsd = out.costUsd / (Number(fee.pct) / 1e18);
   if (!/^\d+$/.test(out.amountOut) || big(out.amountOut) <= 0n) refuse('across', 'no amount to deliver');
   if (!sender) return out;
+  fair('across', { sp, from, to, amount, minOut: out.minOut, usd });
   const s = j.swapTx || {};
   const allowed = (sp.across.contracts[fc] || []);
   if (Number(s.chainId) !== fc) refuse('across', 'a transaction on another chain');
@@ -185,6 +241,11 @@ export async function acrossQuote({ sp, from, to, amount, sender, recipient, fet
     d = w.depositData;
     if (!(lc(w.swapToken) === lc(fcur) || (fcur === Z && value === big(amount))) || w.swapTokenAmount !== big(amount)) refuse('across', 'a swap of another asset or amount');
     if (w.submissionFees.amount !== 0n || w.minExpectedInputTokenAmount <= 0n || !allowed.includes(lc(w.spokePool))) refuse('across', 'a swap with a fee or a pool this page does not accept');
+    const mid = middleOf(fc, d.inputToken);
+    worthIt('across', { sp, from, to, amount, minOut: out.minOut, mid, midAmount: w.minExpectedInputTokenAmount, usd });
+    // Across carries one asset: what the swap gives at least has to cover what the deposit promises on the other side
+    const end = middleOf(tc, '0x' + lc(d.outputToken).slice(-40));
+    if (!end || end[0] !== mid[0] || units(w.minExpectedInputTokenAmount, mid[1]) < units(d.outputAmount, end[1])) refuse('across', 'a swap that gives less than the deposit promises');
     d = { payer: lc(d.depositor), recipient: d.recipient, outputToken: d.outputToken, outputAmount: d.outputAmount, chain: d.destinationChainId, message: d.message, into: big(amount) };
   } else if (dep.functionName === 'depositNative') {
     if (!allowed.includes(lc(a[0]))) refuse('across', 'a deposit into a pool this page does not know');
@@ -275,7 +336,7 @@ function dlnOrder({ data, sender, recipient, fcur, tc, tcur, amount, minOut, fee
   }
 }
 
-export async function debridgeQuote({ sp, from, to, amount, sender, recipient, fetchImpl = fetch }) {
+export async function debridgeQuote({ sp, from, to, amount, sender, recipient, usd, fetchImpl = fetch }) {
   const f = sp.assets[from];
   const t = sp.assets[to];
   const [fc, fcur] = f.debridge;
@@ -304,6 +365,7 @@ export async function debridgeQuote({ sp, from, to, amount, sender, recipient, f
   };
   if (!/^\d+$/.test(out.amountOut) || big(out.amountOut) <= 0n) refuse('debridge', 'no amount to deliver');
   if (!sender) return out;
+  fair('debridge', { sp, from, to, amount, minOut: out.minOut, usd });
   const tx = j.tx || {};
   if (!sp.debridge.contracts.includes(lc(tx.to))) refuse('debridge', 'a contract this page does not know');
   const value = big(tx.value);
@@ -313,10 +375,12 @@ export async function debridgeQuote({ sp, from, to, amount, sender, recipient, f
   try { fwd = decodeFunctionData({ abi: DLN_FORWARDER, data: tx.data }); } catch {}
   if (fwd) {
     // the user's asset and amount go into the swap; the order is placed with the swap's result in the DLN contract.
-    // What the swap gives above the expected amount goes to the refund address deBridge names: at most that excess.
+    // What the swap gives above the expected amount goes to the refund address deBridge names (its own, not the user's), so the
+    // expected amount has to be worth what the user pays.
     const [tin, ain, permitIn, , , tout, expOut, , target, inner] = fwd.args;
     if (lc(tin) !== lc(fcur) || ain !== big(amount) || permitIn !== '0x') refuse('debridge', 'a swap of another asset or amount');
     if (lc(target) === lc(tx.to) || !sp.debridge.contracts.includes(lc(target))) refuse('debridge', 'an order in a contract this page does not know');
+    worthIt('debridge', { sp, from, to, amount, minOut: out.minOut, mid: middleOf(fc, tout), midAmount: expOut, usd });
     dlnOrder({ data: inner, sender, recipient, fcur: tout, tc, tcur, amount: expOut.toString(), minOut: out.minOut, feeRecipient: sp.feeRecipient, feeBps: sp.feeBps });
   } else dlnOrder({ data: tx.data, sender, recipient, fcur, tc, tcur, amount, minOut: out.minOut, feeRecipient: sp.feeRecipient, feeBps: sp.feeBps });
   if (!/^0x[0-9a-f]{64}$/i.test(String(j.orderId || ''))) refuse('debridge', 'no order id');

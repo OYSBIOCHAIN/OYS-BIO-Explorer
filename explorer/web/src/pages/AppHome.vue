@@ -78,6 +78,7 @@ function dismissOffer() {
 // The other tools moved from the explorer (verify, network status and governance stay there).
 const testnetPath = (net.list.find((n) => n.testnet) || {}).path || '';
 const moreTools = computed(() => [
+  { key: 'chat', to: '/chat', title: 'Chat', text: 'Public or private messages, kept on the chain' },
   ...(isTestnet() ? [] : [
     { key: 'portfolio', to: '/portfolio', title: 'Portfolio', text: 'All you hold, on seven chains' },
   ]),
@@ -338,6 +339,15 @@ onMounted(async () => {
       </div>
     </section>
 
+    <!-- OysBio Chat, the app shown first (decided 21 December 2026: "tonjolkan jadi fitur andalan kita ini chat"). -->
+    <section class="wrap ah-chat-w">
+      <button type="button" class="ah-chat" data-test="home-chat" @click="openApp({ to: '/chat', title: 'Chat' })">
+        <span class="ah-chat-i" aria-hidden="true"><Icon name="chat" /></span>
+        <span class="ah-chat-t"><b>OysBio Chat</b><small>Messages written into the chain, to any address. Public ones anyone can read; private ones only the receiver and you.</small></span>
+        <span class="ah-chat-go">Open Chat<Icon name="arrowRight" /></span>
+      </button>
+    </section>
+
     <!-- Every app, in lists of one shape. -->
     <section id="apps" class="wrap ah-cols" data-tour="apps">
       <div v-for="(col, c) in columns" :key="c">
@@ -445,6 +455,21 @@ onMounted(async () => {
 @keyframes ah-ping { 0% { box-shadow: 0 0 0 0 rgba(211, 245, 227, .8); } 100% { box-shadow: 0 0 0 20px rgba(211, 245, 227, 0); } }
 
 /* the lists */
+.ah-chat-w { padding-top: 22px; }
+.ah-chat { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 18px 22px; width: 100%; padding: 20px 24px; border: 1px solid rgba(201, 242, 107, .28); border-radius: 18px; background: linear-gradient(100deg, rgba(201, 242, 107, .08), rgba(232, 246, 236, .02) 60%); color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, background .2s; }
+.ah-chat:hover { border-color: rgba(201, 242, 107, .5); }
+.ah-chat:focus-visible { outline: 2px solid var(--mint, #7fdcae); outline-offset: 3px; }
+.ah-chat-i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: rgba(201, 242, 107, .12); color: #c9f26b; }
+.ah-chat-i .icon { width: 24px; height: 24px; }
+.ah-chat-t b { display: block; font: 500 20px/1.25 var(--display); letter-spacing: -.026em; }
+.ah-chat-t small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--t2); }
+.ah-chat-go { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; background: #c9f26b; color: #072e2b; font: 600 14px var(--font); white-space: nowrap; }
+.ah-chat-go .icon { width: 14px; height: 14px; }
+@media (max-width: 640px) {
+  .ah-chat { grid-template-columns: 44px minmax(0, 1fr); padding: 18px; }
+  .ah-chat-i { width: 44px; height: 44px; border-radius: 14px; }
+  .ah-chat-go { grid-column: 1 / -1; justify-self: start; }
+}
 .ah-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; padding-top: 22px; }
 .ah-cols > div { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .ah-box { min-width: 0; overflow: hidden; border: 1px solid var(--hair-2); border-radius: 18px; background: rgba(232, 246, 236, .022); }

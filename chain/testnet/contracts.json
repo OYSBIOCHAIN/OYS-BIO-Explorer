@@ -467,9 +467,29 @@
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x0c42d73560877ea1529703f5f5e4701801f64edd",
         "match": "exact"
       }
+    },
+    "OysBioChat": {
+      "address": "0x19e974916bc8fc45df746afd141d7ebbd6b2a4bc",
+      "version": "1.0.0",
+      "deployTx": "0x06fcd8b2535b99b4deed3fefe733b65de6ecad6679228c406f46828228385273",
+      "block": 813729,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-20T21:04:49.259Z",
+      "gasUsed": 627040,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioChat.sol",
+      "runtimeCodeKeccak": "0x13f92c20385d47437c78e76527a9de88e5931456c5d3e57bf19a22c48670d6fc",
+      "verified": true,
+      "review": "Internal review only (Foundry 17 tests with fuzzing, 24/24 mutants killed, anvil tests of the explorer relay). Independent security review outstanding.",
+      "verifiedAt": "2026-12-20T21:18:57.378Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x19e974916bc8fc45df746afd141d7ebbd6b2a4bc",
+        "match": "exact"
+      }
     }
   },
-  "updated": "2026-12-16T11:52:28.700Z",
+  "updated": "2026-12-20T21:18:57.379Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",

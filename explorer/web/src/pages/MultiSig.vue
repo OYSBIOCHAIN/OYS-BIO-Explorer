@@ -108,28 +108,43 @@ async function loadTokenMeta() {
       decodeFunctionData({ abi: ERC20_ABI, data: t.data });
       tokenMeta.value[to] = null;
       const [sym, dec] = await Promise.all([read(to, ERC20_ABI, 'symbol'), read(to, ERC20_ABI, 'decimals')]);
-      tokenMeta.value = { ...tokenMeta.value, [to]: { symbol: sym, decimals: Number(dec) } };
+      tokenMeta.value = { ...tokenMeta.value, [to]: { symbol: sym, decimals: Number(dec), listed: ((info.value && info.value.listed) || []).includes(to) } };
     } catch {
       tokenMeta.value[to] = null;
     }
   }
 }
-const describe = (tx) => {
+// what a transaction does: { text, warn, to, sent, fn, bytes } (lib/multisig-core.js). Signers read it here before their wallet
+// shows it as plain numbers, so nothing that is signed may be missing: where it goes, the coins with it, the call.
+const explain = (tx) => {
+  const base = describeTx({ safe: safeAddr.value, tx: { ...tx, nonce: tx.nonce ?? 0 }, symbol: symbol.value, tokens: Object.fromEntries(Object.entries(tokenMeta.value).filter(([, v]) => v)) });
+  const also = base.sent && base.kind !== 'send' ? `, together with ${base.sent}` : '';
   try {
     if (gov.value && gov.value.available) {
       for (const t of gov.value.timelocks) {
         const d = decodeTimelockTx(tx, t.address);
-        if (d && d.kind === 'schedule') return `Queue in ${t.label} (${Number(d.delay) / 3600} h): ${describeAction(d.action, { symbol: symbol.value, names: govNames.value }).text}`;
-        if (d && d.kind === 'cancel') return `Cancel queued operation ${d.id.slice(0, 10)}… in ${t.label}`;
+        const say = (action) => describeAction(action, { symbol: symbol.value, names: govNames.value }).text;
+        if (d && d.kind === 'schedule') return { ...base, text: `Queue in ${t.label} (${Number(d.delay) / 3600} h): ${say(d.action)}${also}` };
+        if (d && d.kind === 'scheduleBatch') return { ...base, text: `Queue ${d.calls.length} calls in ${t.label} (${Number(d.delay) / 3600} h): ${d.calls.map((x, i) => `${i + 1}. ${say(x)}`).join('; ')}${also}` };
+        if (d && d.kind === 'cancel') return { ...base, text: `Cancel queued operation ${d.id.slice(0, 10)}… in ${t.label}${also}` };
       }
       const p = gov.value.pausable.find((x) => x.address === String(tx.to).toLowerCase());
-      if (p && tx.data && tx.data !== '0x') return describeAction({ target: tx.to, value: tx.value, data: tx.data }, { names: govNames.value }).text;
+      if (p && tx.data && tx.data !== '0x') return { ...base, text: describeAction({ target: tx.to, value: tx.value, data: tx.data }, { symbol: symbol.value, names: govNames.value }).text };
     }
-    return describeTx({ safe: safeAddr.value, tx: { ...tx, nonce: tx.nonce ?? 0 }, symbol: symbol.value, tokens: Object.fromEntries(Object.entries(tokenMeta.value).filter(([, v]) => v)) }).text;
   } catch {
-    return 'Transaction';
+  }
+  return base;
+};
+const facts = (tx) => {
+  try {
+    return explain(tx);
+  } catch {
+    return { text: 'This page cannot read this transaction', warn: 'Do not sign it before you know what it does.', to: tx.to, sent: null, fn: null, bytes: 0 };
   }
 };
+const describe = (tx) => facts(tx).text;
+// the Safe's queue with what each transaction does
+const queue = computed(() => ((safe.value && safe.value.queue) || []).map((p) => ({ ...p, says: facts(p.tx) })));
 
 const ownersText = ref('');
 const threshold = ref(1);
@@ -298,7 +313,8 @@ const draft = computed(() => {
     const n = Number(nonce.value);
     if (!Number.isInteger(n) || n < s.nonce) throw new Error(`The nonce must be ${s.nonce} or higher.`);
     const full = normalizeTx({ ...tx, nonce: BigInt(n) });
-    return { tx: full, text: describe(full), replaces: (s.queue || []).filter((p) => p.nonce === n) };
+    const says = explain(full);
+    return { tx: full, text: says.text, warn: says.warn, replaces: (s.queue || []).filter((p) => p.nonce === n) };
   } catch (e) {
     return { error: e.shortMessage || e.message };
   }
@@ -569,6 +585,7 @@ onBeforeUnmount(() => clearInterval(timer));
                   <p v-if="draft.error && touched" class="pg-small t-bad">{{ draft.error }}</p>
                   <div v-else-if="draft.tx" class="mg-preview">
                     <b>{{ draft.text }}</b>
+                    <span v-if="draft.warn" class="mg-warn" data-test="ms-draft-warn">{{ draft.warn }}</span>
                     <span>Nonce {{ draft.tx.nonce }}. Your wallet shows the details to sign: to, value, data and the Safe address. Signing is free and sends nothing.</span>
                     <span v-if="draft.replaces.length" class="t-warn">Another transaction already waits with nonce {{ draft.tx.nonce }}: only one of them can ever be executed.</span>
                   </div>
@@ -581,16 +598,22 @@ onBeforeUnmount(() => clearInterval(timer));
               <div class="card-h"><h2>Waiting for signatures or execution</h2><span class="tag-r">{{ safe.queue.length }}</span></div>
               <p v-if="!safe.queue.length" class="pg-empty"><b>Nothing waiting</b>A proposed transaction shows here until enough owners have signed and one of them executes it.</p>
                 <ul v-else class="mg-queue">
-                  <li v-for="p in safe.queue" :key="p.safeTxHash" :class="{ ready: p.status === 'ready' }">
+                  <li v-for="p in queue" :key="p.safeTxHash" :class="{ ready: p.status === 'ready' }">
                     <div class="mg-q-main">
                       <span class="mg-nonce-b">#{{ p.nonce }}</span>
                       <div class="mg-q-text">
-                        <b>{{ describe(p.tx) }}</b>
+                        <b data-test="ms-says">{{ p.says.text }}</b>
                         <span v-if="p.note" class="faint">“{{ p.note }}”</span>
                         <span class="faint mono">{{ short(p.safeTxHash, 10, 8) }}</span>
                       </div>
                       <span class="mg-conf" :class="p.confirmations >= p.threshold ? 't-ok' : ''"><b>{{ p.confirmations }}</b> of {{ p.threshold }} signed</span>
                     </div>
+                    <p v-if="p.says.warn" class="mg-warn" role="alert" data-test="ms-warn">{{ p.says.warn }}</p>
+                    <dl class="mg-raw" data-test="ms-raw">
+                      <div><dt>Goes to</dt><dd><RouterLink class="mono" :to="`/address/${p.tx.to}`">{{ p.tx.to }}</RouterLink></dd></div>
+                      <div><dt>Coins with it</dt><dd>{{ p.says.sent || `0 ${symbol}` }}</dd></div>
+                      <div v-if="p.says.bytes"><dt>Call</dt><dd><details><summary><span class="mono">{{ p.says.fn || 'no function' }}</span>, {{ p.says.bytes }} bytes of data</summary><code class="mono">{{ p.tx.data }}</code></details></dd></div>
+                    </dl>
                     <div class="mg-sigs">
                       <span v-for="o in safe.owners" :key="o" class="mg-sig" :class="{ on: p.signatures.some((s) => s.owner === o) }">
                         <Icon :name="p.signatures.some((s) => s.owner === o) ? 'check' : 'clock'" />{{ short(o, 6, 4) }}{{ o === me ? ' (you)' : '' }}</span>
@@ -696,6 +719,13 @@ onBeforeUnmount(() => clearInterval(timer));
 .mg-nonce-b { padding-top: 4px; font: 500 12.5px var(--mono); color: var(--t3); }
 .mg-conf { font-size: 14px; white-space: nowrap; color: var(--t2); }
 .mg-conf b { font-weight: 500; }
+.mg-warn { margin: 0; padding: 12px 15px; border-radius: 14px; background: var(--bad-soft); color: var(--bad); font-size: 13.5px; line-height: 1.5; }
+.mg-raw { margin: 0; display: grid; gap: 6px; font-size: 13px; }
+.mg-raw > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
+.mg-raw dt { color: var(--t3); }
+.mg-raw dd { margin: 0; color: var(--t2); overflow-wrap: anywhere; }
+.mg-raw summary { cursor: pointer; }
+.mg-raw code { display: block; margin-top: 8px; padding: 10px 12px; max-height: 180px; overflow: auto; border-radius: 12px; background: var(--fill-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
 .mg-sigs { display: flex; flex-wrap: wrap; gap: 6px; }
 .mg-sig { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--hair-2); font: 500 12px var(--mono); color: var(--t3); }
 .mg-sig.on { border-color: transparent; background: var(--ok-soft); color: #d3f5e3; }

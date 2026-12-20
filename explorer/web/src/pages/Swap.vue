@@ -21,7 +21,7 @@ const to = ref('');
 function resolve(v) {
   if (!v || !dex.info || !dex.info.enabled) return '';
   const s = String(v).toLowerCase();
-  const t = dex.info.tokens.find((x) => x.address === s || x.symbol.toLowerCase() === s);
+  const t = dex.info.tokens.find((x) => x.address === s) || dex.info.tokens.find((x) => (x.native || x.listed) && x.symbol.toLowerCase() === s);
   return t ? t.address : '';
 }
 function fromQuery() {
@@ -36,7 +36,8 @@ function fromQuery() {
 function onPair(f, t) {
   from.value = f;
   to.value = t;
-  const sym = (a) => (showToken(a) || {}).symbol || a;
+  // the address, not the symbol: two tokens may have one name. The symbol only for a token of the OysBio list.
+  const sym = (a) => { const t = showToken(a); return t && (t.native || t.listed) ? t.symbol : a; };
   router.replace({ query: { from: sym(f), to: sym(t) } });
 }
 const markets = computed(() => (dex.info && dex.info.enabled ? dex.info.pairs.filter((p) => !p.empty).sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0)) : []));

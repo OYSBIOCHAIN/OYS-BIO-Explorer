@@ -29,3 +29,9 @@ resolveNetwork().then(async () => {
   router.addRoute({ path: '/shielded', name: 'shielded', component: () => import('./pages/Shielded.vue'), meta: { title: 'Private transfers' } });
   createApp(App).use(router).mount('#app');
 });
+
+// Installable on phones, tablets and computers (21 December 2026). public/sw.js keeps only the built files and an offline
+// page; balances, transactions and every other answer of the API always come from the network.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol === 'https:') {
+  addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));
+}

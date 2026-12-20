@@ -13,8 +13,12 @@ const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RESCAN = 64;
 const CHUNK = 2000;
 const INFO_TTL = 4000;
-// Pools are permissionless: anyone can create one. The API reads at most this many (the first ones created).
+// Pools are permissionless: anyone can create any number of them for next to nothing. The API shows at most this many: the
+// pools between tokens OysBio has checked first, then the ones that hold most of the coin or of a checked token.
 const MAX_PAIRS = 400;
+// pools the server knows by address (it ranks these), and how often it ranks them again
+const MAX_KNOWN = 20_000;
+const RANK_TTL = 60_000;
 const SEL = { price0CumulativeLast: '0x5909c0d5', price1CumulativeLast: '0x5a3d5493', getReserves: '0x0902f1ac', totalSupply: '0x18160ddd', balanceOf: '0x70a08231', name: '0x06fdde03', symbol: '0x95d89b41', decimals: '0x313ce567' };
 const word = (h, i) => BigInt('0x' + (String(h || '0x').slice(2 + i * 64, 2 + (i + 1) * 64) || '0'));
 const INTERVALS = { 300: '5m', 900: '15m', 3600: '1h', 14400: '4h', 86400: '1d' };
@@ -80,24 +84,66 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
   }
 
   // the pools: list from the factory (new ones appear without a restart), reserves refreshed on demand
-  let pairList = [];
+  let known = [];
+  let ranked = { at: 0, of: 0, list: [] };
   let pairFactory = '';
-  async function pairs() {
+  let reading = null;
+  function pairs() {
+    if (!reading) reading = readPairs().finally(() => { reading = null; });
+    return reading;
+  }
+  const addressOf = (h) => (typeof h === 'string' && /^0x0{24}[0-9a-f]{40}$/i.test(h) && !/^0x0{64}$/.test(h) ? '0x' + h.slice(26).toLowerCase() : null);
+  async function readPairs() {
     const c = config();
     if (!c) return [];
     const { FACTORY_ABI, PAIR_ABI } = await core();
     if (pairFactory !== c.factory) {
-      pairList = [];
+      known = [];
+      ranked = { at: 0, of: 0, list: [] };
       pairFactory = c.factory;
       tokenCache.clear();
     }
-    const n = Math.min(MAX_PAIRS, Number(await call(c.factory, FACTORY_ABI, 'allPairsLength')));
-    while (pairList.length < n) {
-      const address = lc(await call(c.factory, FACTORY_ABI, 'allPairs', [BigInt(pairList.length)]));
-      const [t0, t1] = await Promise.all([call(address, PAIR_ABI, 'token0'), call(address, PAIR_ABI, 'token1')]);
-      pairList.push({ address, token0: lc(t0), token1: lc(t1) });
+    const data = (abi, functionName, args = []) => encodeFunctionData({ abi, functionName, args });
+    const TOKEN0 = data(PAIR_ABI, 'token0');
+    const TOKEN1 = data(PAIR_ABI, 'token1');
+    const total = Number(await call(c.factory, FACTORY_ABI, 'allPairsLength'));
+    const n = Math.min(MAX_KNOWN, total);
+    while (known.length < n) {
+      const from = known.length;
+      const some = (await many(Array.from({ length: Math.min(500, n - from) }, (_, i) => [c.factory, data(FACTORY_ABI, 'allPairs', [BigInt(from + i)])]))).map(addressOf);
+      const sides = (await many(some.flatMap((a) => [[a || c.factory, TOKEN0], [a || c.factory, TOKEN1]]))).map(addressOf);
+      some.forEach((address, i) => {
+        if (!address || !sides[2 * i] || !sides[2 * i + 1]) throw new Error('the list of pools could not be read');
+      });
+      some.forEach((address, i) => known.push({ address, token0: sides[2 * i], token1: sides[2 * i + 1] }));
     }
-    return pairList;
+    if (total <= MAX_PAIRS) return known;
+    if (ranked.of === total && Date.now() - ranked.at < RANK_TTL) return ranked.list;
+    return rankPairs(c, total, data);
+  }
+  // more pools than are shown
+  async function rankPairs(c, total, data) {
+    const { FACTORY_ABI } = await core();
+    const have = new Set(known.map((p) => p.address));
+    const checked = [...c.listed].slice(0, 30).sort();
+    // asked by name, so no number of pools in front of them can hide them
+    const couples = checked.flatMap((a, i) => checked.slice(i + 1).map((b) => [a, b]));
+    const named = (await many(couples.map(([a, b]) => [c.factory, data(FACTORY_ABI, 'getPair', [a, b])]))).map(addressOf);
+    named.forEach((address, i) => {
+      if (address && known.length >= MAX_KNOWN && !have.has(address)) known.push({ address, token0: couples[i][0], token1: couples[i][1] });
+    });
+    const first = new Set(named.filter(Boolean));
+    const reserves = await many(known.map((p) => [p.address, SEL.getReserves]));
+    const weight = (p, i) => {
+      const r = [word(reserves[i], 0), word(reserves[i], 1)];
+      if (p.token0 === c.woys) return r[0];
+      if (p.token1 === c.woys) return r[1];
+      return 0n;
+    };
+    const rows = known.map((p, i) => ({ p, w: weight(p, i), top: first.has(p.address), checked: c.listed.has(p.token0) || c.listed.has(p.token1), i }));
+    rows.sort((x, y) => Number(y.top) - Number(x.top) || (x.w < y.w ? 1 : x.w > y.w ? -1 : 0) || Number(y.checked) - Number(x.checked) || x.i - y.i);
+    ranked = { at: Date.now(), of: total, list: rows.slice(0, MAX_PAIRS).map((r) => r.p) };
+    return ranked.list;
   }
 
   // Swap, Mint and Burn events of every pool into swap_events
@@ -110,8 +156,15 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     const events = PAIR_ABI.filter((x) => x.type === 'event');
     const topics = events.map((e) => toEventSelector(e));
     const head = Number(BigInt(await rpc('eth_blockNumber')));
-    const list = await pairs();
-    if (!list.length) return;
+    await pairs();
+    // the events of every known pool, also of those that are not shown today
+    const of = new Map(known.map((p) => [p.address, p]));
+    if (!of.size) return;
+    // always with an address filter, in groups of MAX_PAIRS pools: without one, every scan would read the logs of every
+    // contract of the chain (internal review, 21 December 2026, M5: about 400 cheap pools were enough for that)
+    const addrs = [...of.keys()];
+    const groups = [];
+    for (let i = 0; i < addrs.length; i += MAX_PAIRS) groups.push(addrs.slice(i, i + MAX_PAIRS));
     const key = `swap_scanned:${c.factory}`;
     const seen = Q.meta.get(key);
     // a new factory: the events of the previous one's pools go (one factory per network)
@@ -121,8 +174,11 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     const found = [];
     for (let a = from; a <= head; a += CHUNK) {
       const b = Math.min(head, a + CHUNK - 1);
-      const logs = await rpc('eth_getLogs', [{ fromBlock: '0x' + a.toString(16), toBlock: '0x' + b.toString(16), address: list.map((p) => p.address), topics: [topics] }]);
-      for (const l of logs || []) {
+      const logs = [];
+      for (const address of groups) logs.push(...((await rpc('eth_getLogs', [{ fromBlock: '0x' + a.toString(16), toBlock: '0x' + b.toString(16), address, topics: [topics] }])) || []));
+      logs.sort((x, y) => Number(BigInt(x.blockNumber)) - Number(BigInt(y.blockNumber)) || Number(BigInt(x.logIndex)) - Number(BigInt(y.logIndex)));
+      for (const l of logs) {
+        if (!of.has(lc(l.address))) continue;
         let d;
         try {
           d = decodeEventLog({ abi: events, data: l.data, topics: l.topics });

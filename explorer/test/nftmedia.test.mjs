@@ -41,6 +41,11 @@ test('pictures are recognised by their first bytes, not by what the server claim
   assert.equal(N.sniffImage(SVG), 'image/svg+xml');
   assert.equal(N.sniffImage(Buffer.from('<!DOCTYPE html><html><script>alert(1)</script>')), null);
   assert.equal(N.sniffImage(Buffer.from('{"image":"x"}')), null);
+  // comments before <svg>, and a picture that is nothing but comments: the answer comes at once
+  const svg = (s) => N.sniffImage(Buffer.from(s));
+  assert.equal(svg('<!-- a --><!---->\n <!DOCTYPE svg PUBLIC "x"><svg>'), 'image/svg+xml'); assert.equal(svg('<?xml version="1.0"?><!-- <svg> -->  <svg >'), 'image/svg+xml');
+  assert.equal(svg('<!-- <svg> '), null); assert.equal(svg('<!-- a --><html><svg>'), null);
+  const t = Date.now(); for (const s of ['<!---->'.repeat(200), '<!---->'.repeat(200) + '<svg', '<!--'.repeat(400), '<?xml ' + '<!-->'.repeat(300)]) assert.equal(svg(s), null); assert.ok(Date.now() - t < 200);
 });
 
 test('ipfs, ar and https addresses become https links; everything else is dropped', () => {

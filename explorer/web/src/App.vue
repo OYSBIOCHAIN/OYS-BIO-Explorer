@@ -95,7 +95,7 @@ const netEl = ref(null);
 const nets = net.list;
 const netName = (n) => n.key.charAt(0).toUpperCase() + n.key.slice(1);
 const current = computed(() => nets.find((n) => n.key === net.key) || null);
-const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats']);
+const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats', 'chat']);
 const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/');
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
@@ -158,6 +158,7 @@ const menu = app ? appMenu : [
 // and links to the app for the rest.
 const appTools = computed(() => [
   ...(app ? [
+    ['/chat', 'Chat', 'chat', 'Public or private messages, kept on the chain'],
     ['/portfolio', 'Portfolio', 'portfolio', 'Your assets on every chain, in your currency'],
     ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],
@@ -325,7 +326,7 @@ const activeFor = (name) =>
     <div class="wrap foot-row">
       <div>
         <RouterLink v-if="night" class="foot-logo" to="/" :aria-label="`${dex ? 'OysBio DEX' : app ? 'OysBio App' : 'OysBio Explorer'} home`"><BrandLogo :height="28" /></RouterLink>
-        <p class="foot-tag">{{ dex ? 'The OysBio DEX: trade, swap, bridge and add liquidity from your own wallet' : app ? (net.dexUrl ? 'The OysBio App: Studio, staking, mining, multisig and Multi-Send, next to the DEX and the NFT market' : 'The OysBio DeFi app: trade, swap, bridge, NFT market and liquidity, plus Studio, staking, mining, multisig and Multi-Send') : 'Block explorer for OysBio Chain' }}</p>
+        <p class="foot-tag">{{ dex ? 'The OysBio DEX: trade, swap, bridge and add liquidity from your own wallet' : app ? (net.dexUrl ? 'The OysBio App: Chat, Studio, staking, mining, multisig and Multi-Send, next to the DEX and the NFT market' : 'The OysBio DeFi app: trade, swap, bridge, NFT market and liquidity, plus Studio, staking, mining, multisig and Multi-Send') : 'Block explorer for OysBio Chain' }}</p>
         <p v-if="isTestnet()">{{ chainName() }} is the public test network of OysBio Chain. Its coin, {{ store.stats ? store.stats.network.symbol : 'tOYS' }}, has no value and the network may be reset.</p>
         <p v-else>OysBio Chain is an EVM-compatible Proof of Authority network. $OYS is its native coin, used for network fees and OysBio services.</p>
       </div>
@@ -349,6 +350,7 @@ const activeFor = (name) =>
         </div>
         <div>
           <h4>OysBio</h4>
+          <RouterLink v-if="app" to="/chat" data-test="foot-chat">OysBio Chat</RouterLink><a v-else :href="appHref ? appHref + 'chat' : '/chat'" data-test="foot-chat">OysBio Chat</a>
           <a :href="CODE.site">oys.bio</a><a :href="CODE.docs">docs.oys.bio</a><a :href="CODE.medium" rel="noopener" data-test="foot-medium">Medium</a><a :href="CODE.site + '/announcements'">Announcements</a>
         </div>
       </div>

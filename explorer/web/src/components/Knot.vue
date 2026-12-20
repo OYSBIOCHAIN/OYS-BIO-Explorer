@@ -22,6 +22,7 @@ const K = {
   multisend: ['g M4 24C26 24 24 10 44 10', 'w M4 24C26 24 24 38 44 38', 'm M4 24H44'],
   portfolio: ['m ' + ring(22, 26, 15), 'w M22 26V5', 'w M19 26H43'],
   revoke: ['m ' + ring(24, 24, 15), 'w M7 41L41 7'],
+  chat: ['m M7 9H41V31H23L13 40V31H7Z', 'w M3 20H45'],
   supply: ['m M6 12H42', 'g M6 24H33', 'w M6 36H22'],
   faucet: ['m M24 5C32 17 37 23 37 30A13 13 0 0 1 11 30C11 23 16 17 24 5Z', 'w M4 31H44'],
   private: ['w M3 24H45', 'm ' + ring(24, 24, 12), 'x ' + ring(24, 24, 7)],

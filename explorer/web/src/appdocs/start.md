@@ -57,5 +57,6 @@ start.
 - [Create a token, meme coin, NFT or lock](create)
 - [Stake & earn](earn) and [Validator staking](staking)
 - [Mining](mining)
+- [Chat](chat): messages only the receiver and you can read
 - [Multisig](multisig) and [Multi-Send](multisend)
 - [Safety](safety): what you sign, and how to spot fakes

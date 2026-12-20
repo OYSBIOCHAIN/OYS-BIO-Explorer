@@ -6,8 +6,11 @@ const WINDOWS = {
   '30d': { seconds: 30 * 86400, cell: 8 * 3600 },
 };
 
-function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log }) {
-  db.exec(`CREATE TABLE IF NOT EXISTS signer_sets (from_block INTEGER PRIMARY KEY, signers TEXT NOT NULL)`);
+const WINDOW_NAMES = Object.keys(WINDOWS);
+
+/** readOnly: only performance(), on a connection that may not write (lib/heavy.js works it out away from the visitors). */
+function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log, readOnly = false }) {
+  if (!readOnly) db.exec(`CREATE TABLE IF NOT EXISTS signer_sets (from_block INTEGER PRIMARY KEY, signers TEXT NOT NULL)`);
   const Q = {
     sets: db.prepare('SELECT from_block, signers FROM signer_sets ORDER BY from_block'),
     setAt: db.prepare('SELECT signers FROM signer_sets WHERE from_block <= ? ORDER BY from_block DESC LIMIT 1'),
@@ -80,11 +83,9 @@ function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log }) {
     Q.dropSets.run(back + 1);
     const checked = Number(Q.meta.get('signer_sets_checked')?.v ?? 0);
     if (checked > back) Q.setMeta.run('signer_sets_checked', String(Math.max(0, back)));
-    cache.clear();
   }
   function onReset() {
     db.exec('DELETE FROM signer_sets');
-    cache.clear();
   }
   function segments(from, to) {
     const rows = Q.sets.all();
@@ -113,20 +114,16 @@ function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log }) {
     return out.reverse();
   }
 
-  const cache = new Map();
-  function performance(windowKey, indexed) {
-    const W = WINDOWS[windowKey] || WINDOWS['24h'];
-    const key = `${windowKey}:${indexed}`;
-    const hit = cache.get(windowKey);
-    if (hit && hit.key === key) return hit.value;
-    if (hit && Date.now() - hit.at < 15000) return hit.value;
+  function performance(windowKey) {
+    if (!WINDOW_NAMES.includes(windowKey)) throw new Error('The window is 24h, 7d or 30d.');
+    const W = WINDOWS[windowKey];
 
     const nowTs = Math.floor(Date.now() / 1000);
     const startTs = nowTs - W.seconds;
     const last = Q.lastBlock.get();
     const from = Q.firstAfter.get(startTs)?.n;
     const value = { window: windowKey, seconds: W.seconds, cellSeconds: W.cell, start: startTs, end: nowTs, blocks: 0, validators: [] };
-    if (!last || from == null) return remember(windowKey, key, value);
+    if (!last || from == null) return value;
     const to = last.number;
     value.blocks = to - from + 1;
     value.fromBlock = from;
@@ -223,10 +220,6 @@ function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log }) {
     }
     value.validators = [...stats.values()].sort((p, q) => Number(q.current) - Number(p.current) || q.sealed - p.sealed);
     value.chainCells = chainCells;
-    return remember(windowKey, key, value);
-  }
-  function remember(windowKey, key, value) {
-    cache.set(windowKey, { key, at: Date.now(), value });
     return value;
   }
 

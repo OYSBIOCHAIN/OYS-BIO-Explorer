@@ -10,14 +10,14 @@
 // Where no route is live (the mainnet), only the status: a form that cannot move anything would mislead.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { encodeFunctionData, decodeEventLog, parseAbi, pad, formatUnits, parseEther, toEventSelector, zeroAddress } from 'viem';
+import { encodeFunctionData, decodeEventLog, parseAbi, pad, formatUnits, parseEther, toEventSelector, zeroAddress, isAddress } from 'viem';
 import { PageHead, Loading } from '../components/Ui.js';
 import TokenIcon from '../components/TokenIcon.vue';
 import TokenPicker from '../components/TokenPicker.vue';
 import Icon from '../components/Icon.vue';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, sendOnChain, callOnChain, estimateWithMargin, waitForReceipt, ensureChain, walletError } from '../lib/wallet.js';
-import { ROUTER_NAMES, standardPins, routersFor, QUOTE, fromNear, rank, approveData, allowanceData, routeStatus, trackUrl, addressHex, S_TERMINAL } from '../lib/smart-bridge.js';
+import { ROUTER_NAMES, standardPins, routersFor, QUOTE, fromNear, rank, approveData, allowanceData, routeStatus, trackUrl, addressHex, usdPrices, S_TERMINAL } from '../lib/smart-bridge.js';
 import { isTestnet, sym, store, loadStats } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
@@ -203,6 +203,8 @@ const xJobs = ref([]);
 let xTimer = 0;
 let xPoll = null;
 const xLabel = (a) => (a ? `${a.chain} · ${a.symbol}` : '');
+// an amount to pay is shown with every decimal: a rounded one would leave the deposit incomplete
+const xExact = (v, a) => (v == null || !a ? '—' : formatUnits(BigInt(v), a.decimals));
 const xFmt = (v, a) => (v == null || !a ? '—' : num(formatUnits(BigInt(v), a.decimals), 8));
 function xFlip() {
   const { from, to } = x.value;
@@ -227,7 +229,7 @@ watch(() => [x.value.from, x.value.to, xUnits.value, xMode.value], () => {
 // to that wallet. Without a wallet, or from Solana, TRON or Dogecoin, the deposit address is shown with a QR code.
 const evmOrigin = computed(() => !!(xFrom.value && xFrom.value.evm));
 // an address typed for another destination is cleared when the destination changes to a chain it does not fit
-const fitsTo = (a, t) => !!t && (t.evm ? /^0x[0-9a-fA-F]{40}$/.test(a) : t.id === 'doge' ? /^D[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) : (addressHex(a) || '').length === (t.id === 'tron-usdt' ? 40 : 64));
+const fitsTo = (a, t) => !!t && (t.evm ? isAddress(a) : t.id === 'doge' ? /^D[1-9A-HJ-NP-Za-km-z]{33}$/.test(a) : (addressHex(a) || '').length === (t.id === 'tron-usdt' ? 40 : 64));
 watch(() => x.value.to, () => { const a = x.value.recipient.trim(); if (a && !fitsTo(a, xTo.value)) x.value.recipient = ''; });
 const refundAuto = computed(() => evmOrigin.value && !!wallet.account);
 const autoPay = computed(() => evmOrigin.value && !!wallet.account);
@@ -412,8 +414,8 @@ async function sGo() {
     try { await connect(); } catch (e) { xMsg.value = walletError(e); }
     return;
   }
-  if (recipient.length > 128 || (xTo.value.evm ? !/^0x[0-9a-fA-F]{40}$/.test(recipient) : x.value.to !== 'doge' && !addressHex(recipient))) {
-    xMsg.value = `This is not an address on ${xTo.value.chain}${xTo.value.addressHint ? ` (${xTo.value.addressHint})` : ''}.`;
+  if (recipient.length > 128 || !fitsTo(recipient, xTo.value)) {
+    xMsg.value = `This is not an address on ${xTo.value.chain}${xTo.value.addressHint ? ` (${xTo.value.addressHint})` : ''}, or it has a typing error. Copy it again from the source.`;
     return;
   }
   if (r.router === 'near') {
@@ -450,7 +452,7 @@ async function sGo() {
   try {
     xBusy.value = `Getting a firm quote from ${ROUTER_NAMES[r.router]}…`;
     // a firm quote for this wallet and this recipient, checked against what was asked (lib/smart-bridge.js)
-    const f = await QUOTE[r.router]({ sp: sp.value, from: x.value.from, to: x.value.to, amount, sender: wallet.account, recipient });
+    const f = await QUOTE[r.router]({ sp: sp.value, from: x.value.from, to: x.value.to, amount, sender: wallet.account, recipient, usd: usdPrices(await api('/prices').catch(() => null)) });
     // priced like the others (deBridge's fixed fee in the coin needs another router's coin price)
     const [checked] = rank([f, ...sRoutes.value.filter((y) => y.router !== r.router && !y.error).map((y) => ({ ...y }))], sp.value.maxLossBps).filter((y) => y === f);
     if (checked.tooCostly) throw new Error(`This route now costs more than ${sp.value.maxLossBps / 100}% of the amount. Nothing was sent; choose another route or send more.`);
@@ -986,7 +988,7 @@ const steps = computed(() => [
               <div class="xc-job-h"><b>{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }} → {{ xA(j.to) ? xLabel(xA(j.to)) : j.to }}<small class="xc-via"> · {{ j.standard ? 'Intents' : 'private' }}</small></b><span class="dx-pill" :class="j.status === 'SUCCESS' ? 'ok' : ['REFUNDED', 'FAILED'].includes(j.status) ? 'bad' : 'run'">{{ X_STATE[j.status] || j.status }}</span></div>
               <p v-if="j.payTx && ['PENDING_DEPOSIT', 'KNOWN_DEPOSIT_TX'].includes(j.status)" class="xc-small" data-test="xchain-paid">Paid from your wallet<template v-if="xA(j.from) && xA(j.from).txUrl"> · <a :href="xA(j.from).txUrl + j.payTx" target="_blank" rel="noopener">transaction ↗</a></template>; it is delivered once the payment is confirmed on {{ xA(j.from) ? xA(j.from).chain : '' }}. Deposit address <code class="mono">{{ short(j.depositAddress, 8, 6) }}</code> <button class="st-link" type="button" @click="copy(j.depositAddress)">Copy</button></p>
               <template v-else-if="['PENDING_DEPOSIT', 'INCOMPLETE_DEPOSIT'].includes(j.status) && j.endsAt > Date.now()">
-                <p>Send exactly <b class="mono">{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }}</b> on {{ xA(j.from) ? xA(j.from).chain : '' }}, from any wallet or exchange, before {{ new Date(j.endsAt).toLocaleString() }}, to:</p>
+                <p>Send exactly <b class="mono" data-test="xchain-exact">{{ xExact(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }}</b> on {{ xA(j.from) ? xA(j.from).chain : '' }}, from any wallet or exchange, before {{ new Date(j.endsAt).toLocaleString() }}, to:</p>
                 <div class="xc-pay">
                   <span class="xc-qr" aria-hidden="true" v-html="qrSvg(j.depositAddress)"></span>
                   <div>

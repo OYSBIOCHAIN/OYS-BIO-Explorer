@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import Addr from '../components/Addr.vue';
 import Ago from '../components/Ago.vue';
 import SearchBox from '../components/SearchBox.vue';
+import Icon from '../components/Icon.vue';
+import { appHref } from '../lib/net.js';
 import AddToWallet from '../components/AddToWallet.vue';
 import BlockRings from '../components/BlockRings.vue';
 import MarketStrip from '../components/MarketStrip.vue';
@@ -142,6 +144,7 @@ const oys = computed(() => {
         <p class="hb-net" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }}, chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</p>
       </div>
       <div class="iv hb-search"><SearchBox id="hero-q" hint="Search by address, transaction hash, block, token or ENS name" short="Address, tx hash or block" /></div>
+      <a class="hb-chat" :href="appHref('/chat')" data-test="home-chat"><Icon name="chat" /><span><b>OysBio Chat</b> Messages written into the chain, public or private. Every address page has a Messages tab.</span><em>Open Chat<Icon name="arrowRight" /></em></a>
       <div v-if="error" class="notice err" style="margin-top:20px"><b>{{ error }}</b><p style="margin:6px 0 0">The explorer cannot reach the chain right now. It retries on its own; reload in a moment.</p></div>
     </section>
 
@@ -220,6 +223,14 @@ html.night .hb-net { display: inline-flex; align-items: center; gap: 9px; margin
 html.night .hb-net i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
 html.night .hb-net.test i { background: #f0d9a3; }
 html.night .hb-search { border-radius: 18px; }
+html.night .hb-chat { display: flex; align-items: center; gap: 12px 14px; margin-top: 14px; padding: 12px 16px; border: 1px solid rgba(201, 242, 107, .24); border-radius: 14px; background: rgba(201, 242, 107, .05); color: var(--t2); font-size: 14px; line-height: 1.45; text-decoration: none; transition: border-color .2s; }
+html.night .hb-chat:hover { border-color: rgba(201, 242, 107, .5); }
+html.night .hb-chat > .icon { flex: none; width: 18px; height: 18px; color: #c9f26b; }
+html.night .hb-chat span { flex: 1; min-width: 0; }
+html.night .hb-chat b { margin-right: 6px; font-weight: 600; color: var(--t1); }
+html.night .hb-chat em { display: inline-flex; align-items: center; gap: 6px; flex: none; font-style: normal; font-weight: 600; color: #c9f26b; white-space: nowrap; }
+html.night .hb-chat em .icon { width: 13px; height: 13px; }
+@media (max-width: 640px) { html.night .hb-chat { flex-wrap: wrap; } html.night .hb-chat em { margin-left: 32px; } }
 html.night .hb-search .search { height: 66px; gap: 14px; padding: 0 9px 0 22px; border: 0; border-radius: 18px; background: none; box-shadow: none; }
 html.night .hb-search .search:focus-within { box-shadow: inset 0 0 0 2px #0c5f5a; }
 html.night .hb-search .search .icon { width: 20px; height: 20px; color: #5f736b; }

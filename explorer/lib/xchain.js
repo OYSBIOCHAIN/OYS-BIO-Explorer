@@ -21,6 +21,7 @@
 //     assets: [{ id, chain, symbol, decimals, asset, evm, chainId?, token?, addressRe, addressHint, sample, txUrl }],
 //     standard: { status: 'live', routers: ['relay', 'across', 'debridge', 'near'] } }
 const { sharedKeyBudget } = require('./key-budget.js');
+const { soundAddress } = require('./addresses.js');
 const RE_UINT = /^[0-9]{1,40}$/;
 const RE_EVM = /^0x[0-9a-fA-F]{40}$/;
 
@@ -80,7 +81,10 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     const recipient = live ? String(b.recipient || '').trim() : to.sample;
     const refundTo = live ? String(b.refundTo || '').trim() : from.sample;
     if (live && (recipient.length > 128 || !to.re.test(recipient))) throw httpError(400, `recipient must be an address on ${to.chain}${to.addressHint ? ` (${to.addressHint})` : ''}.`);
+    const typo = (what, asset) => httpError(400, `The ${what} has a typing error (it is no valid address on ${asset.chain}). Copy it again from the source.`);
+    if (live && !soundAddress(recipient, to.evm)) throw typo('recipient', to);
     if (live && (refundTo.length > 128 || !from.re.test(refundTo))) throw httpError(400, `refundTo must be an address on ${from.chain}${from.addressHint ? ` (${from.addressHint})` : ''}: a transfer that cannot be completed goes back there.`);
+    if (live && !soundAddress(refundTo, from.evm)) throw typo('refund address', from);
     return { from, to, amount: BigInt(b.amount), recipient, refundTo, priv: privacyOf(c, b.private) };
   }
 
@@ -149,19 +153,36 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     if (!q.depositAddress || typeof q.depositAddress !== 'string' || q.depositAddress.length > 128) throw httpError(502, 'Intents gave no deposit address.');
     if (q.depositMemo) throw httpError(502, 'Intents asked for a memo with the deposit; this page does not take those.');
     if (v.tooLow) throw httpError(409, `This amount would lose ${(v.lossBps / 100).toFixed(2)}% on the way (fees there are mostly fixed); send more.`);
+    quoted.delete(q.depositAddress);
+    quoted.set(q.depositAddress, true);
+    if (quoted.size > 5000) quoted.delete(quoted.keys().next().value);
     log(`Xchain: quote ${ask.from.id} -> ${ask.to.id}${ask.priv ? '' : ' (standard)'}`);
     // 1Click's signed answer as it came, for the page to check the signature itself
     const signed = { quoteRequest: j.quoteRequest, quote: j.quote, timestamp: j.timestamp, signature: j.signature };
     return { ...v, depositAddress: q.depositAddress, deadline: q.deadline || null, timeWhenInactive: q.timeWhenInactive || null, recipient: ask.recipient, refundTo: ask.refundTo, signed };
   }
 
+  // deposit addresses quoted by this server since it started (after a restart the others have a small share of the key), and the
+  // last answer for each address, kept for a few seconds
+  const quoted = new Map();
+  const answers = new Map();
   async function apiStatus(req, params) {
     rateLimit(req, 'xchain-status', 240, 60);
     const c = config();
     if (!c) throw httpError(404, 'The private bridge between chains is not open on this network.');
     const dep = String(params.get('depositAddress') || '');
     if (!/^[\w:-]{8,128}$/.test(dep)) throw httpError(400, 'depositAddress is required.');
-    const j = await near(c, 'GET', `/v0/status?depositAddress=${encodeURIComponent(dep)}`);
+    const hit = answers.get(dep);
+    if (hit && Date.now() - hit.at < 5000) return hit.v;
+    // what one address may spend of the key's status share: three bridge jobs followed by one page (every 6 s each), not the
+    // whole share (internal review, 21 December 2026, L13: one address within its own 240 a minute used up the 180 of everybody)
+    rateLimit(req, 'xchain-status-key', 30, 60);
+    const v = readStatus(await near(c, 'GET', `/v0/status?depositAddress=${encodeURIComponent(dep)}`, undefined, quoted.has(dep) ? 'status' : 'lookup'));
+    if (answers.size > 2000) answers.clear();
+    answers.set(dep, { at: Date.now(), v });
+    return v;
+  }
+  function readStatus(j) {
     const s = j.swapDetails || {};
     const hashes = (x) => (Array.isArray(x) ? x.map((h) => String((h && h.hash) || '')).filter((h) => /^[\w:-]{8,128}$/.test(h)) : []);
     return {

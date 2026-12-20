@@ -46,7 +46,9 @@ function choose(p) {
   pairAddr.value = p.address;
   allTrades.value = false;
   listOpen.value = false;
-  router.replace({ query: { pair: pairLabel(p).replace('/', '-') } });
+  // a name only where no other market has the same one
+  const name = pairLabel(p);
+  router.replace({ query: { pair: pools.value.filter((x) => pairLabel(x) === name).length === 1 ? name.replace('/', '-') : p.address } });
 }
 async function loadMarket() {
   if (!pool.value) return;

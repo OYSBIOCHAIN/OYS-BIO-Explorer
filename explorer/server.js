@@ -18,6 +18,7 @@ const { openIndexDb, restoreUserData, startBackups, isCorruption, clearChainData
 const { decodeAbiString, decodeDecimals } = require('./lib/tokenmeta.js');
 const { scanApprovals } = require('./lib/approvals.js');
 const { createPrivacy } = require('./lib/privacy.js');
+const { createChat } = require('./lib/chat.js');
 const { createIntents } = require('./lib/intents.js');
 const { createPrivateTx } = require('./lib/private-tx.js');
 const { createShielded } = require('./lib/shielded.js');
@@ -36,6 +37,8 @@ const { feeVaultOf, paysVault, burnedWei } = require('./lib/feevault.js');
 const { createEarn } = require('./lib/earn.js');
 const { createSwap } = require('./lib/swap.js');
 const { createMarket } = require('./lib/market.js');
+const { createHeavy } = require('./lib/heavy.js');
+const { num, big, topicAddr, word, tokenTransfers, flattenCalls } = require('./lib/decode.js');
 const { createBridge } = require('./lib/bridge.js');
 const { createCallGuard } = require('./lib/callguard.js');
 const { decodeFunctionData, decodeEventLog, toFunctionSelector, toEventSelector } = require('viem');
@@ -92,6 +95,8 @@ const PORT = Number(process.env.PORT || (readNetwork(NETWORKS[0]).ports || {}).e
 const HOST = process.env.HOST || '127.0.0.1';
 const BATCH = 50;
 const PAGE = 25;
+// how long the validator statistics of a window are kept before they are worked out again (in the background)
+const PERFORMANCE_TTL = { '24h': 30_000, '7d': 5 * 60_000, '30d': 15 * 60_000 };
 const SCHEMA = '5';
 const ZERO = '0x0000000000000000000000000000000000000000';
 const PUBLIC_DIR = path.join(__dirname, 'web', 'dist');
@@ -110,7 +115,7 @@ const APP_HOST = APP_URL ? new URL(APP_URL).host.toLowerCase() : '';
 const APP_ORIGIN = APP_URL ? new URL(APP_URL).origin : '';
 const EXPLORER_BASE = EXPLORER_URL.replace(/\/+$/, '');
 // Tools served on the app host. Verify contract, network status and governance stay on the explorer.
-const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|shielded|supply|create|docs|team|portfolio|revoke)(\/|$)/;
+const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|shielded|chat|supply|create|docs|team|portfolio|revoke)(\/|$)/;
 // Remote networks whose tools this app host also serves, under /<key>/ (APP_REMOTE=testnet). Their pages
 // call the remote explorer's API directly, so the CSP allows it.
 const APP_REMOTE = new Set(String(process.env.APP_REMOTE || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -198,11 +203,10 @@ const RE_NUM = /^\d+$/;
 const logLine = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const hex = (n) => '0x' + n.toString(16);
-const num = (h) => (h == null ? null : parseInt(h, 16));
-const big = (h) => (h == null || h === '0x' ? 0n : BigInt(h));
+// gas for a read of somebody's token (a normal one uses well under 50,000)
+const READ_GAS = '0x7a120';
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const clampPage = (p) => Math.max(1, Math.min(100000, Number(p) || 1));
-const topicAddr = (t) => '0x' + t.slice(26);
 
 const verifier = createVerifier({ dataDir: path.join(__dirname, 'data'), log: logLine });
 
@@ -404,21 +408,44 @@ function createNetwork(NETWORK, prefix) {
   async function traceTx(hash) {
     return ipcCall('debug_traceTransaction', [hash, { tracer: 'callTracer' }]);
   }
-  function flattenCalls(frame, out = [], depth = 0) {
-    for (const c of frame.calls || []) {
-      const value = big(c.value);
-      const type = (c.type || 'CALL').toUpperCase();
-      if (value > 0n || type.startsWith('CREATE') || type === 'SELFDESTRUCT') {
-        out.push({
-          type, depth: depth + 1, from: (c.from || '').toLowerCase(), to: c.to ? c.to.toLowerCase() : null,
-          value: value.toString(), error: c.error || null,
-        });
+  // Internal review, 21 December 2026 (M2): a trace that fails because the trace door is busy or the connection was lost is
+  // tried again, and if it stays so, the whole batch is indexed again on the next round, never stored without its internal
+  // transfers. Any other error (the node cannot trace this transaction) is logged and the transaction stored without them.
+  const TRANSIENT = /busy|IPC closed|IPC timeout|ECONNREFUSED|ECONNRESET|EPIPE|ENOENT/i;
+  async function traceForIndex(hash) {
+    for (let i = 0; ; i++) {
+      try {
+        return await traceTx(hash);
+      } catch (e) {
+        if (!TRANSIENT.test(e.message)) {
+          log(`Trace failed for ${hash}: ${e.message}`);
+          return null;
+        }
+        if (i >= 3) throw new Error(`the trace of ${hash} cannot be read now (${e.message}); this batch is indexed again`);
+        await sleep(1000 * (i + 1));
       }
-      flattenCalls(c, out, depth + 1);
     }
-    return out;
   }
-
+  // Traces for a transaction page that the indexer has none of: at most 4 at a time, the rest of the page comes without
+  // them, and the last 300 are kept (a page view must not crowd out the indexer's traces).
+  const viewTraces = { busy: 0, kept: new Map() };
+  async function traceForView(hash, blockHash) {
+    const key = `${hash}:${blockHash}`;
+    const hit = viewTraces.kept.get(key);
+    if (hit) return hit;
+    if (viewTraces.busy >= 4) return [];
+    viewTraces.busy++;
+    try {
+      const calls = flattenCalls(await traceTx(hash));
+      viewTraces.kept.set(key, calls);
+      if (viewTraces.kept.size > 300) viewTraces.kept.delete(viewTraces.kept.keys().next().value);
+      return calls;
+    } catch {
+      return [];
+    } finally {
+      viewTraces.busy--;
+    }
+  }
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const { db, recovery: dbRecovery } = openIndexDb({ DatabaseSync, dir: DATA_DIR, log });
   db.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);');
@@ -522,8 +549,6 @@ function createNetwork(NETWORK, prefix) {
     hasToken: db.prepare('SELECT 1 AS x FROM tokens WHERE address = ?'),
     token: db.prepare('SELECT * FROM tokens WHERE address = ?'),
     tokenBySymbol: db.prepare('SELECT address FROM tokens WHERE lower(symbol) = lower(?) OR lower(name) = lower(?) LIMIT 1'),
-    tokens: db.prepare(`SELECT t.*, (SELECT COUNT(*) FROM transfers x WHERE x.token = t.address) AS transfers
-      FROM tokens t ORDER BY transfers DESC, first_block ASC`),
     tokenCount: db.prepare('SELECT COUNT(*) AS n FROM tokens'),
     tokenTransfers: db.prepare('SELECT * FROM transfers WHERE token = ? ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
     tokenTransferCount: db.prepare('SELECT COUNT(*) AS n FROM transfers WHERE token = ?'),
@@ -584,17 +609,20 @@ function createNetwork(NETWORK, prefix) {
   setMeta('schema', SCHEMA);
 
   const vstats = createValidatorStats({ db, rpc, rpcBatch, hex, clique, log });
+  const heavy = createHeavy({ file: path.join(DATA_DIR, 'index.db'), log });
   // bodies sized to what each API needs (audit 3 Dec 2026, E2): a Safe transaction carries at most 64 KB of call data
-  const msig = createMultisig({ db, rpc, systemContracts: () => systemContracts(), network, httpError, rateLimit, readJson: (r) => readJson(r, 512 * 1024), log });
+  const msig = createMultisig({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, httpError, rateLimit, readJson: (r) => readJson(r, 512 * 1024), log });
   const studio = createStudio({ db, Q, rpc, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), httpError, log });
   const logos = createTokenLogos({ rpc });
   const faucet = createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log, logos });
   const nftMedia = createNftMedia({ rpc, gateway: envFor('NFT_IPFS_GATEWAY', NETWORK) || 'https://ipfs.io', log });
   const privacy = createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
+  // OysBio Chat (lib/chat.js): reads the chat contract for the app and relays sealed messages; it never sees a key or a text
+  const chat = createChat({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, 16 * 1024), log, clientKey: (req) => ipKey(clientIp(req)) });
   const staking = createStaking({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError, getSigners: () => getSigners(), log });
   const earn = createEarn({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError });
   const swap = createSwap({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, logos, httpError, log });
-  const market = createMarket({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, httpError, log, nftMedia });
+  const market = createMarket({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, httpError, log, nftMedia, heavy });
   // an NFT's picture (or the collection's, id "collection") as bytes and type, or null when there is none
   async function picture(token, id) {
     const m = id === 'collection' ? await nftMedia.contractMeta(token) : await nftMedia.media(token, id);
@@ -719,7 +747,7 @@ function createNetwork(NETWORK, prefix) {
   }, 20000);
 
   async function fetchTokenMeta(addr) {
-    const call = (data) => ['eth_call', [{ to: addr, data }, 'latest']];
+    const call = (data) => ['eth_call', [{ to: addr, data, gas: READ_GAS }, 'latest']];
     const [name, symbol, decimals] = await rpcBatch(
       [call('0x06fdde03'), call('0x95d89b41'), call('0x313ce567')],
       true
@@ -729,48 +757,6 @@ function createNetwork(NETWORK, prefix) {
       symbol: symbol && symbol !== '0x' ? decodeAbiString(symbol, 16) : null,
       decimals: decodeDecimals(decimals),
     };
-  }
-  function isTransferLog(l) {
-    return l.topics && l.topics[0] === TOPIC.Transfer && (l.topics.length === 3 || l.topics.length === 4);
-  }
-  function tokenTransfers(l) {
-    const t0 = l.topics && l.topics[0];
-    const token = l.address.toLowerCase();
-    const li = num(l.logIndex);
-    if (isTransferLog(l)) {
-      const nft = l.topics.length === 4;
-      return [{ token, kind: nft ? 'ERC-721' : 'ERC-20', idx: li, sender: topicAddr(l.topics[1]), recipient: topicAddr(l.topics[2]), value: nft ? null : big(l.data).toString(), tokenId: nft ? big(l.topics[3]).toString() : null }];
-    }
-    if ((t0 === TOPIC.TransferSingle || t0 === TOPIC.TransferBatch) && l.topics.length === 4) {
-      const sender = topicAddr(l.topics[2]);
-      const recipient = topicAddr(l.topics[3]);
-      try {
-        if (t0 === TOPIC.TransferSingle) {
-          const id = word(l.data, 0);
-          const v = word(l.data, 1);
-          if (!id || !v) return [];
-          return [{ token, kind: 'ERC-1155', idx: 1000000 + li * 1000, sender, recipient, value: big(v).toString(), tokenId: big(id).toString() }];
-        }
-        const d = (l.data || '0x').slice(2);
-        const at = (pos) => BigInt('0x' + d.slice(pos * 2, pos * 2 + 64));
-        const oi = Number(at(0));
-        const ov = Number(at(32));
-        const n = Number(at(oi));
-        if (n !== Number(at(ov)) || n > 1000) return [];
-        const out = [];
-        for (let i = 0; i < n; i++) {
-          out.push({ token, kind: 'ERC-1155', idx: 1000000 + li * 1000 + i, sender, recipient, value: at(ov + 32 + i * 32).toString(), tokenId: at(oi + 32 + i * 32).toString() });
-        }
-        return out;
-      } catch {
-        return [];
-      }
-    }
-    return [];
-  }
-  function word(data, i) {
-    const d = (data || '0x').slice(2);
-    return d.length >= (i + 1) * 64 ? '0x' + d.slice(i * 64, (i + 1) * 64) : null;
   }
   function decodeLog(l) {
     const t = l.topics || [];
@@ -831,6 +817,7 @@ function createNetwork(NETWORK, prefix) {
       log('The genesis changed (chain reset). The old index was removed.');
       clearChainData(db);
       vstats.onReset();
+      heavy.forget();
       abiCache.clear();
       setMeta('schema', SCHEMA);
       indexed = -1;
@@ -901,6 +888,7 @@ function createNetwork(NETWORK, prefix) {
     db.exec('COMMIT');
     indexed = back;
     vstats.onRewind(back);
+    heavy.forget();
     const nb = back >= 0 ? await rpc('eth_getBlockByNumber', [hex(back), false]) : null;
     setMeta('last_block', back);
     setMeta('last_hash', nb ? nb.hash : '');
@@ -950,11 +938,8 @@ function createNetwork(NETWORK, prefix) {
         if (tracing) {
           for (const tx of b.transactions) {
             if (!tx.input || tx.input === '0x') continue;
-            try {
-              traces.set(tx.hash, flattenCalls(await traceTx(tx.hash)));
-            } catch (e) {
-              log(`Trace failed for ${tx.hash}: ${e.message}`);
-            }
+            const trace = await traceForIndex(tx.hash);
+            if (trace) traces.set(tx.hash, flattenCalls(trace));
           }
         }
       }
@@ -1473,11 +1458,7 @@ function createNetwork(NETWORK, prefix) {
 
     let internals = Q.txInternals.all(hash).map(rowToInternal);
     if (!internals.length && tracing && tx.blockHash && tx.input && tx.input !== '0x') {
-      try {
-        internals = flattenCalls(await traceTx(hash)).map((c, i) => ({ ...c, index: i, tx: hash }));
-      } catch {
-        internals = [];
-      }
+      internals = (await traceForView(hash, tx.blockHash)).map((c, i) => ({ ...c, index: i, tx: hash }));
     }
 
     const gasUsed = r ? big(r.gasUsed) : null;
@@ -1534,7 +1515,7 @@ function createNetwork(NETWORK, prefix) {
     rateLimit(req, 'approvals', 20, 60);
     const head = num(await rpc('eth_blockNumber'));
     const scan = await scanApprovals({ rpc, owner, head });
-    const now = await rpcBatch(scan.approvals.map((a) => ['eth_call', [{ to: a.token, data: (a.kind === 'token' ? '0xdd62ed3e' : '0xe985e9c5') + addrWord(owner) + addrWord(a.spender) }, 'latest']]), true);
+    const now = await rpcBatch(scan.approvals.map((a) => ['eth_call', [{ to: a.token, data: (a.kind === 'token' ? '0xdd62ed3e' : '0xe985e9c5') + addrWord(owner) + addrWord(a.spender), gas: READ_GAS }, 'latest']]), true);
     const approvals = scan.approvals.map((a, i) => {
       const r = typeof now[i] === 'string' && /^0x[0-9a-fA-F]{64}$/.test(now[i]) ? BigInt(now[i]) : null;
       const t = Q.token.get(a.token) || {};
@@ -1690,11 +1671,12 @@ function createNetwork(NETWORK, prefix) {
     return { count: out.length, txs: out.slice(0, 200) };
   }
 
-  function apiTokens() {
+  async function apiTokens() {
+    const rows = await heavy.ask('tokens', 'tokens', { limit: 5000 }, 5000);
     return {
-      tokens: Q.tokens.all().map((t) => ({
+      tokens: rows.map((t) => ({
         address: t.address, name: t.name, symbol: t.symbol, decimals: t.decimals, kind: t.kind,
-        firstBlock: t.first_block, transfers: t.transfers, holders: Q.tbCount.get(t.address).n, logo: logos.peek(t.address),
+        firstBlock: t.first_block, transfers: t.transfers, holders: t.holders, logo: logos.peek(t.address),
       })),
     };
   }
@@ -1710,7 +1692,7 @@ function createNetwork(NETWORK, prefix) {
       const code = await rpc('eth_getCode', [a, 'latest']).catch(() => '0x');
       const meta = code && code !== '0x' ? await fetchTokenMeta(a).catch(() => null) : null;
       if (!meta || !meta.symbol || meta.decimals == null) throw httpError(404, 'No token transfers have been indexed for this contract yet.');
-      const [supplyHex] = await rpcBatch([['eth_call', [{ to: a, data: '0x18160ddd' }, 'latest']]], true);
+      const [supplyHex] = await rpcBatch([['eth_call', [{ to: a, data: '0x18160ddd', gas: READ_GAS }, 'latest']]], true);
       const creator = Q.creator.get(a);
       return {
         address: a, name: meta.name, symbol: meta.symbol, decimals: meta.decimals, kind: 'ERC-20', firstBlock: null, logo: await logos.get(a),
@@ -1718,9 +1700,9 @@ function createNetwork(NETWORK, prefix) {
         creator: creator ? { tx: creator.hash, address: creator.sender } : null, tab, page, pageSize: PAGE, transfers: [], holders: [],
       };
     }
-    const [supplyHex] = await rpcBatch([['eth_call', [{ to: a, data: '0x18160ddd' }, 'latest']]], true);
+    const [supplyHex] = await rpcBatch([['eth_call', [{ to: a, data: '0x18160ddd', gas: READ_GAS }, 'latest']]], true);
     const holderCount = Q.tbCount.get(a).n;
-    const supply = supplyHex && supplyHex !== '0x' ? big(supplyHex) : Q.tbAll.all(a).reduce((s, h) => s + BigInt(h.bal), 0n);
+    const supply = supplyHex && supplyHex !== '0x' ? big(supplyHex) : holderCount <= 20_000 ? Q.tbAll.all(a).reduce((s, h) => s + BigInt(h.bal), 0n) : 0n;
     const signers = (await getSigners()) || [];
     const creator = Q.creator.get(a);
     const off = (page - 1) * PAGE;
@@ -1896,7 +1878,7 @@ function createNetwork(NETWORK, prefix) {
     };
   }
 
-  async function apiSearch(q) {
+  async function apiSearch(req, q) {
     q = (q || '').trim();
     if (RE_NUM.test(q)) return { type: 'block', id: q };
     if (RE_ADDR.test(q)) {
@@ -1911,6 +1893,7 @@ function createNetwork(NETWORK, prefix) {
     if (t) return { type: 'token', id: t.address };
     // an ENS name (vitalik.eth): the address it points to on Ethereum, which the same key controls here
     if (ens.looksLikeName(q)) {
+      rateLimit(req, 'ens-resolve', 60, 60);
       const r = await ens.resolve(q).catch(() => null);
       if (r && r.address) return { type: 'address', id: r.address, ens: r.name };
     }
@@ -2023,6 +2006,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/faucet') return changed({ body: await faucet.apiDrip(req) });
     if (p === '/studio/verify') return changed({ body: await studio.apiVerify(req) });
     if (p === '/privacy/relay') return { body: await privacy.apiRelay(req) };
+    if (p === '/chat/relay') return { body: await chat.apiRelay(req) };
     if (p === '/intents/quote') return { body: await intents.apiQuote(req) };
     if (p.startsWith('/private/')) return { body: await privateTx.apiPost(req, p.slice(8)) };
     if (p === '/xchain/quote') return { body: await xchain.apiQuote(req) };
@@ -2088,7 +2072,11 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/tokens') return apiTokens();
     if (p === '/accounts') return apiAccounts(params);
     if (p === '/validators') return apiValidators();
-    if (p === '/validators/performance') return vstats.performance(params.get('window') || '24h', indexed);
+    if (p === '/validators/performance') {
+      const window = params.get('window') || '24h';
+      if (!Object.hasOwn(PERFORMANCE_TTL, window)) throw httpError(400, 'The window is 24h, 7d or 30d.');
+      return heavy.ask(`performance:${window}`, 'performance', { window, clique }, PERFORMANCE_TTL[window]);
+    }
     if (p === '/validators/votes') return apiVotes(params);
     if (p === '/multisend') return apiMultisend(params);
     if (p === '/multisig') return msig.apiInfo();
@@ -2096,6 +2084,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/studio') return studio.info();
     if (p === '/studio/created') return studio.apiCreated(params);
     if (p === '/privacy') return privacy.apiInfo();
+    if (p === '/chat' || p.startsWith('/chat/')) return chat.get(p.slice(5), params);
     if (p === '/privacy/events') return privacy.apiEvents();
     if (p === '/privacy/set') return privacy.apiSet();
     if (p === '/mining') return mining.apiInfo();
@@ -2187,7 +2176,7 @@ function createNetwork(NETWORK, prefix) {
     if ((m = p.match(/^\/mining\/address\/([^/]+)$/))) return mining.apiAccount(m[1]);
     if (p === '/multisig/safes') return msig.apiSafes(params);
     if ((m = p.match(/^\/multisig\/safe\/(0x[0-9a-fA-F]{40})$/))) return msig.apiSafe(m[1]);
-    if (p === '/search') return apiSearch(params.get('q'));
+    if (p === '/search') return apiSearch(req, params.get('q'));
     if ((m = p.match(/^\/block\/([^/]+)$/))) return apiBlock(m[1]);
     if ((m = p.match(/^\/tx\/([^/]+)$/))) return apiTx(m[1]);
     if ((m = p.match(/^\/nft\/([^/]+)\/([^/]+)$/))) {
@@ -2251,11 +2240,13 @@ function createNetwork(NETWORK, prefix) {
     status.startProbes();
     govern.start();
     privacy.start();
+    chat.start();
     intents.start();
   }
 
   function close() {
     privacy.stop();
+    chat.stop();
     intents.stop();
     for (const r of liveClients) r.end();
     try {
@@ -2272,7 +2263,7 @@ function createNetwork(NETWORK, prefix) {
       } catch {
       }
     }
-    return { indexed, head: lastHeadSeen, indexerError: !!indexerError, ready, dbBytes, backup: backups.status(), privacy: privacy.metrics(), nft: nftMedia.metrics(), mining: mining.metrics(), staking: staking.metrics(), bridge: bridge.metrics(), intents: intents.metrics(), calls: callGuard.stats() };
+    return { indexed, head: lastHeadSeen, indexerError: !!indexerError, ready, dbBytes, backup: backups.status(), privacy: privacy.metrics(), chat: chat.metrics(), nft: nftMedia.metrics(), mining: mining.metrics(), staking: staking.metrics(), bridge: bridge.metrics(), intents: intents.metrics(), calls: callGuard.stats() };
   }
 
   return {
@@ -2315,6 +2306,30 @@ const SECURITY_HEADERS = {
     "object-src 'none'",
   ].join('; '),
 };
+
+// The home-screen manifest (installable app, 21 December 2026): its name and start follow the host that serves the page (the
+// explorer, the app, the DEX or the NFT market) and the network (a remote network that the app, DEX and NFT hosts serve under
+// /<key>/ gets its own, so that the Testnet app opens on the Testnet). public/sw.js is the service worker.
+function manifestFor(host, seg) {
+  const remote = seg && APP_REMOTE_URL.has(seg) && [APP_HOST, NFT_HOST, DEX_HOST].includes(host) ? seg : '';
+  const test = (remote || nets[0].key) !== 'mainnet';
+  const kind = host && host === APP_HOST ? 'app' : host && host === DEX_HOST ? 'dex' : host && host === NFT_HOST ? 'nft' : 'explorer';
+  const NAMES = {
+    app: ['OysBio App', 'App', 'Studio, staking, mining, multisig, Multi-Send, chat and private transfers on OysBio Chain.'],
+    dex: ['OysBio DEX', 'DEX', 'Trade, swap, bridge and provide liquidity on OysBio Chain.'],
+    nft: ['OysBio NFT', 'NFT', 'Buy and sell NFTs at a fixed price on OysBio Chain.'],
+    explorer: ['OysBio Explorer', 'Explorer', 'Blocks, transactions, tokens and verified contracts on OysBio Chain, live.'],
+  };
+  const [name, short, description] = NAMES[kind];
+  const start = remote ? `/${remote}/` : '/';
+  const icon = (size, purpose) => ({ src: `/favicon/${purpose === 'maskable' ? 'maskable' : 'icon'}-${size}.png`, sizes: `${size}x${size}`, type: 'image/png', purpose });
+  return {
+    id: start, name: test ? `${name} Testnet` : name, short_name: test ? `${short} Testnet` : name.length <= 12 ? name : short, description,
+    start_url: start, scope: start, display: 'standalone', orientation: 'any', lang: 'en', dir: 'ltr',
+    background_color: '#072e2b', theme_color: '#072e2b', categories: ['finance', 'utilities'],
+    icons: [icon(192, 'any'), icon(512, 'any'), icon(192, 'maskable'), icon(512, 'maskable')],
+  };
+}
 
 function send(res, status, body, type, extra = {}) {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
@@ -2554,6 +2569,8 @@ const server = http.createServer(async (req, res) => {
     res.on('close', () => observe(key, kind, res.writableFinished ? res.statusCode : 499, Number(process.hrtime.bigint() - t0) / 1e9));
   }
   try {
+    const mf = /^(?:\/([a-z0-9-]+))?\/manifest\.webmanifest$/.exec(url.pathname);
+    if (mf && (req.method === 'GET' || req.method === 'HEAD')) return send(res, 200, JSON.stringify(manifestFor(String(req.headers.host || '').toLowerCase(), mf[1] || '')), 'application/manifest+json', { 'cache-control': 'public, max-age=3600' });
     if (p === '/api/networks') return send(res, 200, JSON.stringify(networksView()), 'application/json');
     // Sourcify's API v2 (Foundry, Hardhat): any origin, no cookies, its own status codes and error shape
     if (p.startsWith('/api/sourcify/')) {

@@ -1,16 +1,21 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, toEventSelector, getAddress } = require('viem');
+const { encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, toEventSelector, getAddress, keccak256 } = require('viem');
+const { listedTokens } = require('./addresses.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RE_HASH = /^0x[0-9a-fA-F]{64}$/;
 const MAX_PENDING_PER_SAFE = 100;
 const NONCE_AHEAD = 50;
+// the code of every Safe 1.4.1 (SafeProxy), the same on every chain: a contract with other code is not one, whatever it says
+const SAFE_PROXY_CODE = '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c';
 
-function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimit, readJson, log }) {
+function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, httpError, rateLimit, readJson, log }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS multisig_safes (address TEXT PRIMARY KEY, block INTEGER, tx TEXT);
+    CREATE TABLE IF NOT EXISTS multisig_owner_of (owner TEXT NOT NULL, safe TEXT NOT NULL, PRIMARY KEY (owner, safe));
+    CREATE TABLE IF NOT EXISTS multisig_read (safe TEXT PRIMARY KEY);
     CREATE TABLE IF NOT EXISTS multisig_proposals (
       safe_tx_hash TEXT PRIMARY KEY, safe TEXT NOT NULL, nonce INTEGER NOT NULL, tx TEXT NOT NULL,
       proposer TEXT NOT NULL, note TEXT, created_at INTEGER NOT NULL);
@@ -23,6 +28,11 @@ function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimi
     addSafe: db.prepare('INSERT OR IGNORE INTO multisig_safes (address, block, tx) VALUES (?, ?, ?)'),
     safes: db.prepare('SELECT address, block, tx FROM multisig_safes ORDER BY block'),
     safe: db.prepare('SELECT address, block, tx FROM multisig_safes WHERE address = ?'),
+    // who owned a Safe when it was read: where to look for the Safes of an address (the chain is asked before one is shown)
+    ofOwner: db.prepare('SELECT s.address, s.block, s.tx FROM multisig_owner_of o JOIN multisig_safes s ON s.address = o.safe WHERE o.owner = ? ORDER BY s.block LIMIT 1000'),
+    addOwner: db.prepare('INSERT OR IGNORE INTO multisig_owner_of (owner, safe) VALUES (?, ?)'),
+    unread: db.prepare('SELECT address FROM multisig_safes s WHERE NOT EXISTS (SELECT 1 FROM multisig_read r WHERE r.safe = s.address) ORDER BY block DESC LIMIT 200'),
+    setRead: db.prepare('INSERT OR IGNORE INTO multisig_read (safe) VALUES (?)'),
     proposal: db.prepare('SELECT * FROM multisig_proposals WHERE safe_tx_hash = ?'),
     proposals: db.prepare('SELECT * FROM multisig_proposals WHERE safe = ? ORDER BY nonce DESC, created_at DESC LIMIT 200'),
     pendingCount: db.prepare('SELECT COUNT(*) AS n FROM multisig_proposals WHERE safe = ? AND nonce >= ?'),
@@ -53,6 +63,7 @@ function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimi
     if (!ok) throw httpError(404, `Multisig is not available on ${network.name} yet.`);
     const code = await rpc('eth_getCode', [address, 'latest']);
     if (!code || code === '0x') return { address, isSafe: false, reason: 'No contract at this address.' };
+    if (keccak256(code) !== SAFE_PROXY_CODE) return { address, isSafe: false, reason: 'This contract is not a Safe created from the OysBio Safe contracts.' };
     const slot0 = await rpc('eth_getStorageAt', [address, '0x0', 'latest']);
     const singleton = '0x' + String(slot0).slice(-40);
     if (singleton.toLowerCase() !== e.SafeL2.address.toLowerCase()) return { address, isSafe: false, reason: 'This contract is not a Safe created from the OysBio Safe contracts.' };
@@ -60,6 +71,7 @@ function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimi
       call(address, SAFE_ABI, 'getOwners'), call(address, SAFE_ABI, 'getThreshold'), call(address, SAFE_ABI, 'nonce'),
       call(address, SAFE_ABI, 'VERSION'), rpc('eth_getBalance', [address, 'latest']),
     ]);
+    if (Q.safe.get(address.toLowerCase())) for (const o of owners) Q.addOwner.run(o.toLowerCase(), address.toLowerCase());
     return { address, isSafe: true, singleton, owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold), nonce: Number(nonce), version, balance: BigInt(balance).toString() };
   }
 
@@ -82,6 +94,9 @@ function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimi
       const logs = await rpc('eth_getLogs', [{ address: e.SafeProxyFactory.address, topics: [topic], fromBlock: '0x' + (scanned + 1).toString(16), toBlock: '0x' + to.toString(16) }]);
       for (const l of logs) {
         const d = decodeEventLog({ abi: FACTORY_ABI, data: l.data, topics: l.topics });
+        // only proxies of the OysBio Safe contract: the factory makes a proxy of any code anybody names (internal review,
+        // 21 December 2026, L14a)
+        if (String(d.args.singleton).toLowerCase() !== e.SafeL2.address.toLowerCase()) continue;
         Q.addSafe.run(String(d.args.proxy).toLowerCase(), Number(BigInt(l.blockNumber)), l.transactionHash);
       }
       scanned = to;
@@ -89,25 +104,61 @@ function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimi
   }
   const scan = () => (scanning = scanning || scanSafes().finally(() => (scanning = null)));
 
+  // the owners of Safes that were not read yet, the newest first, a few hundred at a time
+  let learning = null;
+  async function learnOwners() {
+    const { SAFE_ABI } = await C();
+    const data = encodeFunctionData({ abi: SAFE_ABI, functionName: 'getOwners' });
+    for (let round = 0; round < 50; round++) {
+      const list = Q.unread.all().map((r) => r.address);
+      if (!list.length) return;
+      const calls = list.map((to) => ['eth_call', [{ to, data, gas: '0x7a120' }, 'latest']]);
+      const raw = rpcBatch ? await rpcBatch(calls, true) : await Promise.all(calls.map(([m, p]) => rpc(m, p).catch(() => null)));
+      db.exec('BEGIN');
+      try {
+        list.forEach((safe, i) => {
+          let owners = [];
+          try { owners = decodeFunctionResult({ abi: SAFE_ABI, functionName: 'getOwners', data: raw[i] }); } catch {}
+          for (const o of owners.slice(0, 100)) Q.addOwner.run(o.toLowerCase(), safe);
+          Q.setRead.run(safe);
+        });
+        db.exec('COMMIT');
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    }
+  }
+
   const ownersCache = new Map();
   async function safesOf(owner) {
     await scan();
+    await (learning = learning || learnOwners().finally(() => { learning = null; }));
     const { SAFE_ABI } = await C();
+    const { e } = contracts();
     const out = [];
-    for (const s of Q.safes.all().slice(-500)) {
-      let c = ownersCache.get(s.address);
-      if (!c || Date.now() - c.at > 30000) {
-        try {
-          const [owners, threshold] = await Promise.all([call(s.address, SAFE_ABI, 'getOwners'), call(s.address, SAFE_ABI, 'getThreshold')]);
-          c = { at: Date.now(), owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold) };
-        } catch {
-          c = { at: Date.now(), owners: [], threshold: 0 };
+    if (ownersCache.size > 5000) ownersCache.clear();
+    // up to 1000 Safes that name the address, read twenty at a time; a proxy of other code is never one of them (internal
+    // review, 21 December 2026, L14a: 200 Safes made to name an address hid its real ones)
+    const rows = Q.ofOwner.all(owner);
+    for (let at = 0; at < rows.length; at += 20) {
+      await Promise.all(rows.slice(at, at + 20).map(async (s) => {
+        let c = ownersCache.get(s.address);
+        if (!c || Date.now() - c.at > 30000) {
+          try {
+            const slot0 = await rpc('eth_getStorageAt', [s.address, '0x0', 'latest']);
+            if (('0x' + String(slot0).slice(-40)).toLowerCase() !== e.SafeL2.address.toLowerCase()) throw new Error('not a proxy of the OysBio Safe');
+            const [owners, threshold] = await Promise.all([call(s.address, SAFE_ABI, 'getOwners'), call(s.address, SAFE_ABI, 'getThreshold')]);
+            c = { at: Date.now(), owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold) };
+          } catch {
+            c = { at: Date.now(), owners: [], threshold: 0 };
+          }
+          ownersCache.set(s.address, c);
         }
-        ownersCache.set(s.address, c);
-      }
-      if (c.owners.includes(owner)) out.push({ address: s.address, owners: c.owners.length, threshold: c.threshold, created: s.block });
+        if (c.owners.includes(owner)) out.push({ address: s.address, owners: c.owners.length, threshold: c.threshold, created: s.block });
+      }));
     }
-    return out;
+    return out.sort((a, b) => a.created - b.created);
   }
 
   async function history(address, fromBlock) {
@@ -223,6 +274,7 @@ function createMultisig({ db, rpc, systemContracts, network, httpError, rateLimi
       available: ok, chainId: network.chainId, symbol: network.symbol, version: '1.4.1',
       contracts: { SafeL2: view(e.SafeL2), SafeProxyFactory: view(e.SafeProxyFactory), CompatibilityFallbackHandler: view(e.CompatibilityFallbackHandler), MultiSendCallOnly: view(e.MultiSendCallOnly) },
       codeMatchesCanonical: ok ? !!(e.SafeL2.codeMatchesCanonical && e.SafeProxyFactory.codeMatchesCanonical) : false,
+      listed: listedTokens(systemContracts()),
     };
   }
 

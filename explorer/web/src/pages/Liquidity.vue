@@ -34,7 +34,9 @@ const removePct = ref(100);
 const T = (x) => showToken(x) || { symbol: '???', decimals: 18 };
 const valueUnit = computed(() => (isTestnet() ? 'tUSD' : '$'));
 const pools = computed(() => (dex.info && dex.info.enabled ? dex.info.pairs.filter((p) => !p.empty).sort((x, y) => (y.liquidityUsd || 0) - (x.liquidityUsd || 0)) : []));
-const pool = computed(() => (a.value && b.value ? poolFor(a.value, b.value) : null));
+// A pool somebody created and left empty (anyone can) has no price yet: the first deposit sets it, as in a pool that does not exist.
+const found = computed(() => (a.value && b.value ? poolFor(a.value, b.value) : null));
+const pool = computed(() => (found.value && reservesFrom(found.value, a.value).every((r) => r > 0n) ? found.value : null));
 const isNew = computed(() => !!(a.value && b.value && !pool.value));
 const weiA = computed(() => toUnits(amtA.value, decimalsOf(a.value)));
 const weiB = computed(() => toUnits(amtB.value, decimalsOf(b.value)));

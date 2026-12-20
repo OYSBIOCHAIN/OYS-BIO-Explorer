@@ -253,9 +253,13 @@ export async function signOut() {
   wallet.session = null;
 }
 
+// gas: a limit, nothing (the wallet estimates), or 'estimate': this page estimates on the right chain and adds room. The chat
+// needs room: a message writes the block number into two slots, which costs less in the estimate when the last message
+// of that address is in the newest block, and a wallet that sends the bare estimate then runs out of gas (21 December 2026).
 export async function sendTransaction({ to, data, value = 0n, gas }) {
   const from = await connect();
   const n = await ensureChain();
+  if (gas === 'estimate') gas = await estimateWithMargin({ from, to, data, value });
   // chainId in the request: the wallet refuses it if the user changed network after the check above
   return ask({
     method: 'eth_sendTransaction',

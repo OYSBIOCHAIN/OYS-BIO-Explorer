@@ -1,0 +1,65 @@
+# Chat
+
+[Chat](/chat) writes messages into {{NAME}} for good, to any address: public ones that anyone can read, and private ones that only the receiver and you can read.
+
+## A public message without opening Chat
+
+On the first screen of [Chat](/chat), under **Or send a public message now**, type the address and the text and
+press **Send public message**. Or open the address in the explorer, choose the **Messages** tab and write it there.
+No chat key and no signature are needed; your wallet sends one transaction. Anyone can read the text, for good.
+
+## Open your chat
+
+1. Connect your wallet and press **Open chat**.
+2. Your wallet signs a fixed text. It costs nothing and sends no transaction. The first time it asks twice,
+   to make sure your wallet always signs it the same way. The signature makes your chat keys on this device.
+3. Press **Publish chat key** and confirm one transaction. Others can now write to you. The same wallet
+   has the same keys on every device, so there is nothing to back up.
+
+Sign the text only on app.oys.bio: a site that has this signature can read your messages.
+
+## Write a message
+
+1. Type the address, or the name of a saved contact, in **New message** and press **Write**. Or open an address
+   in the explorer and choose the **Messages** tab.
+2. Choose the kind:
+   - **Public**: your own transaction, as plain text. Anyone can read it on the chain.
+   - **Private**: locked for the receiver and you. The chat relay posts it with other messages and pays the gas,
+     so the chain shows neither side. If you send {{SYMBOL}} with it, it goes from your wallet instead: the chain
+     then shows both addresses and the amount, never the text.
+3. To send {{SYMBOL}} with a message, enter the amount in **Send {{SYMBOL}} with it**; the coins reach the receiver
+   in the same transaction.
+4. Write up to 1,500 bytes and press **Send**. **Reply** under a message quotes it.
+
+**To an address that has not opened Chat.** A public message reaches it at once. A private one is locked for you
+first and marked **Waiting for them to open Chat**. Once they have published their chat key, your app hands it to
+them, free, the next time you open your messages. Only you and they can read it.
+
+**Contacts.** Press **Save contact** in a conversation to give the address a name. Names stay in this browser,
+for this wallet, and never go on the chain.
+
+**In the explorer.** Every address page has a **Messages** tab: public messages with their text, locked ones marked
+*Locked*. Press **Read my locked messages** on that page and sign the fixed text to read the ones written to or by
+your wallet. The fixed text names app.oys.bio and explorer.oys.bio: sign it nowhere else, because a site with this
+signature can read your messages and write in your name.
+
+## After a private transfer
+
+When a [private transfer](private) to one address is done, the page offers **Add a private message for the
+receiver**. Write it and press **Send message**: it reaches the receiver as a private message that names the
+amount. You need a published chat key for it.
+
+## What to know
+
+| | |
+|---|---|
+| Who can read it | a public message: anyone. A private one: the receiver and you; the explorer, the relay and OysBio see only locked bytes |
+| How long it stays | for good: nobody can change or delete a message, also not you |
+| Size | every private message has the same size on the chain, whatever its text |
+| Public messages | nobody checks them: never follow a link or an instruction in a message you did not expect |
+| Warnings | a message posted by another account than the one it names, written for the other network, or not signed is marked in red |
+| Copies | anyone can post a copy of a private message again; Chat shows each message once, where it first appeared, with a note |
+| Busy relay | when the relay is busy, Chat offers to send a private message from your wallet: the chain then shows both addresses, never the text |
+
+The contract `OysBioChat` has no owner and no fee, and its source is verified on the explorer. How it
+works in detail: [docs.oys.bio/chat](https://docs.oys.bio/chat).

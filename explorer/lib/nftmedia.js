@@ -109,11 +109,11 @@ function httpsGet(url, { maxBytes, accept, deadline }) {
         resolve(v);
       };
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        res.resume();
+        res.destroy(); // not resume(): the host could go on sending for as long as it likes
         return done({ redirect: res.headers.location });
       }
       if (res.statusCode !== 200) {
-        res.resume();
+        res.destroy();
         clearTimeout(timer);
         return reject(failure(`the host answered ${res.statusCode}`));
       }
@@ -171,8 +171,15 @@ function sniffImage(buf) {
   if (buf.length >= 6 && /^GIF8[79]a$/.test(buf.subarray(0, 6).toString('latin1'))) return 'image/gif';
   if (buf.length >= 12 && buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
   const head = buf.subarray(0, 1024).toString('utf8').replace(/^﻿/, '').trimStart();
-  if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head)) return 'image/svg+xml';
-  return null;
+  // an SVG: the declaration and the comments before <svg> are skipped step by step. One pattern for all of them took longer than the
+  // life of the process for a picture that is nothing but comments (audit of 21 December 2026)
+  let at = (/^<\?xml[^>]*>\s*/i.exec(head) || [''])[0].length;
+  while (head.startsWith('<!--', at)) {
+    const end = head.indexOf('-->', at + 4);
+    if (end < 0) return null;
+    for (at = end + 3; at < head.length && /\s/.test(head[at]); at++);
+  }
+  return /^(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(head.slice(at)) ? 'image/svg+xml' : null;
 }
 
 // ipfs://, ar:// and https:// -> the https address that is fetched (and shown as a public link).

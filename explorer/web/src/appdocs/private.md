@@ -13,7 +13,7 @@ is sent and do not keep a readable copy.
    lets this key open your history. Neither of them moves coins.
 2. **Add** at least 1 t{{BASE_SYMBOL}} from your wallet. This is an ordinary transaction. The coins count
    after 20 blocks, about a minute.
-3. **Send**: enter the address and the amount and sign. The page says "sent" when two validators have
+3. **Send**: enter the address and the amount and sign. The page says "sent" when the validators have
    signed, usually within a second. A transfer cannot be undone.
 4. **Withdraw** to any address that is not a contract, for a fee of 0.001 t{{BASE_SYMBOL}}. The coins normally
    leave within a minute.
@@ -71,7 +71,7 @@ and your wallet that the coins are on the chain.
 - The web server keeps the internet address and the time of requests for 14 days, not what is in them.
 - There has been no independent audit.
 
-Every entry of your history has a receipt with the signatures of two validators. You can save it and show it
+Every entry of your history has a receipt with the signatures of the validators. You can save it and show it
 to somebody as proof of that one transfer.
 
 Building something? The JSON-RPC methods are in the

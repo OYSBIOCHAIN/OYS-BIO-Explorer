@@ -63,6 +63,12 @@ export function checkOwners(owners, threshold) {
       errors.push(`"${a}" is not an address.`);
       continue;
     }
+    // capital and small letters that do not fit: a typing error, and a Safe with an owner nobody holds (internal review,
+    // 21 December 2026, L10; addOwner refused the same input already)
+    if (!isAddress(a)) {
+      errors.push(`${a} has a typing error: its capital and small letters do not fit. Copy it again from the source.`);
+      continue;
+    }
     const lc = a.toLowerCase();
     if (lc === zeroAddress || lc === SENTINEL) errors.push(`${a} cannot be an owner.`);
     else if (seen.has(lc)) errors.push(`${getAddress(a)} is listed twice.`);
@@ -109,9 +115,17 @@ function big(v, what) {
   throw new Error(`Bad ${what}.`);
 }
 
+// An address somebody typed or pasted. One with capital and small letters carries a checksum in them: a wrong one is a typing
+// error, and what is sent there is lost.
+export function typedAddress(v, what = 'address') {
+  const a = String(v ?? '').trim();
+  if (!isAddress(a, { strict: false })) throw new Error(`Enter the ${what} (0x followed by 40 hex characters).`);
+  if (!isAddress(a)) throw new Error(`The ${what} ${a} has a typing error: its capital and small letters do not fit. Copy it again from the source.`);
+  return getAddress(a);
+}
+
 export function normalizeTx(tx) {
-  const to = String(tx.to || '');
-  if (!isAddress(to, { strict: false })) throw new Error('Enter the recipient address (0x followed by 40 hex characters).');
+  const to = typedAddress(tx.to, 'recipient address');
   const data = tx.data && tx.data !== '' ? String(tx.data) : '0x';
   if (!/^0x([0-9a-fA-F]{2})*$/.test(data)) throw new Error('The call data must be hex (0x...).');
   if (data.length > 2 + 2 * 65536) throw new Error('The call data is larger than 64 KB.');
@@ -123,7 +137,7 @@ export function normalizeTx(tx) {
   if (nonce < 0n) throw new Error('Bad nonce.');
   for (const k of ['safeTxGas', 'baseGas', 'gasPrice']) if (big(tx[k] ?? 0, k) !== 0n) throw new Error(`${k} must be 0 (gas refunds are not used).`);
   for (const k of ['gasToken', 'refundReceiver']) if (String(tx[k] ?? zeroAddress).toLowerCase() !== zeroAddress) throw new Error(`${k} must be the zero address.`);
-  return { to: getAddress(to), value, data: data.toLowerCase(), operation: 0, safeTxGas: 0n, baseGas: 0n, gasPrice: 0n, gasToken: zeroAddress, refundReceiver: zeroAddress, nonce };
+  return { to, value, data: data.toLowerCase(), operation: 0, safeTxGas: 0n, baseGas: 0n, gasPrice: 0n, gasToken: zeroAddress, refundReceiver: zeroAddress, nonce };
 }
 
 export function safeTxTypedData({ chainId, safe, tx }) {
@@ -174,18 +188,41 @@ export function prevOwner(owners, owner) {
   return i === 0 ? SENTINEL : getAddress(owners[i - 1]);
 }
 export const templates = {
-  sendNative: ({ to, amount }) => ({ to, value: parseUnits(String(amount), 18), data: '0x' }),
-  sendToken: ({ token, to, amount, decimals }) => ({ to: token, value: 0n, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [getAddress(to), parseUnits(String(amount), decimals)] }) }),
-  addOwner: ({ safe, owner, threshold }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'addOwnerWithThreshold', args: [getAddress(owner), BigInt(threshold)] }) }),
+  sendNative: ({ to, amount }) => ({ to: typedAddress(to, 'recipient address'), value: parseUnits(String(amount), 18), data: '0x' }),
+  sendToken: ({ token, to, amount, decimals }) => ({ to: typedAddress(token, 'token address'), value: 0n, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [typedAddress(to, 'recipient address'), parseUnits(String(amount), decimals)] }) }),
+  addOwner: ({ safe, owner, threshold }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'addOwnerWithThreshold', args: [typedAddress(owner, 'new owner'), BigInt(threshold)] }) }),
   removeOwner: ({ safe, owners, owner, threshold }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'removeOwner', args: [prevOwner(owners, owner), getAddress(owner), BigInt(threshold)] }) }),
-  replaceOwner: ({ safe, owners, oldOwner, newOwner }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'swapOwner', args: [prevOwner(owners, oldOwner), getAddress(oldOwner), getAddress(newOwner)] }) }),
+  replaceOwner: ({ safe, owners, oldOwner, newOwner }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'swapOwner', args: [prevOwner(owners, oldOwner), getAddress(oldOwner), typedAddress(newOwner, 'new owner')] }) }),
   changeThreshold: ({ safe, threshold }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'changeThreshold', args: [BigInt(threshold)] }) }),
 };
 
+// Calls of a Safe to itself that hand over control of it. Signers must not meet them as "a contract call".
+const SELF_CALLS = {
+  '0x610b5925': ['enableModule', 'It lets another contract take everything out of this Safe without any signature.'],
+  '0xe009cfde': ['disableModule', 'It removes a module of this Safe.'],
+  '0xe19a9dd9': ['setGuard', 'It lets another contract check, and block, every transaction of this Safe.'],
+  '0xe068df37': ['setModuleGuard', 'It lets another contract check, and block, the modules of this Safe.'],
+  '0xf08a0323': ['setFallbackHandler', 'It changes the contract that answers for this Safe.'],
+};
+
+/**
+ * What a transaction does, in one sentence, and the facts under it: kind, text, to, sent (coins that travel with it, or null),
+ * fn (the first four bytes of the data, or null), bytes, warn (a sentence to show in red, or null).
+ * tokens: { address: { symbol, decimals, listed } }; a token that is not marked as listed is named with its address, because
+ * anyone can give a token any name.
+ */
 export function describeTx({ safe, tx, symbol = 'OYS', tokens = {} }) {
   const t = normalizeTx(tx);
+  const sent = t.value > 0n ? `${formatUnits(t.value, 18)} ${symbol}` : null;
+  const facts = { to: t.to, sent, fn: t.data.length >= 10 ? t.data.slice(0, 10) : null, bytes: (t.data.length - 2) / 2, warn: null };
+  if (t.data === '0x') return { ...facts, kind: 'send', text: `Send ${formatUnits(t.value, 18)} ${symbol} to ${t.to}` };
   const self = t.to.toLowerCase() === String(safe).toLowerCase();
-  if (t.data === '0x') return { kind: 'send', text: `Send ${formatUnits(t.value, 18)} ${symbol} to ${t.to}` };
+  const d = sentenceOf({ t, self, tokens });
+  const warn = self && d.kind !== 'owners' ? `This transaction changes the Safe itself. ${(SELF_CALLS[facts.fn] || ['', 'This page does not know what it does.'])[1]} Sign only if you know exactly why it is needed.` : null;
+  // a call this page knows may carry coins too: they are part of what is signed
+  return { ...facts, kind: d.kind, text: sent ? `${d.text}, together with ${sent} sent to ${t.to}` : d.text, warn };
+}
+function sentenceOf({ t, self, tokens }) {
   try {
     if (self) {
       const d = decodeFunctionData({ abi: SAFE_ABI, data: t.data });
@@ -198,11 +235,12 @@ export function describeTx({ safe, tx, symbol = 'OYS', tokens = {} }) {
     const d = decodeFunctionData({ abi: ERC20_ABI, data: t.data });
     if (d.functionName === 'transfer') {
       const tok = tokens[t.to.toLowerCase()];
-      return { kind: 'token', text: tok ? `Send ${formatUnits(d.args[1], tok.decimals)} ${tok.symbol} to ${d.args[0]}` : `Token transfer of ${d.args[1]} units to ${d.args[0]} (token ${t.to})` };
+      return { kind: 'token', text: tok ? `Send ${formatUnits(d.args[1], tok.decimals)} ${tok.symbol}${tok.listed ? '' : ` (token ${t.to}, not on the OysBio list)`} to ${d.args[0]}` : `Token transfer of ${d.args[1]} units to ${d.args[0]} (token ${t.to})` };
     }
   } catch {
   }
-  return { kind: 'call', text: `Contract call to ${t.to}${t.value ? ` with ${formatUnits(t.value, 18)} ${symbol}` : ''} (${(t.data.length - 2) / 2} bytes of data)` };
+  const own = self && SELF_CALLS[t.data.slice(0, 10)];
+  return { kind: 'call', text: `${own ? `Call ${own[0]} of the Safe itself` : `Contract call to ${t.to}`} (${(t.data.length - 2) / 2} bytes of data)` };
 }
 
 const GS = {

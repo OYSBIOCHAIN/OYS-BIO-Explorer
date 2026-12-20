@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { encodeFunctionData, decodeFunctionResult } from 'viem';
+import { encodeFunctionData, decodeFunctionResult, isAddress } from 'viem';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
@@ -29,7 +29,7 @@ const store = (k, v) => {
 
 const address = ref(store('oys.mining.address') || '');
 const threads = ref(Math.min(cores(), Number(store('oys.mining.threads')) || Math.max(1, cores() - 1)));
-const valid = computed(() => /^0x[0-9a-fA-F]{40}$/.test(address.value.trim()) && !/^0x0{40}$/.test(address.value.trim()));
+const valid = computed(() => isAddress(address.value.trim()) && !/^0x0{40}$/.test(address.value.trim()));
 const found = reactive([]);
 const session = reactive({ started: 0, solutions: 0, earned: 0, refused: 0 });
 const tick = ref(0);
@@ -159,7 +159,7 @@ let accountSeq = 0;
 async function loadAccount() {
   const a = address.value.trim();
   const seq = ++accountSeq;
-  if (!info.value || !info.value.enabled || !/^0x[0-9a-fA-F]{40}$/.test(a)) {
+  if (!info.value || !info.value.enabled || !isAddress(a)) {
     account.value = null;
     return;
   }

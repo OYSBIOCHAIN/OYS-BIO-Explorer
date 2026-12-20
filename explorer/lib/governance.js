@@ -3,6 +3,7 @@ const { pathToFileURL } = require('node:url');
 const {
   encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, getAddress, hashTypedData, hashMessage, recoverAddress, toEventSelector,
 } = require('viem');
+const { listedTokens } = require('./addresses.js');
 
 const GOV_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'governance-core.js')).href;
 const MS_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
@@ -49,6 +50,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     const g = r && r.governance;
     if (!g || !Array.isArray(g.timelocks) || !g.timelocks.length) return null;
     const ok = (x) => x && RE_ADDR.test(x.address || '');
+    const listed = new Set(listedTokens(r));
     const timelocks = g.timelocks.filter(ok).map((t) => ({ ...t, address: lc(t.address), proposer: lc(t.proposer), cancellers: (t.cancellers || []).map(lc) }));
     const safes = new Map();
     if (ok(g.governanceSafe)) safes.set(lc(g.governanceSafe.address), { address: lc(g.governanceSafe.address), role: 'governance', label: 'Governance Safe' });
@@ -57,7 +59,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     return {
       model: g.model || 'Company multisig + timelock',
       delaySeconds: Number(g.delaySeconds) || null,
-      timelocks,
+      timelocks, listed,
       safes: [...safes.values()],
       guardian: ok(g.guardian) ? lc(g.guardian.address) : null,
       pausable: (g.pausable || []).filter(ok).map((p) => ({ ...p, address: lc(p.address) })),
@@ -172,7 +174,8 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
       domain: { chainId: network.chainId, verifyingContract: getAddress(safe) }, types: SAFE_TX_TYPES, primaryType: 'SafeTx',
       message: { to: a.to, value: BigInt(a.value), data: a.data, operation: Number(a.operation), safeTxGas: BigInt(a.safeTxGas), baseGas: BigInt(a.baseGas), gasPrice: BigInt(a.gasPrice), gasToken: a.gasToken, refundReceiver: a.refundReceiver, nonce },
     });
-    const sig = String(a.signatures).slice(2);
+    // the Safe reads the first `threshold` signatures only; anyone may send more behind them, which say nothing
+    const sig = String(a.signatures).slice(2, 2 + 130 * Math.min(Number(threshold), 100));
     return { nonce: Number(nonce), threshold: Number(threshold), safeTxHash: hash, signersAsync: (async () => {
       const out = [];
       for (let i = 0; i + 130 <= sig.length; i += 130) {
@@ -181,6 +184,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         const v = parseInt(sig.slice(i + 128, i + 130), 16);
         let owner;
         let how;
+        try {
         if (v === 0 || v === 1) {
           owner = '0x' + r.slice(-40);
           how = v === 0 ? 'contract signature' : 'approved on-chain or sent the transaction';
@@ -190,6 +194,9 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         } else {
           owner = await recoverAddress({ hash, signature: r + s.slice(2) + v.toString(16).padStart(2, '0') });
           how = 'signed (EIP-712)';
+        }
+        } catch {
+          continue; // not a signature
         }
         out.push({ owner: lc(owner), how });
       }
@@ -209,8 +216,9 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     const names = {};
     for (const a of [...cfg.timelocks.map((t) => t.address), ...cfg.safes.map((s) => s.address), ...cfg.pausable.map((p) => p.address), ...cfg.treasury.map((t) => t.address)]) names[a] = nameOf(cfg, a);
     const tokenInfo = {};
-    for (const t of db.prepare("SELECT address, symbol, decimals FROM tokens WHERE kind = 'ERC-20'").all()) tokenInfo[t.address] = { symbol: t.symbol, decimals: t.decimals };
+    for (const t of db.prepare("SELECT address, symbol, decimals FROM tokens WHERE kind = 'ERC-20'").all()) tokenInfo[t.address] = { symbol: t.symbol, decimals: t.decimals, listed: cfg.listed.has(t.address) };
     const describe = (c) => g.describeAction(c, { symbol: network.symbol, tokens: tokenInfo, names }).text;
+    const batchText = (d, where) => `Queue ${d.calls.length} calls in ${where || 'timelock'}: ${d.calls.slice(0, 20).map((c, i) => `${i + 1}. ${describe(c)}`).join('; ')}${d.calls.length > 20 ? '; and more' : ''}`;
 
     const safes = [];
     for (const s of cfg.safes) {
@@ -232,7 +240,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         const d = tl ? g.decodeTimelockTx({ to: a.to, data: a.data }, tl.address) : null;
         let text;
         if (d && d.kind === 'schedule') text = `Queue in ${names[tl.address] || 'timelock'}: ${describe(d.action)}`;
-        else if (d && d.kind === 'scheduleBatch') text = `Queue ${d.calls.length} calls in ${names[tl.address] || 'timelock'}`;
+        else if (d && d.kind === 'scheduleBatch') text = batchText(d, names[tl.address]);
         else if (d && d.kind === 'cancel') text = `Cancel queued operation ${d.id.slice(0, 10)}…`;
         else text = describe({ target: a.to, value: a.value, data: a.data });
         votes.push({
@@ -250,7 +258,8 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         const tx = JSON.parse(p.tx);
         for (const tl of cfg.timelocks) {
           const d = g.decodeTimelockTx(tx, tl.address);
-          if (d && d.id && p.note && !titles.has(lc(d.id))) titles.set(lc(d.id), p.note);
+          // the title of an operation is the note of the proposal that queued it, not of one that cancels it
+          if (d && (d.kind === 'schedule' || d.kind === 'scheduleBatch') && p.note) titles.set(lc(d.id), p.note);
         }
         if (s.nonce != null && p.nonce >= s.nonce) {
           const tl = cfg.timelocks.find((t) => t.address === lc(tx.to));
@@ -258,7 +267,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
           collecting.push({
             safe: s.address, safeLabel: s.label, safeTxHash: p.safe_tx_hash, nonce: p.nonce, note: p.note || '', createdAt: p.created_at,
             signers: Q.sigs.all(p.safe_tx_hash).map((x) => ({ owner: x.owner, label: labels[x.owner] || null, at: x.created_at })), threshold: s.threshold,
-            text: d && d.kind === 'schedule' ? `Queue in ${names[tl.address] || 'timelock'}: ${describe(d.action)}` : d && d.kind === 'cancel' ? `Cancel queued operation ${d.id.slice(0, 10)}…` : describe({ target: tx.to, value: tx.value, data: tx.data }),
+            text: d && d.kind === 'schedule' ? `Queue in ${names[tl.address] || 'timelock'}: ${describe(d.action)}` : d && d.kind === 'scheduleBatch' ? batchText(d, names[tl.address]) : d && d.kind === 'cancel' ? `Cancel queued operation ${d.id.slice(0, 10)}…` : describe({ target: tx.to, value: tx.value, data: tx.data }),
           });
         }
       }
@@ -375,7 +384,8 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         const t = r.token ? tok.get(r.token) : null;
         return {
           kind: r.kind, tx: r.tx, block: r.block, timestamp: r.ts, from: r.sender, to: r.recipient, value: r.value, token: r.token,
-          symbol: r.token ? (t && t.symbol) || null : network.symbol, decimals: r.token ? (t ? t.decimals : null) : 18,
+          // anyone can send a token called like another one to these addresses
+          unknown: r.token ? !cfg.listed.has(r.token) : undefined, symbol: r.token ? (t && t.symbol) || null : network.symbol, decimals: r.token ? (t ? t.decimals : null) : 18,
           direction: out && inn ? 'internal' : out ? 'out' : 'in', fromLabel: nameOf(cfg, r.sender), toLabel: nameOf(cfg, r.recipient),
         };
       }),

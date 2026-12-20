@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { encodeFunctionData, parseEther } from 'viem';
+import { encodeFunctionData, parseEther, isAddress } from 'viem';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import TermPicker from '../components/TermPicker.vue';
@@ -90,7 +90,7 @@ async function tx(label, to, data, value = 0n) {
     busy.value = '';
   }
 }
-const validForm = computed(() => /^0x[0-9a-fA-F]{40}$/.test(form.value.signer.trim()) && form.value.name.trim().length > 0 && form.value.name.trim().length <= 64 && Number(form.value.amount) >= minStake.value && form.value.term >= 0);
+const validForm = computed(() => isAddress(form.value.signer.trim()) && form.value.name.trim().length > 0 && form.value.name.trim().length <= 64 && Number(form.value.amount) >= minStake.value && form.value.term >= 0);
 function register() {
   if (!validForm.value) return;
   const data = encodeFunctionData({ abi: STAKING_ABI, functionName: 'register', args: [form.value.signer.trim(), form.value.name.trim(), BigInt(form.value.term)] });

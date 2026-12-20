@@ -22,6 +22,7 @@ import * as sc from '../lib/shielded-client.js';
 import { SWITCH_DATE, late } from '../lib/private-switch.js';
 import { v2, learnV2 } from '../lib/private-v2.js';
 import { prove, stop as stopProver } from '../lib/shielded-prover.js';
+import ChatNote from '../components/ChatNote.vue';
 
 // Two things can be done: put coins in, and send them on. Where a send arrives is a choice inside it (decided 20 December 2026): in the private balance of
 // the receiver ('send'), or as ordinary coins in a wallet, paid by the vault in public ('withdraw').
@@ -85,6 +86,9 @@ const who = (a) => (/^0x/.test(a) ? short(getAddress(a), 8, 6) : short(a, 10, 6)
 const fmt = (gwei) => sc.show(gwei);
 const clock = (ts) => new Date(ts * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const now = () => Math.floor(Date.now() / 1000) + offset;
+// The end of an order: by the service's clock, but never more than 2 minutes past what this device's own clock allows.
+// The time of /info is not signed, so a service that says it is later than it is gets no longer-lived order (audit I5).
+const deadlineFrom = (at) => Math.min(at + sc.validFor(info.value.limits.deadline), Math.floor(Date.now() / 1000) + sc.validFor(info.value.limits.deadline) + 120);
 const gwei = (text) => sc.toGwei(v1.parseAmount(text));
 // "1.500" is one and a half here and fifteen hundred in many countries: in a list nobody looks at each line, so such an amount is asked about
 const grouped = (text) => /^([1-9]\d{0,2})[.,](\d{3})$/.exec(String(text).trim());
@@ -243,6 +247,8 @@ async function ownBlocked(account) {
 }
 // A refused wallet takes out what waits under its address with a signed withdraw order of version 1, back to the same address.
 const WAIT_FEE = v1.LIMITS.withdrawFee;
+// the withdrawal fee in force now (a later line of the list starts at its own time: audit I7)
+const cutNow = computed(() => c.cutRule(sc.CHAIN, now()) || c.CUT[sc.CHAIN]);
 const waitMin = computed(() => BigInt(info.value?.limits?.minWaitingWithdrawal ?? 10n ** 8n) * v1.GWEI);
 const waitOut = computed(() => (waiting.value && waiting.value.amount * v1.GWEI >= waitMin.value + WAIT_FEE ? waiting.value.amount * v1.GWEI - WAIT_FEE : 0n));
 async function takeOut() {
@@ -274,7 +280,7 @@ async function takeBack() {
   let from = null;
   try {
     from = await ownKey();
-    const until = now() + sc.validFor(info.value.limits.deadline);
+    const until = deadlineFrom(now());
     busy.value = 'Sign the text in your wallet…';
     const signature = await rpcCall('personal_sign', [stringToHex(sc.claimBackText(until)), from]);
     if (wallet.account !== from) throw new Error('Your wallet uses another account now. Nothing was sent.');
@@ -686,7 +692,7 @@ async function move(kind) {
     let p;
     const at = now();
     try { p = kind === 'combine' ? sc.planCombine(notes.unspent) : sc.plan(notes.unspent, { pay, out: outV, at }); } catch (e) { if (e.code === 'pieces' && kind !== 'combine') pieces.value = true; throw e; }
-    const built = c.buildOrder({ keys: k, K: c.readDisclosureKey(key.K), root: feed.tree.root(), spend: p.spend.map((x) => ({ ...x, path: feed.path(x.pos) })), pay, out: outV, to, deadline: at + sc.validFor(info.value.limits.deadline), shape: p.shape, at });
+    const built = c.buildOrder({ keys: k, K: c.readDisclosureKey(key.K), root: feed.tree.root(), spend: p.spend.map((x) => ({ ...x, path: feed.path(x.pos) })), pay, out: outV, to, deadline: deadlineFrom(at), shape: p.shape, at });
     if (built.order.key !== key.tag) throw new Error('The disclosure key was replaced. Load the page again.');
     busy.value = 'Making the proof…';
     proving.value = { stage: 'download', got: 0, total: 0, t0: 0, seconds: 0, shape: p.shape };
@@ -1108,6 +1114,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
                 <template v-else-if="done.kind === 'combine'"><b>Pieces put together</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device.</p></template>
                 <template v-else-if="run.sends > 1 || queue.length"><b>{{ fmt(run.v) }} {{ S }} sent to {{ run.wallets.toLocaleString('en-US') }} wallets</b><p>{{ run.sends === 1 ? 'One send' : `${run.sends} sends` }}, each with a proof made on this device and signed by the validators. No transaction was made.<template v-if="queue.length || !run.over"> {{ everybody.length.toLocaleString('en-US') }} wallets are still in the list.</template></p></template>
                 <template v-else><b>{{ fmt(done.pay.reduce((t, p) => t + p.v, 0n)) }} {{ S }} sent to {{ done.pay.length > 1 ? `${done.pay.length} wallets` : who(done.pay[0].to) }}</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device, signed by the validators in {{ done.seconds.toFixed(1) }} s. No transaction was made: the receiver finds it when they open this page.</p></template>
+                <ChatNote v-if="done.pay && done.pay.length === 1 && /^0x[0-9a-fA-F]{40}$/.test(done.pay[0].to) && !queue.length" :to="done.pay[0].to" :amount="fmt(done.pay[0].v)" :symbol="S" />
               </div>
               <details v-if="!me && fromV1 && !done?.back" class="sh-v1" data-test="sh-v1">
                 <summary data-test="sh-v1-open">A balance of version 1?</summary>
@@ -1169,7 +1176,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
                 <div><dt>Send</dt><dd>Any amount above 0 to a wallet that has opened this page once, or to a private address ({{ prefix }}1…). One wallet costs {{ fmt(PRICE.S) }} {{ S }}, or {{ fmt(PRICE.L) }} {{ S }} when the amount needs three or four pieces of your balance; up to {{ sc.MOST }} wallets in one go {{ fmt(PRICE.L) }} {{ S }}; all of them are paid or none. A longer list, up to {{ LIST.toLocaleString('en-US') }} wallets, goes out in several sends, one after the other. It cannot be undone. 100,000 private transfers a day for everybody together; a send to many wallets counts as 31, and the last 20,000 are kept for withdrawals of at most two pieces. When many transfers wait, your device does a small calculation first.</dd></div>
                 <div><dt>Receive</dt><dd>Open this page once with your wallet. Somebody who has never opened it cannot be paid privately.</dd></div>
                 <div><dt>Add</dt><dd>From {{ v1.formatAmount(MIN_ADD) }} {{ S }}, from a wallet whose private address is registered. Counted after {{ info.confirmations }} blocks, about a minute.<template v-if="limits"> The vault takes deposits <template v-if="!openEnd">until {{ endText }} and </template>as long as it holds less than {{ fmt(limits.most) }} {{ S }}<template v-if="limits.held !== null">; now it holds {{ fmt(limits.held) }} {{ S }}</template>.</template></dd></div>
-                <div><dt>Withdraw</dt><dd>From {{ fmt(c.LIMITS.minWithdraw) }} {{ S }}, for 5% of the amount and the price of a transfer, to an address that is not a contract. The 5% go to <a :href="explorerHref(`/address/${c.CUT[sc.CHAIN].to}`)" target="_blank" rel="noopener" data-test="sh-fee-vault">the fee vault of the chain</a>; a transfer between private balances does not pay them, because its price is public and would show the amount. Paid by the vault in about a minute, or in parts when the limit {{ main ? 'of the vault' : 'of the chain' }} for 24 hours is used up.<template v-if="openEnd"> The trial has no fixed end. Its end is announced on oys.bio/announcements before deposits stop, and withdrawing goes on after that: emptying a full vault takes about 15 days.</template><template v-else-if="limits"> Withdraw by {{ outText }}: emptying a full vault takes about 15 days, and the trial is closed at the end of that month.</template> Coins that wait under an address without a private address can go back to it from {{ v1.formatAmount(waitMin) }} {{ S }}, for a fee of {{ v1.formatAmount(WAIT_FEE) }} {{ S }}, at most {{ perSigner }} times at once.</dd></div>
+                <div><dt>Withdraw</dt><dd>From {{ fmt(c.LIMITS.minWithdraw) }} {{ S }}, for {{ Number(cutNow.per10000) / 100 }}% of the amount and the price of a transfer, to an address that is not a contract. The {{ Number(cutNow.per10000) / 100 }}% go to <a :href="explorerHref(`/address/${cutNow.to}`)" target="_blank" rel="noopener" data-test="sh-fee-vault">the fee vault of the chain</a>; a transfer between private balances does not pay them, because its price is public and would show the amount. Paid by the vault in about a minute, or in parts when the limit {{ main ? 'of the vault' : 'of the chain' }} for 24 hours is used up.<template v-if="openEnd"> The trial has no fixed end. Its end is announced on oys.bio/announcements before deposits stop, and withdrawing goes on after that: emptying a full vault takes about 15 days.</template><template v-else-if="limits"> Withdraw by {{ outText }}: emptying a full vault takes about 15 days, and the trial is closed at the end of that month.</template> Coins that wait under an address without a private address can go back to it from {{ v1.formatAmount(waitMin) }} {{ S }}, for a fee of {{ v1.formatAmount(WAIT_FEE) }} {{ S }}, at most {{ perSigner }} times at once.</dd></div>
                 <div v-if="fromV1"><dt>Version 1</dt><dd>A balance of version 1 becomes a private piece of its address when that address opens this page. Nobody but the validators sees its amount, or that there was one. Or it goes back to the same address on the chain, in public, before you open the balance. Nobody else can take it.</dd></div>
               </dl>
             </section>

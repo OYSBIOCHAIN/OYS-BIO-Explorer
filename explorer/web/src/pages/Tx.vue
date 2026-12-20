@@ -22,7 +22,8 @@ const hash = computed(() => route.params.hash);
 const { data: t, error } = useLoad(() => api('/tx/' + encodeURIComponent(hash.value)));
 const tab = computed(() => (['logs', 'internal'].includes(route.query.tab) ? route.query.tab : 'overview'));
 const typeName = computed(() => (!t.value ? '' : t.value.type === 2 ? 'EIP-1559 (type 2)' : t.value.type === 1 ? 'EIP-2930 (type 1)' : 'Legacy (type 0)'));
-const valueMoves = computed(() => (t.value ? t.value.internals.filter((c) => BigInt(c.value) > 0n) : []));
+// coins that really moved: a call that was rolled back (or inside one, or in a failed transaction) moved nothing (internal review, 21 Dec 2026, M6)
+const valueMoves = computed(() => (t.value && t.value.status !== 0 ? t.value.internals.filter((c) => BigInt(c.value) > 0n && !c.error) : []));
 const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(x.tokenId, 12, 6)}` : x.tokenId != null ? `Token ID ${short(x.tokenId, 12, 6)}` : x.decimals != null ? units(x.value, x.decimals) : group(x.value));
 </script>
 

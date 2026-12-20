@@ -506,7 +506,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 
       <template v-else>
         <template v-if="!v2.open">
-        <p class="notice warn" data-test="ps-notice"><b>Testnet, test coins without value.</b> The validators check a transfer at the moment it is sent and do not keep a readable copy. All three are run by OysBio today. No independent audit yet.</p>
+        <p class="notice warn" data-test="ps-notice"><b>Testnet, test coins without value.</b> The validators check a transfer at the moment it is sent and do not keep a readable copy. They are all run by OysBio today. No independent audit yet.</p>
         <p v-if="info.state === 'stopped'" class="notice err" data-test="ps-stopped"><b>Stopped.</b> The validators have seen something that does not fit, and nothing moves until an operator has looked at it. Your balance and history can be read. Do not add coins.</p>
         <p v-else-if="info.state === 'paused'" class="notice err" data-test="ps-paused"><b>Paused.</b> Balances are kept and can be read. Sending and withdrawing go on when the validators have finished their check.</p>
         <p v-else-if="info.state === 'waiting'" class="notice warn" data-test="ps-waiting"><b>Waiting for a second validator.</b> Two have to sign everything, and at the moment that does not work. Balances are kept. Sending and withdrawing go on as soon as it does.</p>
@@ -561,7 +561,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                       <template v-if="e.kind === 'withdrawal'">{{ waitingOut.has(e.receipt.order) ? 'on its way' : 'left the balance' }}</template>
                       <a v-else-if="e.tx" :href="explorerHref(`/tx/${e.tx}`)" target="_blank" rel="noopener">transaction</a>
                       <template v-else-if="e.kind !== 'opening'">no transaction</template>
-                      <button type="button" class="ps-link" title="The receipt two validators signed" @click="saveReceipt(e)">receipt</button>
+                      <button type="button" class="ps-link" title="The receipt the validators signed" @click="saveReceipt(e)">receipt</button>
                     </small>
                   </div>
                   <span class="ps-amt" :class="{ plus: sign(e) === '+', off: !sign(e) }">{{ moved(e) === null ? '' : `${sign(e)}${fmt(moved(e))}` }}</span>
@@ -624,7 +624,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                 <div><dt>Send</dt><dd>Free, from {{ fmt(MIN) }} {{ S }} for each wallet, or {{ fmt(FIRST) }} {{ S }} for one that has no private balance yet, to at most {{ MOST }} wallets in one go: all of them are paid or none. It cannot be undone. {{ info.limits.ordersPerDay }} sends and {{ info.limits.recipientsPerDay.toLocaleString('en-US') }} recipients a day, 100,000 recipients for everybody together. That number gets smaller when the servers run short of room.</dd></div>
                 <div><dt>Receive</dt><dd>Nothing to set up. Whoever has the key of the address opens this page with an ordinary wallet and finds the coins. A wallet that signs the same text in another way each time, as some wallets without a seed phrase do, cannot keep a history here.</dd></div>
                 <div><dt>Add</dt><dd>Smallest amount to add: {{ fmt(ADD) }} {{ S }}. Less than that is credited to nobody. Counted after {{ info.confirmations }} blocks, about a minute.</dd></div>
-                <div><dt>Withdraw</dt><dd>{{ fmt(FEE) }} {{ S }} fee, {{ info.limits.withdrawalsPerDay }} withdrawals and {{ fmt(info.limits.withdrawPerDay) }} {{ S }} a day, to an address that is not a contract. When more wants to leave than the chain lets out in a day, or while one of the three validators is away, it is paid in parts. Days end at 00:00 UTC.</dd></div>
+                <div><dt>Withdraw</dt><dd>{{ fmt(FEE) }} {{ S }} fee, {{ info.limits.withdrawalsPerDay }} withdrawals and {{ fmt(info.limits.withdrawPerDay) }} {{ S }} a day, to an address that is not a contract. When more wants to leave than the chain lets out in a day, or while one of the validators is away, it is paid in parts. Days end at 00:00 UTC.</dd></div>
               </dl>
             </section>
             </template>
@@ -724,8 +724,8 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
               </div>
               <div v-if="done" class="ps-done" role="status" data-test="ps-done">
                 <template v-if="done.added"><b>{{ fmt(done.added) }} {{ S }} added</b><p v-if="me">You can send it now.</p><p v-else>It is in your private balance in a moment. <button type="button" class="ps-link" :disabled="!!busy" data-test="ps-open-added" @click="open()">Open it</button> to send.</p></template>
-                <template v-else-if="done.order.type === 'withdraw'"><b>{{ fmt(done.order.amount) }} {{ S }} will go to {{ who(done.order.to) }}</b><p>{{ info.pause ? 'It leaves the vault when the pause on the chain is over.' : info.limited ? 'One of the three validators is away, so it can be paid in parts over several days.' : 'It leaves the vault in about a minute, or in parts and later when the limit of the chain for 24 hours is used up.' }} This page can be closed.</p></template>
-                <template v-else><b>{{ fmt(c.totalOf(done.order)) }} {{ S }} sent to {{ done.order.type === 'many' ? `${done.order.recipients.length} wallets` : who(done.order.to) }}</b><p>Signed by {{ done.signers }} validators in {{ done.seconds.toFixed(1) }} seconds. No transaction was made: tell them to open this page.</p></template>
+                <template v-else-if="done.order.type === 'withdraw'"><b>{{ fmt(done.order.amount) }} {{ S }} will go to {{ who(done.order.to) }}</b><p>{{ info.pause ? 'It leaves the vault when the pause on the chain is over.' : info.limited ? 'One of the validators is away, so it can be paid in parts over several days.' : 'It leaves the vault in about a minute, or in parts and later when the limit of the chain for 24 hours is used up.' }} This page can be closed.</p></template>
+                <template v-else><b>{{ fmt(c.totalOf(done.order)) }} {{ S }} sent to {{ done.order.type === 'many' ? `${done.order.recipients.length} wallets` : who(done.order.to) }}</b><p>Signed by the validators in {{ done.seconds.toFixed(1) }} seconds. No transaction was made: tell them to open this page.</p></template>
               </div>
             </form>
             <p class="pg-small ps-foot">

@@ -269,7 +269,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
                       <td><span :class="['badge', r.direction === 'in' ? 'b-ok' : r.direction === 'out' ? 'b-warn' : '']">{{ r.direction === 'in' ? 'In' : r.direction === 'out' ? 'Out' : 'Between treasury addresses' }}</span><div class="faint">{{ r.kind === 'internal' ? 'contract payment' : r.kind === 'token' ? 'token transfer' : 'transaction' }}</div></td>
                       <td><Addr :address="r.from" /></td>
                       <td><Addr :address="r.to" /></td>
-                      <td class="r"><b>{{ units(r.value, r.decimals ?? 18, 4) }}</b> {{ r.symbol || '' }}</td>
+                      <td class="r"><b>{{ units(r.value, r.decimals ?? 18, 4) }}</b> {{ r.symbol || '' }}<div v-if="r.unknown" class="faint">token not on the OysBio list: <Addr :address="r.token" /></div></td>
                       <td><TxLink :hash="r.tx" /></td>
                     </tr>
                   </tbody>

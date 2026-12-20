@@ -502,10 +502,17 @@ function mintInto(c) {
   mt.collection = c.address;
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
+// a lock holds the coin, tokens, or both: each has its own release, and only what is unlocked now can go
 async function release(c) {
+  const abi = T.templates.vesting.abi;
   try {
-    await send({ to: c.address, data: encodeFunctionData({ abi: T.templates.vesting.abi, functionName: 'release', args: [] }) }, 'Releasing');
-    toast('The unlocked part went to the receiver');
+    const held = ((await api(`/address/${c.address}`)).holdings || []).filter((h) => h.kind === 'ERC-20').slice(0, 20);
+    const out = [];
+    if ((await call(c.address, abi, 'releasable', [])) > 0n) out.push({ args: [], what: S.value });
+    for (const h of held) if ((await call(c.address, abi, 'releasable', [getAddress(h.token)]).catch(() => 0n)) > 0n) out.push({ args: [getAddress(h.token)], what: h.symbol || short(h.token, 6, 4) });
+    if (!out.length) return toast('Nothing is unlocked right now');
+    for (const o of out) await send({ to: c.address, data: encodeFunctionData({ abi, functionName: 'release', args: o.args }) }, `Releasing ${o.what}`);
+    toast(`The unlocked ${out.map((o) => o.what).join(' and ')} went to the receiver`);
   } catch (e) {
     toast(walletError(e));
   } finally {

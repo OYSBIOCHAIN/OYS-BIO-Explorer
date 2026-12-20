@@ -91,8 +91,18 @@ function setup() {
     throw new Error(m);
   };
   const make = () => createMarket({ db, rpc, rpcBatch: null, systemContracts: () => ({ market: chain.market, marketPrevious: chain.previous }), network: { symbol: 'OYS' }, httpError: (status, message) => Object.assign(new Error(message), { status }) });
-  return { db, chain, make };
+  return { db, chain, make, log };
 }
+
+test('listings that ended elsewhere cannot empty the list (internal review 21 December 2026, L12)', async () => {
+  const { chain, make, log } = setup();
+  chain.market = { address: V2, deployBlock: 45, version: '2.0.0' };
+  chain.head = 400;
+  // 250 newer listings whose NFTs moved on (not live), above the one that is still for sale
+  for (let i = 0; i < 250; i++) chain.logs[V2].push(log(V2, 'Listed', { collection: COL, tokenId: BigInt(100 + i), seller: BOB }, enc(['uint256', 'uint64'], [parseEther('1'), 0n]), 60 + i, 0));
+  const info = await make().apiInfo();
+  assert.deepEqual(info.listings.map((l) => [l.tokenId, l.price]), [['1', '9']], 'the live listing is found behind the dead ones');
+});
 
 test('an NFT with version 2: price, end, and the fee and royalty of the moment of listing', async () => {
   const { chain, make } = setup();

@@ -308,6 +308,27 @@
         "explorer": "https://explorer.oys.bio/address/0x1a0f22d8bf6542006d4011925b016489992d2817",
         "match": "exact"
       }
+    },
+    "OysBioChat": {
+      "address": "0x577560e8de875c80d0cc69f85d147a380377fd68",
+      "version": "1.0.0",
+      "deployTx": "0xfda842297a40b51c05da7e110e5487879cf25967ad6a589a62e34487ece97f68",
+      "block": 707970,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-20T21:16:46.471Z",
+      "gasUsed": 627040,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioChat.sol",
+      "runtimeCodeKeccak": "0x13f92c20385d47437c78e76527a9de88e5931456c5d3e57bf19a22c48670d6fc",
+      "verified": true,
+      "review": "Internal review only (Foundry 17 tests with fuzzing, 24/24 mutants killed, anvil tests of the explorer relay). Independent security review outstanding.",
+      "approval": "owner order 21 Dec 2026: chat straight to Mainnet without further confirmation",
+      "verifiedAt": "2026-12-20T21:19:04.484Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x577560e8de875c80d0cc69f85d147a380377fd68",
+        "match": "exact"
+      }
     }
   },
   "genesisSafes": [
@@ -1399,7 +1420,7 @@
       }
     ]
   },
-  "updated": "2026-12-16T17:09:04.733Z",
+  "updated": "2026-12-20T21:19:04.487Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,

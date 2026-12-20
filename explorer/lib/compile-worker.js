@@ -1,10 +1,19 @@
 'use strict';
-const { parentPort, workerData } = require('node:worker_threads');
+// Compiles one input in a process of its own (21 December 2026; a thread before): what the compiler takes in memory is
+// counted and ended here, not together with the explorer. It gets no environment, so no setting of the server either.
+const fs = require('node:fs');
 
-try {
-  const wrapper = require('solc/wrapper');
-  const solc = wrapper(require(workerData.soljson));
-  parentPort.postMessage({ output: solc.compile(workerData.input) });
-} catch (e) {
-  parentPort.postMessage({ error: e && e.message ? e.message : String(e) });
-}
+// when memory runs out the kernel ends this process first, never the explorer
+try { fs.writeFileSync('/proc/self/oom_score_adj', '1000'); } catch { /* not Linux */ }
+
+process.once('message', ({ soljson, input }) => {
+  let answer;
+  try {
+    const wrapper = require('solc/wrapper');
+    answer = { output: wrapper(require(soljson)).compile(input) };
+  } catch (e) {
+    answer = { error: e && e.message ? e.message : String(e) };
+  }
+  process.send(answer, () => process.exit(0));
+});
+process.once('disconnect', () => process.exit(0));

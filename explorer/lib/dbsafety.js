@@ -4,7 +4,7 @@ const path = require('node:path');
 const USER_TABLES = ['contracts', 'multisig_safes', 'multisig_proposals', 'multisig_signatures', 'faucet_drips', 'reorg_log', 'rpc_checks'];
 const USER_META = ['status_since', 'genesis'];
 const CHAIN_TABLES = ['txs', 'transfers', 'tokens', 'internal_txs', 'blocks', 'token_balances', 'accounts', 'contracts',
-  'multisig_signatures', 'multisig_proposals', 'multisig_safes', 'gov_events', 'reorg_log', 'meta'];
+  'multisig_signatures', 'multisig_proposals', 'multisig_safes', 'multisig_owner_of', 'multisig_read', 'gov_events', 'reorg_log', 'meta'];
 const q = (p) => "'" + String(p).replace(/'/g, "''") + "'";
 
 function quickCheck(db) {
