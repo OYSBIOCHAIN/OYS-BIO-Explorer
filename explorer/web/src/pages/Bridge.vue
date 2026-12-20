@@ -736,7 +736,7 @@ const xSub = computed(() => {
 });
 const steps = computed(() => [
   ['Lock', open.value ? `Your ${route.value.remoteSymbol} goes into the bridge contract on ${R.value.name} and stays there as backing.` : 'You send ETH to the bridge contract on Base. It stays there as backing.'],
-  ['Sign', open.value ? 'The bridge validator signs the message. Without its signature nothing is issued.' : "OysBio's two bridge validators (Validator 1 and Validator 2) both sign the transfer. Without both signatures nothing is issued."],
+  ['Sign', open.value ? 'The bridge validator signs the message. Without its signature nothing is issued.' : "The bridge validators, run by OysBio, all sign the transfer. Without every signature nothing is issued."],
   ['Receive', open.value ? `The relayer delivers it: the same amount of ${route.value.symbol} arrives in your wallet. Sending it back burns it here and releases it there.` : 'The same amount of ETH arrives on OysBio Chain, into your private balance. Sending it out burns it here and releases it on Base, or sends it on to another chain through a router.'],
 ]);
 </script>
@@ -1030,7 +1030,7 @@ const steps = computed(() => [
           <div>
             <h3>Done so far</h3>
             <ol>
-              <li><b>On OysBio Chain</b>The bridge's own contracts (Hyperlane 12.3.0) are live on the mainnet since 30 November 2026: every message needs the signatures of both OysBio bridge validators.</li>
+              <li><b>On OysBio Chain</b>The bridge's own contracts (Hyperlane 12.3.0) are live on the mainnet since 30 November 2026: every message needs the signatures of all bridge validators, which OysBio runs.</li>
               <li><b>Testnet</b>The bridge and the private bridge run on the testnet with Sepolia: dex.oys.bio/testnet/bridge and app.oys.bio/testnet/private/pool.</li>
               <li><b>Still to do</b>The bridge contracts on Base, then the private pool of bridged ETH and the routers. The contracts have had internal review only; an independent audit and independent validators come later.</li>
             </ol>

@@ -5,7 +5,7 @@ import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import { PageHead } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
-import { wallet, signIn, walletError, hasWallet } from '../lib/wallet.js';
+import { wallet, signPanel } from '../lib/wallet.js';
 import { toast, chainName } from '../lib/store.js';
 
 const route = useRoute();
@@ -57,14 +57,6 @@ async function pickFile(ev, field) {
   ev.target.value = '';
 }
 
-async function doSignIn() {
-  try {
-    await signIn();
-  } catch (e) {
-    toast(walletError(e));
-  }
-}
-
 async function submit() {
   error.value = '';
   done.value = null;
@@ -110,10 +102,7 @@ const goToContract = () => router.push({ path: `/address/${done.value.address}`,
             <div><dt>Source</dt><dd>One flattened .sol file, or the standard JSON input</dd></div>
           </dl>
           <div>
-            <button v-if="hasWallet()" class="btn primary" type="button" :disabled="wallet.busy" @click="doSignIn">
-              <Icon name="wallet" />{{ wallet.busy ? 'Check your wallet…' : 'Sign in with wallet' }}
-            </button>
-            <p v-else class="faint" style="margin:0">No browser wallet found. Install MetaMask (or another wallet extension), then reload this page.</p>
+            <button class="btn primary" type="button" data-test="verify-signin" @click="signPanel.open = true">Sign in with your wallet</button>
           </div>
         </div>
 

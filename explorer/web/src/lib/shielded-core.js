@@ -34,6 +34,17 @@ export const LIMITS = {
   maxValid: 900, // seconds an order may be valid
   workBits: 17, // of the small proof of work of a registration: 1 or 2 seconds on a PC
 };
+// What a withdrawal costs more than a transfer (decided 20 December 2026): a part of its amount, which goes to the fee vault of the chain. Only a
+// withdrawal has it: its amount is public. The price of a transfer stays the same for everybody, because the price is public, and a part of a hidden
+// amount would show the amount. from: the time of the first step with this rule (every step carries its time, so old steps stay right).
+export const CUT = {
+  69797: { from: 1_797_768_000, per10000: 500n, to: '0x842f1b0b10b44e374d8a80dd9fac17542908794c' },
+  69798: { from: 1_797_768_000, per10000: 500n, to: '0xe6063c83766d29dc35956c3389674b00a92c64ea' },
+};
+// in gwei, rounded up
+export const cutOf = (out, chainId, at) => { const r = CUT[chainId]; return r && out > 0n && at >= r.from ? (out * r.per10000 + 9_999n) / 10_000n : 0n; };
+// the fee that an order has to name, at the time of the step that takes it in
+export const priceOf = (shape, out, chainId, at) => LIMITS.price[shape] + cutOf(out, chainId, at);
 export const MEMO = 24; // bytes
 
 const refuse = (code, text) => { throw Object.assign(new Error(text), { code }); };
@@ -553,7 +564,7 @@ export function checkOrder(o, { chainId, K, now }) {
   if (o.key !== disclosureTag(K)) refuse('key', 'The disclosure key was replaced. Load the page again.');
   if (o.deadline < now) refuse('expired', 'This order has expired. Make it again.');
   if (o.deadline > now + LIMITS.maxValid) refuse('order', 'An order can be valid for at most 15 minutes.');
-  if (o.fee !== LIMITS.price[o.shape]) refuse('fee', 'The price of this order is not right.');
+  if (o.fee !== priceOf(o.shape, o.out, chainId, now)) refuse('fee', 'The price of this order is not right. Load the page again.');
   if ((o.out > 0n) !== !!o.to) refuse('order', 'A withdrawal needs an amount and an address.');
   if (o.to && (o.out < LIMITS.minWithdraw || o.to === VAULT || BigInt(o.to) <= 0xffffn)) refuse('order', 'This withdrawal is not possible.');
   if (new Set(o.nf).size !== o.nf.length) refuse('twice', 'This order spends the same coins twice.');
@@ -587,11 +598,12 @@ export function chooseNotes(notes, need, max) {
 // keys: of keysFrom. spend: [{ v, rnd, pos, path }] with paths to `root`. pay: [{ pk, E, v, memo, address }], address when the receiver was found by
 // his 0x address. out, to: a withdrawal. Returns { order, input, signals, id }: input goes to the prover, then withProof.
 // What is not paid comes back to the wallet as change. The places of the outputs are random.
-export function buildOrder({ keys, K, root, spend, pay = [], out = 0n, to = null, deadline, shape }) {
+// at: the time of the service, for the price
+export function buildOrder({ keys, K, root, spend, pay = [], out = 0n, to = null, deadline, shape, at = Math.floor(Date.now() / 1000) }) {
   const { chainId } = keys;
   shape ??= spend.length <= SHAPES.S.nIn && pay.length < SHAPES.S.nOut ? 'S' : 'L';
   const { nIn, nOut } = SHAPES[shape];
-  const fee = LIMITS.price[shape];
+  const fee = priceOf(shape, out, chainId, at);
   if (!spend.length || spend.length > nIn) refuse('spend', `At most ${nIn} notes can be spent at once.`);
   if (pay.length > nOut - 1) refuse('order', `At most ${nOut - 1} recipients in one order.`);
   if (!isGwei(out) || (out > 0n) !== !!to) refuse('order', 'A withdrawal needs an amount and an address.');

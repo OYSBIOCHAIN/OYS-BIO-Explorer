@@ -25,8 +25,9 @@ const tabOf = (route) => (TABS.includes(route.query.tab) ? route.query.tab : 'tx
 const page = (route) => Math.max(1, Number(route.query.page) || 1);
 const { data: a, error } = useLoad((route) => {
   const tab = tabOf(route) === 'contract' ? 'code' : tabOf(route);
-  return api(`/address/${encodeURIComponent(route.params.addr)}?tab=${tab}&page=${page(route)}`);
+  return api(`/address/${encodeURIComponent(route.params.addr)}?tab=${tab}&page=${page(route)}&plain=1`);
 });
+const NOTE = 'Operations of service contracts are not listed here. They stay public on the chain, and each one can be opened by its hash.';
 // the primary ENS name of the address (chosen by its owner on Ethereum), when it has no OysBio label
 const ensName = computed(() => {
   if (!a.value || a.value.label) return null;
@@ -77,7 +78,7 @@ const tabItems = computed(() => {
         <section class="card"><div class="card-b">
           <h3>More info</h3>
           <div class="row"><span>Transactions sent</span><div><template v-if="a.isContract">—</template><template v-else>{{ group(a.nonce) }} <span class="faint">(nonce)</span></template></div></div>
-          <div class="row"><span>First seen</span><div><template v-if="a.firstSeen"><Ago :ts="a.firstSeen" /> <span class="faint">{{ utc(a.firstSeen) }}</span></template><template v-else>{{ a.label ? 'Funded at genesis' : '—' }}</template></div></div>
+          <div class="row"><span>First seen</span><div><template v-if="a.firstSeen"><Ago :ts="a.firstSeen" /> <span class="faint">{{ utc(a.firstSeen) }}</span></template><template v-else>{{ a.label && !a.service ? 'Funded at genesis' : '—' }}</template></div></div>
           <div class="row"><span>Last active</span><div><Ago v-if="a.lastSeen" :ts="a.lastSeen" /><template v-else>—</template></div></div>
         </div></section>
         <section class="card"><div class="card-b">
@@ -105,8 +106,9 @@ const tabItems = computed(() => {
 
       <section class="card">
         <Tabs :items="tabItems" :active="tabOf($route)" />
+        <EmptyState v-if="a.service && ['txs', 'internal'].includes(tabOf($route))" title="Not listed here" :sub="NOTE" data-test="addr-service" />
 
-        <template v-if="tabOf($route) === 'internal'">
+        <template v-else-if="tabOf($route) === 'internal'">
           <template v-if="a.tracing || a.counts.internal">
             <InternalTable :rows="a.internals" :me="a.address" />
             <Pager :page="page($route)" :total="a.counts.internal" :size="a.pageSize" />
@@ -147,12 +149,17 @@ const tabItems = computed(() => {
         <template v-else>
           <div class="card-h">
             <span class="sub">Latest {{ Math.min(a.counts.txs, a.pageSize) }} of {{ group(a.counts.txs) }} transactions</span>
-            <a class="btn sm" :href="`${apiBase()}/address/${a.address}/export.csv`"><Icon name="download" />Download CSV</a>
+            <a class="btn sm" :href="`${apiBase()}/address/${a.address}/export.csv${a.plain ? '?plain=1' : ''}`"><Icon name="download" />Download CSV</a>
           </div>
           <TxTable :txs="a.txs" :me="a.address" />
           <Pager :page="page($route)" :total="a.counts.txs" :size="a.pageSize" />
         </template>
+        <p v-if="a.plain && !a.service && ['txs', 'internal'].includes(tabOf($route))" class="ad-note" data-test="addr-plain">{{ NOTE }}</p>
       </section>
     </div>
   </div>
 </template>
+
+<style scoped>
+.ad-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair, var(--line)); font-size: 13px; line-height: 1.55; color: var(--t3, var(--muted)); }
+</style>

@@ -57,6 +57,20 @@ const plain = (x) => {
   return x && typeof x === 'object' && !(x instanceof Uint8Array) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, plain(v)])) : x;
 };
 const ask = (args) => eth().request(plain(args));
+
+// Two copies of OysBio Wallet in one browser (the store's and one loaded by hand) both answer the page: one shares its address, the
+// other then refuses to sign for it. A harmless question shows it: more than one answer to the same id.
+export function walletTwins(ms = 500) {
+  if (!window.oysbio) return Promise.resolve(false);
+  return new Promise((done) => {
+    const id = crypto.randomUUID();
+    let n = 0;
+    const on = (e) => { if (e.source === window && e.data && e.data.target === 'oysbio-wallet:page' && e.data.kind === 'result' && e.data.id === id) n++; };
+    window.addEventListener('message', on);
+    window.postMessage({ target: 'oysbio-wallet:wallet', id, method: 'eth_chainId', params: [] }, window.location.origin);
+    setTimeout(() => { window.removeEventListener('message', on); done(n > 1); }, ms);
+  });
+}
 const NO_WALLET = 'No browser wallet found. Install MetaMask (or another EVM wallet), then try again.';
 
 export async function refreshSession() {
@@ -150,11 +164,13 @@ export async function restoreAccount() {
   return wallet.account;
 }
 
+let raw = null;
 export async function connect() {
   if (!eth()) throw new Error(NO_WALLET);
   const p = eth();
   const accounts = await p.request({ method: 'eth_requestAccounts' });
-  wallet.account = accounts[0] ? accounts[0].toLowerCase() : null;
+  raw = accounts[0] || null;
+  wallet.account = raw ? raw.toLowerCase() : null;
   watch(p);
   if (!wallet.account) throw new Error('The wallet did not share an account.');
   return wallet.account;
@@ -177,31 +193,59 @@ export async function ensureChain() {
   return n;
 }
 
-export async function signIn() {
+// The sign-in panel (components/SignIn.vue), opened by the header and by the Verify page.
+export const signPanel = reactive({ open: false });
+
+export async function signIn({ uuid, onStep = () => {} } = {}) {
+  if (uuid) pickWallet(uuid);
   wallet.busy = true;
   try {
-    const account = await connect();
-    const n = await network();
-    const { nonce } = await api('/auth/nonce');
-    const message = createSiweMessage({
-      domain: location.host,
-      address: getAddress(account),
-      statement: 'Sign in to OysBio Explorer to verify contract source code. This does not send a transaction or cost any fee.',
-      uri: location.origin,
-      version: '1',
-      chainId: n.chainId,
-      nonce,
-      issuedAt: new Date(),
-      expirationTime: new Date(Date.now() + 10 * 60 * 1000),
-    });
-    // personal_sign takes the message as hex (EIP-1474); every wallet accepts that form.
-    const signature = await ask({ method: 'personal_sign', params: [stringToHex(message), account] });
-    const r = await post('/auth/login', { message, signature });
-    wallet.session = r.address;
-    return r.address;
+    onStep('connect');
+    let account = await account0();
+    onStep('sign');
+    try {
+      return await signAs(account);
+    } catch (e) {
+      // 4100: the wallet showed an address but holds no permission for it here (seen 17 Dec 2026). Ask for the permission, once.
+      if (!e || e.code !== 4100) throw e;
+      onStep('again');
+      try {
+        await ask({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+      } catch (e2) {
+        if (e2 && (e2.code === 4001 || e2.code === -32002)) throw e2; // a wallet without this method is asked again all the same
+      }
+      account = await account0();
+      onStep('sign');
+      return await signAs(account);
+    }
   } finally {
     wallet.busy = false;
   }
+}
+// the account as the wallet writes it: some wallets compare it letter by letter
+async function account0() {
+  await connect();
+  return raw || wallet.account;
+}
+async function signAs(account) {
+  const n = await network();
+  const { nonce } = await api('/auth/nonce');
+  const message = createSiweMessage({
+    domain: location.host,
+    address: getAddress(account),
+    statement: 'Sign in to OysBio Explorer to verify contract source code. This does not send a transaction or cost any fee.',
+    uri: location.origin,
+    version: '1',
+    chainId: n.chainId,
+    nonce,
+    issuedAt: new Date(),
+    expirationTime: new Date(Date.now() + 10 * 60 * 1000),
+  });
+  // personal_sign takes the message as hex (EIP-1474); every wallet accepts that form.
+  const signature = await ask({ method: 'personal_sign', params: [stringToHex(message), account] });
+  const r = await post('/auth/login', { message, signature });
+  wallet.session = r.address;
+  return r.address;
 }
 
 export async function signOut() {
@@ -288,7 +332,8 @@ export function walletError(e) {
   if (!e) return 'Something went wrong.';
   if (e.code === 4001 || /User (rejected|denied)/i.test(e.message || '')) return 'You cancelled the request in your wallet.';
   if (e.code === -32002) return 'Your wallet already has a request from this site waiting. Open the wallet and answer it first.';
-  if (e.code === 4100) return 'Connect your wallet to this site first, then try again.';
+  // 4100 has two meanings: no permission for the account (wallets say it in many words), or a refusal with its own reason, which is shown
+  if (e.code === 4100) return !e.message || /not connected|not been authori[sz]ed|unauthori[sz]ed|eth_requestAccounts/i.test(e.message) ? 'Your wallet did not allow this site to use the account. Open the wallet, connect this site with the account you want, then try again.' : e.message;
   return e.shortMessage || e.message || String(e);
 }
 

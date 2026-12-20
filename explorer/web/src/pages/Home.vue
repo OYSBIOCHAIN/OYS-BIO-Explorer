@@ -4,20 +4,25 @@ import Addr from '../components/Addr.vue';
 import Ago from '../components/Ago.vue';
 import SearchBox from '../components/SearchBox.vue';
 import AddToWallet from '../components/AddToWallet.vue';
-import BlockWater from '../components/BlockWater.vue';
+import BlockRings from '../components/BlockRings.vue';
 import MarketStrip from '../components/MarketStrip.vue';
 import { BlockLink, TxLink } from '../components/Links.js';
 import { EmptyState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
-import { store, onBlock, onReorg, sym, chainName, isTestnet, labelOf, feeVault, feeVaultAt } from '../lib/store.js';
+import { store, onBlock, onReorg, sym, chainName, isTestnet, feeVault, feeVaultAt } from '../lib/store.js';
 import { areaChart } from '../lib/charts.js';
 import { dayLabel, group, gwei, units } from '../lib/format.js';
+import { isVaultTx, methodName } from '../lib/sigs.js';
 
-const ROWS = { blocks: 8, txs: 8 };
+const ROWS = { blocks: 8, txs: 8, read: 40 };
 const stats = ref(null);
 const vaultWei = ref(null); // balance of the fee vault; null until read (and on a network without one)
 const blocks = ref([]);
+const last50 = ref([]); // for the numbers under the rings
 const txs = ref([]);
+// Payments and contract calls between accounts (decided 17 December 2026). Operations of the private vault are not listed here: they are in their
+// blocks, at their addresses and by their hash, and in the full list of the Transactions page.
+const plainTxs = computed(() => txs.value.filter((t) => !isVaultTx(t)).slice(0, ROWS.txs));
 const charts = ref(null);
 const error = ref(null);
 const newBlocks = ref(new Set());
@@ -38,10 +43,11 @@ async function loadVault() {
 }
 
 async function loadAll() {
-  const [s, bl, tx, ch] = await Promise.all([api('/stats'), api(`/blocks?limit=${ROWS.blocks}`), api(`/txs?limit=${ROWS.txs}`), api('/charts')]);
+  const [s, bl, tx, ch] = await Promise.all([api('/stats'), api('/blocks?limit=50'), api(`/txs?limit=${ROWS.read}`), api('/charts')]);
   store.stats = s;
   stats.value = s;
   blocks.value = bl.blocks.slice(0, ROWS.blocks);
+  last50.value = bl.blocks;
   txs.value = tx.txs;
   charts.value = ch;
   loadVault();
@@ -89,7 +95,7 @@ const offBlock = onBlock((b) => {
   blocks.value = [b, ...blocks.value.filter((x) => x.number < b.number)].slice(0, ROWS.blocks);
   mark(newBlocks, b.hash);
   if (b.txs.length) {
-    txs.value = [...b.txs.slice().reverse(), ...txs.value].slice(0, ROWS.txs);
+    txs.value = [...b.txs.slice().reverse(), ...txs.value].slice(0, ROWS.read);
     b.txs.forEach((t) => mark(newTxs, t.hash));
   }
   clearTimeout(statTimer);
@@ -117,7 +123,6 @@ const c = computed(() => (stats.value ? stats.value.consensus : null));
 const head = computed(() => blocks.value[0] || null);
 const period = computed(() => (store.stats ? store.stats.network.blockPeriod : 3));
 const safeHead = computed(() => (c.value ? c.value.safeHead : null));
-const signerName = (a) => (a ? labelOf(a.toLowerCase()) || `${a.slice(0, 6)}…${a.slice(-4)}` : '');
 const behind = computed(() => (head.value && safeHead.value != null ? Math.max(0, head.value.number - safeHead.value) : null));
 const supply = computed(() => (stats.value ? stats.value.network.totalSupply : null));
 const oys = computed(() => {
@@ -131,17 +136,16 @@ const oys = computed(() => {
 
 <template>
   <div class="hb">
-    <section class="hb-top">
-      <BlockWater />
-      <div class="wrap">
+    <section class="wrap hb-top">
       <div class="hb-h">
         <h1>{{ chainName() }} Explorer</h1>
         <p class="hb-net" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }}, chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</p>
       </div>
       <div class="iv hb-search"><SearchBox id="hero-q" hint="Search by address, transaction hash, block, token or ENS name" short="Address, tx hash or block" /></div>
       <div v-if="error" class="notice err" style="margin-top:20px"><b>{{ error }}</b><p style="margin:6px 0 0">The explorer cannot reach the chain right now. It retries on its own; reload in a moment.</p></div>
-      </div>
     </section>
+
+    <BlockRings :blocks="last50" :safe="safeHead" :period="period" />
 
     <section class="wrap" aria-label="The network right now" data-test="live-seal">
       <div class="hb-box hb-sum">
@@ -167,7 +171,7 @@ const oys = computed(() => {
         <ul v-if="stats">
           <li v-for="b in blocks" :key="b.hash" :class="{ new: newBlocks.has(b.hash) }">
             <div><BlockLink :n="b.number" /><small><Ago :ts="b.timestamp" /></small></div>
-            <div><span>Sealed by {{ signerName(b.signer) }}</span><small>{{ b.txCount }} transaction{{ b.txCount === 1 ? '' : 's' }}</small></div>
+            <div><span>{{ b.txCount }} transaction{{ b.txCount === 1 ? '' : 's' }}</span><small>{{ group(b.gasUsed) }} gas used</small></div>
             <div class="f" :class="{ ok: safeHead != null && b.number <= safeHead }">{{ safeHead != null && b.number <= safeHead ? 'Final' : 'Becoming final' }}</div>
           </li>
         </ul>
@@ -176,11 +180,11 @@ const oys = computed(() => {
       </div>
       <div class="hb-box hb-txs">
         <h2>Latest transactions</h2>
-        <ul v-if="stats && txs.length">
-          <li v-for="t in txs" :key="t.hash" :class="{ new: newTxs.has(t.hash) }">
+        <ul v-if="stats && plainTxs.length">
+          <li v-for="t in plainTxs" :key="t.hash" :class="{ new: newTxs.has(t.hash) }">
             <div><TxLink :hash="t.hash" /><small><Ago :ts="t.timestamp" /></small></div>
             <div class="p"><span><em>From</em><Addr :address="t.from" /></span><span><em>To</em><Addr v-if="t.to" :address="t.to" /><template v-else>New contract</template></span></div>
-            <div><b>{{ units(t.value, 18, 4) }} {{ sym() }}</b><small>{{ t.methodName || (t.to ? 'Transfer' : 'Create') }}</small></div>
+            <div><b>{{ units(t.value, 18, 4) }} {{ sym() }}</b><small>{{ methodName(t) }}</small></div>
           </li>
         </ul>
         <EmptyState v-else-if="stats" title="No transactions yet" :sub="`Send ${sym()} from any wallet and it shows up here within a block.`" />
@@ -210,9 +214,8 @@ html.night .hb h1 { font-size: clamp(28px, 2.7vw, 38px); line-height: 1.1; lette
 html.night .hb h2 { font-size: 19px; line-height: 1.3; letter-spacing: -.026em; }
 html.night .hb small { display: block; font-size: 13.5px; line-height: 1.45; color: var(--t3); }
 html.night .hb-box { min-width: 0; border: 1px solid var(--hair-2); border-radius: 18px; background: rgba(232, 246, 236, .022); }
-html.night .hb-top { position: relative; padding-top: 74px; padding-bottom: 26px; }
-html.night .hb-top > .wrap { position: relative; }
-html.night .hb-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 24px; margin-bottom: 92px; }
+html.night .hb-top { padding-top: 62px; }
+html.night .hb-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 24px; }
 html.night .hb-net { display: inline-flex; align-items: center; gap: 9px; margin: 0; font-size: 14.5px; color: var(--t2); }
 html.night .hb-net i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
 html.night .hb-net.test i { background: #f0d9a3; }
@@ -285,8 +288,8 @@ html.night .hb-add p { max-width: 32em; margin: 14px 0 0; font-size: 15px; line-
   html.night .hb-lists, html.night .hb-add { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  html.night .hb-top { padding-top: 40px; padding-bottom: 18px; }
-  html.night .hb-h { margin-bottom: 104px; }
+  html.night .hb-top { padding-top: 40px; }
+  html.night .hb-h { margin-bottom: 20px; }
   html.night .hb-search .search { height: 60px; padding: 0 7px 0 18px; }
   html.night .hb-search .search kbd { display: none; }
   html.night .hb-search .search button { height: 46px; padding: 0 18px; }

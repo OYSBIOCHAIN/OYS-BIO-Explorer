@@ -46,9 +46,9 @@ const hybrid = computed(() => {
             <span class="faint">{{ group(b.confirmations) }} blocks on top</span>
           </Kv>
           <Kv v-if="b.finality" icon="info" label="Finality">
-            <span v-if="b.finality.safe" class="faint">{{ b.finality.required }} of {{ b.finality.validators }} validators built on it in two rounds, so nodes no longer replace it</span>
+            <span v-if="b.finality.safe" class="faint">Enough validators built on it in two rounds, so nodes no longer replace it</span>
             <span v-else-if="b.finality.mode === 'fallback'" class="faint">Too few validators are online to confirm it. It becomes safe once they reconnect.</span>
-            <span v-else class="faint">Becomes safe once {{ b.finality.required }} of {{ b.finality.validators }} validators have built on it in two rounds, usually within 15 seconds</span>
+            <span v-else class="faint">Becomes safe once enough validators have built on it in two rounds, usually within 15 seconds</span>
           </Kv>
           <Kv icon="clock" label="Timestamp"><Ago :ts="b.timestamp" /> <span class="faint">({{ utc(b.timestamp) }})</span></Kv>
           <Kv v-if="b.secondsAfterParent != null" icon="hourglass" label="Block time">

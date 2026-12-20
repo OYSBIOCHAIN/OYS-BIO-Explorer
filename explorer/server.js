@@ -10,6 +10,7 @@ const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
 const { createFaucet, ipKey } = require('./lib/faucet.js');
 const { crossOriginFor, parseFaucetOrigin } = require('./lib/cross-origin.js');
+const { byteRange } = require('./lib/byte-range.js');
 const { createStatus, commonAncestor } = require('./lib/status.js');
 const { createGovernance } = require('./lib/governance.js');
 const { createSupply } = require('./lib/supply.js');
@@ -155,6 +156,9 @@ try {
 const crossAppPost = crossOriginFor({ origins: [APP_ORIGIN, DEX_ORIGIN], faucetOrigin: FAUCET_ORIGIN });
 // version 2 of the private transactions has its page on the app host only
 const appHostPost = crossOriginFor({ origins: [APP_ORIGIN] });
+// OysBio Wallet in the Chrome Web Store: its own private page hands orders to /api/shielded and nothing else (wallet/src/private/). What it sends
+// carries no cookie and stands for itself: an order has its proof, a registration and a withdrawal the signature of their account.
+const WALLET_ORIGIN = process.env.WALLET_ORIGIN || 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MAX_BODY = 10 * 1024 * 1024;
 // quotes, deposit reports and relayed withdrawals are a few kilobytes at most
@@ -289,7 +293,7 @@ function createNetwork(NETWORK, prefix) {
   const TOTAL_SUPPLY = Number(TOTAL_SUPPLY_WEI / 10n ** 18n);
   const FEE_VAULT = feeVaultOf(network); // null on a network without the fee vault rule
   if (FEE_VAULT) labels[FEE_VAULT.address] = 'Fee vault';
-  if (network.privateVault) labels[network.privateVault.address.toLowerCase()] = 'Private vault';
+  const SERVICE = network.privateVault ? network.privateVault.address.toLowerCase() : ''; // a service contract whose operations the pages of the explorer do not list (decided 20 December 2026)
   // the address of the first service for private balances, in use on 14 December 2026 only (testnet)
   if (network.testnet) labels['0x390c872728abc558e618526c79caf02b518faf5c'] = 'Private balance, retired (OysBio)';
 
@@ -560,6 +564,14 @@ function createNetwork(NETWORK, prefix) {
       ORDER BY block DESC, idx DESC LIMIT ? OFFSET ?`),
     addrCount: db.prepare('SELECT COUNT(*) AS n FROM txs WHERE sender = ? OR recipient = ? OR contract = ?'),
     addrSpan: db.prepare(`SELECT MIN(ts) AS first, MAX(ts) AS last FROM txs WHERE sender = ? OR recipient = ? OR contract = ?`),
+    // the same without the operations of one service contract
+    plainTxs: db.prepare(`SELECT * FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?
+      ORDER BY block DESC, idx DESC LIMIT ? OFFSET ?`),
+    plainCount: db.prepare('SELECT COUNT(*) AS n FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?'),
+    plainSpan: db.prepare('SELECT MIN(ts) AS first, MAX(ts) AS last FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?'),
+    plainInternals: db.prepare(`SELECT * FROM internal_txs WHERE (sender = ? OR recipient = ?) AND sender IS NOT ? AND recipient IS NOT ?
+      ORDER BY block DESC, tx, idx LIMIT ? OFFSET ?`),
+    plainInternalCount: db.prepare('SELECT COUNT(*) AS n FROM internal_txs WHERE (sender = ? OR recipient = ?) AND sender IS NOT ? AND recipient IS NOT ?'),
     creator: db.prepare('SELECT hash, sender FROM txs WHERE contract = ? LIMIT 1'),
     internalCreator: db.prepare("SELECT tx, sender FROM internal_txs WHERE recipient = ? AND type LIKE 'CREATE%' LIMIT 1"),
     daily: db.prepare('SELECT ts / 86400 AS d, COUNT(*) AS n FROM txs WHERE ts >= ? GROUP BY d'),
@@ -598,7 +610,7 @@ function createNetwork(NETWORK, prefix) {
   async function shielded(req, p, params) {
     if (req.method === 'GET' || req.method === 'HEAD') return shieldedTx.get(req, p, params);
     if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
-    if (appHostPost(req, '/shielded' + p)) { if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.'); } else auth.checkSameSite(req);
+    if (appHostPost(req, '/shielded' + p) || req.headers.origin === WALLET_ORIGIN) { if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.'); } else auth.checkSameSite(req);
     return shieldedTx.post(req, p);
   }
   // the private bridge between other chains (NEAR Intents 1Click): quotes and their state, no funds held here
@@ -1110,7 +1122,7 @@ function createNetwork(NETWORK, prefix) {
   });
 
   const majority = (n) => Math.floor(n / 2) + 1;
-  const safeQuorum = (n) => n - Math.floor((n - 1) / 3);
+  const safeQuorum = (n) => Math.min(n, Math.max(3, majority(n))); // node 1.5.0: at most three, or more than half
   const SAFE_SCAN = 20000;
   let consensusCache = { at: -2, value: null };
   let lastSafeHead = null;
@@ -1289,7 +1301,7 @@ function createNetwork(NETWORK, prefix) {
     const gl = govern.labelOf(a);
     if (gl) return gl;
     const r = regEntry(a);
-    if (r && r.name) return r.name;
+    if (r && r.name) return r.name.replace(/^Validator \d+$/, 'Validator'); // the pages do not number them (decided 20 December 2026); /api/validators does
     if (signers && signers.includes(a)) return 'Validator';
     return null;
   }
@@ -1346,6 +1358,7 @@ function createNetwork(NETWORK, prefix) {
       burnedWei: Q.burned.get().b || 0,
       signers: await getSigners(),
       consensus: await consensus(),
+      service: SERVICE || null,
       labels: { ...Object.fromEntries(registry().filter((r) => r.name).map((r) => [r.address, r.name])), ...labels },
     };
   }
@@ -1570,8 +1583,10 @@ function createNetwork(NETWORK, prefix) {
     const tabs = ['txs', 'internal', 'transfers', 'holdings', 'code'];
     const tab = tabs.includes(params.get('tab')) ? params.get('tab') : 'txs';
     const off = (page - 1) * PAGE;
-    const span = Q.addrSpan.get(a, a, a);
+    const plain = !!SERVICE && params.get('plain') === '1', V = SERVICE;
+    const span = plain ? Q.plainSpan.get(a, a, a, V, V) : Q.addrSpan.get(a, a, a);
     return {
+      ...(plain ? { plain: true, service: a === V } : {}),
       address: a,
       label: labelFor(a, signers),
       isValidator: signers.includes(a),
@@ -1588,16 +1603,16 @@ function createNetwork(NETWORK, prefix) {
       firstSeen: span.first,
       lastSeen: span.last,
       counts: {
-        txs: Q.addrCount.get(a, a, a).n,
-        internal: Q.addrInternalCount.get(a, a).n,
+        txs: (plain ? Q.plainCount.get(a, a, a, V, V) : Q.addrCount.get(a, a, a)).n,
+        internal: (plain ? Q.plainInternalCount.get(a, a, V, V) : Q.addrInternalCount.get(a, a)).n,
         transfers: Q.addrTransferCount.get(a, a).n,
         holdings: holdings.length,
       },
       tab,
       page,
       pageSize: PAGE,
-      txs: tab === 'txs' ? Q.addrTxs.all(a, a, a, PAGE, off).map(rowToTx) : [],
-      internals: tab === 'internal' ? Q.addrInternals.all(a, a, PAGE, off).map(rowToInternal) : [],
+      txs: tab === 'txs' ? (plain ? Q.plainTxs.all(a, a, a, V, V, PAGE, off) : Q.addrTxs.all(a, a, a, PAGE, off)).map(rowToTx) : [],
+      internals: tab === 'internal' ? (plain ? Q.plainInternals.all(a, a, V, V, PAGE, off) : Q.addrInternals.all(a, a, PAGE, off)).map(rowToInternal) : [],
       transfers: tab === 'transfers' ? Q.addrTransfers.all(a, a, PAGE, off).map((r) => rowToTransfer(r)) : [],
       indexed,
       tracing,
@@ -1615,10 +1630,10 @@ function createNetwork(NETWORK, prefix) {
     const frac = (v % base).toString().padStart(decimals, '0').replace(/0+$/, '');
     return (v / base).toString() + (frac ? '.' + frac : '');
   }
-  function apiAddressCsv(addr) {
+  function apiAddressCsv(addr, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address.');
     const a = addr.toLowerCase();
-    const rows = Q.addrTxs.all(a, a, a, 10000, 0).map(rowToTx);
+    const rows = (SERVICE && params && params.get('plain') === '1' ? Q.plainTxs.all(a, a, a, SERVICE, SERVICE, 10000, 0) : Q.addrTxs.all(a, a, a, 10000, 0)).map(rowToTx);
     const head = ['Transaction Hash', 'Block', 'DateTime (UTC)', 'From', 'To', 'Contract Created',
       `Value In (${network.symbol})`, `Value Out (${network.symbol})`, `Fee (${network.symbol})`, 'Status', 'Method'];
     const lines = [head.join(',')];
@@ -2273,7 +2288,7 @@ function createNetwork(NETWORK, prefix) {
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-  '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp',
+  '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webp': 'image/webp', '.mp4': 'video/mp4',
   '.map': 'application/json', '.wasm': 'application/wasm', '.zkey': 'application/octet-stream', '.txt': 'text/plain; charset=utf-8',
 };
 
@@ -2324,6 +2339,17 @@ function serveStatic(pathname, res) {
   const immutable = rel.startsWith('/assets/') || rel.startsWith('/vendor/');
   const extra = immutable ? { 'cache-control': 'public, max-age=31536000, immutable' } : {};
   const { size } = fs.statSync(file);
+  const range = path.extname(file) === '.mp4' ? byteRange(res.req.headers.range, size) : null; // a film is asked for in parts
+  if (range === false) return send(res, 416, '', 'text/plain', { 'content-range': `bytes */${size}` });
+  if (range) {
+    res.writeHead(206, { 'content-type': TYPES['.mp4'], 'content-length': range.end - range.start + 1, 'content-range': `bytes ${range.start}-${range.end}/${size}`, 'accept-ranges': 'bytes', 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
+    if (res.req.method === 'HEAD') return res.end();
+    const part = fs.createReadStream(file, range);
+    part.on('error', () => res.destroy());
+    res.on('close', () => part.destroy());
+    return part.pipe(res);
+  }
+  if (path.extname(file) === '.mp4') extra['accept-ranges'] = 'bytes';
   if (size > 1 << 20) {
     // the circuit files of the private transactions (up to 47 MB): in small parts, never as a whole in the memory
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'content-length': size, ...SECURITY_HEADERS, ...extra });
@@ -2578,7 +2604,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/live') return net.live(req, res);
     const csv = p.match(/^\/api\/address\/([^/]+)\/export\.csv$/);
     if (csv) {
-      return send(res, 200, net.csv(csv[1]), 'text/csv; charset=utf-8', {
+      return send(res, 200, net.csv(csv[1], url.searchParams), 'text/csv; charset=utf-8', {
         'content-disposition': `attachment; filename="oysbio-${net.prefix ? net.key + '-' : ''}${csv[1].toLowerCase()}.csv"`,
       });
     }

@@ -263,7 +263,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
           </table>
         </section>
 
-        <p class="st-foot">Updated every five minutes{{ loading ? ' · reading…' : '' }} · {{ s.totals.validators }} validator{{ s.totals.validators === 1 ? '' : 's' }} · {{ group(s.totals.tokens) }} tokens · {{ group(s.totals.tokenTransfers) }} token transfers in all · API <code>GET /api/chainstats?days=30</code></p>
+        <p class="st-foot">Updated every five minutes{{ loading ? ' · reading…' : '' }} · {{ group(s.totals.tokens) }} tokens · {{ group(s.totals.tokenTransfers) }} token transfers in all · API <code>GET /api/chainstats?days=30</code></p>
       </template>
     </div>
   </div>

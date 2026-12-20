@@ -119,7 +119,7 @@ const sym = () => (store.stats ? store.stats.network.symbol : isTestnet() ? 'tOY
       </div>
       <div class="foot-cols">
         <div><h4>Market</h4><RouterLink to="/">Discover</RouterLink><RouterLink to="/collections">Collections</RouterLink><RouterLink to="/activity">Activity</RouterLink><RouterLink to="/account">Your NFTs</RouterLink></div>
-        <div><h4>OysBio</h4><a :href="appHref('/create')">Studio: make a collection</a><a :href="appHref('/')">OysBio App</a><a :href="explorerHref('/')">Explorer</a><a :href="appHref('/docs')">Docs</a><a :href="CODE.github">GitHub</a><a :href="CODE.npm">SDK on npm</a></div>
+        <div><h4>OysBio</h4><a :href="appHref('/create')">Studio: make a collection</a><a :href="appHref('/')">OysBio App</a><a :href="explorerHref('/')">Explorer</a><a :href="appHref('/docs')">Guide</a><a :href="CODE.docs">docs.oys.bio</a><a :href="CODE.medium" rel="noopener">Medium</a><a :href="CODE.github">GitHub</a></div>
         <div>
           <h4>Network</h4>
           <span>{{ chainName() }} · Chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</span>

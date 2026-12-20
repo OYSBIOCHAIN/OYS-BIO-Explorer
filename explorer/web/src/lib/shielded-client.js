@@ -36,8 +36,10 @@ export const trial = {
   title: 'A trial with real coins, optional and limited.',
   // out: nine days after the end of the deposits. A full vault needs about 15 days to empty (25% a day), and the trial is closed before 1 July 2027.
   text: ({ most, end, out }) => `The vault holds at most ${most} OYS of everybody together. Deposits end on ${end}. Withdraw by ${out}: emptying a full vault takes about 15 days, and the trial is closed at the end of that month. Use small amounts.`,
+  // the contract names no end that comes soon
+  open: ({ most }) => `The vault holds at most ${most} OYS of everybody together. The trial has no fixed end: it is announced on oys.bio/announcements before deposits stop, and withdrawing goes on after that. Use small amounts.`,
   holders: 'Its secret is made of two halves. OysBio keeps both, apart from each other and never on a server. Opening one transfer needs both, and each opening is written into a log that can be shown to an auditor. No validator and no web server holds it.',
-  vault: 'The coins lie in a public contract. They leave it only with the signatures of all three validators, within a limit for every 24 hours, and one validator alone can stop it for a while. Its rules, also which servers sign, can be changed only by the OysBio Treasury, 48 hours after everybody could see the change.',
+  vault: 'The coins lie in a public contract. They leave it only with the signatures of all validators, within a limit for every 24 hours, and one validator alone can stop it for a while. Its rules, also which servers sign, can be changed only by the OysBio Treasury, 48 hours after everybody could see the change.',
   closed: 'Did you hold a private balance here before? It is not lost: the ledger, its keys and the coins in the vault are kept. When it can be withdrawn is announced on oys.bio/announcements.',
   region: 'Private transfers are not offered in your country, or your country cannot be told. Nothing can be added or sent from here. If you already hold a private balance, open it and withdraw.',
   ended: 'The trial of private transfers on OysBio Chain is over. Nothing can be added or sent any more. If you hold a private balance, open it and withdraw.',
@@ -324,7 +326,7 @@ export function historyOf(wallet, directory, { chainId = CHAIN, open = [], until
     else out.push({ kind: 'received', time: n.time, pos: n.pos, v: n.v, from: n.from && c.senderMatches(n.from, directory.find(n.from.address)) ? n.from.address : null, memo: n.memo });
   }
   for (const s of wallet.sent) {
-    const fee = c.LIMITS.price[s.shape], lines = (s.lines ?? []).map((l) => ({ to: l.address ?? c.addressText({ pk: l.pk, E: l.E }, chainId), v: l.v, memo: l.memo }));
+    const fee = c.priceOf(s.shape, s.out, chainId, s.time), lines = (s.lines ?? []).map((l) => ({ to: l.address ?? c.addressText({ pk: l.pk, E: l.E }, chainId), v: l.v, memo: l.memo }));
     const base = { time: s.time, pos: s.first, fee, lines };
     if (s.out > 0n) out.push({ ...base, kind: 'withdrawal', to: s.to, v: s.out, paid: open.some((w) => w.to === s.to && BigInt(w.amount) === s.out && w.at === s.time) ? false : s.time <= until ? true : null });
     else if (lines.length) out.push({ ...base, kind: 'sent', v: lines.reduce((t, l) => t + l.v, 0n) });
@@ -335,16 +337,17 @@ export function historyOf(wallet, directory, { chainId = CHAIN, open = [], until
 
 // ---- the plan of an order: which shape, which notes ----
 export const MOST = c.SHAPES.L.nOut - 1; // receivers in one order
-export function plan(unspent, { pay = [], out = 0n } = {}) {
+const clock = () => Math.floor(Date.now() / 1000);
+export function plan(unspent, { pay = [], out = 0n, at = clock(), chainId = CHAIN } = {}) {
   if (pay.length > MOST) throw fault('many', `At most ${MOST} wallets in one send.`);
   const total = pay.reduce((t, p) => t + p.v, 0n) + out;
   const shapes = pay.length <= 1 ? ['S', 'L'] : ['L'];
   for (const shape of shapes) {
-    const fee = c.LIMITS.price[shape], spend = c.chooseNotes(unspent, total + fee, c.SHAPES[shape].nIn);
+    const fee = c.priceOf(shape, out, chainId, at), spend = c.chooseNotes(unspent, total + fee, c.SHAPES[shape].nIn);
     if (spend) return { shape, spend, fee, total };
   }
   const have = unspent.reduce((t, n) => t + n.v, 0n);
-  if (have < total + c.LIMITS.price[shapes[0]]) throw fault('balance', 'Not enough in your private balance, with the price of the transfer.');
+  if (have < total + c.priceOf(shapes[0], out, chainId, at)) throw fault('balance', 'Not enough in your private balance, with the price of the transfer.');
   throw fault('pieces', 'Your private balance is in more pieces than one transfer can spend. Combine them first.');
 }
 // The most that one order to one receiver can move out of these notes: the two largest for the price of S, or the four largest for that of L.
@@ -353,6 +356,14 @@ export function mostAtOnce(unspent) {
   const of = (shape) => down.slice(0, c.SHAPES[shape].nIn).reduce((t, v) => t + v, 0n) - c.LIMITS.price[shape];
   const [S, L] = [of('S'), of('L')], most = S > L ? S : L;
   return most > 0n ? most : 0n;
+}
+// The most that one withdrawal can pay out of these notes: what is left for the receiver after his part for the fee vault of the chain.
+export function mostOut(unspent, { at = clock(), chainId = CHAIN } = {}) {
+  const all = mostAtOnce(unspent), r = c.CUT[chainId];
+  if (!all || !r || at < r.from) return all;
+  let out = (all * 10_000n) / (10_000n + r.per10000) + 1n;
+  while (out + c.cutOf(out, chainId, at) > all) out -= 1n;
+  return out;
 }
 // Up to four small notes into one, for the price of an order L (two into one for the price of S when there are only two or three).
 export function planCombine(unspent) {

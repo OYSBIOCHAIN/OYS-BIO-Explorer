@@ -1,7 +1,6 @@
 <script setup>
 import { computed } from 'vue';
 import Icon from '../components/Icon.vue';
-import Addr from '../components/Addr.vue';
 import Ago from '../components/Ago.vue';
 import { BlockLink } from '../components/Links.js';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
@@ -28,14 +27,13 @@ const burnt = (b) => (feeVaultAt(b.number) ? '0' : (BigInt(b.baseFee || 0) * Big
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Block</th><th>Age</th><th class="r">Txn</th><th>Sealed by</th><th class="r">Gas used</th><th class="r">Gas limit</th><th class="r">Base fee</th><th class="r">Burnt fees</th></tr>
+              <tr><th>Block</th><th>Age</th><th class="r">Txn</th><th class="r">Gas used</th><th class="r">Gas limit</th><th class="r">Base fee</th><th class="r">Burnt fees</th></tr>
             </thead>
             <tbody>
               <tr v-for="b in d.blocks" :key="b.hash">
                 <td><BlockLink :n="b.number" /></td>
                 <td class="muted"><Ago :ts="b.timestamp" /></td>
                 <td class="r">{{ b.txCount }}</td>
-                <td><Addr :address="b.signer" /> <span v-if="!b.inturn" class="badge b-neutral" title="Sealed by a validator out of its turn">out of turn</span></td>
                 <td class="r">{{ group(b.gasUsed) }} <span class="faint">({{ pct(b.gasUsed, b.gasLimit, 2) }})</span></td>
                 <td class="r">{{ group(b.gasLimit) }}</td>
                 <td class="r">{{ gwei(b.baseFee) }}</td>

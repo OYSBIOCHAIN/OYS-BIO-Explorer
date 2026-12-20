@@ -1,3 +1,5 @@
+import { isService } from './store.js';
+
 export const SIGS = {
   '0xa9059cbb': ['transfer', ['address to', 'uint256 amount']],
   '0x095ea7b3': ['approve', ['address spender', 'uint256 amount']],
@@ -22,15 +24,20 @@ export const SIGS = {
   '0x4e71d92d': ['claim', []],
   '0xd09de08a': ['increment', []],
   '0xac9650d8': ['multicall', ['bytes[] data']],
-  // operations of the private vault, carried out by the node itself ("OVS1" and "OVP1")
-  '0x4f565331': ['vaultPayout', []],
-  '0x4f565031': ['vaultPause', []],
+  // operations of the private vault: a batch of sealed transfers ("OVS1") and its pause ("OVP1")
+  '0x4f565331': ['privateBatch', []],
+  '0x4f565031': ['privatePause', []],
 };
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+// an operation of the service contract of this network, which the lists of the explorer leave out (decided 17 and 20 December 2026)
+export const isVaultTx = (t) => [t.to, t.from, t.contract].some((a) => isService(a));
+const VAULT_NAMES = { '0x4f565331': 'Contract call', '0x4f565031': 'Contract call' };
+
 export function methodName(t) {
   if (!t.to) return 'Create';
+  if (VAULT_NAMES[t.method]) return VAULT_NAMES[t.method];
   if (t.methodName) return cap(t.methodName);
   if (!t.method) return 'Transfer';
   const s = SIGS[t.method];

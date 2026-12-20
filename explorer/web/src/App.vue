@@ -7,6 +7,7 @@ import { CODE } from './lib/code-links.js';
 import SearchBox from './components/SearchBox.vue';
 import WalletButton from './components/WalletButton.vue';
 import AppWallet from './components/AppWallet.vue';
+import SignIn from './components/SignIn.vue';
 import GuidedTour from './components/GuidedTour.vue';
 import { TOURS, DOC_FOR, startTour } from './lib/tour.js';
 import { store, loadStats, connectLive, toast, chainName, isTestnet } from './lib/store.js';
@@ -151,7 +152,6 @@ const menu = app ? appMenu : [
   ['/tokens', 'Tokens', 'tokens'],
   ['/contracts', 'Contracts', 'contracts'],
   ['/accounts', 'Accounts', 'accounts'],
-  ['/validators', 'Validators', 'validators'],
   ['/stats', 'Stats', 'stats'],
 ];
 // The tools live on the app host (app.oys.bio); the explorer keeps verify, network status and governance
@@ -205,7 +205,7 @@ const groups = computed(() => [
     key: 'explorer', label: 'Explorer',
     items: [
       ['/', 'Overview', 'home'], ['/blocks', 'Blocks', 'blocks'], ['/txs', 'Transactions', 'txs'], ['/pending', 'Pending transactions', 'pending'],
-      ['/accounts', 'Accounts', 'accounts'], ['/validators', 'Validators', 'validators'], ['/contracts', 'Verified contracts', 'contracts'],
+      ['/accounts', 'Accounts', 'accounts'], ['/contracts', 'Verified contracts', 'contracts'],
       '-',
       ['/supply', 'Supply & unlocks', 'supply'], ['/status', 'Network status', 'status'], ['/governance', 'Governance', 'governance'],
     ],
@@ -337,16 +337,19 @@ const activeFor = (name) =>
         </div>
         <div>
           <h4>Developers</h4>
-          <RouterLink to="/developers">Developer docs</RouterLink><RouterLink to="/developers/api">Explorer API</RouterLink><RouterLink to="/faucet">Testnet faucet</RouterLink><RouterLink to="/verify">Verify a contract</RouterLink><RouterLink to="/contracts">Verified contracts</RouterLink>
-          <RouterLink to="/status">Network status</RouterLink><RouterLink to="/governance">Governance</RouterLink><a :href="apiBase() + '/health'">API health</a>
-          <a :href="CODE.github">GitHub</a><a :href="CODE.npm">SDK on npm</a>
+          <a :href="CODE.docs" data-test="foot-docs">Documentation</a><RouterLink to="/developers/api">Explorer API</RouterLink><RouterLink to="/verify">Verify a contract</RouterLink><RouterLink to="/contracts">Verified contracts</RouterLink>
+          <RouterLink to="/faucet">Testnet faucet</RouterLink><a :href="CODE.github">GitHub</a><a :href="CODE.npm">SDK on npm</a>
         </div>
         <div>
           <h4>Network</h4>
-          <span>{{ chainName() }} · Chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</span>
+          <span>Chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</span>
           <a v-for="n in nets.filter((x) => x.key !== net.key)" :key="n.key" :href="(n.explorer ?? n.path) + '/'">{{ netName(n) }} explorer</a>
           <span class="mono foot-rpc">{{ store.stats ? store.stats.network.publicRpcUrl : '' }}</span>
-          <RouterLink to="/validators">Validators</RouterLink><RouterLink to="/multisend">Multi-Send</RouterLink><RouterLink to="/multisig">Multisig</RouterLink>
+          <RouterLink to="/status">Network status</RouterLink><RouterLink to="/governance">Governance</RouterLink>
+        </div>
+        <div>
+          <h4>OysBio</h4>
+          <a :href="CODE.site">oys.bio</a><a :href="CODE.docs">docs.oys.bio</a><a :href="CODE.medium" rel="noopener" data-test="foot-medium">Medium</a><a :href="CODE.site + '/announcements'">Announcements</a>
         </div>
       </div>
     </div>
@@ -362,4 +365,5 @@ const activeFor = (name) =>
 
   <div class="toast" :class="{ show: !!store.toast }" role="status" aria-live="polite">{{ store.toast }}</div>
   <GuidedTour v-if="app" />
+  <SignIn v-else />
 </template>

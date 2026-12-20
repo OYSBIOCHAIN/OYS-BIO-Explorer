@@ -1,21 +1,13 @@
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue';
 import Icon from './Icon.vue';
-import { wallet, signIn, signOut, walletError, addOrSwitch } from '../lib/wallet.js';
+import { wallet, signPanel, signOut, walletError, addOrSwitch } from '../lib/wallet.js';
 import { toast, chainName, copy, isTestnet } from '../lib/store.js';
 import { avatarStyle, short } from '../lib/format.js';
 
 const open = ref(false);
 const root = ref(null);
 
-async function doSignIn() {
-  try {
-    await signIn();
-    toast('Signed in');
-  } catch (e) {
-    toast(walletError(e));
-  }
-}
 async function doSignOut() {
   open.value = false;
   try {
@@ -43,8 +35,9 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
 
 <template>
   <div ref="root" class="wallet">
-    <button v-if="!wallet.session" class="btn primary" type="button" :disabled="wallet.busy" @click="doSignIn">
-      <Icon name="wallet" /><span class="btn-text">{{ wallet.busy ? 'Check your wallet…' : 'Sign in' }}</span>
+    <!-- The same slot as the account below, with nobody in it yet. -->
+    <button v-if="!wallet.session" class="btn signin" type="button" aria-haspopup="dialog" :aria-expanded="signPanel.open" aria-label="Sign in" data-test="nav-signin" @click="signPanel.open = true">
+      <span class="signin-av" aria-hidden="true"><Icon name="user" /></span><span class="btn-text">Sign in</span>
     </button>
     <template v-else>
       <button class="btn acct" :class="{ open }" type="button" :aria-expanded="open" aria-haspopup="menu" :title="wallet.session" @click="open = !open">
@@ -74,6 +67,10 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
 </template>
 
 <style scoped>
+.nav .btn.signin { gap: 10px; height: 42px; padding: 0 18px 0 6px; border: 1px solid rgba(211, 245, 227, .3); border-radius: 999px; background: rgba(211, 245, 227, .09); color: #f3f7ee; font: 500 14px var(--font); box-shadow: none; transition: background .2s, border-color .2s; }
+.nav .btn.signin:hover, .nav .btn.signin[aria-expanded="true"] { border-color: rgba(211, 245, 227, .6); background: rgba(211, 245, 227, .17); color: #fff; }
+.signin-av { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: #d3f5e3; color: #072e2b; }
+.signin-av :deep(.icon) { width: 16px; height: 16px; stroke-width: 2.1; }
 .nav .btn.acct { gap: 10px; padding: 0 12px 0 5px; }
 .acct-av { position: relative; display: inline-grid; flex: none; }
 .acct-av .av { width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(232, 246, 236, .22); }
@@ -95,6 +92,12 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
 .pop .acct-copy:hover { border-color: var(--border-strong); }
 .pop .acct-out { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; color: var(--bad); }
 .pop .acct-out .icon { color: var(--bad); }
+@media (max-width: 900px) {
+  .nav .btn.signin { width: 42px; padding: 0; justify-content: center; border-color: transparent; background: none; }
+  .nav .btn.signin .btn-text { display: none; }
+  .signin-av { width: 36px; height: 36px; }
+  .signin-av :deep(.icon) { width: 18px; height: 18px; }
+}
 @media (max-width: 520px) {
   .acct-txt { display: none; }
   .nav .btn.acct { padding: 0 8px 0 5px; gap: 6px; }

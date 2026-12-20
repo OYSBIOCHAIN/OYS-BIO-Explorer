@@ -1,7 +1,6 @@
 <script setup>
 import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import Icon from '../components/Icon.vue';
-import Addr from '../components/Addr.vue';
 import { BlockLink } from '../components/Links.js';
 import { PageHead, Loading, ErrorState, EmptyState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
@@ -83,9 +82,9 @@ const v = computed(() => (s.value ? s.value.validators : null));
           <span class="faint">{{ s.blockTime.last100 ? `${group(s.blockTime.last100.txs)} transactions in the last ${s.blockTime.last100.blocks} blocks` : 'not enough indexed blocks' }}</span>
         </section>
         <section class="card st-tile">
-          <span class="st-k">Active validators</span>
-          <b class="st-v">{{ v.active ?? '—' }} <small>of {{ v.total ?? '—' }}</small></b>
-          <span :class="['badge', v.mode === 'normal' ? 'b-ok' : v.mode === 'fallback' ? 'b-warn' : '']">{{ v.mode === 'normal' ? 'Normal sealing' : v.mode === 'fallback' ? 'Fallback mode' : 'Unknown' }}</span>
+          <span class="st-k">Block sealing</span>
+          <b class="st-v">{{ v.mode === 'normal' ? 'Normal' : v.mode === 'fallback' ? 'Slower' : '—' }}</b>
+          <span :class="['badge', v.active >= v.total ? 'b-ok' : 'b-warn']">{{ v.active >= v.total ? 'all validators active' : 'a validator is offline' }}</span>
         </section>
         <section class="card st-tile">
           <span class="st-k">Peer count</span>
@@ -121,24 +120,6 @@ const v = computed(() => (s.value ? s.value.validators : null));
       </section>
 
       <section class="card">
-        <div class="card-h"><h2><Icon name="users" />Validators</h2><span class="sub">{{ v.requiredForNormal }} needed for normal sealing<template v-if="v.safeQuorum"> · safe blocks need {{ v.safeQuorum }} of {{ v.total }}</template></span></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Validator</th><th>Status</th><th class="r">Last sealed block</th><th class="r">Last sealed</th></tr></thead>
-            <tbody>
-              <tr v-for="x in v.list" :key="x.address">
-                <td><Addr :address="x.address" /></td>
-                <td><span :class="['badge', x.active ? 'b-ok' : 'b-bad']"><Icon :name="x.active ? 'check' : 'x'" />{{ x.active ? 'Active' : 'Not sealing' }}</span></td>
-                <td class="r"><BlockLink v-if="x.lastBlock != null" :n="x.lastBlock" /><template v-else>—</template></td>
-                <td class="r">{{ ago(x.lastSealedAt) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="st-note faint">Active = sealed at least one of the last {{ Math.max(2 * (v.total || 0), 6) }} blocks. Details: <RouterLink to="/validators">Validators</RouterLink>.</p>
-      </section>
-
-      <section class="card">
         <div class="card-h"><h2><Icon name="activity" />Network latency</h2><span class="sub">Timed by this explorer</span></div>
         <dl class="kv">
           <dt><Icon name="zap" />Explorer to its node (JSON-RPC)</dt><dd>{{ ms(s.latency.nodeRpcMs) }} <span class="faint">for this status request</span></dd>
@@ -158,7 +139,7 @@ const v = computed(() => (s.value ? s.value.validators : null));
         <dl v-if="s.safe" class="kv">
           <dt><Icon name="layers" />Safe block</dt><dd><BlockLink :n="s.safe.number" /> <span v-if="s.safe.hash" class="mono faint">{{ short(s.safe.hash, 12, 8) }}</span></dd>
           <dt><Icon name="clock" />Behind the head</dt><dd>{{ s.safe.behindBlocks }} {{ s.safe.behindBlocks === 1 ? 'block' : 'blocks' }}, {{ dur(s.safe.behindSeconds) }}</dd>
-          <dt><Icon name="users" />Rule</dt><dd>{{ s.safe.quorum ? `${s.safe.quorum} of ${v.total} validators sealed it or a later block, twice` : 'validator quorum, two rounds' }} <span class="faint">(source: {{ s.safe.source === 'node' ? 'the node\'s "safe" tag' : 'the explorer\'s index' }})</span></dd>
+          <dt><Icon name="users" />Rule</dt><dd>a quorum of the validators sealed it or a later block, twice <span class="faint">(source: {{ s.safe.source === 'node' ? 'the node\'s "safe" tag' : 'the explorer\'s index' }})</span></dd>
         </dl>
         <EmptyState v-else title="Safe block not reported" sub="The node did not return a safe block." />
       </section>

@@ -49,7 +49,9 @@ html.night .iv ::selection { background: rgba(12, 95, 90, .2); color: #072e2b; }
 html.night :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 html.night main { position: relative; min-height: 62vh; }
 html.night main.sheet { margin-top: 0; padding-top: 0; border-radius: 0; background: none; }
-html.night #app { position: relative; isolation: isolate; overflow-x: clip; }
+html.night #app { position: relative; isolation: isolate; overflow-x: clip; background: var(--n0); }
+/* The film of the rings (BlockRings.vue) is laid into the ground of the page as light: nothing between the two may be a layer of its own. */
+html.night main.sheet:has(.br) { z-index: auto; }
 html.night .sky { position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: min(1500px, 100%); overflow: hidden; pointer-events: none;
   background: radial-gradient(48% 36% at 50% -4%, rgba(150, 226, 196, .17), transparent 72%), radial-gradient(720px 460px at 50% 620px, rgba(23, 89, 79, .26), transparent 72%);
   -webkit-mask-image: linear-gradient(180deg, #000 72%, transparent); mask-image: linear-gradient(180deg, #000 72%, transparent); }
@@ -720,7 +722,8 @@ html.night .foot-row { padding-block: 72px 56px; gap: 48px; }
 html.night .foot-logo { display: inline-flex; margin-bottom: 26px; }
 html.night .foot-row .foot-tag { max-width: 17em; margin: 0 0 14px; font: 500 22px/1.22 var(--display); letter-spacing: -.032em; color: var(--t1); }
 html.night .foot-row p { font-size: 14px; line-height: 1.65; color: var(--t3); }
-html.night .foot-cols { gap: 64px; }
+html.night .foot-cols { gap: 48px; }
+@media (min-width: 1120px) { html.night .foot-row { flex-wrap: nowrap; } html.night .foot-cols { flex: none; flex-wrap: nowrap; } html.night .foot-row > :first-child { min-width: 0; } }
 html.night .foot-cols h4 { margin-bottom: 16px; font: 500 10.5px var(--mono); letter-spacing: .1em; color: var(--t3); }
 html.night .foot-cols :is(a, span) { font: 500 14px var(--font); color: var(--t2); transition: color .2s; }
 html.night .foot-cols a:hover { color: var(--t1); }

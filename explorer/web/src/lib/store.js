@@ -37,9 +37,15 @@ export const siteName = () => (onNftHost() ? (isTestnet() ? 'OysBio NFT Testnet'
 export function labelOf(a) {
   const s = store.stats;
   if (!s || !a) return null;
-  if (s.labels && s.labels[a]) return s.labels[a];
+  if (s.labels && s.labels[a]) return s.labels[a].replace(/^Validator \d+$/, 'Validator'); // not numbered (decided 20 December 2026)
   if (s.signers && s.signers.includes(a)) return 'Validator';
   return null;
+}
+
+// the service contract of this network, whose operations the lists of the explorer leave out; its old name: a server from before 20 December 2026
+export function isService(a) {
+  const s = store.stats;
+  return !!s && !!a && (s.service === a || (!!s.labels && s.labels[a] === 'Private vault'));
 }
 
 let toastTimer = 0;

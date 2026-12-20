@@ -51,8 +51,8 @@ the validators could read it.
 ## Where the coins are
 
 The coins of all private balances lie in the private vault, an account of the chain itself. It has no key
-and is not a contract: the rules of the chain let coins leave it only with the signatures of two of the
-three validators, and limit how much can leave in 24 hours.
+and is not a contract: the rules of the chain let coins leave it only with the signatures of most
+validators, and limit how much can leave in 24 hours.
 
 Every 10 minutes the validators sign how much the vault holds, how much is owed to everybody, and a
 fingerprint of all balances. **Check my balance** makes your device check that your balance is in that sum,
@@ -63,7 +63,7 @@ and your wallet that the coins are on the chain.
 
 ## What you trust OysBio with
 
-- All three validators that sign are run by OysBio on the testnet. One server alone can stop the service, but
+- All validators that sign are run by OysBio on the testnet. One server alone can stop the service, but
   not spend your coins. Two of them together write the book.
 - OysBio can pause sending and withdrawing. Balances are kept and can be read during a pause.
 - This page comes from OysBio's web server, and the checks run in it. The OysBio Wallet has its own copy of them

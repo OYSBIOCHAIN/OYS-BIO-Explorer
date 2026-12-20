@@ -13,7 +13,7 @@ const dir = (t, me) => (t.from === me && t.to === me ? 'self' : t.from === me ? 
 </script>
 
 <template>
-  <div v-if="txs.length" class="table-wrap">
+  <div v-if="txs.length" class="table-wrap txt">
     <table>
       <thead>
         <tr>
@@ -42,11 +42,20 @@ const dir = (t, me) => (t.from === me && t.to === me ? 'self' : t.from === me ? 
             <span v-else-if="t.contract" class="addr" title="Contract creation"><Icon name="file" /><Addr :address="t.contract" /></span>
             <span v-else class="faint">—</span>
           </td>
-          <td class="r">{{ units(t.value) }} <span class="faint">{{ sym() }}</span></td>
-          <td class="r faint">{{ units(t.fee, 18, 8) }}</td>
+          <td class="r" :title="units(t.value, 18, 18)">{{ units(t.value, 18, 4) }} <span class="faint">{{ sym() }}</span></td>
+          <td class="r faint" :title="units(t.fee, 18, 18)">{{ units(t.fee, 18, 6) }}</td>
         </tr>
       </tbody>
     </table>
   </div>
   <EmptyState v-else title="No transactions yet" sub="Transactions appear here as soon as they are sealed in a block." />
 </template>
+
+<style scoped>
+/* Nine columns in the width of the page: less air between them, and a long name of a contract is cut (it is whole in the title). */
+.txt :is(th, td) { padding-inline: 9px !important; }
+.txt :is(th, td):first-child { padding-left: 24px !important; }
+.txt :is(th, td):last-child { padding-right: 24px !important; }
+.txt :deep(.as-label) { display: inline-block; max-width: 21ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+@media (max-width: 720px) { .txt :is(th, td):first-child { padding-left: 18px !important; } .txt :is(th, td):last-child { padding-right: 18px !important; } }
+</style>

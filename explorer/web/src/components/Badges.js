@@ -17,9 +17,9 @@ export const FinalityBadge = (props) => {
   const f = props.f;
   if (!f) return null;
   return f.safe
-    ? h('span', { class: 'badge b-ok', title: `${f.required} of ${f.validators} validators built on this block in two rounds, so nodes no longer replace it.` },
+    ? h('span', { class: 'badge b-ok', title: 'Enough validators built on this block in two rounds, so nodes no longer replace it.' },
         [h(Icon, { name: 'shield' }), 'Safe'])
-    : h('span', { class: 'badge b-warn', title: `Not final yet: ${f.required} of ${f.validators} validators must build on this block in two rounds. Wait before treating it as final.` },
+    : h('span', { class: 'badge b-warn', title: 'Not final yet: more validators must build on this block, in two rounds. Wait before treating it as final.' },
         [h(Icon, { name: 'hourglass' }), 'Not safe yet']);
 };
 FinalityBadge.props = ['f'];

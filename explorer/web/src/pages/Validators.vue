@@ -4,13 +4,12 @@ import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import Ago from '../components/Ago.vue';
-import CopyBtn from '../components/CopyBtn.vue';
 import { BlockLink } from '../components/Links.js';
 import { PageHead, EmptyState, Loading, ErrorState, Tabs, Pager, Meter } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { onBlock, chainName } from '../lib/store.js';
-import { avatarStyle, group, units, short } from '../lib/format.js';
+import { group } from '../lib/format.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -56,7 +55,21 @@ const tabItems = computed(() => [
   { key: 'voting', label: 'Voting', count: d.value ? d.value.pending.length : null },
   { key: 'lifecycle', label: 'Onboarding & removal', count: d.value && d.value.pipeline ? d.value.pipeline.length : null },
 ]);
-const perfOf = (a) => (perf.value ? perf.value.validators.find((v) => v.address === a) : null);
+// All validators together: this page does not count or number them (decided 20 December 2026). Every value is the sum, or the
+// worst one, so a validator that is offline shows. The addresses are in the chain (clique_getSigners).
+const all = computed(() => {
+  const p = perf.value;
+  if (!p || !p.validators.length) return null;
+  const now = p.validators.filter((v) => v.current), sum = (k) => p.validators.reduce((a, v) => a + (v[k] || 0), 0), slots = sum('slots');
+  const uptimes = now.map((v) => v.uptime).filter((u) => u != null);
+  const worst = (i) => { // of those that were validators then: no blocks at all, else the lowest share of the time online
+    const c = p.validators.map((v) => v.cells[i]).filter((x) => x != null && x !== -2);
+    return !c.length ? null : c.some((x) => x < 0) ? -1 : Math.min(...c);
+  };
+  return { uptime: uptimes.length ? Math.min(...uptimes) : null, fillRate: slots ? sum('inturnSealed') / slots : null, slots, missed: sum('missedSlots'), fallback: sum('fallbackSealed'), offline: sum('offlineSeconds'), cells: p.validators[0].cells.map((_, i) => worst(i)) };
+});
+const lastSeen = computed(() => (d.value ? Math.max(0, ...d.value.validators.map((v) => v.lastSeen || 0)) : 0));
+const online = computed(() => !d.value || (c.value.active ?? d.value.validators.length) >= d.value.validators.length);
 const nameOf = (a) => {
   const v = d.value && d.value.validators.find((x) => x.address === a);
   if (v && v.label) return v.label;
@@ -72,7 +85,6 @@ function dur(s) {
   return `${(s / 86400).toFixed(1)} days`;
 }
 const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-const uptimeTone = (u) => (u == null ? '' : u >= 0.999 ? 'b-ok' : u >= 0.95 ? 'b-warn' : 'b-bad');
 const textTone = (u) => (u == null ? '' : u >= 0.999 ? 't-ok' : u >= 0.95 ? 't-warn' : 't-bad');
 
 function cellClass(v) {
@@ -87,7 +99,7 @@ function cellTitle(i, v) {
   const p = perf.value;
   const a = p.start + i * p.cellSeconds;
   const b = Math.min(p.end, a + p.cellSeconds);
-  const what = v == null ? 'no data' : v === -2 ? 'not a validator' : v < 0 ? 'chain produced no blocks' : `online ${(v * 100).toFixed(1)}%`;
+  const what = v == null ? 'no data' : v === -2 ? 'not a validator' : v < 0 ? 'chain produced no blocks' : v >= 0.999 ? 'every validator online' : `a validator was online ${(v * 100).toFixed(1)}% of the time`;
   return `${when(a)} – ${when(b)}: ${what}`;
 }
 const axis = computed(() => {
@@ -102,9 +114,6 @@ const offlineRows = computed(() => {
     .sort((a, b) => b.from - a.from)
     .slice(0, 50);
 });
-// the cards in the order of their names (Validator 1, 2, 3), not of their addresses
-const cards = computed(() => (d.value ? [...d.value.validators].sort((a, b) => String(a.label || '~').localeCompare(String(b.label || '~'), undefined, { numeric: true })) : []));
-const notVoted = (p) => (d.value ? d.value.validators.map((v) => v.address).filter((a) => !p.voters.includes(a)) : []);
 const statusLabel = { candidate: 'Candidate', removing: 'Being removed', removed: 'Removed', active: 'Active', replaced: 'Key replaced', withdrawn: 'Withdrawn' };
 const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—');
 </script>
@@ -113,19 +122,19 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
   <ErrorState v-if="error" :message="error" />
   <Loading v-else-if="!d" />
   <div v-else>
-    <PageHead :crumbs="['Validators']" title="Validators" :sub="`${chainName()} uses Proof of Authority (Clique). Only the validators below can seal blocks; adding or removing one needs votes from more than half of them.`" />
+    <PageHead :crumbs="['Validators']" title="Validators" :sub="`${chainName()} uses Proof of Authority (Clique). Only authorised validators can seal blocks; adding or removing one needs votes from more than half of them.`" />
     <div class="wrap desk">
       <div v-if="c.mode === 'fallback'" class="notice warn">
-        <b>Fallback mode: {{ c.active }} of {{ c.validators }} validators online.</b>
-        <p style="margin:6px 0 0">Normal sealing needs {{ c.required }}. The chain keeps running because a validator that sealed recently may seal again once no block has arrived for {{ fb ?? '?' }} seconds, so blocks are slower. Blocks sealed now stay <b>not safe</b> until {{ c.safeQuorum ?? c.required }} validators are back.</p>
+        <b>Fallback mode: too few validators are online for the normal pace.</b>
+        <p style="margin:6px 0 0">The chain keeps running because a validator that sealed recently may seal again once no block has arrived for {{ fb ?? '?' }} seconds, so blocks are slower. Blocks sealed now stay <b>not safe</b> until more than half of the validators seal again.</p>
       </div>
       <div v-else class="callout">
         <Icon name="info" />
         <div>
-          <b>{{ c.active ?? d.validators.length }} of {{ d.validators.length }} validator{{ d.validators.length === 1 ? '' : 's' }} online.</b>
-          Each validator may seal one block in every {{ c.required ?? 1 }} in a row, so {{ c.required ?? 1 }} must be online for the normal {{ c.period ?? 3 }} s block time.
-          {{ fb ? ` If fewer are online, the chain keeps going in fallback mode (a block about every ${fb} s) instead of stopping.` : ' If fewer are online, the chain stops until they return.' }}
-          <template v-if="c.safeQuorum"> A block becomes safe once {{ c.safeQuorum }} of {{ d.validators.length }} validators have sealed on top of it, twice{{ d.validators.length >= 4 ? ', so one faulty validator cannot make two conflicting blocks safe' : '' }}.</template>
+          <b>{{ online ? 'Every validator is online.' : 'A validator is offline.' }}</b>
+          They take turns, one block every {{ c.period ?? 3 }} seconds.
+          {{ fb ? `When too few are online for that, the chain keeps going in fallback mode (a block about every ${fb} s) instead of stopping.` : 'When too few are online for that, the chain stops until they return.' }}
+          <template v-if="c.safeQuorum"> A block becomes safe, so final, once a quorum of the validators has sealed on top of it, twice. While a validator is offline that pauses for about two minutes and then goes on with the others, as long as they are more than half.</template>
         </div>
       </div>
 
@@ -141,80 +150,41 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
         </div>
 
         <div v-if="tab === 'overview'" class="vbody">
-          <div v-if="d.validators.length" class="vgrid">
-            <article v-for="v in cards" :key="v.address" class="vcard inset">
-              <div class="top">
-                <span class="av lg" aria-hidden="true" :style="avatarStyle(v.address)" />
-                <div style="min-width:0">
-                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-                    <b style="font-family:var(--display);font-size:16px">{{ v.label || 'Validator' }}</b>
-                    <span v-if="v.active" class="badge b-ok"><Icon name="check" />Online</span>
-                    <span v-else class="badge b-bad"><Icon name="x" />Offline</span>
-                  </div>
-                  <div class="idline" style="margin-top:4px"><RouterLink class="mono" :to="`/address/${v.address}`">{{ short(v.address, 12, 8) }}</RouterLink><CopyBtn :text="v.address" /></div>
-                  <div v-if="v.operator || v.location" class="faint" style="font-size:12.5px;margin-top:2px">{{ [v.operator, v.location].filter(Boolean).join(' · ') }}</div>
-                </div>
-              </div>
-              <div class="metrics">
-                <div><span>Uptime</span><b :class="textTone(perfOf(v.address)?.uptime)">{{ percent(perfOf(v.address)?.uptime, 2) }}</b></div>
-                <div><span>Sealed</span><b>{{ perfOf(v.address) ? group(perfOf(v.address).sealed) : '—' }}</b></div>
-                <div><span>Share</span><b>{{ percent(perfOf(v.address)?.share) }}</b></div>
-                <div><span>Own turns</span><b>{{ percent(perfOf(v.address)?.fillRate) }}</b></div>
-                <div><span>Fallback</span><b>{{ perfOf(v.address) ? group(perfOf(v.address).fallbackSealed) : '—' }}</b></div>
-                <div><span>Last seen</span><b><Ago v-if="v.lastSeen" :ts="v.lastSeen" /><template v-else>never</template></b></div>
-              </div>
-              <div v-if="perfOf(v.address)" class="strip" :aria-label="`Uptime over ${win}`">
-                <i v-for="(x, i) in perfOf(v.address).cells" :key="i" :class="cellClass(x)" :title="cellTitle(i, x)" />
-              </div>
-            </article>
+          <article v-if="all" class="vcard inset sum">
+          <div class="metrics">
+            <div><span>Lowest uptime</span><b :class="textTone(all.uptime)">{{ percent(all.uptime, 2) }}</b></div>
+            <div><span>Own turns filled</span><b>{{ percent(all.fillRate, 2) }}</b></div>
+            <div><span>Missed turns</span><b>{{ group(all.missed) }}</b></div>
+            <div><span>Fallback blocks</span><b>{{ group(all.fallback) }}</b></div>
+            <div><span>Time offline</span><b>{{ dur(all.offline) }}</b></div>
+            <div><span>Last block</span><b><Ago v-if="lastSeen" :ts="lastSeen" /><template v-else>—</template></b></div>
           </div>
-          <EmptyState v-else title="No validators reported" sub="The RPC node does not expose the clique API." />
-
-          <div v-if="perf && perf.validators.length" class="table-wrap" style="margin-top:22px">
-            <table>
-              <thead>
-                <tr><th>Validator</th><th class="r">Uptime</th><th class="r">Sealed</th><th class="r">Share</th><th class="r">Own turns filled</th><th class="r">Missed turns</th><th class="r">Fallback</th><th class="r">Offline</th></tr>
-              </thead>
-              <tbody>
-                <tr v-for="v in perf.validators" :key="v.address">
-                  <td><Addr :address="v.address" /> <span v-if="!v.current" class="badge">No longer a validator</span></td>
-                  <td class="r"><span :class="['badge', uptimeTone(v.uptime)]">{{ percent(v.uptime, 2) }}</span></td>
-                  <td class="r">{{ group(v.sealed) }}</td>
-                  <td class="r">{{ percent(v.share) }}</td>
-                  <td class="r">{{ percent(v.fillRate) }} <span class="faint">of {{ group(v.slots) }}</span></td>
-                  <td class="r">{{ group(v.missedSlots) }}</td>
-                  <td class="r">{{ group(v.fallbackSealed) }}</td>
-                  <td class="r">{{ dur(v.offlineSeconds) }}</td>
-                </tr>
-              </tbody>
-            </table>
+          <div class="strip tall" :aria-label="`Uptime over ${win}`">
+            <i v-for="(x, i) in all.cells" :key="i" :class="cellClass(x)" :title="cellTitle(i, x)" />
           </div>
+          </article>
+          <EmptyState v-else-if="!d.validators.length" title="No validators reported" sub="The RPC node does not expose the clique API." />
           <p class="faint vnote">
-            <b>Uptime</b>: share of the window the validator was in the set and sealing; it counts as offline after
+            <b>Lowest uptime</b>: of all validators the one with the lowest share of the window online; a validator counts as offline after
             {{ Math.max(60, (d.validators.length || 3) * (c.period || 3) * 4) }} s without a block of its own while the others kept sealing.
-            <b>Own turns filled</b>: blocks in its turn that it sealed itself, leaving out turns it had to skip because it sealed one of the blocks just before.
-            <b>Fallback</b>: blocks sealed after the {{ fb ?? '—' }} s fallback pause.
+            <b>Own turns filled</b>: blocks sealed by the validator whose turn it was, leaving out turns it had to skip because it sealed one of the blocks just before.
+            <b>Fallback blocks</b>: sealed after the {{ fb ?? '—' }} s fallback pause. <b>Time offline</b>: of all validators together.
+            The set of validators is part of the chain: any node gives their addresses with <code>clique_getSigners</code>.
           </p>
         </div>
 
         <div v-if="tab === 'uptime'" class="vbody">
-          <div v-if="perf" class="heat">
-            <div v-for="v in perf.validators" :key="v.address" class="hrow">
-              <div class="hlabel">
-                <span class="av" aria-hidden="true" :style="avatarStyle(v.address)" />
-                <div style="min-width:0">
-                  <RouterLink :to="`/address/${v.address}`"><b>{{ nameOf(v.address) || short(v.address, 8, 6) }}</b></RouterLink>
-                  <div class="faint mono" style="font-size:11.5px">{{ percent(v.uptime, 2) }} uptime</div>
-                </div>
-              </div>
+          <div v-if="all" class="heat">
+            <div class="hrow">
+              <div class="hlabel"><div style="min-width:0"><b>All validators</b><div class="faint mono" style="font-size:11.5px">{{ percent(all.uptime, 2) }} lowest uptime</div></div></div>
               <div class="hcells">
-                <i v-for="(x, i) in v.cells" :key="i" :class="cellClass(x)" :title="cellTitle(i, x)" />
+                <i v-for="(x, i) in all.cells" :key="i" :class="cellClass(x)" :title="cellTitle(i, x)" />
               </div>
             </div>
             <div class="hrow haxis"><div class="hlabel" /><div class="hticks"><span v-for="(t, i) in axis" :key="i">{{ t }}</span></div></div>
             <div class="hlegend">
-              <span><i class="c-up" />Online</span><span><i class="c-part" />Partly offline</span><span><i class="c-down" />Offline</span>
-              <span><i class="c-halt" />Chain produced no blocks</span><span><i class="c-none" />Not a validator</span><span><i class="c-nodata" />No data</span>
+              <span><i class="c-up" />Every validator online</span><span><i class="c-part" />One partly offline</span><span><i class="c-down" />One offline</span>
+              <span><i class="c-halt" />Chain produced no blocks</span><span><i class="c-nodata" />No data</span>
               <span class="faint">Each cell is {{ dur(perf.cellSeconds) }}; hover a cell for the exact time.</span>
             </div>
           </div>
@@ -223,10 +193,9 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           <h3 class="vh3">Offline periods</h3>
           <div v-if="offlineRows.length" class="table-wrap">
             <table>
-              <thead><tr><th>Validator</th><th>From</th><th>Until</th><th class="r">Duration</th><th class="r">Blocks sealed by others</th></tr></thead>
+              <thead><tr><th>From</th><th>Until</th><th class="r">Duration</th><th class="r">Blocks sealed by others</th></tr></thead>
               <tbody>
                 <tr v-for="o in offlineRows" :key="o.address + o.from">
-                  <td><Addr :address="o.address" /></td>
                   <td class="muted">{{ when(o.from) }}</td>
                   <td><span v-if="o.ongoing" class="badge b-bad">Still offline</span><span v-else class="muted">{{ when(o.to) }}</span></td>
                   <td class="r">{{ dur(o.to - o.from) }}</td>
@@ -243,7 +212,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
             <Icon name="info" />
             <div>
               Validators vote by sealing blocks: each block a validator seals carries one of its open proposals.
-              A proposal passes with votes from more than half of the validators ({{ c.required ?? '—' }} of {{ d.validators.length }} now).
+              A proposal passes with votes from more than half of the validators.
               <span v-if="d.epoch">Open votes are cleared at the next checkpoint, block <b><BlockLink :n="d.epoch.nextCheckpoint" /></b>,
                 in {{ group(d.epoch.blocksLeft) }} blocks (about {{ dur(d.epoch.etaSeconds) }}).</span>
             </div>
@@ -259,10 +228,8 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               <div class="idline" style="margin-top:6px"><Addr :address="p.address" /></div>
               <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
                 <Meter :value="(p.votes / p.needed) * 100" width="160px" />
-                <b>{{ p.votes }}</b><span class="faint">of {{ p.needed }} votes</span>
+                <b>{{ Math.round((p.votes / p.needed) * 100) }}%</b><span class="faint">of the votes it needs</span>
               </div>
-              <div class="faint" style="margin-top:10px;font-size:12.5px">Voted: <span v-for="a in p.voters" :key="a" style="margin-right:6px">{{ nameOf(a) || short(a, 8, 4) }}</span><template v-if="!p.voters.length">nobody yet</template></div>
-              <div class="faint" style="font-size:12.5px">Not yet: <span v-for="a in notVoted(p)" :key="a" style="margin-right:6px">{{ nameOf(a) || short(a, 8, 4) }}</span></div>
             </article>
           </div>
           <p v-else class="faint vnote">No open proposals.</p>
@@ -270,7 +237,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           <h3 class="vh3">Changes to the validator set</h3>
           <div v-if="votes && votes.changes.length" class="table-wrap">
             <table>
-              <thead><tr><th>Block</th><th>When</th><th>Change</th><th class="r">Validators after</th></tr></thead>
+              <thead><tr><th>Block</th><th>When</th><th>Change</th></tr></thead>
               <tbody>
                 <tr v-for="ch in votes.changes" :key="ch.block">
                   <td><BlockLink :n="ch.block" /></td>
@@ -279,7 +246,6 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
                     <div v-for="a in ch.added" :key="'a' + a.address"><span class="badge b-ok">Added</span> <Addr :address="a.address" /></div>
                     <div v-for="a in ch.removed" :key="'r' + a.address"><span class="badge b-bad">Removed</span> <Addr :address="a.address" /></div>
                   </td>
-                  <td class="r">{{ ch.validators }}</td>
                 </tr>
               </tbody>
             </table>
@@ -318,7 +284,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
                     <span :class="['badge', p.status === 'removed' ? 'b-bad' : p.status === 'candidate' ? 'b-warn' : '']">{{ statusLabel[p.status] || p.status }}</span>
                     <div v-if="p.reason" class="faint" style="font-size:12px;margin-top:2px">{{ p.reason }}</div>
                   </td>
-                  <td class="r"><template v-if="p.status !== 'removed'">{{ p.votes }} <span class="faint">/ {{ p.needed }}</span></template><span v-else class="faint">—</span></td>
+                  <td class="r"><template v-if="p.status !== 'removed'">{{ Math.round((p.votes / p.needed) * 100) }}%</template><span v-else class="faint">—</span></td>
                   <td><BlockLink v-if="p.lastBlock" :n="p.lastBlock" /><span v-else class="faint">none</span></td>
                 </tr>
               </tbody>
@@ -356,7 +322,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
                 <li>OysBio checks the operator (agreement, identity) and that the node is connected and in sync.</li>
                 <li>OysBio records the candidate and votes: <code>linux/validator.sh onboard 0x… "Name"</code>.</li>
                 <li>The other validators vote on their servers; it passes with more than half of the votes.</li>
-                <li>The new validator seals its first block. It appears above and on Performance.</li>
+                <li>The new validator seals its first block and counts on Performance from then on.</li>
               </ol>
             </article>
             <article class="vcard inset">
@@ -391,6 +357,12 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
 .t-ok { color: var(--ok); }
 .t-warn { color: var(--warn); }
 .t-bad { color: var(--bad); }
+@media (min-width: 900px) {
+  .vcard.sum .metrics { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .vcard.sum .metrics div:nth-child(n) { border-top: 0; }
+}
+.vcard.sum .metrics { margin-top: 0; border-top: 0; }
+.strip.tall { height: 22px; gap: 2px; margin-top: 18px; }
 .strip { display: flex; gap: 1px; margin-top: 14px; height: 10px; border-radius: 3px; overflow: hidden; }
 .strip i, .hcells i, .hlegend i { flex: 1 1 0; min-width: 1px; display: block; }
 .c-up { background: var(--ok); }

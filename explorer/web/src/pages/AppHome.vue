@@ -1,54 +1,70 @@
 <script setup>
 // Home of the app host (app.oys.bio) and its front door: the apps open once a wallet is connected.
-// In the look of oys.bio/buy since 13 December 2026: one desk with the ivory connect panel (and how signing works) on the
-// left, the apps in two windows with their figures read from the chain, and the wallet tools under them. Then OysBio
-// Studio, the checkable facts behind the programs, and where to learn. No illustrations: every number here is real.
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
+// Since 17 December 2026 in the order of the explorer's home page: the name, the ivory panel with the one thing to do (connect; after
+// that the account), then every app in four lists of the same shape. Each app has a mark made of bands (components/Knot.vue) and, at
+// the right, the one figure that matters, read from the contracts. Planned apps say when they start instead of looking open.
+import { ref, computed, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
-import PenLine from '../components/PenLine.vue';
+import Knot from '../components/Knot.vue';
 import { api } from '../lib/api.js';
-import { store, chainName, isTestnet, sym, copy, toast, onBlock } from '../lib/store.js';
+import { store, chainName, isTestnet, sym, copy, toast } from '../lib/store.js';
 import { v2, offeredV2, leavingV2 } from '../lib/private-v2.js';
-import { explorerHref } from '../lib/net.js';
+import { net, explorerHref } from '../lib/net.js';
 import { group, short, avatarStyle, units } from '../lib/format.js';
 import { wallet, wallets, hasWallet, addOrSwitch, walletError, rpcCall } from '../lib/wallet.js';
 import { connectAndGo, leave, safeNext } from '../lib/appgate.js';
 import { startTour, tourSeen, markSeen } from '../lib/tour.js';
+import { CODE } from '../lib/code-links.js';
 import TEAM from '../lib/team.json';
 
 const route = useRoute();
 const router = useRouter();
 
 const APPS = [
-  { key: 'trade', to: '/trade', title: 'Trade', text: 'A live chart and the latest trades' },
-  { key: 'swap', to: '/swap', title: 'Swap', text: 'Any token for any other, by the best route' },
-  { key: 'liquidity', to: '/liquidity', title: 'Liquidity', text: 'Earn the fee on every swap of a pool' },
-  { key: 'market', to: '/market', title: 'Market', text: 'NFTs, kept by the seller until sold' },
+  { key: 'trade', to: '/trade', title: 'Trade', text: 'Live chart and latest trades' },
+  { key: 'swap', to: '/swap', title: 'Swap', text: 'Any token for any other' },
   { key: 'bridge', to: '/bridge', title: 'Bridge', text: isTestnet() ? 'Between Sepolia and this testnet' : 'Base, Ethereum, Solana, TRON and more' },
+  { key: 'liquidity', to: '/liquidity', title: 'Liquidity', text: 'A share of the fee of every swap' },
+  { key: 'market', to: '/market', title: 'NFT market', text: 'Kept by the seller until sold' },
   { key: 'earn', to: '/earn', title: 'Stake & earn', text: 'Rewards counted every second' },
   { key: 'mining', to: '/mining', title: 'Mining', text: 'In the browser, on any device' },
-  { key: 'multisig', to: '/multisig', title: 'Multisig', text: 'Safe wallets: several owners approve before coins move.' },
-  { key: 'multisend', to: '/multisend', title: 'Multi-Send', text: 'Pay many addresses at once, from a list or a CSV file.' },
   { key: 'staking', to: '/staking', title: 'Validator staking', text: 'Bond OYS and run a validator' },
+  { key: 'multisig', to: '/multisig', title: 'Multisig', text: 'Several owners approve each payment' },
+  { key: 'multisend', to: '/multisend', title: 'Multi-Send', text: 'Pay a whole list at once' },
 ];
-const pick = (...keys) => keys.map((k) => APPS.find((a) => a.key === k));
-const GROUPS = [
-  { title: 'Exchange', apps: pick('trade', 'swap', 'liquidity', 'market', 'bridge') },
-  { title: 'Earn', note: 'Rates are targets, not promises', apps: pick('earn', 'mining', 'staking') },
-];
-const TOOL_APPS = pick('multisig', 'multisend');
-const toolCols = computed(() => ((TOOL_APPS.length + moreTools.value.length) % 4 ? 3 : 4));
+const app = (key) => ({ ...APPS.find((a) => a.key === key), hook: `app-${key}`, knot: key });
 const KINDS = [
   { key: 'token', title: 'Token', text: 'Fixed or capped supply', std: 'ERC-20' },
   { key: 'meme', title: 'Meme coin', text: 'Huge supply, no owner', std: 'ERC-20' },
   { key: 'nft', title: 'NFT collection', text: 'Pictures on chain or in an IPFS folder', std: 'ERC-721' },
-  { key: 'lock', title: 'Token lock', text: 'Release on a date, or gradually after a cliff', std: 'Vesting' },
+  { key: 'lock', title: 'Token lock', text: 'Release on a date, or step by step', std: 'Vesting' },
 ];
+// the two columns of lists; both hold the same number of rows, so the page ends in one line
+const columns = computed(() => {
+  const tool = (key) => ({ ...moreTools.value.find((x) => x.key === key), hook: `tool-${key}`, knot: key });
+  const tools = moreTools.value.filter((x) => x.key !== 'private-pool').map((x) => tool(x.key));
+  return [
+    [
+      { key: 'exchange', title: 'Exchange', rows: [...['trade', 'swap', 'bridge', 'liquidity', 'market'].map(app), ...(isTestnet() ? [tool('private-pool')] : [])] },
+      { key: 'create', title: 'Create without code', more: { to: '/create', hook: 'studio-open', text: 'Open Studio' }, rows: KINDS.map((k) => ({ ...k, to: `/create#${k.key}`, hook: `studio-${k.key}`, knot: k.key, side: { s: k.std } })) },
+    ],
+    [
+      { key: 'earn', title: 'Earn', note: 'Targets, not promises', rows: ['earn', 'mining', 'staking'].map(app) },
+      { key: 'wallet', title: 'Wallet tools', rows: [app('multisig'), app('multisend'), ...tools] },
+    ],
+  ];
+});
+// what stands at the right of a row: the figure and what it means, or when a planned app starts
+function side(r) {
+  if (r.side) return r.side;
+  if (!r.hook.startsWith('app-') || ['multisig', 'multisend'].includes(r.key)) return null;
+  const f = facts.value[r.key], st = status.value[r.key];
+  return st.tone === 'ok' ? { b: f.big, s: f.unit || f.line[0] || st.text } : { b: [f.big, f.unit].filter(Boolean).join(' '), s: st.text, soon: st.tone === 'soon' };
+}
 const studio = ref(null);
 const made = computed(() => (studio.value && studio.value.recent ? studio.value.recent.slice(0, 6) : []));
 const madeKind = { token: 'Token', nft: 'NFT collection', vesting: 'Token lock' };
-const compiler = computed(() => (studio.value && studio.value.compiler ? String(studio.value.compiler).replace(/^v/, '').split('+')[0] : ''));
 const hasTeam = (TEAM.members || []).length > 0;
 const offer = ref(false);
 function takeTour() {
@@ -60,23 +76,25 @@ function dismissOffer() {
   markSeen();
 }
 // The other tools moved from the explorer (verify, network status and governance stay there).
+const testnetPath = (net.list.find((n) => n.testnet) || {}).path || '';
 const moreTools = computed(() => [
   ...(isTestnet() ? [] : [
-    { key: 'portfolio', to: '/portfolio', title: 'Portfolio', text: 'What you hold on OysBio Chain and six other chains, valued in your currency.' },
+    { key: 'portfolio', to: '/portfolio', title: 'Portfolio', text: 'All you hold, on seven chains' },
   ]),
-  { key: 'revoke', to: '/revoke', title: 'Token approvals', text: 'See which contracts may spend your tokens, and revoke them.' },
-  { key: 'supply', to: '/supply', title: 'Supply & unlocks', text: 'Where the supply is today and when each allocation unlocks.' },
-  { key: 'create', to: '/create', title: 'Create', text: 'Tokens, meme coins, NFT collections and token locks, without code.' },
+  { key: 'revoke', to: '/revoke', title: 'Token approvals', text: 'Who may spend your tokens' },
+  { key: 'supply', to: '/supply', title: 'Supply & unlocks', text: 'Where the supply is and when it unlocks' },
   ...(isTestnet() ? [
-    { key: 'faucet', to: '/faucet', title: 'Testnet faucet', text: 'Free test coins to try the apps and to build.' },
-    v2.open ? { key: 'private', to: '/shielded', title: 'Private transfers', text: 'Pay from a private balance with a proof made on your device.' }
-      : { key: 'private', to: '/private', title: 'Send privately', text: 'To one wallet or many, without a transaction and without a gas fee. Testnet only.' },
-    { key: 'private-pool', to: '/private/pool', title: 'Private swap and bridge', text: 'Send, swap and bridge from a balance in the privacy pool. Testnet only.' },
-    { key: 'privacy', to: '/privacy', title: 'Privacy pool', text: 'Pool deposits in detail and reports for an auditor. Testnet only.' },
+    { key: 'faucet', to: '/faucet', title: 'Testnet faucet', text: 'Free test coins' },
+    v2.open ? { key: 'private', to: '/shielded', title: 'Private transfers', text: 'Paid with a proof made on your device' }
+      : { key: 'private', to: '/private', title: 'Send privately', text: 'Without a transaction and without a fee' },
+    { key: 'private-pool', to: '/private/pool', title: 'Private swap and bridge', text: 'From a balance in the privacy pool' },
+    { key: 'privacy', to: '/privacy', title: 'Privacy pool', text: 'Deposits, and reports for an auditor' },
   ] : offeredV2.value ? [
-    { key: 'private', to: '/shielded', title: 'Private transfers', text: 'An optional trial: pay from a private balance with a proof made on your device.' },
+    { key: 'private', to: '/shielded', title: 'Private transfers', text: 'An optional trial, with limits' },
   ] : leavingV2.value ? [
-    { key: 'private', to: '/shielded', title: 'Private transfers: withdraw', text: 'The trial is over. Take your private balance back to the chain.' },
+    { key: 'private', to: '/shielded', title: 'Private transfers', text: 'The trial is over: withdraw here' },
+  ] : testnetPath ? [
+    { key: 'faucet', href: testnetPath + '/faucet', title: 'Testnet faucet', text: 'Free test coins, to try every app first' },
   ] : []),
 ]);
 
@@ -147,16 +165,16 @@ const facts = computed(() => {
   const tvl = sw ? sw.pairs.reduce((n, p) => n + (p.liquidityUsd || 0), 0) : 0;
   const usd = (v) => (v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(1)}K` : v.toFixed(0));
   return {
-    trade: sw && sw.oysUsd ? { big: `${sw.oysUsd.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${symOf(stableSym)}`, unit: `per ${S.value}`, line: [`${sw.pairs.length} markets`] } : { big: '', unit: '', line: sw ? [sw.pairs.length ? `${sw.pairs.length} markets` : 'no pool yet'] : [] },
-    swap: { big: '0.30%', unit: 'pool fee', line: ['up to 3 pools per route'] },
-    liquidity: sw && !sw.pairs.length ? { big: `${sw.lpFeeBps / 100}%`, unit: 'of each swap to the pool', line: ['no pool yet'] } : sw ? { big: isTestnet() ? `${usd(tvl)} tUSD` : `$${usd(tvl)}`, unit: 'in the pools', line: [`${sw.pairs.length} pools`] } : { big: '', unit: '', line: [] },
-    market: mk && !mk.listings.length ? { big: `${mk.feeBps / 100}%`, unit: 'market fee', line: ['nothing for sale yet'] } : mk ? { big: String(mk.listings.length), unit: 'NFTs for sale', line: [`${mk.feeBps / 100}% market fee`, `royalty up to ${mk.maxRoyaltyBps / 100}%`] } : { big: '', unit: '', line: [] },
+    trade: sw && sw.oysUsd ? { big: `${sw.oysUsd.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${symOf(stableSym)}`, unit: `for 1 ${S.value}`, line: [] } : { big: '', unit: '', line: sw ? [sw.pairs.length ? `${sw.pairs.length} markets` : 'No pool yet'] : [] },
+    swap: { big: '0.30%', unit: 'pool fee', line: [] },
+    liquidity: sw && !sw.pairs.length ? { big: `${sw.lpFeeBps / 100}%`, unit: 'of each swap', line: [] } : sw ? { big: isTestnet() ? `${usd(tvl)} tUSD` : `$${usd(tvl)}`, unit: 'in the pools', line: [`${sw.pairs.length} pools`] } : { big: '', unit: '', line: [] },
+    market: mk && !mk.listings.length ? { big: `${mk.feeBps / 100}%`, unit: 'market fee', line: [] } : mk ? { big: String(mk.listings.length), unit: 'NFTs for sale', line: [`${mk.feeBps / 100}% market fee`, `royalty up to ${mk.maxRoyaltyBps / 100}%`] } : { big: '', unit: '', line: [] },
     bridge: info.value.bridge && info.value.bridge.enabled
-      ? { big: info.value.bridge.routes[0].remoteSymbol, unit: `from ${info.value.bridge.remote.name}`, line: ['test funds only'] }
-      : { big: '', unit: '', line: info.value.xchain && info.value.xchain.enabled ? ['not into OysBio Chain yet'] : [] },
+      ? { big: '', unit: 'Test funds only', line: [] }
+      : { big: '', unit: '', line: info.value.xchain && info.value.xchain.enabled ? ['Between other chains'] : [] },
     earn: earnPlanned.value ? { big: '7%', unit: 'a year', line: ['one rate for everybody'] } : { big: span(plans.value.map((p) => p.aprBps)), unit: 'a year', line: plans.value.length > 1 ? [`${plans.value.length} plans, ${shortTerm(plans.value[0].lockDays).toLowerCase()} to ${shortTerm(plans.value[plans.value.length - 1].lockDays)}`] : [] },
     mining: m
-      ? { big: `${group(Number(m.freeDailyCap))} ${S.value}`, unit: 'a day free, per address', line: [`${m.baseReward} ${S.value} a solution`] }
+      ? { big: `${group(Number(m.freeDailyCap))} ${S.value}`, unit: isTestnet() ? 'a day, free' : 'a day', line: [`${m.baseReward} ${S.value} a solution`] }
       : { big: '', unit: '', line: [] },
     multisig: { big: '', unit: '', line: ['Safe 1.4.1', 'owners and threshold you choose'] },
     multisend: { big: '', unit: '', line: [`${S.value} or any token`, 'a list or a CSV file'] },
@@ -238,18 +256,11 @@ function connectCta() {
   focusPanel();
 }
 async function openApp(a) {
+  if (a.href) return window.location.assign(a.href);
   if (acct.value) return router.push(a.to);
   await router.replace({ query: { ...route.query, next: a.to } });
   connectCta();
 }
-
-// The ledger field behind the desk (lib/field3d.js), as on the explorer's home page; a ring of light per block.
-const fieldEl = ref(null);
-const fieldOn = ref(false);
-let field = null;
-const offBlock = onBlock((b) => {
-  if (field) field.pulse(Math.min(1, 0.55 + (b.txs ? b.txs.length : 0) * 0.15));
-});
 
 watch(acct, () => {
   loadBalance();
@@ -271,192 +282,98 @@ onMounted(async () => {
   if (!tourSeen()) setTimeout(() => (offer.value = !tourSeen()), 1800);
   loadBalance();
   checkChain();
-  try {
-    const { createField } = await import('../lib/field3d.js');
-    if (fieldEl.value) field = createField(fieldEl.value, { variant: 'forest', origin: [0, -10], look: { fog: '#041a18', base: '#082d29', top: '#17594f', fogDensity: 0.02 } });
-    if (field) setTimeout(() => { fieldOn.value = true; }, 400);
-  } catch (e) {
-    console.warn('3D background unavailable:', e);
-  }
-});
-onBeforeUnmount(() => {
-  offBlock();
-  if (field) field.dispose();
-  field = null;
 });
 </script>
 
 <template>
   <div class="ah" :class="{ in: !!acct }">
-    <section class="hx">
-      <div ref="fieldEl" class="hx-field" :class="{ on: fieldOn }" aria-hidden="true"></div>
-      <div class="wrap hx-lead" data-tour="hero">
-        <p class="n-chip ah-kick" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Test coins, no value' : 'Mainnet' }}<em v-if="store.stats">Chain ID {{ store.stats.network.chainId }}</em></p>
-        <h1>Trade, swap and create <em>from your own wallet.</em></h1>
-        <p class="hx-intro">You hold the keys and sign every action. The rates, limits and dates on this page are read from the contracts; planned ones are marked.</p>
-      </div>
+    <section class="wrap ah-top" data-tour="hero">
+      <h1>{{ isTestnet() ? 'OysBio Testnet App' : 'OysBio App' }}</h1>
+      <p class="ah-kick" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet, coins without value' : 'Mainnet' }}<template v-if="store.stats">, chain ID {{ store.stats.network.chainId }}</template></p>
+    </section>
 
-      <div class="wrap desk ah-desk">
-        <div class="ah-main">
-          <!-- The front door: the one light object of the page is the thing people come here to do. -->
-          <aside ref="panelEl" class="iv ah-door" :class="{ on: !!acct }" data-test="gate" data-tour="gate" aria-live="polite">
-            <template v-if="!acct">
-              <h2>{{ nextApp ? `Connect to open ${nextApp.title}` : 'Connect a wallet' }}</h2>
-              <p class="ah-lead">The apps open with your wallet. Connecting shares your address with this page. It signs nothing and costs no fee.</p>
-              <div v-if="wallets.length" class="ah-wl">
-                <button v-for="(w, i) in wallets" :key="w.uuid" type="button" class="ah-w" :class="{ first: i === 0 }" :disabled="busy" data-test="wallet-option" @click="doConnect(w.uuid)">
-                  <img v-if="w.icon" :src="w.icon" alt="" width="34" height="34" /><span v-else class="ah-w-ico"><Icon name="wallet" /></span>
-                  <span class="ah-w-t"><b>{{ w.name }}</b><small>{{ busy ? 'Check your wallet…' : w.rdns === 'bio.oys.wallet' ? 'Recommended' : 'Detected in this browser' }}</small></span>
-                  <Icon name="arrowRight" />
-                </button>
-              </div>
-              <button v-else-if="hasWallet()" type="button" class="btn primary ah-big" :disabled="busy" data-test="connect" @click="doConnect()">{{ busy ? 'Check your wallet…' : 'Connect wallet' }}</button>
-              <div v-else class="ah-none" data-test="no-wallet">
-                <b>No browser wallet found</b>
-                <span>Install a wallet such as MetaMask, then reload this page. On a phone, open app.oys.bio in your wallet app's browser.</span>
-              </div>
-              <p v-if="msg" class="ah-msg" data-test="gate-msg">{{ msg }}</p>
-              <button type="button" class="ah-tl" @click="addNet">Add {{ chainName() }} to your wallet</button>
-            </template>
-            <template v-else>
-              <div class="ah-me">
-                <span class="ah-av" :style="avatarStyle(acct)" aria-hidden="true"></span>
-                <span class="ah-me-t"><small>Connected</small><b data-test="gate-account">{{ short(acct, 6, 4) }}</b></span>
-                <button type="button" class="ah-copy" title="Copy address" aria-label="Copy address" @click="copy(acct)"><Icon name="copy" /></button>
-              </div>
-              <p class="ah-bal"><small>Balance</small><b>{{ balanceText }}<em>{{ S }}</em></b></p>
-              <dl class="ah-kv">
-                <div>
-                  <dt>Network</dt>
-                  <dd v-if="chainOk === false"><button type="button" class="ah-tl warn" @click="switchNet">Switch to {{ chainName() }}</button></dd>
-                  <dd v-else>{{ chainName() }}</dd>
-                </div>
-                <div><dt>Latest block</dt><dd class="num">{{ store.liveBlock != null ? group(store.liveBlock) : '…' }}</dd></div>
-              </dl>
-              <div class="ah-do">
-                <RouterLink v-if="isTestnet()" class="btn primary ah-big" to="/faucet" data-test="quick-faucet">Get test coins</RouterLink>
-                <RouterLink v-else class="btn primary ah-big" to="/portfolio" data-test="quick-portfolio">Open Portfolio</RouterLink>
-                <RouterLink class="btn ah-big" to="/create" data-test="quick-create">Create a token</RouterLink>
-              </div>
-              <p class="ah-links">
-                <a class="ah-tl" :href="explorerHref(`/address/${acct}`)">View on the explorer</a>
-                <button type="button" class="ah-tl" data-test="disconnect" @click="doLeave">Disconnect</button>
-              </p>
-            </template>
-
-            <PenLine v-if="!acct" />
-            <!-- How signing works, next to the button that starts it. -->
-            <dl class="ah-how">
-              <div><dt>Connect</dt><dd>Your wallet shares its address. No signature, no fee.</dd></div>
-              <div><dt>Review</dt><dd>The app shows the amount, the contract and the network fee.</dd></div>
-              <div><dt>Sign</dt><dd>Your wallet asks you. The transaction is on the explorer within seconds.</dd></div>
-            </dl>
-          </aside>
-
-          <!-- The apps, each with its figures as the chain reports them. -->
-          <div id="apps" class="ah-apps" data-tour="apps">
-            <section v-for="(g, n) in GROUPS" :key="g.title" class="card" :class="{ test: isTestnet() }" :aria-label="g.title">
-              <div class="card-h"><h2>{{ g.title }}</h2><span v-if="n === 0" class="on-air"><i />{{ store.liveBlock != null ? `Block ${group(store.liveBlock)}` : 'Reading the chain' }}</span><span v-else class="tag-r">{{ g.note }}</span></div>
-              <button v-for="a in g.apps" :key="a.key" type="button" class="ah-row" :data-test="`app-${a.key}`"
-                :aria-label="`${a.title}. ${status[a.key].text}. ${acct ? 'Open' : 'Connect a wallet to open'}.`" @click="openApp(a)">
-                <span class="r-main"><b>{{ a.title }}</b><span>{{ a.text }}</span></span>
-                <span class="r-fig">
-                  <span v-if="facts[a.key].big" class="r-big"><b>{{ facts[a.key].big }}</b><small>{{ facts[a.key].unit }}</small></span>
-                  <span v-if="facts[a.key].line.length" class="r-line"><span v-for="(x, i) in facts[a.key].line" :key="i">{{ x }}</span></span>
-                </span>
-                <small class="ah-st" :class="status[a.key].tone" data-test="status">{{ status[a.key].text }}</small>
+    <!-- The front door: the one light object of the page is the thing people come here to do. -->
+    <section class="wrap">
+      <div ref="panelEl" class="iv ah-door" :class="{ on: !!acct }" data-test="gate" data-tour="gate" aria-live="polite">
+        <template v-if="!acct">
+          <div class="ah-say">
+            <h2>{{ nextApp ? `Connect to open ${nextApp.title}` : 'Connect a wallet' }}</h2>
+            <p>The apps open with your wallet. Connecting shares your address with this page. It signs nothing and costs no fee.</p>
+            <button type="button" class="ah-tl" @click="addNet">Add {{ chainName() }} to your wallet</button>
+          </div>
+          <div class="ah-pick">
+            <div v-if="wallets.length" class="ah-wl" :class="{ odd: wallets.length % 2 }">
+              <button v-for="(w, i) in wallets" :key="w.uuid" type="button" class="ah-w" :class="{ first: i === 0 }" :disabled="busy" data-test="wallet-option" @click="doConnect(w.uuid)">
+                <img v-if="w.icon" :src="w.icon" alt="" width="34" height="34" /><span v-else class="ah-w-ico"><Icon name="wallet" /></span>
+                <span class="ah-w-t"><b>{{ w.name }}</b><small>{{ busy ? 'Check your wallet…' : w.rdns === 'bio.oys.wallet' ? 'Recommended' : 'Detected in this browser' }}</small></span>
                 <Icon name="arrowRight" />
               </button>
-            </section>
+            </div>
+            <button v-else-if="hasWallet()" type="button" class="btn primary ah-big" :disabled="busy" data-test="connect" @click="doConnect()">{{ busy ? 'Check your wallet…' : 'Connect wallet' }}</button>
+            <div v-else class="ah-none" data-test="no-wallet">
+              <b>No wallet in this browser</b>
+              <span>Add one, then reload this page. On a phone, open app.oys.bio in the browser of your wallet app.</span>
+              <p><a href="https://chromewebstore.google.com/detail/oysbio-wallet/ehlhmoebnkcbjifpooeaalihnacjoodc" target="_blank" rel="noopener">OysBio Wallet</a><a href="https://metamask.io/download" target="_blank" rel="noopener">MetaMask</a></p>
+            </div>
+            <p v-if="msg" class="ah-msg" data-test="gate-msg">{{ msg }}</p>
           </div>
-        </div>
+        </template>
+        <template v-else>
+          <div class="ah-me">
+            <span class="ah-av" :style="avatarStyle(acct)" aria-hidden="true"></span>
+            <div>
+              <p class="ah-bal">{{ balanceText }} <em>{{ S }}</em></p>
+              <p class="ah-id"><button type="button" class="mono" title="Copy address" data-test="gate-account" @click="copy(acct)">{{ short(acct, 6, 4) }}<Icon name="copy" /></button>
+                <button v-if="chainOk === false" type="button" class="ah-tl warn" @click="switchNet">Switch to {{ chainName() }}</button>
+                <a v-else class="ah-tl" :href="explorerHref(`/address/${acct}`)">View on the explorer</a>
+                <button type="button" class="ah-tl" data-test="disconnect" @click="doLeave">Disconnect</button></p>
+            </div>
+          </div>
+          <div class="ah-do">
+            <RouterLink v-if="isTestnet()" class="btn primary ah-big" to="/faucet" data-test="quick-faucet">Get test coins</RouterLink>
+            <RouterLink v-else class="btn primary ah-big" to="/portfolio" data-test="quick-portfolio">Open Portfolio</RouterLink>
+            <RouterLink class="btn ah-big" to="/create" data-test="quick-create">Create a token</RouterLink>
+          </div>
+        </template>
+      </div>
+    </section>
 
-        <!-- Wallet tools: the two apps that move coins for a group, then everything that came over from the explorer. -->
-        <section class="card" aria-label="Wallet tools">
-          <div class="card-h"><h2>Wallet tools</h2><span class="tag-r">{{ acct ? 'Open with your wallet' : 'Connect to open' }}</span></div>
-          <div class="ah-tools" :style="{ '--n': toolCols }">
-            <button v-for="a in TOOL_APPS" :key="a.key" type="button" :data-test="`app-${a.key}`" :aria-label="`${a.title}. ${status[a.key].text}. ${acct ? 'Open' : 'Connect a wallet to open'}.`" @click="openApp(a)">
-              <b>{{ a.title }}</b><span>{{ a.text }}</span><small class="ah-st" :class="status[a.key].tone" data-test="status">{{ status[a.key].text }}</small>
-            </button>
-            <button v-for="t in moreTools" :key="t.key" type="button" :data-test="`tool-${t.key}`" :aria-label="`${t.title}. ${acct ? 'Open' : 'Connect a wallet to open'}.`" @click="openApp(t)">
-              <b>{{ t.title }}</b><span>{{ t.text }}</span>
-            </button>
-          </div>
+    <!-- Every app, in lists of one shape. -->
+    <section id="apps" class="wrap ah-cols" data-tour="apps">
+      <div v-for="(col, c) in columns" :key="c">
+        <section v-for="g in col" :key="g.key" class="ah-box" :aria-label="g.title" :data-tour="g.key === 'create' ? 'studio' : undefined">
+          <header><h2>{{ g.title }}</h2><button v-if="g.more" type="button" class="ah-tl" :data-test="g.more.hook" @click="openApp(g.more)">{{ g.more.text }}</button><span v-else-if="g.note">{{ g.note }}</span></header>
+          <button v-for="r in g.rows" :key="r.hook" type="button" class="ah-row" :data-test="r.hook" :aria-label="`${r.title}. ${r.text}.${acct ? '' : ' Connect a wallet to open.'}`" @click="openApp(r)">
+            <Knot :name="r.knot" />
+            <span class="r-t"><b>{{ r.title }}</b><small>{{ r.text }}</small></span>
+            <span v-if="side(r)" class="r-s" :class="{ soon: side(r).soon }"><b v-if="side(r).b">{{ side(r).b }}</b><small data-test="status">{{ side(r).s }}</small></span>
+          </button>
         </section>
       </div>
     </section>
 
-    <!-- OysBio Studio: the templates and what people made with them. -->
-    <section id="studio" class="wrap n-sec" data-tour="studio">
-      <div class="ah-sh">
-        <div class="n-sec-h"><p>OysBio Studio</p><h2>Make your own token <em>or NFT collection.</em></h2></div>
-        <div class="ah-sh-r">
-          <p>No code. Pick a template, fill in a short form and confirm in your wallet. The contract is yours from the first block and its source is verified on the explorer within seconds.</p>
-          <div>
-            <button type="button" class="btn primary ah-big" data-test="studio-open" @click="openApp({ to: '/create' })">{{ acct ? 'Open Create' : 'Connect to create' }}</button>
-            <RouterLink class="btn ah-big" to="/docs/create">How it works</RouterLink>
-          </div>
-        </div>
-      </div>
-      <div class="n-sec-desk ah-studio" :class="{ one: !made.length }">
-        <section class="card">
-          <div class="card-h"><h2>Templates</h2><span class="tag-r">OpenZeppelin 5.4.0<template v-if="compiler"> · solc {{ compiler }}</template></span></div>
-          <div class="ah-kinds">
-            <button v-for="k in KINDS" :key="k.key" type="button" class="ah-kind" :data-test="`studio-${k.key}`" @click="openApp({ to: `/create#${k.key}` })">
-              <b>{{ k.title }}</b><span>{{ k.text }}</span><em>{{ k.std }}</em><Icon name="arrowRight" />
-            </button>
-          </div>
-        </section>
-        <section class="card ah-made">
-          <div class="card-h"><h2>Made with Studio</h2><span v-if="studio && studio.count != null" class="tag-r"><b data-test="studio-count">{{ group(studio.count) }}</b> on {{ chainName() }}</span></div>
-          <div v-if="made.length" class="ah-made-list">
-            <a v-for="m in made" :key="m.address" class="ah-made-row" :href="explorerHref(m.template === 'vesting' ? `/address/${m.address}` : `/token/${m.address}`)">
-              <span class="m-pic" :class="m.template" :style="m.image ? {} : avatarStyle(m.address)"><img v-if="m.image" :src="m.image" alt=""></span>
-              <span class="m-t"><b>{{ m.name || 'Token lock' }}</b><small>{{ madeKind[m.template] || '' }}<template v-if="m.symbol"> · {{ m.symbol }}</template></small></span>
-              <span class="mono">{{ short(m.address, 6, 4) }}</span>
-            </a>
-          </div>
-          <p v-else class="ah-made-empty">None yet. The first token or collection on {{ chainName() }} could be yours.</p>
-        </section>
-      </div>
-    </section>
-
-    <!-- Checkable facts (about the mainnet programs). -->
-    <section v-if="!isTestnet()" class="wrap n-sec">
-      <div class="n-sec-h"><p>Checkable</p><h2>Every claim here <em>can be checked.</em></h2></div>
-      <div class="n-sec-desk">
-        <div class="card ah-facts">
-          <a :href="explorerHref('/contracts')">
-            <b>Verified source</b>
-            <p>The Stake & earn, mining and validator staking contracts match their published source on the explorer.</p>
-            <span>See the contracts</span>
-          </a>
-          <a :href="explorerHref('/governance')">
-            <b>48-hour timelock</b>
-            <p>Program settings change only through a public timelock that waits 48 hours. Proposals come from Safes signed by 3 of 4 owners.</p>
-            <span>See governance</span>
-          </a>
-          <a href="https://oys.bio/security">
-            <b>Every finding on the record</b>
-            <p>The internal security review publishes each finding with its fix and its test.</p>
-            <span>Read the review</span>
+    <!-- What people made with Studio on this network. -->
+    <section v-if="made.length" class="wrap ah-last">
+      <div class="ah-box">
+        <header><h2>Made with Studio</h2><span><b data-test="studio-count">{{ group(studio.count) }}</b> on {{ chainName() }}</span></header>
+        <div class="ah-made">
+          <a v-for="m in made" :key="m.address" :href="explorerHref(m.template === 'vesting' ? `/address/${m.address}` : `/token/${m.address}`)">
+            <span class="m-pic" :class="m.template" :style="m.image ? {} : avatarStyle(m.address)"><img v-if="m.image" :src="m.image" alt=""></span>
+            <span><b>{{ m.name || 'Token lock' }}</b><small>{{ madeKind[m.template] || '' }}<template v-if="m.symbol"> · {{ m.symbol }}</template></small></span>
           </a>
         </div>
       </div>
     </section>
 
     <!-- Where to learn. -->
-    <section class="wrap n-sec n-split ah-learn" data-tour="learn">
-      <div class="n-sec-h">
-        <p>Start here</p>
-        <h2>New here? <em>Look around first.</em></h2>
-        <div class="n-sec-i"><p>The tour and the docs open without a wallet. On the testnet you can try every app with free test coins before you sign anything real.</p></div>
-      </div>
-      <div class="card ah-ways">
-        <button type="button" data-test="learn-tour" @click="takeTour"><b>Take the tour</b><span>One minute through this page: networks, connecting, the apps and Create.</span><Icon name="arrowRight" /></button>
-        <RouterLink to="/docs" data-test="learn-docs"><b>Read the docs</b><span>Every feature step by step, from adding the network to minting 115 NFTs from a folder.</span><Icon name="arrowRight" /></RouterLink>
-        <RouterLink v-if="hasTeam" to="/team"><b>Meet the team</b><span>The people who build and run OysBio Chain and its apps.</span><Icon name="arrowRight" /></RouterLink>
-        <RouterLink v-else to="/docs/safety"><b>Stay safe</b><span>What you sign, why nobody from OysBio will ever ask for your recovery phrase, and how to spot fake tokens.</span><Icon name="arrowRight" /></RouterLink>
+    <section class="wrap ah-last" data-tour="learn">
+      <div class="ah-box ah-ways">
+        <button type="button" data-test="learn-tour" @click="takeTour"><b>Take the tour</b><span>One minute through this page.</span></button>
+        <RouterLink to="/docs" data-test="learn-docs"><b>Read the guide</b><span>Every app, step by step.</span></RouterLink>
+        <RouterLink v-if="hasTeam" to="/team"><b>Meet the team</b><span>The people who build and run OysBio Chain and its apps.</span></RouterLink>
+        <RouterLink v-else to="/docs/safety"><b>Stay safe</b><span>What you sign, and how to spot a fake token.</span></RouterLink>
+        <a v-if="!isTestnet()" href="https://oys.bio/security" data-test="learn-review"><b>Check the contracts</b><span>Published source, a 48-hour timelock, every finding.</span></a>
+        <a v-else :href="CODE.docs"><b>Build something</b><span>The developer documentation.</span></a>
       </div>
     </section>
 
@@ -470,17 +387,23 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-/* The shared pieces (desk, windows, ivory panel, section heads) come from styles/night.css; this is what only this page has. */
-.ah-desk { margin-top: 44px; }
-.ah-main { display: grid; grid-template-columns: 396px minmax(0, 1fr); gap: 9px; }
-.ah-big { justify-content: center; height: 54px; padding: 0 26px; font-size: 15px; }
+/* In the shape of the explorer's home page (Home.vue): one name, one ivory panel, boxes with a hairline. */
+.ah { --line: rgba(232, 246, 236, .08); padding-bottom: 10px; }
+.ah-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; padding-top: 62px; padding-bottom: 24px; }
+.ah-top h1 { margin: 0; font: 500 clamp(28px, 2.7vw, 38px)/1.1 var(--display); letter-spacing: -.042em; color: var(--t1); }
+.ah-kick { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 14.5px; color: var(--t2); }
+.ah-kick i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
+.ah-kick.test i { background: #f0d9a3; }
+.ah-big { justify-content: center; height: 54px; padding: 0 28px; font-size: 15px; }
 
 /* the front door */
-.ah-door { display: flex; flex-direction: column; padding: 30px 30px 26px; border-radius: 29px; }
-.ah-door h2 { margin: 0; font: 500 32px/1.08 var(--display); letter-spacing: -.045em; text-wrap: balance; }
-.ah-lead { margin: 14px 0 24px; font-size: 15px; line-height: 1.6; color: var(--t2); }
-.ah-wl { display: grid; gap: 8px; }
-.ah-w { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 66px; padding: 12px 18px 12px 16px; border: 1px solid var(--border-strong); border-radius: 20px; background: #fff; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s, border-color .2s; }
+.ah-door { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); align-items: center; gap: 28px 56px; padding: 32px; border-radius: 24px; }
+.ah-say h2 { margin: 0; font: 500 32px/1.08 var(--display); letter-spacing: -.045em; text-wrap: balance; }
+.ah-say p { margin: 12px 0 16px; max-width: 30em; font-size: 15px; line-height: 1.6; color: var(--t2); text-wrap: pretty; }
+.ah-pick { min-width: 0; }
+.ah-wl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.ah-wl.odd > :first-child { grid-column: 1 / -1; }
+.ah-w { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 14px; width: 100%; min-height: 70px; padding: 12px 18px 12px 16px; border: 1px solid var(--border-strong); border-radius: 18px; background: #fff; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s, border-color .2s; }
 .ah-w:hover:not(:disabled) { border-color: var(--t1); }
 .ah-w.first { border-color: transparent; background: #072e2b; color: #f3f7ee; }
 .ah-w.first:hover:not(:disabled) { background: #0c5f5a; }
@@ -490,113 +413,71 @@ onBeforeUnmount(() => {
 .ah-w.first .ah-w-ico { background: rgba(232, 246, 236, .12); }
 .ah-w-ico :deep(.icon) { width: 17px; height: 17px; }
 .ah-w-t { display: grid; gap: 2px; min-width: 0; line-height: 1.25; }
-.ah-w-t b { font: 600 15.5px var(--font); letter-spacing: -.012em; }
+.ah-w-t b { overflow: hidden; font: 600 15.5px/1.25 var(--font); letter-spacing: -.012em; text-overflow: ellipsis; white-space: nowrap; }
 .ah-w-t small { font-size: 12.5px; color: var(--t3); }
 .ah-w.first .ah-w-t small { color: rgba(232, 246, 236, .66); }
 .ah-w > :deep(.icon) { width: 17px; height: 17px; transition: transform .2s; }
 .ah-w:hover > :deep(.icon) { transform: translateX(3px); }
-.ah-none { display: grid; gap: 5px; padding: 18px 20px; border-radius: 20px; background: #f1f5eb; font-size: 14px; line-height: 1.55; color: var(--t2); }
-.ah-none b { font-size: 15px; color: var(--t1); }
+.ah-none { display: grid; gap: 5px; font-size: 14.5px; line-height: 1.6; color: var(--t2); }
+.ah-none b { font-size: 16px; color: var(--t1); }
+.ah-none p { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.ah-none a { display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border: 1px solid var(--border-strong); border-radius: 999px; background: #fff; color: var(--t1); font: 500 14.5px var(--font); transition: border-color .2s; }
+.ah-none a:hover { border-color: var(--t1); }
+.ah-none a:first-child { border-color: transparent; background: #072e2b; color: #f3f7ee; }
+.ah-none a:first-child:hover { background: #0c5f5a; }
 .ah-msg { margin: 14px 0 0; font-size: 14px; line-height: 1.5; color: var(--bad); }
-.ah-tl { align-self: flex-start; padding: 0 0 2px; border: 0; border-bottom: 1px solid var(--link); background: none; color: var(--t1); font: 500 13.5px var(--font); cursor: pointer; transition: border-color .2s; }
+.ah-tl { padding: 0 0 2px; border: 0; border-bottom: 1px solid var(--link); background: none; color: var(--t1); font: 500 13.5px/1.4 var(--font); cursor: pointer; transition: border-color .2s; }
 .ah-tl:hover { border-bottom-color: var(--t1); }
 .ah-tl.warn { color: var(--warn); }
-.ah-door > .ah-tl { margin-top: 18px; }
-.ah-door .ah-big { width: 100%; }
-.ah-me { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; }
-.ah-av { width: 46px; height: 46px; border-radius: 50%; }
-.ah-me-t { display: grid; gap: 3px; }
-.ah-me-t small, .ah-bal small { font: 500 10.5px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.ah-me-t b { font: 500 16px/1.2 var(--mono); letter-spacing: -.02em; }
-.ah-copy { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border-strong); border-radius: 50%; background: #fff; color: var(--t1); cursor: pointer; transition: border-color .2s; }
-.ah-copy:hover { border-color: var(--t1); }
-.ah-copy :deep(.icon) { width: 15px; height: 15px; }
-.ah-bal { display: grid; gap: 6px; margin: 26px 0 20px; }
-.ah-bal b { font: 500 46px/1 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ah-bal em { margin-left: 10px; font: 500 14px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.ah-kv { margin: 0 0 22px; border-bottom: 1px solid var(--hair); }
-.ah-kv > div { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--hair); font-size: 14.5px; }
-.ah-kv dt { color: var(--t3); }
-.ah-kv dd { margin: 0; font-weight: 500; }
-.ah-do { display: grid; gap: 8px; }
-.ah-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 20px; margin: 18px 0 0; }
-.ah-how { margin: auto 0 0; padding-top: 30px; }
-.ah-how > div { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 12px; padding: 13px 0; border-top: 1px solid var(--hair); }
-.ah-how > div:last-child { padding-bottom: 0; }
-.ah-how dt { font: 500 10.5px/1.95 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.ah-how dd { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--t2); }
+.ah-door.on { grid-template-columns: minmax(0, 1fr) auto; }
+.ah-me { display: flex; align-items: center; gap: 20px; min-width: 0; }
+.ah-me > div { min-width: 0; }
+.ah-av { flex: none; width: 60px; height: 60px; border-radius: 50%; }
+.ah-me p { margin: 0; }
+.ah-bal { font: 500 36px/1.05 var(--display); letter-spacing: -.05em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ah-bal em { margin-left: 4px; font: 500 14px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.ah-me .ah-id { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 9px; }
+.ah-id .mono { display: inline-flex; align-items: center; gap: 7px; padding: 0; border: 0; background: none; color: var(--t2); font: 500 13.5px var(--mono); cursor: pointer; }
+.ah-id .mono:hover { color: var(--t1); }
+.ah-id .mono :deep(.icon) { width: 13px; height: 13px; }
+.ah-do { display: flex; flex-wrap: wrap; gap: 8px; }
 .ah-door.ping { animation: ah-ping 1.5s ease-out; }
-@keyframes ah-ping { 0% { box-shadow: 0 0 0 0 rgba(211, 245, 227, .8), 0 40px 80px -36px rgba(0, 0, 0, .75); } 100% { box-shadow: 0 0 0 20px rgba(211, 245, 227, 0), 0 40px 80px -36px rgba(0, 0, 0, .75); } }
+@keyframes ah-ping { 0% { box-shadow: 0 0 0 0 rgba(211, 245, 227, .8); } 100% { box-shadow: 0 0 0 20px rgba(211, 245, 227, 0); } }
 
-/* the apps */
-.ah-apps { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
-.ah-apps > .card { display: flex; flex-direction: column; overflow: hidden; }
-.ah-apps > .card:first-child { flex: 5 1 auto; }
-.ah-apps > .card:last-child { flex: 3 1 auto; }
-.ah-row { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 224px) 158px 16px; align-items: center; gap: 20px; width: 100%; min-height: 72px; padding: 14px 24px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s; }
-.card-h + .ah-row { border-top: 0; }
-.ah-row:hover, .ah-tools button:hover, .ah-kind:hover, .ah-made-row:hover, .ah-ways > *:hover, .ah-facts > a:hover { background: rgba(232, 246, 236, .035); }
-.r-main { display: grid; gap: 4px; min-width: 0; }
-.r-main b { font: 500 18.5px/1.2 var(--display); letter-spacing: -.028em; }
-.r-main > span { font-size: 13.5px; line-height: 1.45; color: var(--t3); text-wrap: pretty; }
-.r-fig { display: grid; gap: 4px; min-width: 0; }
-.r-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
-.r-big b { font: 500 21px/1.15 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-.r-big small { font-size: 12.5px; color: var(--t3); }
-.r-line { display: flex; flex-wrap: wrap; gap: 0 12px; font: 500 11.5px/1.6 var(--mono); letter-spacing: -.02em; color: var(--t3); }
-.r-line > span { white-space: nowrap; }
-.ah-st { display: inline-flex; align-items: center; gap: 9px; font: 500 13px/1.3 var(--font); color: var(--t2); }
-.ah-st::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: rgba(232, 246, 236, .3); }
-.ah-st.ok::before { background: #a9e9c9; }
-.ah-st.soon::before { background: #f0d9a3; }
-:is(.ah-row, .ah-kind, .ah-ways > *) > :deep(.icon) { width: 16px; height: 16px; color: var(--t3); transition: transform .2s, color .2s; }
-:is(.ah-row, .ah-kind, .ah-ways > *):hover > :deep(.icon) { color: var(--t1); transform: translateX(3px); }
+/* the lists */
+.ah-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; padding-top: 22px; }
+.ah-cols > div { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.ah-box { min-width: 0; overflow: hidden; border: 1px solid var(--hair-2); border-radius: 18px; background: rgba(232, 246, 236, .022); }
+.ah-box > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 0 24px; border-bottom: 1px solid var(--hair-2); }
+.ah-box h2 { margin: 0; font: 500 19px/1.3 var(--display); letter-spacing: -.026em; color: var(--t1); }
+.ah-box > header > span { font-size: 13.5px; color: var(--t3); }
+.ah-box > header b { font-weight: 500; color: var(--t1); }
+.ah-row { --knot-ground: #062620; position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 18px; width: 100%; height: 82px; padding: 0 24px; border: 0; background: none; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s; }
+.ah-row + .ah-row::before { content: ""; position: absolute; left: 86px; right: 24px; top: 0; height: 1px; background: var(--line); }
+.ah-row:hover, .ah-ways > *:hover, .ah-made > a:hover { background: rgba(232, 246, 236, .04); }
+.ah-row :deep(.knot) { transition: transform .35s var(--ease, ease); }
+.ah-row:hover :deep(.knot) { transform: rotate(-8deg) scale(1.06); }
+.r-t { display: grid; gap: 3px; min-width: 0; }
+.r-t b { font: 500 17.5px/1.25 var(--display); letter-spacing: -.024em; }
+.r-t small, .r-s small { font-size: 13.5px; line-height: 1.4; color: var(--t3); }
+.r-t small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.r-s { display: grid; gap: 3px; justify-items: end; text-align: right; }
+.r-s b { font: 500 15.5px/1.35 var(--font); letter-spacing: -.012em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.r-s.soon small { color: #f0d9a3; }
 
-/* tools: cells of one window */
-.ah-tools { display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); overflow: hidden; border-radius: 0 0 29px 29px; }
-.ah-tools button { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-height: 118px; padding: 20px 24px 22px; border: 0; background: none; box-shadow: -1px 0 0 var(--hair), 0 -1px 0 var(--hair); color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s; }
-.ah-tools b { font: 500 17px/1.25 var(--display); letter-spacing: -.024em; }
-.ah-tools button > span { font-size: 13.5px; line-height: 1.5; color: var(--t3); text-wrap: pretty; }
-.ah-tools .ah-st { margin-top: auto; padding-top: 6px; }
-
-/* sections */
-.ah-sh { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); align-items: end; gap: 56px; }
-.ah-sh-r > p { margin: 0; font-size: 15.5px; line-height: 1.64; color: var(--t2); text-wrap: pretty; }
-.ah-sh-r > div { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 22px; }
-.ah-studio { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-.ah-studio .card { display: flex; flex-direction: column; overflow: hidden; }
-.ah-kinds { display: flex; flex: 1; flex-direction: column; }
-.ah-kind { flex: 1; display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr) auto 16px; align-items: center; gap: 18px; width: 100%; min-height: 76px; padding: 14px 24px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s; }
-.ah-kind:first-child { border-top: 0; }
-.ah-kind b { font: 500 18.5px/1.2 var(--display); letter-spacing: -.028em; }
-.ah-kind span { font-size: 14px; line-height: 1.45; color: var(--t3); }
-.ah-kind em { font: 500 12px var(--mono); font-style: normal; color: var(--t2); }
-.ah-made .tag-r b { font-weight: 500; color: var(--t1); }
-.ah-made-list { display: flex; flex: 1; flex-direction: column; }
-.ah-made-row { flex: 1; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 13px; min-height: 54px; padding: 9px 24px; border-top: 1px solid var(--hair); color: var(--t1); transition: background .2s; }
-.ah-made-row:first-child { border-top: 0; }
-.m-pic { width: 30px; height: 30px; overflow: hidden; border-radius: 50%; }
+.ah-last { padding-top: 22px; }
+.ah-made { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ah-made > a { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 14px; min-height: 74px; padding: 0 24px; box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); color: var(--t1); transition: background .2s; }
+.ah-made span:last-child { display: grid; gap: 2px; min-width: 0; }
+.ah-made b { overflow: hidden; font: 500 15px/1.35 var(--font); text-overflow: ellipsis; white-space: nowrap; }
+.ah-made small { font-size: 13px; color: var(--t3); }
+.m-pic { width: 34px; height: 34px; overflow: hidden; border-radius: 50%; }
 .m-pic.nft, .m-pic.vesting { border-radius: 9px; }
 .m-pic img { width: 100%; height: 100%; object-fit: cover; }
-.m-t { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
-.m-t b { overflow: hidden; font: 500 14.5px var(--font); text-overflow: ellipsis; white-space: nowrap; }
-.m-t small { flex: none; font-size: 12.5px; color: var(--t3); }
-.ah-made-row .mono { font-size: 12px; color: var(--t3); }
-.ah-made-empty { display: grid; flex: 1; place-items: center; margin: 0; padding: 34px 44px; text-align: center; font-size: 15px; line-height: 1.6; color: var(--t2); text-wrap: balance; }
-
-.ah-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; }
-.ah-facts > a { display: flex; flex-direction: column; gap: 12px; min-height: 236px; padding: 28px 28px 26px; box-shadow: -1px 0 0 var(--hair); color: var(--t1); transition: background .2s; }
-.ah-facts b { font: 500 23px/1.15 var(--display); letter-spacing: -.035em; }
-.ah-facts p { margin: 0; font-size: 15px; line-height: 1.6; color: var(--t2); text-wrap: pretty; }
-.ah-facts span { align-self: flex-start; margin-top: auto; padding-bottom: 2px; border-bottom: 1px solid var(--link); font: 500 13.5px var(--font); transition: border-color .2s; }
-.ah-facts > a:hover span { border-bottom-color: var(--t1); }
-
-.ah-ways { overflow: hidden; }
-.ah-ways > * { display: grid; grid-template-columns: minmax(0, 1fr) 16px; align-items: center; gap: 6px 20px; width: 100%; padding: 24px 28px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s; }
-.ah-ways > :first-child { border-top: 0; }
-.ah-ways b { font: 500 20px/1.2 var(--display); letter-spacing: -.03em; }
-.ah-ways span { grid-row: 2; grid-column: 1; font-size: 14.5px; line-height: 1.55; color: var(--t2); text-wrap: pretty; }
-.ah-ways > * > :deep(.icon) { grid-row: 1 / span 2; grid-column: 2; }
+.ah-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ah-ways > * { display: grid; align-content: start; gap: 6px; padding: 24px 24px 26px; border: 0; background: none; box-shadow: -1px 0 0 var(--line); color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: background .2s; }
+.ah-ways b { font: 500 17.5px/1.25 var(--display); letter-spacing: -.024em; }
+.ah-ways span { font-size: 14px; line-height: 1.5; color: var(--t3); text-wrap: pretty; }
 
 /* first visit: the tour */
 .ah-offer { position: fixed; left: max(20px, env(safe-area-inset-left, 0px)); bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: flex; align-items: center; gap: 14px; max-width: min(430px, calc(100vw - 40px)); padding: 12px 12px 12px 22px; border-radius: 999px; border: 1px solid var(--hair-2); background: var(--pop); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 30px 60px -20px rgba(0, 0, 0, .9); animation: ah-rise .4s ease-out; }
@@ -609,51 +490,39 @@ onBeforeUnmount(() => {
 .ah-offer-x:hover { background: var(--fill-2); color: var(--t1); }
 .ah-offer-x :deep(.icon) { width: 16px; height: 16px; }
 
-@media (max-width: 1180px) {
-  .ah-main { grid-template-columns: 350px minmax(0, 1fr); }
-  .ah-row { grid-template-columns: minmax(0, 1fr) minmax(0, 200px) 16px; gap: 7px 18px; padding-block: 15px; }
-  .r-fig:has(.r-big) .r-line { display: none; }
-  .ah-row .r-main { grid-row: 1 / span 2; }
-  .ah-row .r-fig { grid-column: 2; align-self: end; }
-  .ah-row .ah-st { grid-row: 2; grid-column: 2; align-self: start; }
-  .ah-row > :deep(.icon) { grid-row: 1 / span 2; grid-column: 3; }
+@media (max-width: 1080px) {
+  .ah-door { grid-template-columns: minmax(0, 1fr); }
+  .ah-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ah-ways > * { box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
 }
-@media (max-width: 960px) {
-  .ah-main { grid-template-columns: minmax(0, 1fr); }
-  .ah-how { margin-top: 0; }
-  .ah-sh { grid-template-columns: minmax(0, 1fr); gap: 24px; }
-  .ah-studio { grid-template-columns: minmax(0, 1fr); }
-  .ah-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ah-do { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ah-learn { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+@media (max-width: 900px) {
+  .ah-cols { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 14px; }
+  .ah-cols > div { gap: 14px; }
+  .ah-last { padding-top: 14px; }
+  .ah-made { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ah-door.on { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 720px) {
-  .ah-desk { margin-top: 34px; }
-  .ah-main, .ah-apps { gap: 6px; }
-  .ah-door { padding: 24px 20px 22px; }
-  .ah-door h2 { font-size: 29px; }
-  .ah-do { grid-template-columns: minmax(0, 1fr); }
-  .ah-door.on .ah-how { display: none; }
-  .ah-row { grid-template-columns: minmax(0, 1fr) auto; gap: 8px 14px; min-height: 0; padding: 16px 18px; }
-  .ah-row .r-main { grid-row: 1; grid-column: 1 / -1; }
-  .ah-row .r-fig { grid-row: 2; grid-column: 1; align-self: center; }
-  .ah-row .ah-st { grid-row: 2; grid-column: 2; align-self: center; }
-  .ah-row > :deep(.icon) { display: none; }
-  .r-big b { font-size: 19px; }
-  .r-fig:has(.r-big) .r-line { display: none; }
-  .ah-sh-r { padding-inline: 10px; }
-  .ah-sh-r .ah-big { flex: 1; }
-  .ah-tools { grid-template-columns: minmax(0, 1fr); }
-  .ah-tools button { min-height: 0; padding: 18px; }
-  .ah-kind { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 16px 18px; }
-  .ah-kind span { grid-row: 2; grid-column: 1 / -1; }
-  .ah-kind > :deep(.icon) { display: none; }
-  .ah-made-row { padding-inline: 18px; }
-  .ah-facts { grid-template-columns: minmax(0, 1fr); }
-  .ah-facts > a { min-height: 0; padding: 24px 20px; box-shadow: 0 -1px 0 var(--hair); }
-  .ah-facts span { margin-top: 6px; }
-  .ah-ways > * { padding: 20px; }
-  .ah-offer { left: 12px; right: 12px; max-width: none; justify-content: space-between; }
+@media (max-width: 640px) {
+  .ah-top { padding-top: 40px; padding-bottom: 20px; }
+  .ah-door { gap: 22px; padding: 26px 20px 22px; border-radius: 22px; }
+  .ah-say h2 { font-size: 29px; }
+  .ah-wl { grid-template-columns: minmax(0, 1fr); }
+  .ah-w { min-height: 64px; }
+  .ah-av { width: 48px; height: 48px; }
+  .ah-bal { font-size: 30px; }
+  .ah-do > * { flex: 1; padding: 0 16px; }
+  .ah-box > header { min-height: 56px; padding: 0 18px; }
+  .ah-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; height: auto; min-height: 78px; padding: 12px 18px; }
+  .ah-row :deep(.knot) { width: 40px; height: 40px; }
+  .ah-row + .ah-row::before { left: 72px; right: 18px; }
+  .r-t b { font-size: 16.5px; }
+  .r-t small, .r-s small { font-size: 13px; }
+  .r-s { max-width: 124px; }
+  .r-t small { white-space: normal; text-wrap: pretty; }
+  .r-s b { font-size: 14.5px; }
+  .ah-made > a { min-height: 66px; padding: 0 18px; }
+  .ah-ways > * { padding: 18px 18px 20px; }
 }
-@media (prefers-reduced-motion: reduce) { .ah-door.ping { animation: none; outline: 2px solid var(--mint); outline-offset: 4px; } }
+@media (max-width: 460px) { .ah-made { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .ah-offer, .ah-door.ping { animation: none; } .ah-row :deep(.knot) { transition: none; } }
 </style>
