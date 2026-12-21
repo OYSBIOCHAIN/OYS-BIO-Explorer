@@ -6,6 +6,7 @@ import { rpcCall, sendTransaction, waitForReceipt } from './wallet.js';
 import * as cc from './chat-crypto.js';
 
 const ABI = parseAbi(['function setKey(bytes key)', 'function send(address to, bytes data) payable']);
+const KEY_HASH = parseAbi(['function keyHash(address) view returns (bytes32)']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const fault = (code, text) => Object.assign(new Error(text), { code });
 export const LOOSE = 'Your wallet signed the fixed text in two different ways. Chat keys need a wallet that always signs it the same way (most do): try another wallet.';
@@ -17,6 +18,25 @@ export async function info() {
   const r = await api('/chat');
   if (r && Number.isSafeInteger(r.chainId) && r.chainId > 0) chainId = r.chainId;
   return r;
+}
+// OysBio Wallet pins the chat contract from its own list (wallet/src/private/net.js): the key that a message is locked with is
+// then checked against keyHash() of that contract through the wallet's own node, so an explorer that hands out another key
+// cannot read what is locked with it (internal review 21 Dec 2026). On a web page the server that answers also serves the
+// page, so a check against it would add nothing.
+let pinned = null;
+export function pinContract(address) {
+  pinned = /^0x[0-9a-fA-F]{40}$/.test(String(address || '')) ? String(address).toLowerCase() : null;
+}
+export async function lockKeyOf(address) {
+  const a = address.toLowerCase();
+  const k = await keyOf(a, { fresh: true });
+  if (!k.key || !pinned) return k;
+  const data = encodeFunctionData({ abi: KEY_HASH, functionName: 'keyHash', args: [a] });
+  const onChain = await rpcCall('eth_call', [{ to: pinned, data }, 'latest']).catch(() => null);
+  if (!onChain || String(onChain).toLowerCase() !== cc.bundleHash(k.key).toLowerCase()) {
+    throw fault('keycheck', 'The chat key of this address does not match the one on the chain. Nothing was sent: try again in a minute.');
+  }
+  return k;
 }
 async function chainOf() {
   if (chainId == null) await info().catch(() => null);
@@ -71,7 +91,7 @@ export async function publishKey(chat, keys, onStep = () => {}) {
 
 // A normal message (who writes to whom is public; coins may go with it). -> { hash, block }
 export async function sendMessage({ chat, keys, from, to, text, re = null, value = 0n, onStep = () => {} }) {
-  const k = await keyOf(to, { fresh: true });
+  const k = await lockKeyOf(to);
   if (!k.key) throw fault('nokey', 'This address has not opened OysBio Chat yet.');
   const env = cc.seal({ me: keys, from, to, toBundle: k.key, text, re, kind: value > 0n ? 'pay' : 'text', chain: await chainOf() });
   return sendData({ chat, to, data: env, value, onStep });
@@ -93,7 +113,7 @@ async function sendData({ chat, to, data, value, onStep }) {
 
 // A sealed message through the relay (the chain names neither side). -> { hash, block }
 export async function sendSealed({ keys, from, to, text, re = null, kind = 'text', x = null, onStep = () => {} }) {
-  const k = await keyOf(to, { fresh: true });
+  const k = await lockKeyOf(to);
   if (!k.key) throw fault('nokey', 'This address has not opened OysBio Chat yet.');
   return relay(cc.seal({ me: keys, from, to, toBundle: k.key, text, re, kind, x, chain: await chainOf() }), onStep);
 }
@@ -115,7 +135,7 @@ export async function deliverWaiting(messages, me, keys) {
   let n = 0;
   for (const m of cc.waitingToHand(messages, mine)) {
     if (handed.has(m.id)) continue;
-    const k = await keyOf(m.to, { fresh: true }).catch(() => ({ key: null }));
+    const k = await lockKeyOf(m.to).catch(() => ({ key: null }));
     if (!k.key) continue;
     handed.add(m.id);
     // one message that cannot be locked or sent never stops the others (final audit 21 Dec 2026, L6)

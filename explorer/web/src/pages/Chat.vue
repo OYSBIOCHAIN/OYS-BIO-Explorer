@@ -377,7 +377,7 @@ watch(() => wallet.account, () => {
           <h2 v-if="stage === 'publish'">Publish your chat key</h2>
           <h2 v-else-if="stage === 'rekey'">Your wallet gives a new chat key</h2>
           <h2 v-else>Open your chat</h2>
-          <p v-if="stage === 'publish'">One transaction puts your public chat key on the chain, so others can write to you. It costs only the network fee. Your secret key never leaves this tab.</p>
+          <p v-if="stage === 'publish'">One transaction puts your public chat key on the chain, so others can write to you. It costs only the network fee. Your secret key never leaves this page.</p>
           <p v-else-if="stage === 'rekey'">The key from this signature is not the one this address published, so earlier messages will not open with it. Publish this key to read and receive new messages, or come back with the wallet you used before.</p>
           <p v-else>Your wallet signs a fixed text, once, the first time twice. The signature makes your chat keys on this device. It costs nothing and sends no transaction.</p>
           <div class="ct-act">
@@ -401,7 +401,7 @@ watch(() => wallet.account, () => {
           </form>
         </div>
         <dl class="ct-facts">
-          <div><dt>Locked on your device</dt><dd>Each message is locked for the receiver and for you before it leaves this tab. The server and the chain carry only locked bytes.</dd></div>
+          <div><dt>Locked on your device</dt><dd>Each message is locked for the receiver and for you before it leaves this page. The server and the chain carry only locked bytes.</dd></div>
           <div><dt>Written into the chain</dt><dd>Messages stay on OysBio Chain for good. Nobody, OysBio included, can change or delete one.</dd></div>
           <div><dt>Public or private</dt><dd>A public message is plain text that anyone can read. A private one only you and the receiver can read; through the relay the chain shows neither side.</dd></div>
           <div><dt>Two key exchanges</dt><dd>X25519 and ML-KEM-768 together: both have to be broken to read a message.</dd></div>

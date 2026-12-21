@@ -71,8 +71,16 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   const PER_NET_HOUR = num('CHAT_RELAY_PER_NET', 200, 1);
   const PER_HOUR = num('CHAT_RELAY_PER_HOUR', 2000, 1);
   const QUEUE_MAX = num('CHAT_QUEUE_MAX', 400, 1);
+  // the last quarter of the hourly limit is kept for networks that sent little this hour (fewer than a tenth of their own
+  // limit), so a flood from several networks still leaves room for everybody else (internal review 21 Dec 2026)
+  const RESERVE = Math.floor(PER_HOUR / 4);
+  const QUIET_NET = Math.max(1, Math.floor(PER_NET_HOUR / 10));
   // gas on OysBio Chain costs a few wei: 0.0001 OYS pays for thousands of batches
   const MIN_BALANCE = parseEther(String(num('CHAT_RELAY_MIN', 0.0001)));
+  // above this price of gas the relay waits instead of paying (a few wei is normal; internal review 21 Dec 2026)
+  const MAX_FEE = BigInt(Math.round(num('CHAT_RELAY_MAX_GWEI', 10, 0) * 1e9));
+  // how long a sent batch is watched for its block before the next round settles it (2 minutes)
+  const MINED_POLLS = Math.max(1, Math.round(num('CHAT_MINED_SECONDS', 120, 2) / 2));
   const keyDir = envFor('CHAT_RELAY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK, 'chat-relay');
   const relayOff = String(envFor('CHAT_RELAY', NETWORK) || '').toLowerCase() === 'off';
   const relay = relayAccount || (relayOff ? null : loadKey(keyDir, log));
@@ -200,9 +208,17 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   const jobs = new Map(); // id -> { state, at, tx?, block?, error? }
   let hour = { t: 0, n: 0 };
   let nets = { t: 0, n: new Map() };
-  // what the relay has put on the chain in the last hour: the same envelope again is refused, so nobody posts a copy of a
+  // what the relay has put on the chain in the last 24 hours: the same envelope again is refused, so nobody posts a copy of a
   // message through the relay for free (final audit 21 Dec 2026, M2; a copy sent from a wallet is shown at its first place)
   const posted = new Map(); // sha256 of the envelope -> time
+  const POSTED_MS = 24 * 3600e3;
+  // and what is on its way: taken from the queue into a batch, until that batch is on the chain or given up (internal review
+  // 21 Dec 2026: a copy sent while its batch waited for a block was taken)
+  const flying = new Set();
+  // a batch that was sent but not mined within 2 minutes: nothing else is sent before its fate is known, so it never goes
+  // on the chain twice (internal review 21 Dec 2026)
+  let waiting = null; // { tx, nonce, batch }
+  let priceySaid = 0;
   let balance = null;
   let balanceAt = 0;
   let timer = null;
@@ -234,12 +250,13 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     if (!/^0x[0-9a-fA-F]*$/.test(data) || !envelopeOk(data)) throw httpError(400, 'This is not a sealed OysBio Chat message.');
     const lower = data.toLowerCase();
     const h = crypto.createHash('sha256').update(lower).digest('hex');
-    if (posted.has(h) || queue.some((m) => m.h === h)) throw httpError(409, 'This sealed message is on its way or on the chain already.');
+    if (posted.has(h) || flying.has(h) || queue.some((m) => m.h === h)) throw httpError(409, 'This sealed message is on its way or on the chain already.');
     const t = Math.floor(Date.now() / 3600e3);
     if (hour.t !== t) hour = { t, n: 0 };
     if (nets.t !== t) nets = { t, n: new Map() };
     const net = netOf(clientKey(req));
-    if (hour.n >= PER_HOUR || queue.length >= QUEUE_MAX || (nets.n.get(net) || 0) >= PER_NET_HOUR) throw httpError(429, 'The relay is busy. Try again in a few minutes.');
+    const sent = nets.n.get(net) || 0;
+    if (hour.n >= PER_HOUR || queue.length >= QUEUE_MAX || sent >= PER_NET_HOUR || (hour.n >= PER_HOUR - RESERVE && sent >= QUIET_NET)) throw httpError(429, 'The relay is busy. Try again in a few minutes.');
     const bal = await relayBalance();
     if (bal < MIN_BALANCE) throw httpError(503, 'The relay has no gas right now. Send it as a normal message, or try again later.');
     hour.n++;
@@ -265,13 +282,14 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
       rpc('eth_estimateGas', [{ from: relay.address, to: c.address, data }]),
     ]);
     const fee = BigInt(price);
+    if (fee > MAX_FEE) throw Object.assign(new Error(`gas costs ${fee} wei now, above the relay's limit; it waits`), { pricey: true });
     const raw = await relay.signTransaction({
       type: 'eip1559', chainId: network.chainId, nonce: Number(BigInt(nonce)), to: c.address, value: 0n, data,
       gas: (BigInt(gas) * 12n) / 10n + 20000n, maxFeePerGas: fee * 2n + 1n, maxPriorityFeePerGas: fee,
     });
     const tx = await rpc('eth_sendRawTransaction', [raw]);
     for (const m of batch) Object.assign(jobs.get(m.id) || {}, { state: 'sent', tx });
-    for (let i = 0; i < 60; i++) {
+    for (let i = 0; i < MINED_POLLS; i++) {
       await sleep(2000);
       const r = await rpc('eth_getTransactionReceipt', [tx]).catch(() => null);
       if (r && r.blockNumber) {
@@ -279,43 +297,86 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
         return { tx, block: Number(BigInt(r.blockNumber)) };
       }
     }
-    throw new Error(`relay batch not mined in 2 minutes (${tx})`);
+    throw Object.assign(new Error(`relay batch not mined in ${MINED_POLLS * 2} s (${tx}); it waits for it`), { stuck: { tx, nonce: Number(BigInt(nonce)) } });
+  }
+  // a batch on the chain, or one to send once more (a batch that fails twice is given up: the app offers to send it again)
+  function landed(batch, r) {
+    splitTo = 0;
+    for (const m of batch) { posted.set(m.h, Date.now()); flying.delete(m.h); }
+    for (const m of batch) Object.assign(jobs.get(m.id) || {}, { state: 'done', tx: r.tx, block: r.block });
+    stats.relayed += batch.length;
+    stats.batches++;
+    balanceAt = 0;
+  }
+  function again(batch) {
+    for (const m of batch) {
+      flying.delete(m.h);
+      const j = jobs.get(m.id);
+      if (j && !j.retried) {
+        j.retried = true;
+        j.state = 'queued';
+        queue.unshift(m);
+      } else if (j) {
+        j.state = 'failed';
+        j.error = 'The relay could not put this message on the chain. Send it again.';
+        stats.failed++;
+      }
+    }
+  }
+  // the batch that was not mined in time: on the chain now, still with the node (wait), or gone from it (send once more, with
+  // the same nonce if nothing else took it, so at most one of the two can be mined)
+  async function settle() {
+    const r = await rpc('eth_getTransactionReceipt', [waiting.tx]).catch(() => null);
+    if (r && r.blockNumber) {
+      const w = waiting;
+      waiting = null;
+      if (r.status === '0x1') landed(w.batch, { tx: w.tx, block: Number(BigInt(r.blockNumber)) });
+      else { log(`Chat relay: relay batch reverted (${w.tx})`); again(w.batch); }
+      return;
+    }
+    const t = await rpc('eth_getTransactionByHash', [waiting.tx]).catch(() => undefined);
+    if (t !== null) return; // still with the node, or the node did not answer
+    log(`Chat relay: batch ${waiting.tx} left the node without a block; sent once more`);
+    const w = waiting;
+    waiting = null;
+    again(w.batch);
   }
   async function flush() {
-    if (busy || !queue.length || !relay) return;
+    if (busy || !relay || (!queue.length && !waiting)) return;
     const c = contract();
     if (!c) return;
     busy = true;
-    const batch = queue.splice(0, Math.min(BATCH_MAX, splitTo || BATCH_MAX));
+    let batch = [];
     try {
-      const r = await sendBatch(c, batch);
-      splitTo = 0;
-      for (const m of batch) posted.set(m.h, Date.now());
-      for (const m of batch) Object.assign(jobs.get(m.id) || {}, { state: 'done', tx: r.tx, block: r.block });
-      stats.relayed += batch.length;
-      stats.batches++;
-      balanceAt = 0;
+      if (waiting) await settle();
+      if (waiting || !queue.length) return;
+      batch = queue.splice(0, Math.min(BATCH_MAX, splitTo || BATCH_MAX));
+      for (const m of batch) flying.add(m.h);
+      landed(batch, await sendBatch(c, batch));
     } catch (e) {
+      // the price of gas is above the limit: back in the queue, nothing counted as failed
+      if (e.pricey) {
+        for (const m of batch) flying.delete(m.h);
+        queue.unshift(...batch);
+        if (Date.now() - priceySaid > 600e3) { priceySaid = Date.now(); log(`Chat relay: ${e.message}`); }
+        return;
+      }
+      // sent, not mined yet: it is settled before anything else goes
+      if (e.stuck) {
+        waiting = { ...e.stuck, batch };
+        log(`Chat relay: ${e.message}`);
+        return;
+      }
       // too large for a node: in two halves, without counting it as a failure
       if ((e.oversized || /oversized/i.test(String(e.message))) && batch.length > 1) {
+        for (const m of batch) flying.delete(m.h);
         queue.unshift(...batch);
         log(`Chat relay: ${e.message}; sent in smaller batches`);
         splitTo = Math.max(1, Math.floor(batch.length / 2));
         return;
       }
       // once more in the next round; a batch that fails twice is given up (the app offers to send it again)
-      for (const m of batch) {
-        const j = jobs.get(m.id);
-        if (j && !j.retried) {
-          j.retried = true;
-          j.state = 'queued';
-          queue.unshift(m);
-        } else if (j) {
-          j.state = 'failed';
-          j.error = 'The relay could not put this message on the chain. Send it again.';
-          stats.failed++;
-        }
-      }
+      again(batch);
       log(`Chat relay: ${e.message}`);
     } finally {
       busy = false;
@@ -324,8 +385,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   function forget() {
     const old = Date.now() - 30 * 60e3;
     for (const [id, j] of jobs) if (j.at < old && j.state !== 'queued' && j.state !== 'sent') jobs.delete(id);
-    const hourAgo = Date.now() - 3600e3;
-    for (const [h, at] of posted) if (at < hourAgo) posted.delete(h);
+    const dayAgo = Date.now() - POSTED_MS;
+    for (const [h, at] of posted) if (at < dayAgo) posted.delete(h);
   }
 
   async function apiInfo() {
@@ -360,7 +421,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
       timer = null;
     },
     metrics: () => ({ relay: !!relay, queue: queue.length, ...stats }),
-    _test: { flush, queue, jobs },
+    _test: { flush, queue, jobs, state: () => ({ waiting: waiting && waiting.tx, flying: flying.size, posted: posted.size }) },
   };
 }
 

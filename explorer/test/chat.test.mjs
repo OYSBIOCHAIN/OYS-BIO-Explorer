@@ -211,7 +211,7 @@ test('a full relay batch stays under the size a node takes, and a batch that is 
 });
 
 // final audit 21 Dec 2026, M2: the relay does not post a copy of a message for free
-test('the relay refuses an envelope it carries or carried in the last hour', async (t) => {
+test('the relay refuses an envelope it carries or carried in the last 24 hours', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const data = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'once' }));
   await chat.apiRelay({ ip: 'c1', body: { data } });
@@ -261,6 +261,85 @@ test('a few addresses of one network cannot use up the relay for everybody', asy
   who = '192.0.2.1';
   await c4.apiRelay({ ip: 'n10', body: { data: env() } });
   assert.equal((await c4.apiInfo()).chainId, 31337);
+});
+
+// internal review 21 Dec 2026: a copy handed in while its batch waits for a block, and a batch that is not mined in time
+test('the relay refuses a copy while its batch waits for a block, and sends a slow batch only once', async (t) => {
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
+  let hold = false, sends = 0;
+  const slow = async (method, p) => {
+    if (method === 'eth_sendRawTransaction') sends++;
+    if (method === 'eth_getTransactionReceipt' && hold) return null;
+    return rpc(method, p);
+  };
+  const c5 = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc: slow,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_MINED_SECONDS: '2' })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+  });
+  const env = (text) => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text }));
+  const x = env('slow one'), y = env('slow two');
+  // the batch is on its way (state sent): the same envelope is refused
+  const { id } = await c5.apiRelay({ ip: 's1', body: { data: x } });
+  const going = c5._test.flush();
+  for (let i = 0; i < 100 && (await c5.get('/relay', params({ id }))).state !== 'sent'; i++) await sleep(20);
+  await assert.rejects(c5.apiRelay({ ip: 's2', body: { data: x } }), (e) => e.status === 409);
+  await going;
+  assert.equal((await c5.get('/relay', params({ id }))).state, 'done');
+  // a batch whose block is not seen in time waits: no second transaction, the copy still refused, the next message waits behind it
+  hold = true;
+  const second = (await c5.apiRelay({ ip: 's3', body: { data: y } })).id;
+  await c5._test.flush();
+  assert.ok(c5._test.state().waiting, 'the slow batch is kept');
+  assert.equal((await c5.get('/relay', params({ id: second }))).state, 'sent');
+  await assert.rejects(c5.apiRelay({ ip: 's4', body: { data: y } }), (e) => e.status === 409);
+  const before = sends;
+  await c5._test.flush();
+  assert.equal(sends, before, 'nothing sent while its fate is open');
+  hold = false;
+  await c5._test.flush();
+  const st = await c5.get('/relay', params({ id: second }));
+  assert.equal(st.state, 'done');
+  assert.equal(sends, before, 'the slow batch was not sent again');
+  const listed = (await c5.get('/sealed', params({}))).messages.filter((m) => m.data === y.toLowerCase());
+  assert.equal(listed.length, 1);
+  assert.equal(c5._test.state().flying, 0);
+});
+
+test('above its price limit the relay waits instead of paying, and the last part of the hour stays open for quiet networks', async (t) => {
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
+  let price = null, who = '198.51.100.1';
+  const pricey = async (method, p) => (method === 'eth_gasPrice' && price ? price : rpc(method, p));
+  const c6 = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc: pricey,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_RELAY_PER_HOUR: '8', CHAT_RELAY_PER_NET: '4' })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+    clientKey: () => who,
+  });
+  const env = () => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'p' }));
+  const { id } = await c6.apiRelay({ ip: 'p1', body: { data: env() } });
+  price = '0x' + (20n * 10n ** 9n).toString(16); // 20 gwei, above the limit of 10 gwei
+  await c6._test.flush();
+  assert.equal((await c6.get('/relay', params({ id }))).state, 'queued');
+  assert.equal(c6._test.queue.length, 1);
+  price = null;
+  await c6._test.flush();
+  assert.equal((await c6.get('/relay', params({ id }))).state, 'done');
+  // 8 an hour, 4 a network: one network sends its 4, another 1 more (6 of 8); the last 2 are for networks that sent nothing yet
+  for (let i = 2; i <= 4; i++) await c6.apiRelay({ ip: 'p' + i, body: { data: env() } });
+  who = '203.0.113.5';
+  await c6.apiRelay({ ip: 'q1', body: { data: env() } });
+  await c6.apiRelay({ ip: 'q2', body: { data: env() } });
+  await assert.rejects(c6.apiRelay({ ip: 'q3', body: { data: env() } }), (e) => e.status === 429);
+  who = '192.0.2.44';
+  await c6.apiRelay({ ip: 'r1', body: { data: env() } });
+  who = '192.0.2.200';
+  await assert.rejects(c6.apiRelay({ ip: 'r2', body: { data: env() } }), (e) => e.status === 429, 'the network 192.0.2.0/24 sent one already');
+  who = '198.18.0.1';
+  await c6.apiRelay({ ip: 'r3', body: { data: env() } });
+  who = '198.18.9.1';
+  await assert.rejects(c6.apiRelay({ ip: 'r4', body: { data: env() } }), (e) => e.status === 429, 'the hour is full');
+  c6._test.queue.length = 0;
 });
 
 test('a relay without gas refuses and says why', async (t) => {

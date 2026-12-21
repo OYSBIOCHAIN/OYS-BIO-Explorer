@@ -9,7 +9,7 @@ const { createAuth } = require('./lib/auth.js');
 const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
 const { createFaucet, ipKey } = require('./lib/faucet.js');
-const { crossOriginFor, parseFaucetOrigin } = require('./lib/cross-origin.js');
+const { crossOriginFor, parseFaucetOrigin, walletPostFor, fromWalletFor } = require('./lib/cross-origin.js');
 const { byteRange } = require('./lib/byte-range.js');
 const { createStatus, commonAncestor } = require('./lib/status.js');
 const { createGovernance } = require('./lib/governance.js');
@@ -164,6 +164,10 @@ const appHostPost = crossOriginFor({ origins: [APP_ORIGIN] });
 // OysBio Wallet in the Chrome Web Store: its own private page hands orders to /api/shielded and nothing else (wallet/src/private/). What it sends
 // carries no cookie and stands for itself: an order has its proof, a registration and a withdrawal the signature of their account.
 const WALLET_ORIGIN = process.env.WALLET_ORIGIN || 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
+// and, since wallet 0.10.0, its Chat hands locked messages to the chat relay (lib/cross-origin.js)
+const walletPost = walletPostFor(WALLET_ORIGIN);
+// only a real extension origin counts, so a wrong WALLET_ORIGIN (null, a web site) opens nothing (internal review 21 Dec 2026)
+const fromWallet = fromWalletFor(WALLET_ORIGIN);
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MAX_BODY = 10 * 1024 * 1024;
 // quotes, deposit reports and relayed withdrawals are a few kilobytes at most
@@ -226,10 +230,11 @@ function rateLimit(req, bucket, max, windowSec) {
   const key = bucket + '|' + ip;
   const t = Math.floor(Date.now() / 1000 / windowSec);
   const h = hits.get(key);
-  if (!h || h.t !== t) hits.set(key, { t, n: 1 });
+  if (!h || h.t !== t) hits.set(key, { t, n: 1, w: windowSec });
   else if (++h.n > max) throw httpError(429, 'Too many requests. Wait a minute and try again.');
 }
-setInterval(() => hits.clear(), 3600e3).unref();
+// only windows that are over are dropped: an hourly limit is never reset in the middle of its hour (internal review 21 Dec 2026)
+setInterval(() => { const now = Date.now() / 1000; for (const [k, h] of hits) if (Math.floor(now / h.w) !== h.t) hits.delete(k); }, 600e3).unref();
 
 // max: the largest body an endpoint takes (10 MB for contract verification; endpoints with small bodies pass less)
 function readJson(req, max = MAX_BODY) {
@@ -638,7 +643,7 @@ function createNetwork(NETWORK, prefix) {
   async function shielded(req, p, params) {
     if (req.method === 'GET' || req.method === 'HEAD') return shieldedTx.get(req, p, params);
     if (req.method !== 'POST') throw httpError(405, 'Method not allowed');
-    if (appHostPost(req, '/shielded' + p) || req.headers.origin === WALLET_ORIGIN) { if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.'); } else auth.checkSameSite(req);
+    if (appHostPost(req, '/shielded' + p) || fromWallet(req)) { if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.'); } else auth.checkSameSite(req);
     return shieldedTx.post(req, p);
   }
   // the private bridge between other chains (Intents 1Click): quotes and their state, no funds held here
@@ -1987,7 +1992,7 @@ function createNetwork(NETWORK, prefix) {
   }
 
   async function apiPost(req, p) {
-    if (crossAppPost(req, p) || OPEN_POST.has(p)) {
+    if (crossAppPost(req, p) || OPEN_POST.has(p) || walletPost(req, p)) {
       if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.');
     } else auth.checkSameSite(req);
     if (!ready) throw notReady();

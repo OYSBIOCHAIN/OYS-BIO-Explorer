@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const { crossOriginFor, parseFaucetOrigin } = require('../lib/cross-origin.js');
+const { crossOriginFor, parseFaucetOrigin, walletPostFor, fromWalletFor } = require('../lib/cross-origin.js');
 
 const req = (origin, host = 'explorer-testnet.oys.bio') => ({ headers: { origin, host } });
 const cross = crossOriginFor({ origins: ['https://app.oys.bio', 'https://dex.oys.bio', ''], faucetOrigin: 'https://faucet.oys.bio' });
@@ -42,4 +42,24 @@ test('FAUCET_ORIGIN must be a bare https origin', () => {
   assert.equal(parseFaucetOrigin('https://Faucet.OYS.bio'), 'https://faucet.oys.bio');
   for (const bad of ['http://faucet.oys.bio', 'https://faucet.oys.bio/path', '*', 'faucet.oys.bio', 'https://a.b,https://c.d'])
     assert.throws(() => parseFaucetOrigin(bad), /FAUCET_ORIGIN/, bad);
+});
+
+test('OysBio Wallet may hand locked messages to the chat relay, and nothing else (wallet 0.10.0)', () => {
+  const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
+  const ok = walletPostFor(W);
+  const req = (origin) => ({ headers: origin ? { origin } : {} });
+  assert.equal(ok(req(W), '/chat/relay'), true);
+  for (const p of ['/faucet', '/call', '/multisig/propose', '/private/order', '/privacy/relay', '/auth/login', '/chat/relay/', '/chat']) assert.equal(ok(req(W), p), false, p);
+  for (const o of ['chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'https://app.oys.bio', 'null', '']) assert.equal(ok(req(o), '/chat/relay'), false, o);
+  assert.equal(walletPostFor('')(req(''), '/chat/relay'), false); // no wallet named: none
+  assert.equal(walletPostFor('https://evil.example')(req('https://evil.example'), '/chat/relay'), false); // only an extension origin
+});
+
+// internal review 21 Dec 2026: the private orders of the wallet (/api/shielded) use the same check, so a wrong WALLET_ORIGIN opens nothing
+test('only a real extension origin counts as the wallet, for the private orders as for the relay', () => {
+  const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
+  const req = (origin) => ({ headers: origin ? { origin } : {} });
+  assert.equal(fromWalletFor(W)(req(W)), true);
+  for (const o of ['chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'https://app.oys.bio', 'null', '', W + '/', W.toUpperCase()]) assert.equal(fromWalletFor(W)(req(o)), false, o);
+  for (const bad of ['null', '', 'https://evil.example', 'chrome-extension://short', W + '/', undefined]) assert.equal(fromWalletFor(bad)(req(String(bad))), false, String(bad));
 });

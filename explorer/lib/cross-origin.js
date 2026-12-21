@@ -28,4 +28,20 @@ function crossOriginFor({ origins = [], faucetOrigin = '' } = {}) {
   };
 }
 
-module.exports = { crossOriginFor, parseFaucetOrigin };
+// OysBio Wallet's own pages (chrome-extension://<store item>, wallet 0.10.0, Chat inside the wallet window): the chat relay only.
+// The relay takes no cookie and carries locked messages that anyone may hand it; the extension reads the answer through its host
+// permission, so no CORS answer is given. Every other POST from the wallet stays refused here (its private orders have their own
+// route, /api/shielded).
+const WALLET_POSTS = new Set(['/chat/relay']);
+// a request from the wallet's own pages; a configured origin that is not an extension's (null, empty, a web site) matches nothing
+function fromWalletFor(walletOrigin) {
+  const w = String(walletOrigin || '');
+  const ok = /^chrome-extension:\/\/[a-p]{32}$/.test(w);
+  return (req) => ok && String(req.headers.origin || '') === w;
+}
+function walletPostFor(walletOrigin) {
+  const from = fromWalletFor(walletOrigin);
+  return (req, p) => from(req) && WALLET_POSTS.has(String(p));
+}
+
+module.exports = { crossOriginFor, parseFaucetOrigin, walletPostFor, fromWalletFor };

@@ -26,6 +26,9 @@ are paid out after that as before, from every country.
 **Withdraw by 10 June 2027.** A full vault takes about 15 days to empty, the trial is closed at the end of that month,
 and a withdrawal needs the service of the validators.
 
+In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later the same page opens inside the wallet: press **Private** on
+its home. The wallet also tells you when a private transfer comes in, while it is unlocked.
+
 ## Your first private transfer
 
 1. **Open** [Private transfers](/shielded) and sign the key text, twice the first time. It moves no coins. Whoever

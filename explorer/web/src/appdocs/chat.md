@@ -49,6 +49,14 @@ When a [private transfer](private) to one address is done, the page offers **Add
 receiver**. Write it and press **Send message**: it reaches the receiver as a private message that names the
 amount. You need a published chat key for it.
 
+## In OysBio Wallet
+
+In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later, press **Chat** on the home of {{NAME}}: the same Chat opens
+inside the wallet's own window, with no website. While the wallet is unlocked it opens by itself. The wallet tells you
+when something comes in: a count on **Chat** and **Private**, a line on the home and a number on its icon. Under
+**Settings, Notifications** you see the list, and you can turn the check off or add alerts on your computer, which never
+show the text of a message.
+
 ## What to know
 
 | | |

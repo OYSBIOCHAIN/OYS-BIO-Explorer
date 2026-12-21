@@ -9,6 +9,9 @@ chain is public.
 > **Private from the public, the explorer and the validators. Not anonymous:** an offline disclosure key can open a
 > single transfer when the law requires it. Not independently audited.
 
+In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later the same page opens inside the wallet: press **Private** on
+its home. The wallet also tells you when a private transfer comes in, while it is unlocked.
+
 ## Your first private transfer
 
 1. **Open** [Private transfers](/shielded) and sign the key text, twice the first time. It moves no coins. Whoever

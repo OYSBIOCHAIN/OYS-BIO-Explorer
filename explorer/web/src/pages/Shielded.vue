@@ -354,7 +354,7 @@ function close(keep = false) {
 // balance is opened again.
 const closeNow = () => {
   const ask = held.value ? 'A private transfer is not confirmed yet, and it can still be carried out. Close the balance all the same?'
-    : (run.on || run.sends) && !run.over ? 'A list is not paid completely yet. What is left of it waits in this tab until you open this balance again. Close it all the same?' : '';
+    : (run.on || run.sends) && !run.over ? 'A list is not paid completely yet. What is left of it waits on this page until you open this balance again. Close it all the same?' : '';
   if (!ask || window.confirm(ask)) close();
 };
 let dropped = null; // { owner, over, at, ids, told }: until when that can happen, when it was made, whom it pays, and what it says
@@ -879,7 +879,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
         <p v-if="!main" class="notice warn" data-test="sh-notice"><b>Testnet, test coins without value.</b> {{ sc.TEXTS.privacy }} {{ sc.TEXTS.audit }}</p>
         <p v-else class="notice warn" data-test="sh-notice"><b>{{ sc.trial.title }}</b> <template v-if="limits">{{ sc.trial[openEnd ? 'open' : 'text']({ most: fmt(limits.most), end: endText, out: outText }) }}{{ ' ' }}</template>{{ sc.TEXTS.privacy }} {{ sc.TEXTS.audit }}</p>
         <p v-if="otherKey" class="notice err" data-test="sh-key-new"><b>Another disclosure key.</b> New transfers would be sealed to key number {{ s.key.n }}, tag <span class="mono">{{ s.key.tag }}</span>, which this page does not know. Whoever holds its secret can open them. OysBio announces a new key on oys.bio/announcements: if you find nothing there, do not send. <button type="button" class="sh-link" data-test="sh-key-ok" @click="takeKey">I have read it there, use this key</button></p>
-        <p v-if="cut && !me" class="notice warn" role="status" data-test="sh-cut"><b>Your list was cut off.</b> {{ cut.wallets.toLocaleString('en-US') }} {{ cut.wallets === 1 ? 'wallet is' : 'wallets are' }} paid, {{ cut.list.length.toLocaleString('en-US') }} {{ cut.list.length === 1 ? 'is' : 'are' }} left. The rest waits in this tab: open the balance of {{ who(cut.owner) }} again to go on. <button type="button" class="sh-link" data-test="sh-cut-save" @click="saveRest(cut.list)">Save the rest as a file</button></p>
+        <p v-if="cut && !me" class="notice warn" role="status" data-test="sh-cut"><b>Your list was cut off.</b> {{ cut.wallets.toLocaleString('en-US') }} {{ cut.wallets === 1 ? 'wallet is' : 'wallets are' }} paid, {{ cut.list.length.toLocaleString('en-US') }} {{ cut.list.length === 1 ? 'is' : 'are' }} left. The rest waits on this page: open the balance of {{ who(cut.owner) }} again to go on. <button type="button" class="sh-link" data-test="sh-cut-save" @click="saveRest(cut.list)">Save the rest as a file</button></p>
         <p v-if="refused" class="notice err" data-test="sh-region"><b>{{ refusal.title }}</b> {{ refusal.text }}</p>
         <p v-if="info.state === 'stopped'" class="notice err" data-test="sh-stopped"><b>Stopped.</b> The validators have seen something that does not fit, and nothing moves until an operator has looked at it. Your balance can be read. Do not add coins.</p>
         <p v-else-if="info.state === 'paused'" class="notice err" data-test="sh-paused"><b>Paused.</b> Balances are kept and can be read. Sending and withdrawing go on when the validators have finished their check.</p>
