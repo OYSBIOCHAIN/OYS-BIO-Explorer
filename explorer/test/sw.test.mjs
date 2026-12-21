@@ -9,7 +9,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const SOURCES = [path.join(HERE, '../web/public/sw.js'), path.join(HERE, '../../website/public/sw.js')];
+// the site's worker is tested where the site is beside the explorer (not in the explorer's own repository)
+const SOURCES = [path.join(HERE, '../web/public/sw.js'), path.join(HERE, '../../website/public/sw.js')].filter((f, i) => i === 0 || fs.existsSync(f));
 const ORIGIN = 'https://app.oys.bio';
 
 function world(file) {

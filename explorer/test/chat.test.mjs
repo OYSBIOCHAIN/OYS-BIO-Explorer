@@ -16,7 +16,9 @@ const require = createRequire(import.meta.url);
 const { encodeFunctionData, parseAbi } = require('viem');
 const { privateKeyToAccount } = require('viem/accounts');
 const { createChat, ENVELOPE, KEY_BYTES, BATCH_LIMIT, TX_DATA_MAX, netOf } = require('../lib/chat.js');
-const ART = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '..', '..', 'contracts', 'artifacts', 'OysBioChat.json'), 'utf8'));
+// the build of the contract is beside the explorer in the main repository; without it (the explorer's own repository) the tests are skipped like without anvil
+const ART_FILE = path.join(import.meta.dirname, '..', '..', 'contracts', 'artifacts', 'OysBioChat.json');
+const ART = fs.existsSync(ART_FILE) ? JSON.parse(fs.readFileSync(ART_FILE, 'utf8')) : null;
 const ABI = parseAbi(['function setKey(bytes)', 'function send(address,bytes) payable', 'function post(bytes32,bytes)', 'function postMany(bytes32[],bytes[])']);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const freePort = () => new Promise((res) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); }); });
@@ -57,6 +59,7 @@ const rateLimit = (req, bucket, max) => { const k = bucket + req.ip; const n = (
 const params = (o) => new URLSearchParams(o);
 
 test.before(async () => {
+  if (!ART) return;
   const port = await freePort();
   url = `http://127.0.0.1:${port}`;
   const prog = process.env.ANVIL || 'anvil';
@@ -85,7 +88,7 @@ const keysOf = (who) => cc.keysFrom(personalSign(who, cc.keyText(A(who))));
 const call = (to, fn, args, value) => ({ to, data: encodeFunctionData({ abi: ABI, functionName: fn, args }), value });
 
 test('info, keys and their history', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const info = await chat.apiInfo();
   assert.equal(info.available, true);
   assert.equal(info.address, chatAddr);
@@ -106,7 +109,7 @@ test('info, keys and their history', async (t) => {
 });
 
 test('messages to and from an address, newest first, also several in one block, with coins', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const ka = keysOf('alice'), kb = keysOf('bob');
   const msg = (text) => cc.toHex(cc.seal({ me: ka, from: A('alice'), to: A('bob'), toBundle: kb.bundleHex, text }));
   await mined(await sendTx('alice', call(chatAddr, 'send', [A('bob'), msg('one')])));
@@ -138,7 +141,7 @@ test('messages to and from an address, newest first, also several in one block, 
 });
 
 test('the relay puts sealed messages on the chain in batches; only their receiver and sender find them', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const ka = keysOf('alice'), kb = keysOf('bob'), kc = keysOf('carol');
   const ids = [];
   for (const [from, to, me, toK, text] of [['alice', 'bob', ka, kb, 'secret one'], ['bob', 'alice', kb, ka, 'secret two'], ['alice', 'bob', ka, kb, 'secret three']]) {
@@ -165,7 +168,7 @@ test('the relay puts sealed messages on the chain in batches; only their receive
 });
 
 test('the relay takes only sealed messages of the one size, within its limits', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const good = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'x' }));
   await assert.rejects(chat.apiRelay({ ip: '2', body: { data: good.slice(0, -2) } }), /not a sealed/);
   await assert.rejects(chat.apiRelay({ ip: '2', body: { data: '0x03' + good.slice(4) } }), /not a sealed/);
@@ -182,7 +185,7 @@ test('the relay takes only sealed messages of the one size, within its limits', 
 
 // final audit 21 Dec 2026, M1: a geth node takes no transaction above 128 KiB
 test('a full relay batch stays under the size a node takes, and a batch that is too large goes in halves', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const kb = keysOf('bob');
   const envs = Array.from({ length: BATCH_LIMIT }, (_, i) => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: kb.bundleHex, text: 'm' + i })));
   const data = encodeFunctionData({ abi: ABI, functionName: 'postMany', args: [envs.map(() => '0x' + 'ab'.repeat(32)), envs] });
@@ -209,7 +212,7 @@ test('a full relay batch stays under the size a node takes, and a batch that is 
 
 // final audit 21 Dec 2026, M2: the relay does not post a copy of a message for free
 test('the relay refuses an envelope it carries or carried in the last hour', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const data = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'once' }));
   await chat.apiRelay({ ip: 'c1', body: { data } });
   await assert.rejects(chat.apiRelay({ ip: 'c2', body: { data } }), (e) => e.status === 409 && /on its way or on the chain/.test(e.message));
@@ -219,7 +222,7 @@ test('the relay refuses an envelope it carries or carried in the last hour', asy
 
 // final audit 21 Dec 2026, M3: anyone can post to the contract for a few wei
 test('the sealed list holds only envelopes of the one size that a relay put on the chain', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const before = (await chat.get('/sealed', params({}))).messages.length;
   const lookalike = '0x0102' + 'cd'.repeat(ENVELOPE - 2);
   await mined(await sendTx('carol', call(chatAddr, 'post', ['0x' + '01'.repeat(32), lookalike])));
@@ -240,7 +243,7 @@ test('the sealed list holds only envelopes of the one size that a relay put on t
 
 // final audit 21 Dec 2026, L3
 test('a few addresses of one network cannot use up the relay for everybody', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   assert.equal(netOf('203.0.113.77'), '203.0.113.0/24');
   assert.equal(netOf('2001:db8:aa:bb::/64'), '2001:db8:aa::/48');
   assert.equal(netOf('?'), '?');
@@ -261,7 +264,7 @@ test('a few addresses of one network cannot use up the relay for everybody', asy
 });
 
 test('a relay without gas refuses and says why', async (t) => {
-  if (!anvil) return t.skip('anvil not found');
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   await rpc('anvil_setBalance', [ACC.relay.address, '0x0']);
   const poor = createChat({
     NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
