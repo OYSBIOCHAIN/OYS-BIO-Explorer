@@ -81,6 +81,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   const MAX_FEE = BigInt(Math.round(num('CHAT_RELAY_MAX_GWEI', 10, 0) * 1e9));
   // how long a sent batch is watched for its block before the next round settles it (2 minutes)
   const MINED_POLLS = Math.max(1, Math.round(num('CHAT_MINED_SECONDS', 120, 2) / 2));
+  // how often a batch that left the node without a block is signed again, with its own nonce (1 minute)
+  const RESEND_MS = num('CHAT_RESEND_SECONDS', 60, 1) * 1000;
   const keyDir = envFor('CHAT_RELAY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK, 'chat-relay');
   const relayOff = String(envFor('CHAT_RELAY', NETWORK) || '').toLowerCase() === 'off';
   const relay = relayAccount || (relayOff ? null : loadKey(keyDir, log));
@@ -215,9 +217,9 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   // and what is on its way: taken from the queue into a batch, until that batch is on the chain or given up (internal review
   // 21 Dec 2026: a copy sent while its batch waited for a block was taken)
   const flying = new Set();
-  // a batch that was sent but not mined within 2 minutes: nothing else is sent before its fate is known, so it never goes
-  // on the chain twice (internal review 21 Dec 2026)
-  let waiting = null; // { tx, nonce, batch }
+  // a batch that was sent but not mined within 2 minutes, or sent without an answer: nothing else is sent before its fate is known,
+  // so it never goes on the chain twice (internal review 21 Dec 2026)
+  let waiting = null; // { txs, nonce, gas, batch }: every transaction signed for the batch, all with one nonce
   let priceySaid = 0;
   let balance = null;
   let balanceAt = 0;
@@ -273,31 +275,48 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     return { id, state: j.state, tx: j.tx, block: j.block, error: j.error };
   }
 
-  async function sendBatch(c, batch) {
+  // A batch is signed with a nonce, and its hash is known before it is sent. Every transaction ever signed for one batch has the
+  // same nonce, so at most one of them can be mined and a batch never goes on the chain twice (internal review 21 Dec 2026).
+  // same: { nonce, gas } of the batch's first signing, for signing it again.
+  async function signBatch(c, batch, same = null) {
     const data = encodeFunctionData({ abi: ABI, functionName: 'postMany', args: [batch.map(() => '0x' + crypto.randomBytes(32).toString('hex')), batch.map((m) => m.data)] });
     if ((data.length - 2) / 2 > TX_DATA_MAX) throw Object.assign(new Error(`relay batch of ${batch.length} is too large for a node`), { oversized: true });
     const [nonce, price, gas] = await Promise.all([
-      rpc('eth_getTransactionCount', [relay.address, 'pending']),
+      same ? same.nonce : rpc('eth_getTransactionCount', [relay.address, 'pending']).then((n) => Number(BigInt(n))),
       rpc('eth_gasPrice'),
-      rpc('eth_estimateGas', [{ from: relay.address, to: c.address, data }]),
+      same ? same.gas : rpc('eth_estimateGas', [{ from: relay.address, to: c.address, data }]).then((g) => (BigInt(g) * 12n) / 10n + 20000n),
     ]);
     const fee = BigInt(price);
     if (fee > MAX_FEE) throw Object.assign(new Error(`gas costs ${fee} wei now, above the relay's limit; it waits`), { pricey: true });
     const raw = await relay.signTransaction({
-      type: 'eip1559', chainId: network.chainId, nonce: Number(BigInt(nonce)), to: c.address, value: 0n, data,
-      gas: (BigInt(gas) * 12n) / 10n + 20000n, maxFeePerGas: fee * 2n + 1n, maxPriorityFeePerGas: fee,
+      type: 'eip1559', chainId: network.chainId, nonce, to: c.address, value: 0n, data, gas, maxFeePerGas: fee * 2n + 1n, maxPriorityFeePerGas: fee,
     });
-    const tx = await rpc('eth_sendRawTransaction', [raw]);
-    for (const m of batch) Object.assign(jobs.get(m.id) || {}, { state: 'sent', tx });
+    return { raw, hash: keccak256(raw), nonce, gas };
+  }
+  // the node's own "no" (it does not hold the transaction): anything else, a lost answer or "already known", leaves its fate open
+  const REFUSED = /oversized|nonce too (low|high)|underpriced|base fee|insufficient funds|intrinsic gas|gas limit|invalid sender|txpool is full|fee cap/i;
+  const refused = (e) => !/already known/i.test(String(e && e.message)) && (typeof e.code === 'number' || REFUSED.test(String(e && e.message)));
+  async function sendBatch(c, batch) {
+    const s = await signBatch(c, batch);
+    const open = (why) => Object.assign(new Error(`relay batch ${s.hash} ${why}; it waits for it`), { stuck: { txs: [s.hash], nonce: s.nonce, gas: s.gas } });
+    try {
+      await rpc('eth_sendRawTransaction', [s.raw]);
+    } catch (e) {
+      if (/oversized/i.test(String(e.message))) throw Object.assign(e, { oversized: true });
+      if (refused(e)) throw e;
+      for (const m of batch) Object.assign(jobs.get(m.id) || {}, { state: 'sent', tx: s.hash });
+      throw open(`was sent without an answer (${e.message})`);
+    }
+    for (const m of batch) Object.assign(jobs.get(m.id) || {}, { state: 'sent', tx: s.hash });
     for (let i = 0; i < MINED_POLLS; i++) {
       await sleep(2000);
-      const r = await rpc('eth_getTransactionReceipt', [tx]).catch(() => null);
+      const r = await rpc('eth_getTransactionReceipt', [s.hash]).catch(() => null);
       if (r && r.blockNumber) {
-        if (r.status !== '0x1') throw new Error(`relay batch reverted (${tx})`);
-        return { tx, block: Number(BigInt(r.blockNumber)) };
+        if (r.status !== '0x1') throw new Error(`relay batch reverted (${s.hash})`);
+        return { tx: s.hash, block: Number(BigInt(r.blockNumber)) };
       }
     }
-    throw Object.assign(new Error(`relay batch not mined in ${MINED_POLLS * 2} s (${tx}); it waits for it`), { stuck: { tx, nonce: Number(BigInt(nonce)) } });
+    throw open(`was not mined in ${MINED_POLLS * 2} s`);
   }
   // a batch on the chain, or one to send once more (a batch that fails twice is given up: the app offers to send it again)
   function landed(batch, r) {
@@ -323,23 +342,45 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
       }
     }
   }
-  // the batch that was not mined in time: on the chain now, still with the node (wait), or gone from it (send once more, with
-  // the same nonce if nothing else took it, so at most one of the two can be mined)
-  async function settle() {
-    const r = await rpc('eth_getTransactionReceipt', [waiting.tx]).catch(() => null);
-    if (r && r.blockNumber) {
-      const w = waiting;
-      waiting = null;
-      if (r.status === '0x1') landed(w.batch, { tx: w.tx, block: Number(BigInt(r.blockNumber)) });
-      else { log(`Chat relay: relay batch reverted (${w.tx})`); again(w.batch); }
+  // The batch whose fate is open (not mined in time, or sent without an answer). Its nonce is read first, then its receipts, so a
+  // block seen by the first question is seen by the second.
+  //   - one of its transactions is on the chain: done (or reverted: in line once more, as nothing of it landed);
+  //   - its nonce was used and none of them is on the chain: only a receipt that is late, or another transaction from the relay's
+  //     account (which the relay never sends), can explain it. It waits: sending the batch with another nonce could put it on the
+  //     chain twice. The log says so every 10 minutes;
+  //   - still with the node: it waits;
+  //   - gone from the node without a block: signed again with the same nonce, at most once a minute.
+  async function settle(c) {
+    const w = waiting;
+    let used;
+    try { used = BigInt(await rpc('eth_getTransactionCount', [relay.address, 'latest'])) > BigInt(w.nonce); } catch { return; }
+    for (const tx of w.txs) {
+      let r;
+      try { r = await rpc('eth_getTransactionReceipt', [tx]); } catch { return; } // the node did not answer: the next round
+      if (r && r.blockNumber) {
+        waiting = null;
+        if (r.status === '0x1') landed(w.batch, { tx, block: Number(BigInt(r.blockNumber)) });
+        else { log(`Chat relay: relay batch reverted (${tx})`); again(w.batch); }
+        return;
+      }
+    }
+    if (used) {
+      if (Date.now() - (w.saidAt || 0) > 600e3) { w.saidAt = Date.now(); log(`Chat relay: nonce ${w.nonce} of the relay is used, but no receipt of batch ${w.txs.join(', ')} is seen; it waits`); }
       return;
     }
-    const t = await rpc('eth_getTransactionByHash', [waiting.tx]).catch(() => undefined);
-    if (t !== null) return; // still with the node, or the node did not answer
-    log(`Chat relay: batch ${waiting.tx} left the node without a block; sent once more`);
-    const w = waiting;
-    waiting = null;
-    again(w.batch);
+    for (const tx of w.txs) {
+      let t;
+      try { t = await rpc('eth_getTransactionByHash', [tx]); } catch { return; }
+      if (t !== null) return; // still with the node
+    }
+    if (Date.now() - (w.resentAt || 0) < RESEND_MS) return;
+    w.resentAt = Date.now();
+    let s;
+    try { s = await signBatch(c, w.batch, w); } catch (e) { log(`Chat relay: ${e.message}`); return; }
+    w.txs.push(s.hash);
+    for (const m of w.batch) Object.assign(jobs.get(m.id) || {}, { state: 'sent', tx: s.hash });
+    log(`Chat relay: batch ${w.txs[0]} left the node without a block; signed again with nonce ${w.nonce} (${s.hash})`);
+    await rpc('eth_sendRawTransaction', [s.raw]).catch((e) => log(`Chat relay: ${e.message}`));
   }
   async function flush() {
     if (busy || !relay || (!queue.length && !waiting)) return;
@@ -348,7 +389,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     busy = true;
     let batch = [];
     try {
-      if (waiting) await settle();
+      if (waiting) await settle(c);
       if (waiting || !queue.length) return;
       batch = queue.splice(0, Math.min(BATCH_MAX, splitTo || BATCH_MAX));
       for (const m of batch) flying.add(m.h);
@@ -421,7 +462,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
       timer = null;
     },
     metrics: () => ({ relay: !!relay, queue: queue.length, ...stats }),
-    _test: { flush, queue, jobs, state: () => ({ waiting: waiting && waiting.tx, flying: flying.size, posted: posted.size }) },
+    _test: { flush, queue, jobs, state: () => ({ waiting: waiting && waiting.txs[0], signed: waiting ? waiting.txs.length : 0, nonce: waiting ? waiting.nonce : null, flying: flying.size, posted: posted.size }) },
   };
 }
 

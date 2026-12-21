@@ -306,6 +306,60 @@ test('the relay refuses a copy while its batch waits for a block, and sends a sl
   assert.equal(c5._test.state().flying, 0);
 });
 
+// internal review 21 Dec 2026 (second reading): a batch whose sending lost its answer, and one that left the relay's node and was
+// mined elsewhere, may each be signed again only with the same nonce
+test('a batch sent without an answer, or gone from the node, goes on the chain once: every signing of it has one nonce', async (t) => {
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
+  const { parseTransaction } = require('viem');
+  const nonces = [];
+  let lose = false, hide = null;
+  const flaky = async (method, p) => {
+    if (method === 'eth_sendRawTransaction') {
+      nonces.push(parseTransaction(p[0]).nonce);
+      if (lose) { lose = false; await rpc(method, p); throw new Error('fetch failed'); } // the node took it; its answer was lost
+    }
+    if (hide && (method === 'eth_getTransactionReceipt' || method === 'eth_getTransactionByHash')) return null; // mined elsewhere, unseen here
+    if (hide && method === 'eth_getTransactionCount' && p[1] === 'latest') return hide;
+    return rpc(method, p);
+  };
+  const c7 = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc: flaky,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_MINED_SECONDS: '2', CHAT_RESEND_SECONDS: '1' })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+  });
+  const env = (text) => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text }));
+  const onChain = async (d) => (await c7.get('/sealed', params({}))).messages.filter((m) => m.data === d.toLowerCase()).length;
+  // the answer to the sending is lost: the batch waits for its fate instead of going again with the next nonce
+  const x = env('no answer');
+  const a = (await c7.apiRelay({ ip: 'f1', body: { data: x } })).id;
+  lose = true;
+  await c7._test.flush();
+  assert.ok(c7._test.state().waiting, 'kept while its fate is open');
+  assert.equal((await c7.get('/relay', params({ id: a }))).state, 'sent');
+  await c7._test.flush();
+  assert.equal((await c7.get('/relay', params({ id: a }))).state, 'done');
+  assert.equal(nonces.length, 1, 'signed and sent once');
+  assert.equal(await onChain(x), 1);
+  // mined, but this node does not see it and has lost it: signed again with the same nonce only, at most once a second here
+  const before = Number(BigInt(await rpc('eth_getTransactionCount', [ACC.relay.address, 'latest'])));
+  hide = '0x' + before.toString(16);
+  const y = env('gone from the node');
+  const b = (await c7.apiRelay({ ip: 'f2', body: { data: y } })).id;
+  await c7._test.flush();
+  assert.equal(c7._test.state().nonce, before);
+  await c7._test.flush();
+  assert.equal(c7._test.state().signed, 2, 'signed again');
+  await c7._test.flush();
+  assert.equal(c7._test.state().signed, 2, 'not again within the minute (a second here)');
+  assert.deepEqual(nonces.slice(1).map(Number), [before, before], 'both signings with one nonce');
+  hide = null;
+  await c7._test.flush();
+  assert.equal((await c7.get('/relay', params({ id: b }))).state, 'done');
+  assert.equal(c7._test.state().waiting, null);
+  assert.equal(await onChain(y), 1, 'on the chain once');
+  assert.equal(c7._test.state().flying, 0);
+});
+
 test('above its price limit the relay waits instead of paying, and the last part of the hour stays open for quiet networks', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   let price = null, who = '198.51.100.1';
