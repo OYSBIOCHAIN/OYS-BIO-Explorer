@@ -7,7 +7,9 @@ import { PageHead } from '../components/Ui.js';
 import { net } from '../lib/net.js';
 import { store, copy } from '../lib/store.js';
 
-const files = import.meta.glob('../../../../developers/*.md', { query: '?raw', import: 'default', eager: true });
+// The pages live inside the web folder: a build that gets only explorer/web (the build box, the public repository) has them too.
+// They were outside it until 22 December 2026, and builds made from explorer/web alone showed an empty page.
+const files = import.meta.glob('../developers/*.md', { query: '?raw', import: 'default', eager: true });
 const DOCS = [
   ['index', 'Overview'],
   ['rpc', 'JSON-RPC'],
@@ -16,7 +18,7 @@ const DOCS = [
   ['sdk', 'SDK'],
   ['wallets', 'Wallet integration'],
 ];
-const source = (k) => files[`../../../../developers/${k}.md`] || '';
+const source = (k) => files[`../developers/${k}.md`] || '';
 const route = useRoute();
 const router = useRouter();
 const doc = computed(() => (DOCS.some(([k]) => k === route.params.doc) ? route.params.doc : 'index'));
