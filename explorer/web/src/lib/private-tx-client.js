@@ -44,7 +44,7 @@ export function privateClient({ chainId, get, box, ask, typed, now = () => Math.
     if (!Number.isFinite(d) || Math.abs(d) > CLOCK) throw fault('The clock of this device and the one of the private service differ by more than 15 minutes. Let your device set its time by itself, then open this page again.', 'clock');
     offset = Math.abs(d) > 5 ? Math.trunc(d) : 0;
     let key = null;
-    if (i.serviceKey) { try { key = c.checkServiceKey(i.serviceKey, network, time()); } catch { throw fault('The key of the private service is not signed by two validators, or it is out of date. Nothing was sent to it.', 'service'); } }
+    if (i.serviceKey) { try { key = c.checkServiceKey(i.serviceKey, network, time()); } catch { throw fault('The key of the private service is not signed by enough validators, or it is out of date. Nothing was sent to it.', 'service'); } }
     let statement = null, problem = '';
     if (i.statement) { try { statement = c.checkStatement(i.statement, network); } catch (e) { problem = e.message; } }
     // worked out here from what two validators signed, not taken from the one that answers
@@ -55,7 +55,7 @@ export function privateClient({ chainId, get, box, ask, typed, now = () => Math.
   async function exchange(make) {
     for (let fresh = false; ; fresh = true) {
       const i = await info(fresh || !svc?.serviceKey || time() > svc.serviceKey.until); // there is a new key every day
-      if (!i.key) throw fault('Two validators have to answer first. Try again in a moment.', 'waiting');
+      if (!i.key) throw fault('Enough validators have to answer first. Try again in a moment.', 'waiting');
       const q = make(i.key);
       let a;
       try { a = await box(q.box); } catch (e) {
@@ -105,7 +105,7 @@ export function privateClient({ chainId, get, box, ask, typed, now = () => Math.
         for (let t = 0; ; t++) {
           const a = await exchange((s) => c.request(s, { method: 'register', order, signature }));
           if (a.state === 'final') break;
-          if (t > 4) throw fault('Two validators have to take in the key, and only one answered so far. Try again in a moment.', 'waiting');
+          if (t > 4) throw fault('Enough validators have to take in the key, and not all of them answered yet. Try again in a moment.', 'waiting');
           await wait(2000);
         }
       } catch (e) {
@@ -221,7 +221,7 @@ export function verdict({ listed, balance, open = [], entries, complete, coins, 
     unsure = true;
     say(false, 'Something is wrong with your balance.', listed.amount === null ? `The service says ${show(balance)}, but this is not in the sum and your history does not explain it. Save your receipts and tell us.` : `${show(was)} of yours was in the sum, and with what your history shows since then it is not the ${show(balance)} the service says. Save your receipts and tell us.`);
   } else if (listed.amount === null) say(true, mine ? 'Your balance is newer than this sum.' : 'You have no balance in this sum.', mine ? 'It is in the next one, in about 10 minutes.' : entries.length ? 'Nothing is owed to you, and your whole history says the same.' : 'The service has no entry for this account. If you have a receipt that says otherwise, tell us.');
-  else say(true, `${show(was)} of yours is in the sum`, `that two validators signed ${when(listed.at)}. ${since.length ? 'With what your history shows since then, it is your balance.' : 'It is your whole balance.'}`);
+  else say(true, `${show(was)} of yours is in the sum`, `that the validators signed ${when(listed.at)}. ${since.length ? 'With what your history shows since then, it is your balance.' : 'It is your whole balance.'}`);
   // ---- whether the coins are there
   if (coins.then !== null && (coins.then < listed.owed || coins.then / c.GWEI < listed.held / c.GWEI)) say(false, 'The vault holds less than is owed.', 'Do not add coins, and tell us.');
   else if (coins.left === null) say(false, 'The sum was covered.', `What has left the vault since ${when(listed.at)} cannot be read at the moment.`);

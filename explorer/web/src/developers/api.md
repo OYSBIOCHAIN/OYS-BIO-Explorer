@@ -200,7 +200,7 @@ Test funds only: one OysBio validator per chain signs, so the testnet bridge is 
 
 ## OysBio Intents (testnet)
 
-OysBio Intents works like NEAR Intents and its 1Click API: ask for a quote, send the tokens to the deposit address that comes with it, and follow its status. Since 30 November 2026 it runs in router mode. The deposit address is a contract made from the quote's terms (CREATE2 of `OysBioRouterDeposits`), known before it exists. It can only swap what it receives through the OysBio DeFi pools at or above `minAmountOut` and deliver as the terms say, in one transaction, or send everything to `refundTo` after `deadline`, so check the terms and the address before you send. Nobody holds an inventory: the price is the pools' price when the deposit is executed, and `spreadBps` is 0.
+OysBio Intents works through a quote API: ask for a quote, send the tokens to the deposit address that comes with it, and follow its status. Since 30 November 2026 it runs in router mode. The deposit address is a contract made from the quote's terms (CREATE2 of `OysBioRouterDeposits`), known before it exists. It can only swap what it receives through the OysBio DeFi pools at or above `minAmountOut` and deliver as the terms say, in one transaction, or send everything to `refundTo` after `deadline`, so check the terms and the address before you send. Nobody holds an inventory: the price is the pools' price when the deposit is executed, and `spreadBps` is 0.
 
 | Contract | OysBio testnet (69798) |
 |---|---|

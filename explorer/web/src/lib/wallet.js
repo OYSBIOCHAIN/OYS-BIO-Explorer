@@ -16,6 +16,8 @@ const OYSBIO_WALLET = 'bio.oys.wallet';
 const found = new Map();
 export const wallets = reactive([]);
 let picked = null;
+// the exact wallet the visitor chose on this page: two wallets may announce the same name, and the name alone would take the first (W3)
+let pickedUuid = null;
 try {
   picked = localStorage.getItem('oys_wallet');
 } catch {
@@ -34,6 +36,7 @@ export function pickWallet(uuid) {
   const w = found.get(uuid);
   if (!w) return;
   picked = w.info.rdns;
+  pickedUuid = uuid;
   try {
     localStorage.setItem('oys_wallet', picked);
   } catch {
@@ -65,7 +68,8 @@ async function chooseIfNeeded() {
 }
 const eth = () => {
   const list = [...found.values()];
-  const hit = list.find((w) => w.info.rdns === picked) || list.find((w) => w.info.rdns === OYSBIO_WALLET) || (list.length === 1 ? list[0] : null);
+  const only = (rdns) => { const m = list.filter((w) => w.info.rdns === rdns); return m.length === 1 ? m[0] : null; };
+  const hit = (pickedUuid && found.get(pickedUuid)) || only(picked) || only(OYSBIO_WALLET) || (list.length === 1 ? list[0] : null);
   return hit ? hit.provider : window.oysbio || window.ethereum;
 };
 export const hasWallet = () => !!eth();
@@ -108,7 +112,8 @@ export async function refreshSession() {
 // The chain comes from the server of the network the page shows; on the app, DEX and NFT hosts the Testnet's server is
 // another one. Its answer must name the chain this host lists for that network (/api/networks, same origin): a changed
 // remote server could otherwise switch the wallet to the Mainnet under a "Testnet" header (internal review 22 Dec 2026, WF1).
-async function network() {
+// also for pages that send to this chain from another one (Bridge.vue, G3)
+export async function network() {
   const n = (store.stats || (await loadStats())).network;
   const listed = net.list.find((x) => x.key === net.key);
   if (listed && Number(listed.chainId) > 0 && Number(n.chainId) !== Number(listed.chainId)) {
@@ -350,7 +355,14 @@ export async function estimateWithMargin({ from, to, data, value = 0n }) {
 
 export async function signTypedData(json) {
   const from = await connect();
-  await ensureChain();
+  const n = await ensureChain();
+  // the chain named inside the data must be the chain of this page's network, never one a server answer brought in
+  // (internal review 22 Dec 2026 evening, W4: the multisig page took it from /multisig)
+  let domainChain = null;
+  try { domainChain = JSON.parse(json)?.domain?.chainId ?? null; } catch { throw new Error('The data to sign could not be read. Nothing was signed.'); }
+  if (domainChain !== null && domainChain !== undefined && Number(domainChain) !== Number(n.chainId)) {
+    throw new Error(`The data to sign names chain ${domainChain}, not ${n.name} (${n.chainId}). Nothing was signed.`);
+  }
   return ask({ method: 'eth_signTypedData_v4', params: [from, json] });
 }
 

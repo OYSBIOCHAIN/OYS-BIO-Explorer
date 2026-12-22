@@ -16,7 +16,7 @@ import TokenIcon from '../components/TokenIcon.vue';
 import TokenPicker from '../components/TokenPicker.vue';
 import Icon from '../components/Icon.vue';
 import { api } from '../lib/api.js';
-import { wallet, hasWallet, connect, restoreAccount, sendTransaction, sendOnChain, callOnChain, estimateWithMargin, waitForReceipt, ensureChain, walletError } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, sendTransaction, sendOnChain, callOnChain, estimateWithMargin, waitForReceipt, ensureChain, walletError, network as listedNetwork } from '../lib/wallet.js';
 import { ROUTER_NAMES, standardPins, routersFor, QUOTE, fromNear, rank, approveData, allowanceData, routeStatus, trackUrl, addressHex, usdPrices, S_TERMINAL } from '../lib/smart-bridge.js';
 import { isTestnet, sym, store, loadStats } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
@@ -597,6 +597,9 @@ async function go() {
   try {
     let hash;
     if (dir.value === 'in') {
+      // G3 (22 Dec 2026): the chain the coins go to is the one this host lists for the network, never only what /bridge names
+      const home = await listedNetwork();
+      if (Number(info.value.chainId) !== Number(home.chainId)) throw new Error(`The bridge server names chain ${info.value.chainId}, not ${home.chainId}. Nothing was sent.`);
       busy.value = `Confirm in your wallet (on ${R.value.name})`;
       const data = encodeFunctionData({ abi: ROUTER, functionName: 'transferRemote', args: [info.value.chainId, to, a] });
       hash = await sendOnChain(R.value, { to: r.remote, data, value: a + fee.value, gas: 'estimate' });

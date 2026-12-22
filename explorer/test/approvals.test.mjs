@@ -61,5 +61,5 @@ test('approvals: the list is capped and says when the scan stopped early', async
   const r = await scanApprovals({ rpc, owner: OWNER, head: 1000, step: 10, max: 10 });
   assert.equal(r.approvals.length, 10);
   assert.equal(r.complete, false);
-  assert.equal(r.scannedTo, 9);
+  assert.equal(r.scannedTo, 1000, "later ranges are still read (E3, 22 Dec evening), only for indexed tokens");
 });

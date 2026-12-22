@@ -31,6 +31,9 @@ async function scanApprovals({ rpc, owner, head, step = 250000, max = 500, known
       const key = `${kind}:${token}:${spender}`;
       const cur = pairs.get(key);
       if (cur) { if (block > cur.lastBlock) cur.lastBlock = block; continue; }
+      // E3 (22 Dec): once the list is full, later ranges are still read, but only for tokens this explorer indexed,
+      // so 500 made-up events in an early range no longer hide the real approvals given later.
+      if (pairs.size >= max && !known(token)) { cut = true; continue; }
       pairs.set(key, { kind, token, spender, lastBlock: block });
       const keys = perToken.get(token) || [];
       keys.push(key);
@@ -42,7 +45,7 @@ async function scanApprovals({ rpc, owner, head, step = 250000, max = 500, known
       }
     }
     scannedTo = to;
-    if (pairs.size >= max) break;
+    if (pairs.size >= 2 * max) break;
   }
   if (pairs.size > max) cut = true;
   const rank = (a) => (known(a.token) ? 0 : 1);

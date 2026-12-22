@@ -212,7 +212,8 @@ const hex = (n) => '0x' + n.toString(16);
 // gas for a read of somebody's token (a normal one uses well under 50,000)
 const READ_GAS = '0x7a120';
 const httpError = (status, message) => Object.assign(new Error(message), { status });
-const clampPage = (p) => Math.max(1, Math.min(100000, Number(p) || 1));
+// 400 pages of 25 = the 10,000 rows the CSV gives; deeper pages only cost the database (internal review 22 Dec 2026 evening, E1)
+const clampPage = (p) => Math.max(1, Math.min(400, Number(p) || 1));
 
 const verifier = createVerifier({ dataDir: path.join(__dirname, 'data'), log: logLine });
 
@@ -304,7 +305,7 @@ function createNetwork(NETWORK, prefix) {
   const TOTAL_SUPPLY = Number(TOTAL_SUPPLY_WEI / 10n ** 18n);
   const FEE_VAULT = feeVaultOf(network); // null on a network without the fee vault rule
   if (FEE_VAULT) labels[FEE_VAULT.address] = 'Fee vault';
-  const SERVICE = network.privateVault ? network.privateVault.address.toLowerCase() : ''; // a service contract whose operations the pages of the explorer do not list (decided 20 December 2026)
+  const SERVICE = network.privateVault ? network.privateVault.address.toLowerCase() : ''; // a service contract whose operations the pages of the explorer do not list (owner, 20 December 2026)
   // the address of the first service for private balances, in use on 14 December 2026 only (testnet)
   if (network.testnet) labels['0x390c872728abc558e618526c79caf02b518faf5c'] = 'Private balance, retired (OysBio)';
 
@@ -1292,7 +1293,7 @@ function createNetwork(NETWORK, prefix) {
     const gl = govern.labelOf(a);
     if (gl) return gl;
     const r = regEntry(a);
-    if (r && r.name) return r.name.replace(/^Validator \d+$/, 'Validator'); // the pages do not number them (decided 20 December 2026); /api/validators does
+    if (r && r.name) return r.name.replace(/^Validator \d+$/, 'Validator'); // the pages do not number them (owner, 20 December 2026); /api/validators does
     if (signers && signers.includes(a)) return 'Validator';
     return null;
   }
@@ -1542,6 +1543,24 @@ function createNetwork(NETWORK, prefix) {
     return body;
   }
 
+  // the counts and first/last seen of an address read its whole history: kept 30 s (E1)
+  const addrStats = new Map();
+  function statsOf(a, plain, V) {
+    const k = a + (plain ? '|p' : '');
+    const hit = addrStats.get(k);
+    if (hit && Date.now() - hit.at < 30000) return hit;
+    const span = plain ? Q.plainSpan.get(a, a, a, V, V) : Q.addrSpan.get(a, a, a);
+    const out = {
+      at: Date.now(), span,
+      txs: (plain ? Q.plainCount.get(a, a, a, V, V) : Q.addrCount.get(a, a, a)).n,
+      internal: (plain ? Q.plainInternalCount.get(a, a, V, V) : Q.addrInternalCount.get(a, a)).n,
+      transfers: Q.addrTransferCount.get(a, a).n,
+    };
+    if (addrStats.size >= 5000) addrStats.delete(addrStats.keys().next().value);
+    addrStats.set(k, out);
+    return out;
+  }
+
   async function apiAddress(addr, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address (0x followed by 40 hex characters).');
     const a = addr.toLowerCase();
@@ -1573,7 +1592,7 @@ function createNetwork(NETWORK, prefix) {
     const tab = tabs.includes(params.get('tab')) ? params.get('tab') : 'txs';
     const off = (page - 1) * PAGE;
     const plain = !!SERVICE && params.get('plain') === '1', V = SERVICE;
-    const span = plain ? Q.plainSpan.get(a, a, a, V, V) : Q.addrSpan.get(a, a, a);
+    const st = statsOf(a, plain, V), span = st.span;
     return {
       ...(plain ? { plain: true, service: a === V } : {}),
       address: a,
@@ -1592,9 +1611,9 @@ function createNetwork(NETWORK, prefix) {
       firstSeen: span.first,
       lastSeen: span.last,
       counts: {
-        txs: (plain ? Q.plainCount.get(a, a, a, V, V) : Q.addrCount.get(a, a, a)).n,
-        internal: (plain ? Q.plainInternalCount.get(a, a, V, V) : Q.addrInternalCount.get(a, a)).n,
-        transfers: Q.addrTransferCount.get(a, a).n,
+        txs: st.txs,
+        internal: st.internal,
+        transfers: st.transfers,
         holdings: holdings.length,
       },
       tab,

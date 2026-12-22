@@ -108,6 +108,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   // other accounts cannot push real messages out of the pages the apps read (final audit 21 Dec 2026, M3)
   const relayAddrs = new Set([relay ? relay.address : '', ...String(envFor('CHAT_RELAY_ADDRESSES', NETWORK) || '').split(',')]
     .map((a) => a.trim().toLowerCase()).filter((a) => RE_ADDR.test(a)));
+  // E4 (22 Dec): say it once when no relay is known, so a server that serves every sender's sealed posts is seen in the log
+  if (!relayAddrs.size) log(`chat: no relay address is known on ${NETWORK}; sealed posts of every sender are served (set CHAT_RELAY_ADDRESSES)`);
 
   const contract = () => {
     const r = systemContracts();
@@ -233,11 +235,16 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   };
   const scopeOf = (c) => c.address + '|' + [...relayAddrs].sort().join(',');
   let ingesting = null;
+  const lastRead = new Map();
   async function ingestOnce(c) {
     const q = sealedDb();
     const scope = scopeOf(c);
     const st = q.state.get(scope);
     const head = Number(BigInt(await rpc('eth_blockNumber', [])));
+    // E2 (22 Dec): a reader who comes while the head has not moved does not make the server read
+    // the last blocks and their receipts again; a re-read still happens at least once a minute.
+    const seen = lastRead.get(scope);
+    if (st && st.done >= head && seen && seen.head === head && Date.now() - seen.at < 60_000) return;
     let from = Math.max(st ? st.done + 1 - REORG_BACK : 0, c.block, 0);
     q.cut.run(scope, from);
     let budget = ROUND_BLOCKS;
@@ -257,6 +264,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
       from = done + 1;
       if (done < to) break;
     }
+    lastRead.set(scope, { head, at: Date.now() });
   }
   const ingest = (c) => (ingesting = ingesting || ingestOnce(c).finally(() => { ingesting = null; }));
   async function apiSealed(params) {
