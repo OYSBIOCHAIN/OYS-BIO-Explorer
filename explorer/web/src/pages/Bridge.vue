@@ -469,11 +469,12 @@ async function sGo() {
         if (have > 0n) {
           xBusy.value = `Reset the ${a.symbol} allowance in your wallet`;
           const h0 = await sendOnChain(chain, { to: p.approve.token, data: approveData(p.approve.spender, 0n), gas: 'estimate' });
-          await waitForReceipt(h0, { timeoutMs: 240000 });
+          const rc0 = await waitForReceipt(h0, { timeoutMs: 240000, viaWallet: true, rpcUrl: chain.walletRpc });
+          if (!rc0 || rc0.status !== '0x1') throw new Error('Resetting the allowance did not go through. Nothing was bridged.');
         }
         xBusy.value = `Approve exactly ${xFmt(amount, a)} ${a.symbol} in your wallet`;
         const h1 = await sendOnChain(chain, { to: p.approve.token, data: approveData(p.approve.spender, p.approve.amount), gas: 'estimate' });
-        const rc1 = await waitForReceipt(h1, { timeoutMs: 240000 });
+        const rc1 = await waitForReceipt(h1, { timeoutMs: 240000, viaWallet: true, rpcUrl: chain.walletRpc });
         if (!rc1 || rc1.status !== '0x1') throw new Error('The approval did not go through. Nothing was bridged.');
       }
     }
@@ -485,7 +486,7 @@ async function sGo() {
     x.value = { ...x.value, amount: '' };
     xBusy.value = 'Waiting for the transaction';
     xMsg.value = 'Sent. Follow it under Your transfers.';
-    const rc = await waitForReceipt(hash, { timeoutMs: 240000 });
+    const rc = await waitForReceipt(hash, { timeoutMs: 240000, viaWallet: true, rpcUrl: chain.walletRpc });
     if (rc && rc.status !== '0x1') { sUpdate(hash, { state: 'failed', label: 'The transaction failed on the origin chain; nothing left your wallet but the fee' }); xMsg.value = ''; }
     else sFollow();
   } catch (e) {
@@ -620,7 +621,7 @@ async function go() {
     jobs.value = [job, ...jobs.value.filter(needsAttention)].slice(0, 6);
     added = true;
     busy.value = 'Waiting for the transaction';
-    const rc = await waitForReceipt(hash, { timeoutMs: 240000 });
+    const rc = await waitForReceipt(hash, { timeoutMs: 240000, viaWallet: dir.value === 'in', rpcUrl: dir.value === 'in' ? R.value.walletRpc : undefined });
     if (!rc || rc.status !== '0x1') throw new Error('The transaction failed or is still pending.');
     const log = rc.logs.find((l) => l.topics && l.topics[0] === DISPATCH_ID);
     if (!log) throw new Error('The transaction went through but sent no bridge message. Nothing was locked or burned.');

@@ -370,10 +370,11 @@ async function publicReceipt(url, hash) {
   return j.result;
 }
 
-export async function waitForReceipt(hash, { timeoutMs = 180000, intervalMs = 1500, isStopped, viaWallet = false } = {}) {
+export async function waitForReceipt(hash, { timeoutMs = 180000, intervalMs = 1500, isStopped, viaWallet = false, rpcUrl = null } = {}) {
   const end = Date.now() + timeoutMs;
   const cur = net.list && net.list.find((x) => x.key === net.key);
-  const url = !viaWallet && cur ? (cur.publicRpcUrl || (cur.publicRpcUrls && cur.publicRpcUrls[0])) : null;
+  // another chain: its own RPC (https only) when the page knows one, so a wallet switched back meanwhile cannot hide the receipt
+  const url = viaWallet ? (/^https:\/\//.test(String(rpcUrl || '')) ? rpcUrl : null) : (cur ? (cur.publicRpcUrl || (cur.publicRpcUrls && cur.publicRpcUrls[0])) : null);
   while (Date.now() < end) {
     let r = null;
     if (url) r = await publicReceipt(url, hash).catch(() => undefined);

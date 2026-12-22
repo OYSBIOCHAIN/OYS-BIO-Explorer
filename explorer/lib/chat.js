@@ -57,6 +57,17 @@ function loadKey(dir, log) {
   }
 }
 
+// leading zero bits of a digest
+function zeroBits(d) {
+  let n = 0;
+  for (const b of d) {
+    if (b === 0) { n += 8; continue; }
+    n += Math.clz32(b) - 24;
+    break;
+  }
+  return n;
+}
+
 function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, relayAccount = null, db = null, clientKey = () => '?' }) {
   const num = (name, d, min = 0) => {
     const raw = String(envFor(name, NETWORK) ?? '');
@@ -75,6 +86,12 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   // limit), so a flood from several networks still leaves room for everybody else (internal review 21 Dec 2026)
   const RESERVE = Math.floor(PER_HOUR / 4);
   const QUIET_NET = Math.max(1, Math.floor(PER_NET_HOUR / 10));
+  // A small piece of work per relayed message (hashcash, OYS-791): sha256(envelope hex + ":" + nonce) must start with POW_BITS zero
+  // bits (about 65,000 tries, a second in a browser). A message without it is still accepted during the grace window for
+  // old pages, but only while the hour is less than half used, so messages with work always find room. CHAT_POW_REQUIRED=1
+  // ends the grace window.
+  const POW_BITS = Math.min(28, num('CHAT_POW_BITS', 16, 0));
+  const POW_REQUIRED = String(envFor('CHAT_POW_REQUIRED', NETWORK) || '') === '1';
   // gas on OysBio Chain costs a few wei: 0.0001 OYS pays for thousands of batches
   const MIN_BALANCE = parseEther(String(num('CHAT_RELAY_MIN', 0.0001)));
   // above this price of gas the relay waits instead of paying (a few wei is normal; internal review 21 Dec 2026)
@@ -293,7 +310,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     if (!relay) return { on: false, reason: relayOff ? 'The relay is switched off on this server.' : 'The relay is not set up on this server.' };
     const bal = await relayBalance().catch(() => null);
     const ready = bal != null && bal >= MIN_BALANCE && !!contract();
-    return { on: true, ready, address: relay.address.toLowerCase(), balance: bal == null ? null : formatEther(bal), queue: queue.length, batchSeconds: BATCH_MS / 1000, reason: ready ? undefined : 'The relay has no gas right now. Send it as a normal message, or try again later.' };
+    return { on: true, ready, address: relay.address.toLowerCase(), balance: bal == null ? null : formatEther(bal), queue: queue.length, batchSeconds: BATCH_MS / 1000, powBits: POW_BITS, powRequired: POW_REQUIRED, reason: ready ? undefined : 'The relay has no gas right now. Send it as a normal message, or try again later.' };
   }
 
   async function apiRelay(req) {
@@ -305,13 +322,18 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     if (!/^0x[0-9a-fA-F]*$/.test(data) || !envelopeOk(data)) throw httpError(400, 'This is not a sealed OysBio Chat message.');
     const lower = data.toLowerCase();
     const h = crypto.createHash('sha256').update(lower).digest('hex');
+    const nonce = body && body.pow != null ? String(body.pow) : '';
+    // CHAT_POW_BITS=0 asks for no work: nothing to prove, so a page that sends none is not turned away by CHAT_POW_REQUIRED
+    const worked = POW_BITS === 0 || (/^[0-9a-z]{1,16}$/.test(nonce) && zeroBits(crypto.createHash('sha256').update(lower + ':' + nonce).digest()) >= POW_BITS);
+    if (nonce && !worked) throw httpError(400, 'The small proof of work for this message is not valid. Reload the page and send it again.');
+    if (!worked && POW_REQUIRED) throw httpError(400, 'This page is out of date: reload it, then send the message again.');
     if (posted.has(h) || flying.has(h) || queue.some((m) => m.h === h)) throw httpError(409, 'This sealed message is on its way or on the chain already.');
     const t = Math.floor(Date.now() / 3600e3);
     if (hour.t !== t) hour = { t, n: 0 };
     if (nets.t !== t) nets = { t, n: new Map() };
     const net = netOf(clientKey(req));
     const sent = nets.n.get(net) || 0;
-    if (hour.n >= PER_HOUR || queue.length >= QUEUE_MAX || sent >= PER_NET_HOUR || (hour.n >= PER_HOUR - RESERVE && sent >= QUIET_NET)) throw httpError(429, 'The relay is busy. Try again in a few minutes.');
+    if ((!worked && hour.n >= Math.floor(PER_HOUR / 2)) || hour.n >= PER_HOUR || queue.length >= QUEUE_MAX || sent >= PER_NET_HOUR || (hour.n >= PER_HOUR - RESERVE && sent >= QUIET_NET)) throw httpError(429, 'The relay is busy. Try again in a few minutes.');
     // count first, then wait for the balance: every request sees the ones before it (internal review 22 Dec 2026, EB6)
     hour.n++;
     nets.n.set(net, sent + 1);

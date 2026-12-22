@@ -11,7 +11,7 @@ import { utf8ToBytes } from '@noble/hashes/utils';
 // The prefix is hashed once (a sha256 state that is copied per nonce), the page gets a turn every few thousand tries, and the
 // number of bits a server asks for is held to 20 (a server asking for more must not freeze the tab).
 export async function relayWork(hex, bits) {
-  const want = Math.max(0, Math.min(20, bits | 0));
+  const want = Math.max(0, Math.min(20, Number.isFinite(Number(bits)) ? Number(bits) | 0 : 0));
   const base = sha256.create().update(utf8ToBytes(hex.toLowerCase() + ':'));
   for (let i = 0; ; i++) {
     const nonce = i.toString(36);
@@ -24,7 +24,12 @@ export async function relayWork(hex, bits) {
 }
 let powBits = null;
 async function relayBody(hex) {
-  if (powBits == null) powBits = await api('/chat').then((c) => (c && c.relay && Number.isInteger(c.relay.powBits) ? c.relay.powBits : 0)).catch(() => 0);
+  // a failed look is not kept (it would turn the work off for the whole visit); a server that says 0 or nothing usable means no
+  // work, and more than 20 is worked at 20
+  if (powBits == null) {
+    const c = await api('/chat').catch(() => null);
+    if (c && c.relay) powBits = Number.isFinite(Number(c.relay.powBits)) ? Math.max(0, Math.min(20, Number(c.relay.powBits) | 0)) : 0;
+  }
   return powBits > 0 ? { data: hex, pow: await relayWork(hex, powBits) } : { data: hex };
 }
 
