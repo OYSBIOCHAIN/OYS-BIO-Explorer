@@ -17,7 +17,7 @@ import TokenPicker from '../components/TokenPicker.vue';
 import Icon from '../components/Icon.vue';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, sendOnChain, callOnChain, estimateWithMargin, waitForReceipt, ensureChain, walletError, network as listedNetwork } from '../lib/wallet.js';
-import { ROUTER_NAMES, standardPins, routersFor, QUOTE, fromNear, rank, approveData, allowanceData, routeStatus, trackUrl, addressHex, usdPrices, S_TERMINAL } from '../lib/smart-bridge.js';
+import { ROUTER_NAMES, standardPins, routersFor, QUOTE, fromIntents, openRouters, rank, approveData, allowanceData, routeStatus, trackUrl, addressHex, usdPrices, S_TERMINAL } from '../lib/smart-bridge.js';
 import { isTestnet, sym, store, loadStats } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
@@ -322,7 +322,7 @@ const X_STATE = { PENDING_DEPOSIT: 'Waiting for your payment', KNOWN_DEPOSIT_TX:
 // it takes, and the user picks one. The private bridge (Intents, confidential) stays the other mode (xMode, declared
 // with the form above).
 const sp = computed(() => (xOn.value ? standardPins(xi.value.chainId) : null));
-const sOpen = computed(() => (sp.value && xi.value.standard && Array.isArray(xi.value.standard.routers) ? xi.value.standard.routers : []));
+const sOpen = computed(() => (sp.value && xi.value.standard && Array.isArray(xi.value.standard.routers) ? openRouters(xi.value.standard.routers) : []));
 const standardOn = computed(() => sOpen.value.length > 0);
 const isStd = computed(() => standardOn.value && xMode.value === 'standard');
 const sRoutes = ref([]);
@@ -353,8 +353,8 @@ async function sEstimate() {
     const to = x.value.to;
     const amount = xUnits.value.toString();
     const list = routersFor(sp.value, from, to, sOpen.value);
-    const got = await Promise.all(list.map((r) => (r === 'near'
-      ? estimateX(from, to, amount, false).then((e) => (e.error ? { router: r, error: e.error } : fromNear(e)))
+    const got = await Promise.all(list.map((r) => (r === 'intents'
+      ? estimateX(from, to, amount, false).then((e) => (e.error ? { router: r, error: e.error } : fromIntents(e)))
       : QUOTE[r]({ sp: sp.value, from, to, amount })
     ).catch((e) => ({ router: r, error: e.message }))));
     if (`${x.value.from}:${x.value.to}:${xUnits.value}` !== want) return;
@@ -380,7 +380,7 @@ const sAction = computed(() => {
   // connecting fills the recipient (an EVM destination) and the refund address (an EVM origin)
   if (!x.value.recipient.trim()) return !wallet.account && hasWallet() && xTo.value.evm ? { ok: true, label: 'Connect wallet' } : { ok: false, label: `Enter the address on ${xTo.value.chain}` };
   const name = ROUTER_NAMES[sRoute.value.router];
-  if (sRoute.value.router === 'near') {
+  if (sRoute.value.router === 'intents') {
     if (evmOrigin.value && !wallet.account && hasWallet()) return { ok: true, label: 'Connect wallet' };
     if (!refundOf()) return { ok: false, label: `Enter your refund address on ${xFrom.value.chain}` };
     return { ok: true, label: autoPay.value ? `Bridge with ${name}` : `Get the deposit address (${name})` };
@@ -410,7 +410,7 @@ async function sGo() {
   const r = sRoute.value;
   const recipient = x.value.recipient.trim();
   // the wallet first: it fills the recipient and the refund address, and pays
-  if (!recipient || (!wallet.account && (r.router !== 'near' || evmOrigin.value))) {
+  if (!recipient || (!wallet.account && (r.router !== 'intents' || evmOrigin.value))) {
     try { await connect(); } catch (e) { xMsg.value = walletError(e); }
     return;
   }
@@ -418,7 +418,7 @@ async function sGo() {
     xMsg.value = `This is not an address on ${xTo.value.chain}${xTo.value.addressHint ? ` (${xTo.value.addressHint})` : ''}, or it has a typing error. Copy it again from the source.`;
     return;
   }
-  if (r.router === 'near') {
+  if (r.router === 'intents') {
     // the deposit-address flow of the private bridge, without the confidential setting; paid from the wallet when it can
     const refundTo = refundOf();
     const want = { from: x.value.from, to: x.value.to, amount: xUnits.value.toString(), recipient, refundTo, private: false };
@@ -945,14 +945,14 @@ const steps = computed(() => [
                   <span class="rt-meta"><span>Cost {{ fmtUsd(r.totalUsd) }}<template v-if="r.costPct != null"> ({{ (r.costPct * 100).toFixed(2) }}%)</template></span><span>{{ fmtTime(r.timeSec) }}</span></span>
                   <span v-if="r.extraNative !== '0'" class="rt-note">includes a fixed {{ xFmt(r.extraNative, { decimals: 18 }) }} {{ nativeOf(xFrom) }} protocol fee</span>
                   <span v-if="r.tooCostly" class="rt-note bad">costs more than {{ sp.maxLossBps / 100 }}% at this amount: send more</span>
-                  <span v-else-if="r.router === 'near'" class="rt-note">pay a deposit address from any wallet or exchange</span>
+                  <span v-else-if="r.router === 'intents'" class="rt-note">pay a deposit address from any wallet or exchange</span>
                 </template>
               </button>
             </div>
             <div v-if="toIsWallet && !toEdit" class="xc-to" data-test="xchain-to-wallet"><span>To your wallet on {{ xTo.chain }}</span><b class="mono">{{ short(wallet.account, 6, 4) }}</b><button type="button" class="st-link" data-test="xchain-to-change" @click="toEdit = true">Change</button></div>
             <label v-else class="xc-field"><span class="xc-lab">To, on {{ xTo.chain }}<button v-if="wallet.account && xTo.evm && !toIsWallet" type="button" class="st-link" data-test="xchain-to-mine" @click="useMyWallet">Use my wallet</button></span><input v-model="x.recipient" class="mono" :placeholder="xTo.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-recipient"></label>
-            <p v-if="refundAuto && (!isStd || (sRoute && sRoute.router === 'near'))" class="st-note">If it cannot be completed, everything goes back to your wallet on {{ xFrom.chain }}.</p>
-            <label v-if="!refundAuto && (!isStd || (sRoute && sRoute.router === 'near'))" class="xc-field"><span>Your refund address on {{ xFrom.chain }}, if it cannot be completed</span><input v-model="x.refund" class="mono" :placeholder="xFrom.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-refund"></label>
+            <p v-if="refundAuto && (!isStd || (sRoute && sRoute.router === 'intents'))" class="st-note">If it cannot be completed, everything goes back to your wallet on {{ xFrom.chain }}.</p>
+            <label v-if="!refundAuto && (!isStd || (sRoute && sRoute.router === 'intents'))" class="xc-field"><span>Your refund address on {{ xFrom.chain }}, if it cannot be completed</span><input v-model="x.refund" class="mono" :placeholder="xFrom.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-refund"></label>
             <template v-if="isStd">
               <dl class="st-facts wide">
                 <div><dt>Fee</dt><dd>{{ sp.feeBps / 100 }}% OysBio, in every route's cost <small>plus the router's own fee; the network fee on {{ xFrom.chain }} comes on top</small></dd></div>

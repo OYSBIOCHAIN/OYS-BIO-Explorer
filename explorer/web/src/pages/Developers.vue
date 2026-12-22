@@ -6,6 +6,7 @@ import Icon from '../components/Icon.vue';
 import { PageHead } from '../components/Ui.js';
 import { net } from '../lib/net.js';
 import { store, copy } from '../lib/store.js';
+import { fillDoc } from '../lib/doc-values.js';
 
 // The pages live inside the web folder: a build that gets only explorer/web (the build box, the public repository) has them too.
 // They were outside it until 22 December 2026, and builds made from explorer/web alone showed an empty page.
@@ -57,8 +58,8 @@ renderer.heading = ({ tokens, depth }) => {
   return `<h${depth} id="${id}">${marked.parseInline(text)}</h${depth}>`;
 };
 const html = computed(() => {
-  const v = values.value;
-  const md = source(doc.value).replace(/\{\{([A-Z_]+)\}\}/g, (_, k) => (v[k] != null && v[k] !== '' ? v[k] : `{{${k}}}`));
+  // every value HTML-escaped, and only plain ones; others keep the built-in text (AW1)
+  const md = fillDoc(source(doc.value), values.value, { NETWORK: 'mainnet', NAME: 'OysBio Chain', SYMBOL: 'OYS' });
   return marked.parse(md.replace(/^# .*\n/, ''), { renderer, gfm: true });
 });
 

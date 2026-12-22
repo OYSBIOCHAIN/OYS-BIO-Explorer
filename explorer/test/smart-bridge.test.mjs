@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { standardPins, routersFor, relayQuote, acrossQuote, debridgeQuote, fromNear, rank, routeStatus, addressHex, approveData } = await import('../web/src/lib/smart-bridge.js');
+const { standardPins, routersFor, relayQuote, acrossQuote, debridgeQuote, fromIntents, rank, routeStatus, addressHex, approveData } = await import('../web/src/lib/smart-bridge.js');
 const { encodeFunctionData, encodeAbiParameters, parseAbi, parseAbiParameters } = await import(new URL('../web/node_modules/viem/_esm/index.js', import.meta.url).href);
 
 const sp = standardPins(69797);
@@ -38,13 +38,13 @@ function relayAnswer({ native = true, amount = '10000000000000000', depositor = 
 const relayAsk = (over = {}) => ({ sp, from: 'base-eth', to: 'arb-eth', amount: '10000000000000000', sender: SENDER, recipient: RCPT, ...over });
 
 test('routers: which carry a pair (an EVM origin for the wallet routers; Intents for every pair)', () => {
-  const all = ['relay', 'across', 'debridge', 'near'];
+  const all = ['relay', 'across', 'debridge', 'intents'];
   assert.deepEqual(routersFor(sp, 'base-eth', 'arb-eth', all), all);
-  assert.deepEqual(routersFor(sp, 'base-eth', 'sol', all), ['relay', 'debridge', 'near'], 'Across is EVM to EVM here');
-  assert.deepEqual(routersFor(sp, 'sol', 'base-eth', all), ['near'], 'a Solana origin is paid to a deposit address');
-  assert.deepEqual(routersFor(sp, 'base-eth', 'doge', all), ['near']);
+  assert.deepEqual(routersFor(sp, 'base-eth', 'sol', all), ['relay', 'debridge', 'intents'], 'Across is EVM to EVM here');
+  assert.deepEqual(routersFor(sp, 'sol', 'base-eth', all), ['intents'], 'a Solana origin is paid to a deposit address');
+  assert.deepEqual(routersFor(sp, 'base-eth', 'doge', all), ['intents']);
   assert.deepEqual(routersFor(sp, 'base-eth', 'base-eth', all), []);
-  assert.deepEqual(routersFor(sp, 'base-eth', 'arb-eth', ['near']), ['near'], 'the registry switch turns routers off');
+  assert.deepEqual(routersFor(sp, 'base-eth', 'arb-eth', ['intents']), ['intents'], 'the registry switch turns routers off');
 });
 
 test('addresses as bytes: EVM, Solana and TRON', () => {
@@ -289,15 +289,15 @@ test('ranking: cost in dollars (deBridge\'s fixed fee priced in the coin), best 
     { router: 'relay', amountOut: '9786', timeSec: 2, extraNative: '0', inUsd: 16.3, costUsd: 0.35, nativeUsdPerWei: 1.63e-15 },
     { router: 'across', amountOut: '9788', timeSec: 1, extraNative: '0', inUsd: 16.36, costUsd: 0.34 },
     { router: 'debridge', amountOut: '9667', timeSec: 2, extraNative: '1000000000000000', inUsd: 16.3, costUsd: 0.54 },
-    fromNear({ amountIn: '10', amountOut: '9790', minAmountOut: '9700', timeEstimate: 34, amountInUsd: '16.30', amountOutUsd: '15.98' }),
+    fromIntents({ amountIn: '10', amountOut: '9790', minAmountOut: '9700', timeEstimate: 34, amountInUsd: '16.30', amountOutUsd: '15.98' }),
     { router: 'x', error: 'no route' },
   ];
   const r = rank(routes, 500);
-  assert.deepEqual(r.map((x) => x.router), ['near', 'across', 'relay', 'debridge', 'x']);
+  assert.deepEqual(r.map((x) => x.router), ['intents', 'across', 'relay', 'debridge', 'x']);
   const by = Object.fromEntries(r.map((x) => [x.router, x]));
   assert.ok(Math.abs(by.debridge.extraUsd - 1.63) < 0.01);
   assert.equal(by.debridge.tooCostly, true, '0.54 + 1.63 dollars of 16.3 is above 5%');
-  assert.equal(by.near.best, true);
+  assert.equal(by.intents.best, true);
   assert.equal(by.across.fastest, true);
   assert.equal(by.relay.best, false);
 });

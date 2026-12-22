@@ -2316,7 +2316,9 @@ const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
-  'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+  'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()',
+  // (AW4) no page opens a window that talks back to it (wallets are extensions, links open with noopener)
+  'cross-origin-opener-policy': 'same-origin',
   'content-security-policy': [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
@@ -2325,7 +2327,7 @@ const SECURITY_HEADERS = {
     "font-src 'self' https://fonts.gstatic.com",
     // NFT pictures of a remote network come from its explorer (the NFT host's testnet pages)
     `img-src 'self' data:${[...APP_REMOTE_URL.values()].map((u) => ' ' + u).join('')}`,
-    // the Private page asks Intents itself about a quote it routes through it (lib/intents-client.js verifyNearQuote);
+    // the Private page asks Intents itself about a quote it routes through it (lib/intents-client.js verifyIntentsQuote);
     // the Bridge page's smart router asks Relay, Across and deBridge for quotes itself (lib/smart-bridge.js)
     `connect-src 'self'${[...APP_REMOTE_URL.values()].map((u) => ' ' + u).join('')} https://1click.chaindefuser.com https://api.relay.link https://app.across.to https://dln.debridge.finance`,
     "frame-ancestors 'none'",

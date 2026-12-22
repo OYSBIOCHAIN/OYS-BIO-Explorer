@@ -19,8 +19,31 @@ const TERMS = [{
   ],
 }];
 
-export const loadIntents = () => api('/intents');
-export const requestQuote = (body) => post('/intents/quote', body);
+// The server's API names the intents provider's leg of a route (info.remote, quote.remote) and each far chain's asset
+// after the provider (wire fields, unchanged); the page reads them only through this mapping, as `intents`.
+const WIRE_LEG = 'near';
+const WIRE_ASSET = 'nearAsset';
+export function fromWire(o) {
+  const r = o && typeof o === 'object' ? o.remote : null;
+  if (!r || typeof r !== 'object') return o;
+  const out = { ...r };
+  if (WIRE_LEG in out) {
+    out.intents = out[WIRE_LEG];
+    delete out[WIRE_LEG];
+  }
+  if (Array.isArray(r.chains)) {
+    out.chains = r.chains.map((x) => {
+      if (!x || typeof x !== 'object' || !(WIRE_ASSET in x)) return x;
+      const y = { ...x, intentsAsset: x[WIRE_ASSET] };
+      delete y[WIRE_ASSET];
+      return y;
+    });
+  }
+  return { ...o, remote: out };
+}
+
+export const loadIntents = () => api('/intents').then(fromWire);
+export const requestQuote = (body) => post('/intents/quote', body).then(fromWire);
 export const quoteStatus = (dep) => api(`/intents/status?depositAddress=${dep}`);
 export const reportDeposit = (dep, txHash, chain) => post('/intents/deposit-tx', { depositAddress: dep, txHash, chain }).catch(() => null);
 
@@ -144,25 +167,27 @@ export function remoteDepositAddressOf(t, r) {
  * one built into this page; otherwise the reason. Only the far chains are switched off by a mismatch.
  */
 export function remotePinMismatch(info, pins = PINS) {
+  info = fromWire(info);
   const r = info && info.remote;
   if (!r) return 'no route beyond the bridge';
   const want = pins[Number(info.chainId)] && pins[Number(info.chainId)].remote;
   if (!want) return 'this page has no route beyond the bridge for this chain';
   for (const k of ['deposits', 'spokePool', 'wrappedNative', 'warp']) if (String(r[k] || '').toLowerCase() !== want[k]) return `the ${k} the server named is not the one this page knows`;
   if (Number(r.homeDomain) !== Number(want.homeDomain) || Number(r.chainId) !== Number(want.chainId)) return 'the chain the server named is not the one this page knows';
-  if (r.near && (!want.near || r.near.api !== want.near.api || r.near.originAsset !== want.near.originAsset)) return 'the router that the server named is not the one this page knows';
+  if (r.intents && (!want.intents || r.intents.api !== want.intents.api || r.intents.originAsset !== want.intents.originAsset)) return 'the router that the server named is not the one this page knows';
   for (const x of r.chains || []) {
     const id = x.id != null ? String(x.id) : String(x.chainId);
     const p = want.chains[id];
     if (!p) return `${x.name || id} is not a destination this page knows`;
     if (x.wrappedNative && String(x.wrappedNative).toLowerCase() !== p.wrappedNative) return `${x.name || id} is not a destination this page knows`;
-    if (x.nearAsset && x.nearAsset !== p.near) return `${x.name || id} is not a destination this page knows`;
+    if (x.intentsAsset && x.intentsAsset !== p.intents) return `${x.name || id} is not a destination this page knows`;
   }
   return null;
 }
 
 /** The far destinations of the Intents API that this page knows (lib/pins.js), with how to check their addresses. */
 export function knownDestinations(info, pins = PINS) {
+  info = fromWire(info);
   const r = info && info.remote;
   const want = r && pins[Number(info.chainId)] && pins[Number(info.chainId)].remote;
   if (!r || !want || remotePinMismatch(info, pins)) return [];
@@ -188,7 +213,7 @@ export function checkRemoteQuote(q, info, want, pins = PINS) {
   const id = String(want.id != null ? want.id : want.chainId);
   const far = p.chains[id];
   if (!far) throw new Error(`This page does not know the destination ${id}. Nothing was sent.`);
-  const r = q.remote;
+  const r = fromWire(q).remote;
   if (!r || !r.terms) fail('no route to the chain you chose');
   if (lc(r.deposits) !== p.deposits) throw new Error('The quote names another deposit factory on Base. Nothing was sent.');
   if (remoteDepositAddressOf(r.terms, p) !== lc(r.depositAddress)) throw new Error('The deposit address on Base does not belong to the quote. Nothing was sent.');
@@ -198,10 +223,10 @@ export function checkRemoteQuote(q, info, want, pins = PINS) {
   if (BigInt(t.minAmountIn) !== BigInt(want.amountIn)) fail('amount');
   if (Number(t.action) === 2) {
     // Intents: everything to its deposit address on Base; what happens next is in its quote, which the page asks
-    // Intents itself about (verifyNearQuote) before anything is sent
-    if (!far.near || !p.near || !r.near) fail('router');
+    // Intents itself about (verifyIntentsQuote) before anything is sent
+    if (!far.intents || !p.intents || !r.intents) fail('router');
     if (BigInt(t.destinationChainId) !== 0n || lc(t.outputToken) !== ZERO || BigInt(t.minAmountOut) !== 0n) fail('delivery');
-    if (lc(t.recipient) !== lc(r.near.depositAddress) || !/^0x[0-9a-f]{40}$/.test(lc(t.recipient))) fail('deposit address of the router');
+    if (lc(t.recipient) !== lc(r.intents.depositAddress) || !/^0x[0-9a-f]{40}$/.test(lc(t.recipient))) fail('deposit address of the router');
   } else {
     if (Number(t.action) !== 0 || !far.wrappedNative) fail('delivery');
     if (BigInt(t.destinationChainId) !== BigInt(id)) fail('destination chain');
@@ -217,7 +242,7 @@ export function checkRemoteQuote(q, info, want, pins = PINS) {
 }
 
 /**
- * Does the leg beyond Base pay a deposit address? Then that address has to be confirmed (verifyNearQuote) before anything is sent. This
+ * Does the leg beyond Base pay a deposit address? Then that address has to be confirmed (verifyIntentsQuote) before anything is sent. This
  * goes by the terms, which the deposit address is computed from, never by the name of the router that the server wrote beside them.
  */
 export const paysDeposit = (q) => Number(q && q.remote && q.remote.terms && q.remote.terms.action) !== 0;
@@ -228,13 +253,14 @@ export const paysDeposit = (q) => Number(q && q.remote && q.remote.terms && q.re
  * asset built into this page, paid back to this refund address on Base, open well past the deadline on Base, and
  * losing at most `maxLossBps` of the value on the way. Returns what the recipient gets and at least gets.
  */
-export async function verifyNearQuote(q, info, want, { pins = PINS, fetchImpl = fetch, maxLossBps = 500 } = {}) {
+export async function verifyIntentsQuote(q, info, want, { pins = PINS, fetchImpl = fetch, maxLossBps = 500 } = {}) {
   const fail = (what) => { throw new Error(`The router does not confirm the quote (${what}). Nothing was sent.`); };
   const p = pins[Number(info.chainId)] && pins[Number(info.chainId)].remote;
   const far = p && p.chains[String(want.id)];
-  if (!p || !p.near || !far || !far.near) fail('no such route on this page');
-  const dep = q.remote && q.remote.near && q.remote.near.depositAddress;
-  const res = await fetchImpl(`${p.near.api}/v0/status?depositAddress=${encodeURIComponent(dep)}`, { headers: { accept: 'application/json' } });
+  if (!p || !p.intents || !far || !far.intents) fail('no such route on this page');
+  const leg = fromWire(q).remote;
+  const dep = leg && leg.intents && leg.intents.depositAddress;
+  const res = await fetchImpl(`${p.intents.api}/v0/status?depositAddress=${encodeURIComponent(dep)}`, { headers: { accept: 'application/json' } });
   if (!res.ok) fail(`answer ${res.status}`);
   const j = await res.json();
   const qr = (j.quoteResponse && j.quoteResponse.quoteRequest) || {};
@@ -242,7 +268,7 @@ export async function verifyNearQuote(q, info, want, { pins = PINS, fetchImpl = 
   const lc = (a) => String(a || '').toLowerCase();
   if (j.status !== 'PENDING_DEPOSIT') fail(`state ${j.status}`);
   if (lc(qq.depositAddress) !== lc(dep)) fail('deposit address');
-  if (qr.originAsset !== p.near.originAsset || qr.destinationAsset !== far.near) fail('assets');
+  if (qr.originAsset !== p.intents.originAsset || qr.destinationAsset !== far.intents) fail('assets');
   if (qr.swapType !== 'EXACT_INPUT' || qr.depositType !== 'ORIGIN_CHAIN' || qr.refundType !== 'ORIGIN_CHAIN' || qr.recipientType !== 'DESTINATION_CHAIN') fail('kind of swap');
   if (String(qr.amount) !== String(want.amountIn) || String(qq.amountIn) !== String(want.amountIn)) fail('amount');
   const sameAddr = (a, b) => (/^0x/i.test(String(b)) ? lc(a) === lc(b) : String(a) === String(b));

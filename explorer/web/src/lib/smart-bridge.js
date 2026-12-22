@@ -17,7 +17,10 @@ import { sha256 } from '@noble/hashes/sha2';
 import { base58 } from '@scure/base';
 import { PINS } from './pins.js';
 
-export const ROUTER_NAMES = { relay: 'Relay', across: 'Across', debridge: 'deBridge', near: 'Intents' };
+export const ROUTER_NAMES = { relay: 'Relay', across: 'Across', debridge: 'deBridge', intents: 'Intents' };
+// The server's list of open routers (/api/xchain standard.routers) names the intents provider's route by a wire id; the
+// page calls it `intents`. Mapped here, once, where the list comes in.
+export const openRouters = (list) => (Array.isArray(list) ? list.map((r) => (r === 'near' ? 'intents' : r)) : []);
 export const PLACEHOLDER = '0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e';
 const Z = '0x0000000000000000000000000000000000000000';
 export const ERC20 = parseAbi(['function approve(address spender, uint256 amount) returns (bool)', 'function allowance(address owner, address spender) view returns (uint256)']);
@@ -109,7 +112,7 @@ export function routersFor(sp, from, to, open) {
   const t = sp && sp.assets[to];
   if (!f || !t || from === to) return [];
   const out = ['relay', 'across', 'debridge'].filter((r) => open.includes(r) && f.chainId && f[r] && t[r]);
-  if (open.includes('near')) out.push('near');
+  if (open.includes('intents')) out.push('intents');
   return out;
 }
 
@@ -390,10 +393,10 @@ export async function debridgeQuote({ sp, from, to, amount, sender, recipient, u
 }
 
 /** Intents' estimate (from the OysBio server), in the same shape. */
-export function fromNear(e) {
+export function fromIntents(e) {
   const inUsd = num(e.amountInUsd);
   const outUsd = num(e.amountOutUsd);
-  return { router: 'near', amountIn: String(e.amountIn), amountOut: String(e.amountOut), minOut: String(e.minAmountOut), timeSec: num(e.timeEstimate), extraNative: '0', inUsd, costUsd: inUsd != null && outUsd != null ? inUsd - outUsd : null, nativeUsdPerWei: null, plan: null, track: {} };
+  return { router: 'intents', amountIn: String(e.amountIn), amountOut: String(e.amountOut), minOut: String(e.minAmountOut), timeSec: num(e.timeEstimate), extraNative: '0', inUsd, costUsd: inUsd != null && outUsd != null ? inUsd - outUsd : null, nativeUsdPerWei: null, plan: null, track: {} };
 }
 
 export const QUOTE = { relay: relayQuote, across: acrossQuote, debridge: debridgeQuote };

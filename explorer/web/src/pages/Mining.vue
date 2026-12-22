@@ -7,6 +7,7 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, ensureChain, restoreAccount, sendTransaction, rpcCall, waitForReceipt, walletError } from '../lib/wallet.js';
+import { shopMismatch } from '../lib/pins.js';
 import { SHOP_ABI, ERC20_ABI } from '../lib/mining-core.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
 import { short, group, dateText } from '../lib/format.js';
@@ -187,7 +188,10 @@ async function buy(t) {
   buying.value = t.id;
   try {
     const me = wallet.account || (await connect());
-    await ensureChain();
+    const n = await ensureChain();
+    // shop, payment token and the amount approved must be the ones built into the page for this chain (AW2)
+    const bad = shopMismatch(n.chainId, shop, t.id, t.priceRaw);
+    if (bad) throw new Error(bad);
     const price = BigInt(t.priceRaw);
     const bal = await readCall(shop.paymentToken, ERC20_ABI, 'balanceOf', [me]);
     if (bal < price) throw new Error(`Your wallet holds ${(Number(bal) / 10 ** shop.paymentDecimals).toLocaleString('en-US')} ${shop.paymentSymbol}; this booster costs ${t.price.toLocaleString('en-US')} ${shop.paymentSymbol}.${isTestnet() ? ' Get test tUSD from the faucet.' : ''}`);

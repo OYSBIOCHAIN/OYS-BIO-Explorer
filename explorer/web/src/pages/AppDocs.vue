@@ -12,6 +12,7 @@ import { store, copy, isTestnet } from '../lib/store.js';
 import { startTour } from '../lib/tour.js';
 import { v2 } from '../lib/private-v2.js';
 import { NETWORKS as PRIVATE_NETWORKS } from '../lib/private-tx-core.js';
+import { fillDoc } from '../lib/doc-values.js';
 
 const files = import.meta.glob('../appdocs/*.md', { query: '?raw', import: 'default', eager: true });
 // private transactions: the guide of version 2 once it is open (lib/private-v2.js); the Mainnet has its own, for the trial with real coins
@@ -38,12 +39,14 @@ const title = computed(() => {
   return m ? m[1] : meta.value[1];
 });
 
+// built-in text, used when the network values are not loaded yet or are not plain text (lib/doc-values.js, AW1)
+const DEFAULTS = { NAME: 'OysBio Chain', CHAIN_ID: '…', SYMBOL: 'OYS', BASE_SYMBOL: 'OYS', LP: 'OysBio DeFi LP (OYS-LP)', RPC_URL: '…', PRIVATE_VAULT: '…', EXPLORER: 'explorer.oys.bio' };
 const values = computed(() => {
   const n = store.stats ? store.stats.network : null;
-  const symbol = n ? n.symbol : 'OYS';
+  const symbol = n ? String(n.symbol) : 'OYS';
   return {
-    NAME: n ? n.name : 'OysBio Chain', CHAIN_ID: n ? String(n.chainId) : '…', SYMBOL: symbol, BASE_SYMBOL: symbol.replace(/^t/, ''),
-    LP: 'OysBio DeFi LP (OYS-LP)', RPC_URL: n ? n.publicRpcUrl : '…', PRIVATE_VAULT: PRIVATE_NETWORKS[69797]?.vault ?? '…', EXPLORER: explorerHref('').replace(/\/$/, '') || 'explorer.oys.bio',
+    NAME: n ? n.name : null, CHAIN_ID: n ? String(n.chainId) : null, SYMBOL: symbol, BASE_SYMBOL: symbol.replace(/^t/, ''),
+    LP: DEFAULTS.LP, RPC_URL: n ? n.publicRpcUrl : null, PRIVATE_VAULT: PRIVATE_NETWORKS[69797]?.vault ?? null, EXPLORER: explorerHref('').replace(/\/$/, '') || null,
   };
 });
 
@@ -61,10 +64,8 @@ renderer.heading = ({ tokens, depth }) => {
   const text = tokens.map((x) => x.raw).join('');
   return `<h${depth} id="${slug(text)}">${marked.parseInline(text)}</h${depth}>`;
 };
-const md = computed(() => {
-  const v = values.value;
-  return source(doc.value).replace(/\{\{([A-Z_]+)\}\}/g, (_, k) => (v[k] != null ? v[k] : `{{${k}}}`));
-});
+// every value HTML-escaped, and only plain ones (AW1)
+const md = computed(() => fillDoc(source(doc.value), values.value, DEFAULTS));
 // The first paragraph is the lead, shown under the title.
 const parts = computed(() => {
   const body = md.value.replace(/^# .*\n+/, '');

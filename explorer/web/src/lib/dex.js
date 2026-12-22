@@ -4,7 +4,8 @@
 import { reactive } from 'vue';
 import { encodeFunctionData, decodeFunctionResult, parseUnits, formatUnits } from 'viem';
 import { api, post } from './api.js';
-import { wallet, sendTransaction, waitForReceipt } from './wallet.js';
+import { wallet, sendTransaction, waitForReceipt, network } from './wallet.js';
+import { fundsMismatch } from './pins.js';
 import { ROUTER_ABI, ERC20_ABI, PAIR_ABI, WOYS_ABI, NATIVE, bestExactIn, bestExactOut, priceImpact, withSlippage } from './swap-core.js';
 
 export { NATIVE };
@@ -144,12 +145,21 @@ export async function approveIfNeeded(token, spender, amount, onStep) {
   return true;
 }
 
+// The router and wrapped OYS the API names must be the ones built into the page for this chain (AW2); nothing is
+// signed otherwise. Returns [router, woys].
+async function pinnedDex() {
+  const id = (await network()).chainId;
+  const bad = fundsMismatch(id, 'dexRouter', dex.info.router) || fundsMismatch(id, 'dexWoys', dex.info.woys);
+  if (bad) throw new Error(bad);
+  return [dex.info.router, dex.info.woys];
+}
+
 const deadline = () => BigInt(Math.floor(Date.now() / 1000) + 20 * 60);
 
 // Swap with the slippage tolerance in basis points. Returns the transaction hash.
 export async function executeSwap({ from, to, route, exactOut, slippageBps, onStep }) {
   const me = wallet.account;
-  const R = dex.info.router;
+  const [R] = await pinnedDex();
   if (route.wrap === 'wrap') {
     onStep && onStep('swap');
     return send(dex.info.woys, encodeFunctionData({ abi: WOYS_ABI, functionName: 'deposit' }), route.amounts[0], GAS.wrap);
@@ -201,7 +211,7 @@ export function reservesFrom(p, a) {
 
 export async function addLiquidity({ a, b, amountA, amountB, slippageBps, isNew, onStep }) {
   const me = wallet.account;
-  const R = dex.info.router;
+  const [R] = await pinnedDex();
   if (a !== NATIVE) await approveIfNeeded(a, R, amountA, onStep);
   if (b !== NATIVE) await approveIfNeeded(b, R, amountB, onStep);
   onStep && onStep('add');
@@ -217,7 +227,7 @@ export async function addLiquidity({ a, b, amountA, amountB, slippageBps, isNew,
 // Remove `lp` pool tokens of pool p; the native side comes back as the coin.
 export async function removeLiquidity({ p, lp, slippageBps, onStep }) {
   const me = wallet.account;
-  const R = dex.info.router;
+  const [R] = await pinnedDex();
   const supply = BigInt(p.totalSupply);
   const out0 = (lp * BigInt(p.reserve0)) / supply, out1 = (lp * BigInt(p.reserve1)) / supply;
   if ((await call(p.address, PAIR_ABI, 'allowance', [me, R])) < lp) {

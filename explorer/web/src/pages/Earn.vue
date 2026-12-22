@@ -9,7 +9,8 @@ import Icon from '../components/Icon.vue';
 import TermPicker from '../components/TermPicker.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
-import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError, network } from '../lib/wallet.js';
+import { fundsMismatch } from '../lib/pins.js';
 import { isTestnet, sym } from '../lib/store.js';
 import { dateText, lockText, short } from '../lib/format.js';
 import { EARN_ABI } from '../lib/earn-core.js';
@@ -87,6 +88,9 @@ async function tx(label, data, value = 0n) {
   busy.value = label;
   msg.value = '';
   try {
+    // the contract must be the one built into the page for this chain (AW2)
+    const bad = fundsMismatch((await network()).chainId, 'earn', info.value.address);
+    if (bad) throw new Error(bad);
     const h = await sendTransaction({ to: info.value.address, data, value, gas: GAS[label] });
     msg.value = 'Waiting for the transaction…';
     const r = await waitForReceipt(h);

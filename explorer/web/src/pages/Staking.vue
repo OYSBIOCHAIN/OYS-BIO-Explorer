@@ -7,7 +7,8 @@ import TermPicker from '../components/TermPicker.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { net } from '../lib/net.js';
-import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError, network } from '../lib/wallet.js';
+import { fundsMismatch } from '../lib/pins.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
 import { group, short, utc, dateText } from '../lib/format.js';
 import { STAKING_ABI } from '../lib/staking-core.js';
@@ -78,6 +79,9 @@ async function tx(label, to, data, value = 0n) {
   busy.value = label;
   msg.value = '';
   try {
+    // the contract must be the one built into the page for this chain (AW2)
+    const bad = fundsMismatch((await network()).chainId, 'staking', to);
+    if (bad) throw new Error(bad);
     const h = await sendTransaction({ to, data, value });
     msg.value = 'Waiting for the transaction…';
     const r = await waitForReceipt(h);

@@ -31,7 +31,7 @@ import { dex, loadDex, loadAccount, tokenOf, toUnits, num } from '../lib/dex.js'
 import { bestExactIn } from '../lib/swap-core.js';
 import * as P from '../lib/privacy-core.js';
 import * as prover from '../lib/privacy-prover.js';
-import { loadIntents, requestQuote, quoteStatus, reportDeposit, checkQuote, checkRemoteQuote, verifyNearQuote, paysDeposit, knownDestinations, isDepositAddressOf, termsArgs, firstFreeIndex, intentsPinMismatch, TERMINAL } from '../lib/intents-client.js';
+import { loadIntents, requestQuote, quoteStatus, reportDeposit, checkQuote, checkRemoteQuote, verifyIntentsQuote, paysDeposit, knownDestinations, isDepositAddressOf, termsArgs, firstFreeIndex, intentsPinMismatch, TERMINAL } from '../lib/intents-client.js';
 import { pinMismatch } from '../lib/pins.js';
 
 const ERC20 = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
@@ -553,7 +553,7 @@ async function makeReview() {
         if (paysDeposit(qt)) {
           // what Intents itself says of this quote, not what the server says it says
           busy.value = 'Checking the quote with the router…';
-          const v = await verifyNearQuote(qt, iinfo.value, want);
+          const v = await verifyIntentsQuote(qt, iinfo.value, want);
           minOut = v.minAmountOut;
           estOut = v.amountOut;
         }
@@ -591,7 +591,7 @@ async function runPrivate(kind) {
     if (r) {
       if (r.far) {
         checkRemoteQuote(r.q, iinfo.value, r.want);
-        if (paysDeposit(r.q)) await verifyNearQuote(r.q, iinfo.value, r.want);
+        if (paysDeposit(r.q)) await verifyIntentsQuote(r.q, iinfo.value, r.want);
       } else checkQuote(r.q, iinfo.value, r.want);
     }
     const W = r ? r.W : amountUnits.value;

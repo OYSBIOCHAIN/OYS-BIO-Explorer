@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PINS, pinMismatch } from '../web/src/lib/pins.js';
+import { PINS, pinMismatch, FUNDS, fundsMismatch, shopMismatch } from '../web/src/lib/pins.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reg = (net) => JSON.parse(fs.readFileSync(path.join(ROOT, 'chain', net, 'contracts.json'), 'utf8'));
@@ -113,4 +113,41 @@ test('pinMismatch: equal values pass, any other value or an unknown chain is ref
   assert.match(pinMismatch(1, 'privacy', { ...t.privacy }), /no privacy pool contracts for chain 1/);
   assert.equal(pinMismatch(69798, 'privacy', { entrypoint: t.privacy.entrypoint, pool: t.privacy.pool }, PINS, ['entrypoint', 'pool']), null, 'only the keys asked for');
   assert.match(pinMismatch(69798, 'privacy', { entrypoint: t.privacy.entrypoint }, PINS, ['entrypoint', 'nope']), /the nope/, 'a key that is not pinned is refused, not skipped');
+});
+
+// (AW2) the contracts that receive funds (holder staking, validator staking, booster shop, DEX router) are pinned per network
+test('AW2: the pinned fund contracts equal the registry of each network', () => {
+  for (const net of ['mainnet', 'testnet']) {
+    const r = reg(net);
+    const f = FUNDS[Number(r.chainId)];
+    assert.ok(f, `${net} has no fund pins`);
+    assert.equal(f.earn, r.holderStaking ? lc(r.holderStaking.address) : null, `${net} holder staking`);
+    assert.equal(f.staking, r.staking ? lc(r.staking.address) : null, `${net} validator staking`);
+    assert.equal(f.dexRouter, r.swap ? lc(r.swap.router) : null, `${net} DEX router`);
+    assert.equal(f.dexWoys, r.swap ? lc(r.swap.woys) : null, `${net} WOYS`);
+    const b = r.mining && r.mining.boosterShop;
+    if (!b) assert.equal(f.miningShop, null, `${net} has no booster shop, so none is pinned`);
+    else {
+      assert.equal(f.miningShop.address, lc(b.address));
+      assert.equal(f.miningShop.paymentToken, lc(b.paymentToken));
+      assert.equal(f.miningShop.paymentDecimals, b.paymentDecimals);
+      assert.deepEqual(f.miningShop.prices, b.tiers.map((t) => (BigInt(t.priceUsd) * 10n ** BigInt(b.paymentDecimals)).toString()));
+    }
+  }
+});
+
+test('AW2: a fund contract other than the pinned one is refused before anything is sent', () => {
+  const t = FUNDS[69798];
+  assert.equal(fundsMismatch(69798, 'earn', t.earn.toUpperCase().replace('0X', '0x')), null);
+  assert.match(fundsMismatch(69798, 'earn', '0x' + '12'.repeat(20)), /another .* contract than this page knows/);
+  assert.match(fundsMismatch(69797, 'miningShop', '0x' + '12'.repeat(20)), /There is no .* on this network/);
+  assert.match(fundsMismatch(1, 'staking', t.staking), /does not know/);
+  assert.match(fundsMismatch(69798, 'dexRouter', undefined), /Nothing was sent/);
+  const s = t.miningShop;
+  const shop = { address: s.address, paymentToken: s.paymentToken };
+  assert.equal(shopMismatch(69798, shop, 0, s.prices[0]), null);
+  assert.match(shopMismatch(69798, { ...shop, paymentToken: '0x' + '34'.repeat(20) }, 0, s.prices[0]), /payment token/);
+  assert.match(shopMismatch(69798, shop, 0, '1'), /booster price/);
+  assert.match(shopMismatch(69798, shop, 9, s.prices[0]), /booster price/);
+  assert.match(shopMismatch(69797, shop, 0, s.prices[0]), /There is no/);
 });

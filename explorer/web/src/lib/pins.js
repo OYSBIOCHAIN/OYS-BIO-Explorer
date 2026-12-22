@@ -105,6 +105,58 @@ export const PINS = {
   },
 };
 
+// Contracts the Earn, Staking, Mining and DEX pages send funds to (review of 22 December 2026, AW2), per chain ID.
+// null means the network has no such contract: the page then refuses any address the API names for it. Must equal
+// chain/<network>/contracts.json (holderStaking, staking, mining.boosterShop, swap); explorer/test/pins.test.mjs checks it.
+export const FUNDS = {
+  69797: {
+    earn: '0x9eba5e45130d460a758cc836af70c44ddecb1a94',
+    staking: '0xb2551d2d3c62031135be4d7215f78a1bfdd45b35',
+    miningShop: null,
+    dexRouter: '0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97',
+    dexWoys: '0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643',
+  },
+  69798: {
+    earn: '0xfec39a67fd2266abe870fb94f03750d898c785af',
+    staking: '0x0fc41568527e9f01ce2ac7ac43c7598453cf1cf6',
+    // the booster shop, the token it takes and each tier's price in that token's smallest unit (tier id = index)
+    miningShop: {
+      address: '0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646',
+      paymentToken: '0x1a1c6343038afcc526ff5a187e2b31d1e967e313',
+      paymentDecimals: 6,
+      prices: ['100000000', '500000000', '1000000000', '5000000000', '10000000000'],
+    },
+    dexRouter: '0xe685e20e8565891f4dd34823c32005df10e7b945',
+    dexWoys: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68',
+  },
+};
+const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS' };
+
+/**
+ * null when `got` (an address) is the pinned contract `key` of `chainId`; otherwise a short reason. An unknown chain,
+ * an unknown key and a contract pinned as absent (null) are all refused.
+ */
+export function fundsMismatch(chainId, key, got, funds = FUNDS) {
+  const label = FUNDS_LABEL[key] || key;
+  const sec = funds && funds[Number(chainId)];
+  if (!sec || !(key in sec)) return `This page does not know the ${label} contract of chain ${chainId}. Nothing was sent.`;
+  const want = sec[key];
+  if (want == null) return `There is no ${label} contract on this network. Nothing was sent.`;
+  const addr = typeof want === 'string' ? want : want.address;
+  if (typeof got !== 'string' || got.toLowerCase() !== addr) return `The server named another ${label} contract than this page knows. Nothing was sent.`;
+  return null;
+}
+
+/** The booster shop: the shop, its payment token and the price of tier `tierId` (the amount approved) must be the pinned ones. */
+export function shopMismatch(chainId, shop, tierId, priceRaw, funds = FUNDS) {
+  const bad = fundsMismatch(chainId, 'miningShop', shop && shop.address, funds);
+  if (bad) return bad;
+  const want = funds[Number(chainId)].miningShop;
+  if (typeof shop.paymentToken !== 'string' || shop.paymentToken.toLowerCase() !== want.paymentToken) return 'The server named another payment token than this page knows. Nothing was sent.';
+  if (!Number.isInteger(tierId) || want.prices[tierId] == null || String(priceRaw) !== want.prices[tierId]) return 'The booster price is not the one this page knows. Nothing was sent.';
+  return null;
+}
+
 const lc = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
 
 /**
