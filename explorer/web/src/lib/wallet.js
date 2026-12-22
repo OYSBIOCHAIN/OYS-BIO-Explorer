@@ -39,6 +39,30 @@ export function pickWallet(uuid) {
   } catch {
   }
 }
+// Several wallets and no choice yet: connect() asks the visitor in WalletChooser.vue instead of using the first one.
+export const chooser = reactive({ open: false });
+let chooserWait = null;
+export function answerChooser(uuid) {
+  chooser.open = false;
+  const w = chooserWait;
+  chooserWait = null;
+  if (uuid) pickWallet(uuid);
+  if (w) w(uuid || null);
+}
+const needsChoice = () => {
+  const list = [...found.values()];
+  // any page script can announce the OysBio name, so with several wallets the visitor chooses once; a name claimed twice asks again
+  return list.length > 1 && list.filter((w) => w.info.rdns === picked).length !== 1;
+};
+async function chooseIfNeeded() {
+  if (!needsChoice()) return;
+  const uuid = await new Promise((res) => {
+    const prev = chooserWait;
+    chooserWait = (u) => { if (prev) prev(u); res(u); };
+    chooser.open = true;
+  });
+  if (!uuid) throw Object.assign(new Error('You cancelled the request in your wallet.'), { code: 4001 });
+}
 const eth = () => {
   const list = [...found.values()];
   const hit = list.find((w) => w.info.rdns === picked) || list.find((w) => w.info.rdns === OYSBIO_WALLET) || (list.length === 1 ? list[0] : null);
@@ -174,6 +198,7 @@ export async function restoreAccount() {
 
 let raw = null;
 export async function connect() {
+  await chooseIfNeeded();
   if (!eth()) throw new Error(NO_WALLET);
   const p = eth();
   const accounts = await p.request({ method: 'eth_requestAccounts' });
@@ -334,10 +359,25 @@ export async function rpcCall(method, params = []) {
   return ask({ method, params });
 }
 
-export async function waitForReceipt(hash, { timeoutMs = 180000, intervalMs = 1500, isStopped } = {}) {
+// The receipt is read from the public RPC of the network of the page, not through the wallet: switching network while
+// waiting then no longer stalls the page (audit OYS-255). viaWallet: true is for a transaction on ANOTHER chain (bridge
+// origin chain), where only the wallet knows the RPC. If the public RPC fails, the wallet is asked as before.
+async function publicReceipt(url, hash) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(8000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [hash] }) });
+  if (!res.ok) throw new Error('rpc ' + res.status);
+  const j = await res.json();
+  if (j.error) throw new Error(j.error.message || 'rpc error');
+  return j.result;
+}
+
+export async function waitForReceipt(hash, { timeoutMs = 180000, intervalMs = 1500, isStopped, viaWallet = false } = {}) {
   const end = Date.now() + timeoutMs;
+  const cur = net.list && net.list.find((x) => x.key === net.key);
+  const url = !viaWallet && cur ? (cur.publicRpcUrl || (cur.publicRpcUrls && cur.publicRpcUrls[0])) : null;
   while (Date.now() < end) {
-    const r = await ask({ method: 'eth_getTransactionReceipt', params: [hash] }).catch(() => null);
+    let r = null;
+    if (url) r = await publicReceipt(url, hash).catch(() => undefined);
+    if (r === undefined || !url) r = await ask({ method: 'eth_getTransactionReceipt', params: [hash] }).catch(() => null);
     if (r && r.blockNumber) return r;
     if (isStopped && isStopped()) return null;
     await new Promise((res) => setTimeout(res, intervalMs));

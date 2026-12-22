@@ -1,12 +1,16 @@
 name: Release notes
 
 # The text of a published release is release-notes/<version>.md. When one of those files changes on main, this workflow
-# puts the new text on the release of that version. It changes no file of a release and makes no release.
+# puts the new text on the release of that version. It also runs for every pushed version tag (v*), so a tag that
+# comes after the commit on main still gets its text (OYS-824). It changes no file of a release and makes no release.
 
 on:
   push:
     branches: [main]
     paths: ['release-notes/*.md', '.github/workflows/release-notes.yml']
+    tags: ['v*']   # paths do not apply to tags: every version tag runs it, for its own version only
+  release:
+    types: [published]   # a tag pushed before its release: the text goes on when the release is published
 
 permissions:
   contents: read
@@ -31,9 +35,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
+          # a tag or a release puts on the text of its own version only (an old tag never puts back older texts)
+          only=""
+          case "$GITHUB_REF" in refs/tags/v*) only="${GITHUB_REF_NAME#v}";; esac
           for f in release-notes/*.md; do
             v=$(basename "$f" .md)
-            printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || continue
+            printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+
+            body=$(gh release view "v$v" -R "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null) || { echo "v$v: no release"; continue; }
+            if [ "$(printf '%s' "$body" | tr -d '\r')" = "$(cat "$f")" ]; then echo "v$v: the same"; continue; fi
+            gh release edit "v$v" -R "$GITHUB_REPOSITORY" --notes-file "$f" >/dev/null && echo "v$v: updated"
+          done
+ || continue
+            if [ -n "$only" ] && [ "$v" != "$only" ]; then continue; fi
             body=$(gh release view "v$v" -R "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null) || { echo "v$v: no release"; continue; }
             if [ "$(printf '%s' "$body" | tr -d '\r')" = "$(cat "$f")" ]; then echo "v$v: the same"; continue; fi
             gh release edit "v$v" -R "$GITHUB_REPOSITORY" --notes-file "$f" >/dev/null && echo "v$v: updated"
