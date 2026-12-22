@@ -35,7 +35,58 @@ export const ERC20_ABI = parseAbi([
   'function balanceOf(address) view returns (uint256)',
   'function decimals() view returns (uint8)',
   'function symbol() view returns (string)',
+  'function approve(address spender, uint256 amount) returns (bool)',
+  'function increaseAllowance(address spender, uint256 addedValue) returns (bool)',
+  'function transferFrom(address from, address to, uint256 amount) returns (bool)',
+  'function setApprovalForAll(address operator, bool approved)',
 ]);
+
+// An amount typed by a person, in whole coins or tokens: a decimal string ("12.5"), a whole number, or a bigint of whole
+// coins. A JavaScript number with decimals is refused (0.1 + 0.2 is 0.30000000000000004), and so is an amount with more
+// decimals than the token has: both were rounded without a word before (SDK audit 22 Dec 2026, SD2/SD3).
+export function amountUnits(amount, decimals) {
+  const d = typeof decimals === 'string' && /^\d{1,2}$/.test(decimals) ? Number(decimals) : decimals;
+  if (!Number.isInteger(d) || d < 0 || d > 77) throw new Error('decimals must be a whole number from 0 to 77 (read decimals() of the token).');
+  let s;
+  if (typeof amount === 'bigint') s = amount.toString();
+  else if (typeof amount === 'number') {
+    if (!Number.isSafeInteger(amount)) throw new Error('Give the amount as a string such as "12.5": a JavaScript number with decimals is not exact.');
+    s = String(amount);
+  } else s = String(amount ?? '').trim();
+  if (!/^(\d+\.?\d*|\.\d+)$/.test(s)) throw new Error('The amount must be a number like 12.5 (a dot as the decimal point, no thousands separator).');
+  if ((s.split('.')[1] || '').replace(/0+$/, '').length > d) throw new Error(`The amount has more than ${d} decimals.`);
+  return parseUnits(s, d);
+}
+
+// A call for one chain only: a wallet signs it with this chain id, so a node of another chain refuses it (SDK audit 22 Dec
+// 2026, SD1). Without a chain id the call is returned as it is.
+export function withChain(call, chainId) {
+  if (chainId == null) return call;
+  const id = Number(chainId);
+  if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Bad chain id.');
+  return { ...call, chainId: id };
+}
+
+const UNLIMITED = 1n << 255n;
+// Approvals hand coins or NFTs over for later, without another signature: the signer must see that (SDK audit 22 Dec 2026,
+// SD5). Returns { kind, text, warn } or null. tok: { symbol, decimals, listed } of the token, when known.
+export function approvalSentence({ fn, args, token, tok, label = (a) => a }) {
+  const amt = (x) => (tok ? `${formatUnits(x, tok.decimals)} ${tok.symbol}${tok.listed ? '' : ` (token ${token}, not on the OysBio list)`}` : `${x} units (or NFT #${x}) of token ${token}`);
+  const what = tok ? tok.symbol : `token ${token}`;
+  if (fn === 'approve' || fn === 'increaseAllowance') {
+    const [spender, x] = [label(args[0]), args[1]];
+    if (fn === 'approve' && x === 0n) return { kind: 'approval', text: `Remove the allowance of ${spender} for ${what}`, warn: null };
+    if (x >= UNLIMITED) return { kind: 'approval', text: `Allow ${spender} to take an unlimited amount of ${what}`, warn: `Unlimited approval: ${spender} can take every ${what} held here, now and later, without any further signature.` };
+    return { kind: 'approval', text: `Allow ${spender} to take ${fn === 'increaseAllowance' ? '' : 'up to '}${amt(x)}${fn === 'increaseAllowance' ? ' more' : ''}`, warn: `After this, ${spender} can take these tokens without any further signature.` };
+  }
+  if (fn === 'setApprovalForAll') {
+    const op = label(args[0]);
+    if (!args[1]) return { kind: 'approval', text: `Withdraw the approval of ${op} for every NFT of ${token}`, warn: null };
+    return { kind: 'approval', text: `Allow ${op} to move every NFT of collection ${token}`, warn: `${op} can take every NFT of ${token} held here, now and later, without any further signature.` };
+  }
+  if (fn === 'transferFrom') return { kind: 'token', text: `Move ${amt(args[2])} from ${label(args[0])} to ${label(args[1])}`, warn: null };
+  return null;
+}
 
 const SAFE_TX_TYPES = {
   SafeTx: [
@@ -91,13 +142,13 @@ export function setupData({ owners, threshold, fallbackHandler }) {
   });
 }
 
-export function createSafeCall({ factory, singleton, fallbackHandler, owners, threshold, saltNonce }) {
+export function createSafeCall({ factory, singleton, fallbackHandler, owners, threshold, saltNonce, chainId }) {
   const initializer = setupData({ owners, threshold, fallbackHandler });
-  return {
+  return withChain({
     to: getAddress(factory),
     data: encodeFunctionData({ abi: FACTORY_ABI, functionName: 'createProxyWithNonce', args: [getAddress(singleton), initializer, BigInt(saltNonce)] }),
     initializer,
-  };
+  }, chainId);
 }
 
 export function predictSafeAddress({ factory, singleton, initializer, saltNonce, proxyCreationCode }) {
@@ -174,12 +225,12 @@ export function packSignatures(sigs, { executor, threshold } = {}) {
   return { signatures: '0x' + used.map((o) => map.get(o).slice(2)).join(''), owners: used };
 }
 
-export function execCall({ safe, tx, signatures }) {
+export function execCall({ safe, tx, signatures, chainId }) {
   const t = normalizeTx(tx);
-  return {
+  return withChain({
     to: getAddress(safe),
     data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'execTransaction', args: [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver, signatures] }),
-  };
+  }, chainId);
 }
 
 export function prevOwner(owners, owner) {
@@ -188,8 +239,8 @@ export function prevOwner(owners, owner) {
   return i === 0 ? SENTINEL : getAddress(owners[i - 1]);
 }
 export const templates = {
-  sendNative: ({ to, amount }) => ({ to: typedAddress(to, 'recipient address'), value: parseUnits(String(amount), 18), data: '0x' }),
-  sendToken: ({ token, to, amount, decimals }) => ({ to: typedAddress(token, 'token address'), value: 0n, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [typedAddress(to, 'recipient address'), parseUnits(String(amount), decimals)] }) }),
+  sendNative: ({ to, amount }) => ({ to: typedAddress(to, 'recipient address'), value: amountUnits(amount, 18), data: '0x' }),
+  sendToken: ({ token, to, amount, decimals }) => ({ to: typedAddress(token, 'token address'), value: 0n, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'transfer', args: [typedAddress(to, 'recipient address'), amountUnits(amount, decimals)] }) }),
   addOwner: ({ safe, owner, threshold }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'addOwnerWithThreshold', args: [typedAddress(owner, 'new owner'), BigInt(threshold)] }) }),
   removeOwner: ({ safe, owners, owner, threshold }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'removeOwner', args: [prevOwner(owners, owner), getAddress(owner), BigInt(threshold)] }) }),
   replaceOwner: ({ safe, owners, oldOwner, newOwner }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'swapOwner', args: [prevOwner(owners, oldOwner), getAddress(oldOwner), typedAddress(newOwner, 'new owner')] }) }),
@@ -218,7 +269,7 @@ export function describeTx({ safe, tx, symbol = 'OYS', tokens = {} }) {
   if (t.data === '0x') return { ...facts, kind: 'send', text: `Send ${formatUnits(t.value, 18)} ${symbol} to ${t.to}` };
   const self = t.to.toLowerCase() === String(safe).toLowerCase();
   const d = sentenceOf({ t, self, tokens });
-  const warn = self && d.kind !== 'owners' ? `This transaction changes the Safe itself. ${(SELF_CALLS[facts.fn] || ['', 'This page does not know what it does.'])[1]} Sign only if you know exactly why it is needed.` : null;
+  const warn = self && d.kind !== 'owners' ? `This transaction changes the Safe itself. ${(SELF_CALLS[facts.fn] || ['', 'This page does not know what it does.'])[1]} Sign only if you know exactly why it is needed.` : d.warn || null;
   // a call this page knows may carry coins too: they are part of what is signed
   return { ...facts, kind: d.kind, text: sent ? `${d.text}, together with ${sent} sent to ${t.to}` : d.text, warn };
 }
@@ -237,6 +288,8 @@ function sentenceOf({ t, self, tokens }) {
       const tok = tokens[t.to.toLowerCase()];
       return { kind: 'token', text: tok ? `Send ${formatUnits(d.args[1], tok.decimals)} ${tok.symbol}${tok.listed ? '' : ` (token ${t.to}, not on the OysBio list)`} to ${d.args[0]}` : `Token transfer of ${d.args[1]} units to ${d.args[0]} (token ${t.to})` };
     }
+    const ap = approvalSentence({ fn: d.functionName, args: d.args, token: t.to, tok: tokens[t.to.toLowerCase()] });
+    if (ap) return ap;
   } catch {
   }
   const own = self && SELF_CALLS[t.data.slice(0, 10)];

@@ -57,7 +57,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   };
   const DELAY = num('PRIVACY_APPROVAL_DELAY', 600);
   const FEE_BPS = BigInt(Math.floor(num('PRIVACY_RELAY_FEE_BPS', 50)));
-  // Who receives the relay fee: the vault (decided 27 November 2026: 5% to the vault), or the relayer
+  // Who receives the relay fee: the vault (owner decision 27 November 2026: 5% to the vault), or the relayer
   // itself when no vault is set. The relayer pays the gas either way.
   const FEE_TO = (() => {
     const v = String(envFor('PRIVACY_FEE_RECIPIENT', NETWORK) || '').trim();
@@ -71,6 +71,10 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   // coin) to take a withdrawal: the testnet defaults; the mainnet, at a gas price of a few wei, takes far less of both
   const TIP = BigInt(Math.round(num('PRIVACY_TIP_GWEI', 1) * 1e9));
   const RELAYER_MIN = BigInt(Math.round(num('PRIVACY_RELAYER_MIN', 0.01) * 1e9)) * 10n ** 9n;
+  // The least a relayed withdrawal may take out (in the coin, default 1): below it the fee does not pay for the proof
+  // check the relayer pays gas for; the fee must also cover the gas at the price of the moment (continuous audit
+  // 22 Dec 2026, M4a)
+  const RELAY_MIN_AMOUNT = BigInt(Math.round(num('PRIVACY_RELAY_MIN', 1) * 1e9)) * 10n ** 9n;
   const SYNC_MS = num('PRIVACY_SYNC_MS', 4000, 500);
   const CHECK_MS = num('PRIVACY_CHECK_MS', 20000, 500);
   const keyBase = envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
@@ -213,18 +217,23 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     txChain = p.catch(() => {});
     return p;
   };
-  async function sendTx(account, { to, data }) {
+  // Sends and returns at once; the receipt is waited for outside the serial queue, so one slow transaction does not
+  // hold up the others (continuous audit 22 Dec 2026, M4c). `check(gas, gasPrice)` may refuse before signing.
+  async function sendRaw(account, { to, data }, check) {
     const [nonce, fee, gas] = await Promise.all([
       rpc('eth_getTransactionCount', [account.address, 'pending']),
       rpc('eth_gasPrice'),
       rpc('eth_estimateGas', [{ from: account.address, to, data }]),
     ]);
     const tip = TIP > 0n ? TIP : 1n;
+    if (check) check(BigInt(gas), BigInt(fee));
     const raw = await account.signTransaction({
       type: 'eip1559', chainId: network.chainId, nonce: numh(nonce), to, value: 0n, data,
       gas: (BigInt(gas) * 13n) / 10n, maxFeePerGas: BigInt(fee) * 2n + tip, maxPriorityFeePerGas: tip,
     });
-    const hash = await rpc('eth_sendRawTransaction', [raw]);
+    return rpc('eth_sendRawTransaction', [raw]);
+  }
+  async function waitReceipt(hash) {
     for (let i = 0; i < 60; i++) {
       const r = await rpc('eth_getTransactionReceipt', [hash]);
       if (r) return { hash, ok: r.status === '0x1', block: numh(r.blockNumber), gasUsed: numh(r.gasUsed) };
@@ -271,8 +280,9 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     fs.writeFileSync(aspFile(root) + '.tmp', set.body);
     fs.renameSync(aspFile(root) + '.tmp', aspFile(root));
     st.lastRootTx = Date.now();
-    const r = await serial(() => sendTx(postman, { to: c.entrypoint, data: encodeFunctionData({ abi: K.ENTRYPOINT_ABI, functionName: 'updateRoot', args: [tree.root, set.cid] }) }));
-    if (r.ok === false) throw new Error(`updateRoot dibatalkan (${r.hash})`);
+    const sent = await serial(() => sendRaw(postman, { to: c.entrypoint, data: encodeFunctionData({ abi: K.ENTRYPOINT_ABI, functionName: 'updateRoot', args: [tree.root, set.cid] }) }));
+    const r = await waitReceipt(sent);
+    if (r.ok === false) throw new Error(`updateRoot was reverted (${r.hash})`);
     counters.roots++;
     log(`Privacy: approved deposit list updated: ${labels.length} deposits, root ${root.slice(0, 12)} (${r.hash})`);
     st.at = 0;
@@ -347,7 +357,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
         updatedAt: st.asp ? st.asp.updatedAt : null, size: st.asp && st.asp.labels ? (st.asp.empty ? 0 : st.asp.labels.length) : null, listAvailable: !!(st.asp && st.asp.body),
       },
       relayer: relayer
-        ? { available: ch.relayerBalance >= RELAYER_MIN && day.n < DAILY, address: relayer.address.toLowerCase(), feeRecipient: feeRecipient(), feeToVault: !!FEE_TO, feeBPS: Number(FEE_BPS), balance: formatEther(ch.relayerBalance), low: ch.relayerBalance < RELAYER_MIN * 100n }
+        ? { available: ch.relayerBalance >= RELAYER_MIN && day.n < DAILY, address: relayer.address.toLowerCase(), feeRecipient: feeRecipient(), feeToVault: !!FEE_TO, feeBPS: Number(FEE_BPS), minAmount: formatEther(RELAY_MIN_AMOUNT), balance: formatEther(ch.relayerBalance), low: ch.relayerBalance < RELAYER_MIN * 100n }
         : { available: false },
       roles: { owner: c.registry.owner || null, postman: c.registry.postman || null, screenAdmin: c.registry.screenAdmin || null, screenGuardian: c.registry.screenGuardian || null },
       review: c.registry.review || null, source: c.registry.source || null,
@@ -389,6 +399,8 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   }
 
   const ipHits = new Map();
+  // nullifiers of withdrawals being relayed now: the same proof sent many times in parallel is sent once (M4b)
+  const inflight = new Set();
   async function apiRelay(req) {
     rateLimit(req, 'privacy-relay', 60, 3600);
     const c = config();
@@ -417,6 +429,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     if (relay.relayFeeBPS < FEE_BPS) throw httpError(400, `The relay fee is ${Number(FEE_BPS) / 100}% (${FEE_BPS} basis points).`);
     if (/^0x0{40}$/.test(relay.recipient)) throw httpError(400, 'Enter a receiving address.');
     if (proof.pubSignals[2] === 0n) throw httpError(400, 'The amount must be above zero.');
+    if (proof.pubSignals[2] < RELAY_MIN_AMOUNT) throw httpError(400, `The relayer takes withdrawals of at least ${formatEther(RELAY_MIN_AMOUNT)} ${network.symbol || 'OYS'}. Withdraw this amount from your own address instead.`);
     if (!st.asp || BigInt(st.asp.root) !== proof.pubSignals[5]) throw httpError(409, REVERTS.IncorrectASPRoot[1]);
     if (Date.now() - day.start > 86400e3) Object.assign(day, { start: Date.now(), n: 0 });
     if (day.n >= DAILY) throw httpError(503, 'The relayer reached its daily limit. Try again tomorrow, or withdraw from your own address.');
@@ -424,6 +437,30 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     const hour = Math.floor(Date.now() / 3600e3);
     const h = ipHits.get(ip);
     if (h && h.hour === hour && h.n >= PER_IP) throw httpError(429, `This connection already used the relayer ${PER_IP} times this hour. Try again later.`);
+    // Reserve the nullifier, the connection's hour count and the day count before the first await; a refusal before
+    // the send gives them back (continuous audit 22 Dec 2026, M4b)
+    const nullifier = String(proof.pubSignals[1]);
+    if (inflight.has(nullifier)) throw httpError(409, 'This withdrawal is being passed on already. Wait for it to finish.');
+    inflight.add(nullifier);
+    const hit = h && h.hour === hour ? h : { hour, n: 0 };
+    hit.n++;
+    ipHits.set(ip, hit);
+    if (ipHits.size > 5000) for (const [k, v] of ipHits) if (v.hour !== hour) ipHits.delete(k);
+    day.n++;
+    const dayStart = day.start;
+    let sent = false;
+    try {
+      return await relayOne();
+    } catch (e) {
+      if (!sent) {
+        if (hit.n > 0) hit.n--;
+        if (day.start === dayStart && day.n > 0) day.n--;
+      }
+      throw e;
+    } finally {
+      inflight.delete(nullifier);
+    }
+    async function relayOne() {
     const data = encodeFunctionData({ abi: K.ENTRYPOINT_ABI, functionName: 'relay', args: [{ processooor: getAddress(w.processooor), data: w.data }, proof, scope] });
     const refuse = (e) => {
       const name = revertOf(K, e);
@@ -437,22 +474,27 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     } catch (e) {
       throw refuse(e);
     }
-    return serial(async () => {
+    const fee = (proof.pubSignals[2] * BigInt(relay.relayFeeBPS)) / 10000n;
+    const coverGas = (gas, gasPrice) => {
+      if (fee < gas * gasPrice) throw httpError(400, `The fee on this amount (${formatEther(fee)}) does not cover the gas of the withdrawal (${formatEther(gas * gasPrice)}). Withdraw more, or from your own address.`);
+    };
+    const hash = await serial(async () => {
       const bal = BigInt(await rpc('eth_getBalance', [relayer.address, 'pending']));
       if (bal < RELAYER_MIN) throw httpError(503, 'The relayer is out of gas money. The OysBio team has been notified; withdraw from your own address or try again later.');
-      let r;
       try {
-        r = await sendTx(relayer, { to: c.entrypoint, data });
+        const out = await sendRaw(relayer, { to: c.entrypoint, data }, coverGas);
+        sent = true;
+        return out;
       } catch (e) {
+        if (e && e.status) throw e;
         if (revertOf(K, e)) throw refuse(e);
         counters.failed++;
         log(`Privacy: sending the relay failed: ${e.message}`);
         throw httpError(502, 'The relayer could not send the transaction. Try again.');
       }
-      if (!h || h.hour !== hour) ipHits.set(ip, { hour, n: 1 });
-      else h.n++;
-      if (ipHits.size > 5000) for (const [k, v] of ipHits) if (v.hour !== hour) ipHits.delete(k);
-      day.n++;
+    });
+    {
+      const r = await waitReceipt(hash);
       if (r.ok === false) {
         counters.failed++;
         throw httpError(409, 'The withdrawal was sent but the pool refused it, most likely because the pool changed in the meantime. Make the withdrawal again.');
@@ -461,7 +503,8 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
       if (state) state.at = 0;
       log(`Privacy: withdrawal passed on (${r.hash})`);
       return { ok: true, txHash: r.hash, block: r.block ?? null, pending: r.ok === null, feeBPS: Number(relay.relayFeeBPS) };
-    });
+    }
+    }
   }
 
   function metrics() {

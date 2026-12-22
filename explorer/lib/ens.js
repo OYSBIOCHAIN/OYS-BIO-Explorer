@@ -1,7 +1,8 @@
 'use strict';
 // ENS names (2 December 2026), as other EVM explorers show them:
-// the primary ENS name an address chose on Ethereum is shown next to it on OysBio Chain, the same key controls the same
-// address on every EVM chain, and a name such as vitalik.eth can be searched. Read on Ethereum Mainnet through ENS's
+// the primary ENS name an address chose on Ethereum is shown next to it on OysBio Chain (for a key-held address the
+// same key controls the same address on every EVM chain; a contract wallet such as a Safe does not, so a contract is
+// marked when a name is resolved), and a name such as vitalik.eth can be searched. Read on Ethereum Mainnet through ENS's
 // Universal Resolver, which only returns a primary name that resolves back to the same address. Answers are kept in
 // memory (a name a day, "no name" six hours), lookups run a few at a time with a limit for all visitors together, so
 // the public Ethereum RPC is not flooded through this server. Nothing is stored on disk.
@@ -16,6 +17,7 @@ const MISS_MS = 6 * 3600 * 1000;
 const MAX_CACHE = 20000;
 const PARALLEL = 6;
 const MAX_LOOKUPS_PER_MIN = 600;
+const ENS_CONTRACT_NOTE = 'This ENS name points to a contract on Ethereum (such as a Safe or a smart account). The same address on OysBio Chain may not exist or may not be controlled the same way. Do not send funds here because of the ENS name.';
 
 // CCIP-Read (EIP-3668): a name resolved off-chain makes the explorer fetch a URL that the name's owner chose. Without a
 // guard that URL may point at this server or its private network (127.0.0.1, 10.x, 169.254.169.254). Only public https
@@ -103,18 +105,41 @@ function createEns({ rpcUrl = (ASSETS.chains.find((c) => c.key === 'ethereum') |
     }
     if (!name.includes('.') || name.length > 255) { const e = new Error('That is not a valid ENS name.'); e.status = 400; throw e; }
     const hit = addrs.get(name);
-    if (fresh(hit)) return { name, address: hit.address };
-    if (!spend()) return { name, address: hit ? hit.address : null };
+    if (fresh(hit)) {
+      if (hit.address && hit.contract === undefined && spend()) {
+        const c = await contractAt(hit.address);
+        if (c !== null) hit.contract = c;
+      }
+      return view(name, hit.address, hit.contract);
+    }
+    if (!spend()) return view(name, hit ? hit.address : null, hit && hit.contract);
     try {
       const a = await eth.getEnsAddress({ name });
       const address = typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a) ? a.toLowerCase() : null;
-      put(addrs, name, { at: now(), address });
-      return { name, address };
+      const c = address ? await contractAt(address) : null;
+      put(addrs, name, { at: now(), address, ...(c === null ? {} : { contract: c }) });
+      return view(name, address, c);
     } catch (e) {
       log(`ENS: resolve failed (${(e.shortMessage || e.message || '').slice(0, 120)})`);
-      return { name, address: hit ? hit.address : null };
+      return view(name, hit ? hit.address : null, hit && hit.contract);
     }
   }
+
+  // An ENS name points to an address on Ethereum. A plain key-held address is the same key on OysBio Chain; a contract
+  // (a Safe, a smart account) is not: its address here may be empty or held by someone else. So a contract is marked and
+  // the answer says so; ENS is only used to find a page, never to pick where funds go (continuous audit 22 Dec 2026, F5).
+  async function contractAt(address) {
+    const get = eth.getCode || eth.getBytecode;
+    if (typeof get !== 'function') return null;
+    try {
+      const code = await get.call(eth, { address });
+      return typeof code === 'string' && /^0x[0-9a-fA-F]+$/.test(code) && code.length > 2;
+    } catch (e) {
+      log(`ENS: code check failed (${(e.shortMessage || e.message || '').slice(0, 120)})`);
+      return null;
+    }
+  }
+  const view = (name, address, contract) => (address && contract === true ? { name, address, contract: true, note: ENS_CONTRACT_NOTE } : { name, address });
 
   async function apiResolve(params) {
     const r = await resolve(params && params.get('name'));
@@ -127,4 +152,4 @@ function createEns({ rpcUrl = (ASSETS.chains.find((c) => c.key === 'ethereum') |
   return { apiNames, apiResolve, resolve, reverse, looksLikeName };
 }
 
-module.exports = { ccipRequest, createEns };
+module.exports = { ccipRequest, createEns, ENS_CONTRACT_NOTE };

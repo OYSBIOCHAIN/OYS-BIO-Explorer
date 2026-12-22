@@ -35,7 +35,7 @@ export const TEXTS = {
 // The same on the Mainnet, where it is a trial with real coins. end: the last day for deposits, from the contract of the vault.
 export const trial = {
   title: 'A trial with real coins, optional and limited.',
-  // out: nine days after the end of the deposits. A full vault needs about 15 days to empty (25% a day), and the trial is closed before 1 July 2027.
+  // out: nine days after the end of the deposits. A full vault needs about 15 days to empty (the steady rate is 12.5% of holdings a day, at least 5,000 OYS), and the trial is closed before 1 July 2027.
   text: ({ most, end, out }) => `The vault holds at most ${most} OYS of everybody together. Deposits end on ${end}. Withdraw by ${out}: emptying a full vault takes about 15 days, and the trial is closed at the end of that month. Use small amounts.`,
   // the contract names no end that comes soon
   open: ({ most }) => `The vault holds at most ${most} OYS of everybody together. The trial has no fixed end: it is announced on oys.bio/announcements before deposits stop, and withdrawing goes on after that. Use small amounts.`,

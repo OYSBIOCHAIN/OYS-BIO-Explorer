@@ -24,14 +24,12 @@ export const SIGS = {
   '0x4e71d92d': ['claim', []],
   '0xd09de08a': ['increment', []],
   '0xac9650d8': ['multicall', ['bytes[] data']],
-  // operations of the private vault: a batch of sealed transfers ("OVS1") and its pause ("OVP1")
-  '0x4f565331': ['privateBatch', []],
-  '0x4f565031': ['privatePause', []],
+  // PV1 (22 Dec 2026): the private vault's own operations get no name here (shown as a plain contract call)
 };
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// an operation of the service contract of this network, which the lists of the explorer leave out (decided 17 and 20 December 2026)
+// an operation of the service contract of this network, which the lists of the explorer leave out (owner, 17 and 20 December 2026)
 export const isVaultTx = (t) => [t.to, t.from, t.contract].some((a) => isService(a));
 const VAULT_NAMES = { '0x4f565331': 'Contract call', '0x4f565031': 'Contract call' };
 

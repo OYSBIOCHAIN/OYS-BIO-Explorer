@@ -2,10 +2,12 @@
 // list, buy, cancel, withdraw). The NFT never leaves the seller's wallet until it sells; the market is approved for
 // that one NFT only.
 import { reactive } from 'vue';
-import { encodeFunctionData, parseAbi, parseEther } from 'viem';
+import { encodeFunctionData, parseAbi } from 'viem';
 import { api } from '../lib/api.js';
 import { apiBase } from '../lib/net.js';
-import { wallet, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, sendTransaction, waitForReceipt, walletError, network } from '../lib/wallet.js';
+import { fundsMismatch } from '../lib/pins.js';
+import { parseNftPrice, nftPriceWarning, exactPrice, httpsLink } from '../lib/dex-guard.js';
 import { num } from '../lib/dex.js';
 
 export const MKT = parseAbi([
@@ -24,7 +26,7 @@ export const colImg = (c) => `${apiBase()}/nft-image/${c}/collection`;
 // a collection's face in lists: its own picture when the server knows it has one, else its first or cheapest item
 export const avatar = (c) => (c.logo ? colImg(c.address) : c.cover != null ? img(c.address, c.cover) : '');
 export const key = (c, id) => `${c}:${id}`;
-export { num };
+export { num, nftPriceWarning, exactPrice, httpsLink };
 
 // what the site has read once and every page may use: the collections (name, verified, floor) and the market
 export const market = reactive({ collections: null, info: null, loading: false, error: '' });
@@ -57,6 +59,13 @@ export function itemName(x, colName) {
 }
 
 // ---- transactions ----
+// The market the API names must be the one built into the page for this chain (DN1); nothing is signed otherwise,
+// neither a purchase nor the approval of an NFT to it.
+export async function pinnedMarket(marketAddr) {
+  const bad = fundsMismatch((await network()).chainId, 'nftMarket', marketAddr);
+  if (bad) throw new Error(bad);
+  return marketAddr;
+}
 async function send(to, data, value, gas) {
   const h = await sendTransaction({ to, data, value, gas });
   const r = await waitForReceipt(h);
@@ -73,20 +82,21 @@ export function marketError(e) {
   return walletError(e);
 }
 export async function buy(marketAddr, item, onStep = () => {}) {
+  await pinnedMarket(marketAddr);
   onStep('Confirm the purchase in your wallet…');
   const data = encodeFunctionData({ abi: MKT, functionName: 'buy', args: [item.collection, BigInt(item.tokenId)] });
   const h = await send(marketAddr, data, BigInt(item.priceWei), GAS.buy);
   return h;
 }
 export async function cancel(marketAddr, item, onStep = () => {}) {
+  await pinnedMarket(marketAddr);
   onStep('Confirm in your wallet to take it off sale…');
   return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'cancel', args: [item.collection, BigInt(item.tokenId)] }), 0n, GAS.cancel);
 }
 // The price first, then the approval of this one NFT, so it can never be bought at an older price left on it.
 export async function list(marketAddr, item, priceText, days, onStep = () => {}) {
-  const p = String(priceText || '').trim();
-  if (!/^\d*\.?\d+$/.test(p) || Number(p) <= 0) throw new Error('Enter a price greater than 0.');
-  const price = parseEther(p);
+  await pinnedMarket(marketAddr);
+  const price = parseNftPrice(priceText); // more than 0, at most 18 decimals, at most what the market stores (DN11)
   const expires = days ? BigInt(Math.floor(Date.now() / 1000) + days * 86400) : 0n;
   onStep('Confirm the price in your wallet (1 of 2)…');
   const h = await send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'list', args: [item.collection, BigInt(item.tokenId), price, expires] }), 0n, GAS.list);
@@ -98,10 +108,12 @@ export async function list(marketAddr, item, priceText, days, onStep = () => {})
   return h;
 }
 export async function approveOnly(marketAddr, item, onStep = () => {}) {
+  await pinnedMarket(marketAddr);
   onStep('Allow the market to move this one NFT when it sells…');
   return send(item.collection, encodeFunctionData({ abi: NFT, functionName: 'approve', args: [marketAddr, BigInt(item.tokenId)] }), 0n, GAS.approve);
 }
 export async function withdraw(marketAddr, onStep = () => {}) {
+  await pinnedMarket(marketAddr);
   onStep('Confirm in your wallet…');
   return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw);
 }

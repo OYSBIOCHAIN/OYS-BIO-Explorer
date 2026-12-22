@@ -7,6 +7,7 @@ import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import BrandLogo from '../components/BrandLogo.vue';
 import AppWallet from '../components/AppWallet.vue';
+import WalletChooser from '../components/WalletChooser.vue';
 import NSearch from './components/NSearch.vue';
 import { CODE } from '../lib/code-links.js';
 import { store, loadStats, chainName, isTestnet } from '../lib/store.js';
@@ -134,4 +135,5 @@ const sym = () => (store.stats ? store.stats.network.symbol : isTestnet() ? 'tOY
     </div>
   </footer>
   <div class="toast" :class="{ show: !!store.toast }" role="status" aria-live="polite">{{ store.toast }}</div>
+  <WalletChooser />
 </template>

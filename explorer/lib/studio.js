@@ -24,7 +24,15 @@ function createStudio({ db, Q, rpc, rateLimit, readJson, httpError, log, file = 
   } catch {
     T = null;
   }
-  const list = T ? Object.entries(T.templates).map(([name, t]) => ({ name, ...t, code: t.bytecode.slice(2).toLowerCase() })) : [];
+  // Each template by its contract name; earlier templates (`earlier`, e.g. the token lock before SC2 of 22 December 2026)
+  // are kept under their own id with `contractName`, so contracts made with them stay verifiable. Longest code first, so
+  // the match is never a shorter code that happens to be a prefix.
+  const list = T
+    ? Object.entries(T.templates)
+        .map(([id, t]) => ({ ...t, id, name: t.contractName || id, code: t.bytecode.slice(2).toLowerCase() }))
+        .sort((a, b) => b.code.length - a.code.length)
+    : [];
+  const current = list.filter((t) => !t.earlier);
   const created = db.prepare(`SELECT t.contract AS address, t.hash, t.block, t.ts, c.name
     FROM txs t JOIN contracts c ON c.address = t.contract
     WHERE t.sender = ? AND t.contract IS NOT NULL AND c.verified_by = ? ORDER BY t.block DESC LIMIT 200`);
@@ -32,7 +40,7 @@ function createStudio({ db, Q, rpc, rateLimit, readJson, httpError, log, file = 
   const recentRows = db.prepare('SELECT address, name, constructor_decoded, verified_at FROM contracts WHERE verified_by = ? ORDER BY verified_at DESC LIMIT 8');
   const countRow = db.prepare('SELECT COUNT(*) AS n FROM contracts WHERE verified_by = ?');
   const keyOf = (name) => {
-    const t = list.find((x) => x.name === name);
+    const t = current.find((x) => x.name === name);
     return t ? t.key : name === 'OysBioStudioNFT' ? 'nft' : null;
   };
   // A collection's own picture, when its contractURI is on-chain JSON with a small data: image.
@@ -59,7 +67,7 @@ function createStudio({ db, Q, rpc, rateLimit, readJson, httpError, log, file = 
       const template = keyOf(r.name);
       return { address: r.address, template, name: args.name_ || null, symbol: args.symbol_ || null, image: template === 'nft' || template === 'token' ? coverOf(args) : null, ts: r.verified_at };
     }) : [];
-    return { enabled: !!T, compiler: T ? T.compiler : null, templates: list.map((t) => ({ key: t.key, name: t.name })), count: T ? countRow.get(VERIFIED_BY).n : 0, recent };
+    return { enabled: !!T, compiler: T ? T.compiler : null, templates: current.map((t) => ({ key: t.key, name: t.name })), count: T ? countRow.get(VERIFIED_BY).n : 0, recent };
   }
 
   async function apiVerify(req) {

@@ -54,6 +54,7 @@ function unitsOf(text, decimals) {
 }
 
 export function checkRows(rows, { mode, decimals, equalAmount, contract, token, sender, allowDuplicates = false }) {
+  checkDecimals(decimals);
   const seen = new Map();
   let equal = null;
   if (mode === 'equal') equal = toUnits(equalAmount, decimals);
@@ -106,7 +107,14 @@ export function checkRows(rows, { mode, decimals, equalAmount, contract, token, 
   };
 }
 
+// The decimals of the coin or token are required: without them "1.5" became 2 whole units (SDK audit 22 Dec 2026, SD2).
+export function checkDecimals(decimals) {
+  if (!Number.isInteger(decimals) || decimals < 0 || decimals > 77) throw new Error('decimals must be a whole number from 0 to 77 (read decimals() of the token).');
+  return decimals;
+}
+
 export function toUnits(text, decimals) {
+  checkDecimals(decimals);
   const s = String(text ?? '').trim();
   if (!s) return { value: null, error: 'Amount missing' };
   if (!/^\d+(\.\d+)?$/.test(s)) return { value: null, error: 'Amount must be a number like 12.5' };
@@ -118,6 +126,7 @@ export function toUnits(text, decimals) {
 }
 
 export function mergeDuplicates(rows, { mode, decimals }) {
+  checkDecimals(decimals);
   const out = [];
   const at = new Map();
   for (const r of rows) {
@@ -143,7 +152,9 @@ export function toCsv(rows, decimals) {
 
 export const batchIdOf = (jobId, index) => keccak256(stringToHex(`oysbio-multisend:${jobId}:${index}`));
 
-export function callFor({ native, mode, token, rows, start, end, batchId }) {
+// contract and chainId are optional: with them the result is a whole call { to, value, data, chainId } that a wallet signs
+// for this chain only (SDK audit 22 Dec 2026, SD1).
+export function callFor({ native, mode, token, rows, start, end, batchId, contract, chainId }) {
   const slice = rows.slice(start, end);
   if (!slice.length) throw new Error('Batch is empty.');
   const bad = slice.findIndex((r) => (r.errors && r.errors.length) || typeof r.value !== 'bigint' || r.value <= 0n);
@@ -163,7 +174,13 @@ export function callFor({ native, mode, token, rows, start, end, batchId }) {
       ? encodeFunctionData({ abi: MULTISEND_ABI, functionName: 'disperseTokenEqual', args: [batchId, token, recipients, amount] })
       : encodeFunctionData({ abi: MULTISEND_ABI, functionName: 'disperseTokenVariable', args: [batchId, token, recipients, amounts] });
   }
-  return { data, value: native ? total : 0n, total, count: slice.length };
+  const out = { data, value: native ? total : 0n, total, count: slice.length };
+  if (contract != null) out.to = getAddress(contract);
+  if (chainId != null) {
+    if (!Number.isSafeInteger(Number(chainId)) || Number(chainId) <= 0) throw new Error('Bad chain id.');
+    out.chainId = Number(chainId);
+  }
+  return out;
 }
 
 export async function planBatches({ count, estimate, blockGasLimit, maxBlockShare = 0.5, headroom = 1.2, onProgress }) {

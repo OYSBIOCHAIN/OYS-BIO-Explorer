@@ -1,7 +1,8 @@
 import {
   parseAbi, encodeFunctionData, decodeFunctionData, decodeErrorResult, encodeAbiParameters, getAddress, isAddress, keccak256, toHex,
-  formatUnits, parseUnits, zeroHash, zeroAddress,
+  formatUnits, zeroHash, zeroAddress,
 } from 'viem';
+import { amountUnits, approvalSentence, withChain } from './multisig-core.js';
 
 export const GOVERNANCE_DELAY_SECONDS = 172800;
 
@@ -59,7 +60,13 @@ export const PAUSABLE_ABI = parseAbi([
   'error NotGuardian(address caller)',
 ]);
 
-const ERC20 = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
+const ERC20 = parseAbi([
+  'function transfer(address to, uint256 amount) returns (bool)',
+  'function approve(address spender, uint256 amount) returns (bool)',
+  'function increaseAllowance(address spender, uint256 addedValue) returns (bool)',
+  'function transferFrom(address from, address to, uint256 amount) returns (bool)',
+  'function setApprovalForAll(address operator, bool approved)',
+]);
 
 export const ROLES = {
   DEFAULT_ADMIN: zeroHash,
@@ -104,28 +111,31 @@ function checkAction(a) {
   return { target, value, data: data.toLowerCase() };
 }
 
-export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, delay = GOVERNANCE_DELAY_SECONDS }) {
+// chainId (optional, on every call below): the wallet signs the call for this chain only (SDK audit 22 Dec 2026, SD1).
+export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, delay = GOVERNANCE_DELAY_SECONDS, chainId }) {
   const a = checkAction(action);
   if (!salt) throw new Error('A salt is required (use saltOf("<proposal title and date>")).');
-  return {
+  return withChain({
     to: getAddress(timelock),
     value: 0n,
     data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'schedule', args: [a.target, a.value, a.data, predecessor, salt, BigInt(delay)] }),
     id: operationId({ ...a, predecessor, salt }),
-  };
+  }, chainId);
 }
-export function executeTx({ timelock, action, predecessor = zeroHash, salt }) {
+// The coins an action sends come from the balance of the timelock. attachValue: true sends them along with the execute
+// call instead, for a timelock that holds none (SDK audit 22 Dec 2026, SD12).
+export function executeTx({ timelock, action, predecessor = zeroHash, salt, attachValue = false, chainId }) {
   const a = checkAction(action);
-  return { to: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'execute', args: [a.target, a.value, a.data, predecessor, salt] }) };
+  return withChain({ to: getAddress(timelock), value: attachValue ? a.value : 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'execute', args: [a.target, a.value, a.data, predecessor, salt] }) }, chainId);
 }
-export function cancelTx({ timelock, id }) {
+export function cancelTx({ timelock, id, chainId }) {
   if (!/^0x[0-9a-fA-F]{64}$/.test(String(id))) throw new Error('The operation id is 0x followed by 64 hex characters.');
-  return { to: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'cancel', args: [id] }) };
+  return withChain({ to: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'cancel', args: [id] }) }, chainId);
 }
 
 export const actions = {
-  sendNative: ({ to, amount }) => ({ target: typedAddress(to, 'recipient'), value: parseUnits(String(amount), 18), data: '0x' }),
-  sendToken: ({ token, to, amount, decimals }) => ({ target: typedAddress(token, 'token'), value: 0n, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [typedAddress(to, 'recipient'), parseUnits(String(amount), Number(decimals))] }) }),
+  sendNative: ({ to, amount }) => ({ target: typedAddress(to, 'recipient'), value: amountUnits(amount, 18), data: '0x' }),
+  sendToken: ({ token, to, amount, decimals }) => ({ target: typedAddress(token, 'token'), value: 0n, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [typedAddress(to, 'recipient'), amountUnits(amount, decimals)] }) }),
   pause: ({ contract }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'pause' }) }),
   unpause: ({ contract }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'unpause' }) }),
   setGuardian: ({ contract, guardian }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'setGuardian', args: [typedAddress(guardian, 'guardian')] }) }),
@@ -152,11 +162,11 @@ export function describeAction({ target, value = 0n, data = '0x' }, { symbol = '
   const name = names[t.toLowerCase()] || t;
   const v = BigInt(value);
   const sent = v > 0n ? `${formatUnits(v, 18)} ${symbol}` : null;
-  const facts = { to: t, sent, fn: data && data.length >= 10 ? data.slice(0, 10).toLowerCase() : null, bytes: data ? (data.length - 2) / 2 : 0 };
+  const facts = { to: t, sent, fn: data && data.length >= 10 ? data.slice(0, 10).toLowerCase() : null, bytes: data ? (data.length - 2) / 2 : 0, warn: null };
   if (!data || data === '0x') return { ...facts, kind: 'send', text: `Send ${formatUnits(v, 18)} ${symbol} to ${name}` };
   const d = sentenceOf({ t, name, data, tokens, names });
   // a call this page knows may carry coins too: they are part of what runs
-  return { ...facts, kind: d.kind, text: sent ? `${d.text}, together with ${sent} sent to ${name}` : d.text };
+  return { ...facts, kind: d.kind, text: sent ? `${d.text}, together with ${sent} sent to ${name}` : d.text, warn: d.warn || null };
 }
 function sentenceOf({ t, name, data, tokens, names }) {
   for (const abi of [PAUSABLE_ABI, TIMELOCK_ABI, ERC20]) {
@@ -180,6 +190,8 @@ function sentenceOf({ t, name, data, tokens, names }) {
         const tok = tokens[t.toLowerCase()];
         return { kind: 'token', text: tok ? `Send ${formatUnits(a[1], tok.decimals)} ${tok.symbol}${tok.listed ? '' : ` (token ${t}, not on the OysBio list)`} to ${names[a[0].toLowerCase()] || a[0]}` : `Token transfer of ${a[1]} units to ${a[0]} (token ${t})` };
       }
+      case 'approve': case 'increaseAllowance': case 'transferFrom': case 'setApprovalForAll':
+        return approvalSentence({ fn: d.functionName, args: a, token: t, tok: tokens[t.toLowerCase()], label: (x) => names[String(x).toLowerCase()] || x });
       default:
         break;
     }

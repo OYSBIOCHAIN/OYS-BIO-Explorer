@@ -11,6 +11,7 @@
 //   GET  /api/chat/messages?addr=0x..&dir=in|out&before=<block>   messages to or from an address, newest first, whole blocks
 //   GET  /api/chat/sealed?before=<block> sealed messages that a relay put on the chain, newest first, whole blocks
 //   POST /api/chat/relay {data}          a sealed message for the relay -> { id }
+//   POST /api/chat/relay-many {data: [..], pow}  up to 24 sealed messages at once (groups: keys and member lists) -> { id, n, skipped }
 //   GET  /api/chat/relay?id=..           queued | sent | done (block, tx) | failed
 const fs = require('node:fs');
 const path = require('node:path');
@@ -86,12 +87,26 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   // limit), so a flood from several networks still leaves room for everybody else (internal review 21 Dec 2026)
   const RESERVE = Math.floor(PER_HOUR / 4);
   const QUIET_NET = Math.max(1, Math.floor(PER_NET_HOUR / 10));
+  // Several sealed messages in one request (groups, 22 Dec 2026: making a group, adding or removing members hands one message
+  // per member). Up to MANY_MAX in a request and MANY_PER_IP requests an hour from one address. Every message counts against
+  // the hourly limit of the relay like any other. A network has two counts: PER_NET_HOUR single messages and MANY_PER_NET
+  // messages sent in requests of several; group changes never use up the count of single messages, so two big changes of
+  // members cannot stop the chat of everybody else on that network (re-review 22 Dec 2026, GC16). One proof of work covers
+  // the whole request and grows with it: POW_BITS + ceil(log2(n)) bits for n messages, so it is never less work per message
+  // than n single ones (GC6). A page works at most MANY_POW_CAP bits, so when POW_BITS is high a request holds fewer messages
+  // (MANY_MAX); above MANY_POW_CAP there are no requests of several at all (MANY_MAX 0, /chat says so and pages send one by
+  // one; GC14).
+  const MANY_PER_IP = num('CHAT_MANY_PER_IP', 20, 1);
+  const MANY_PER_NET = num('CHAT_MANY_PER_NET', 400, 1);
+  const MANY_POW_CAP = 24;
   // A small piece of work per relayed message (hashcash, OYS-791): sha256(envelope hex + ":" + nonce) must start with POW_BITS zero
   // bits (about 65,000 tries, a second in a browser). A message without it is still accepted during the grace window for
   // old pages, but only while the hour is less than half used, so messages with work always find room. CHAT_POW_REQUIRED=1
   // ends the grace window.
   const POW_BITS = Math.min(28, num('CHAT_POW_BITS', 16, 0));
   const POW_REQUIRED = String(envFor('CHAT_POW_REQUIRED', NETWORK) || '') === '1';
+  const MANY_MAX = POW_BITS === 0 ? BATCH_LIMIT : POW_BITS > MANY_POW_CAP ? 0 : Math.max(1, Math.min(BATCH_LIMIT, 2 ** (MANY_POW_CAP - POW_BITS)));
+  const manyBits = (n) => (POW_BITS === 0 ? 0 : POW_BITS + Math.ceil(Math.log2(Math.max(1, n))));
   // gas on OysBio Chain costs a few wei: 0.0001 OYS pays for thousands of batches
   const MIN_BALANCE = parseEther(String(num('CHAT_RELAY_MIN', 0.0001)));
   // above this price of gas the relay waits instead of paying (a few wei is normal; internal review 21 Dec 2026)
@@ -288,6 +303,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   const jobs = new Map(); // id -> { state, at, tx?, block?, error? }
   let hour = { t: 0, n: 0 };
   let nets = { t: 0, n: new Map() };
+  let manyNets = { t: 0, n: new Map() };
   // what the relay has put on the chain in the last 24 hours: the same envelope again is refused, so nobody posts a copy of a
   // message through the relay for free (final audit 21 Dec 2026, M2; a copy sent from a wallet is shown at its first place)
   const posted = new Map(); // sha256 of the envelope -> time
@@ -318,7 +334,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     if (!relay) return { on: false, reason: relayOff ? 'The relay is switched off on this server.' : 'The relay is not set up on this server.' };
     const bal = await relayBalance().catch(() => null);
     const ready = bal != null && bal >= MIN_BALANCE && !!contract();
-    return { on: true, ready, address: relay.address.toLowerCase(), balance: bal == null ? null : formatEther(bal), queue: queue.length, batchSeconds: BATCH_MS / 1000, powBits: POW_BITS, powRequired: POW_REQUIRED, reason: ready ? undefined : 'The relay has no gas right now. Send it as a normal message, or try again later.' };
+    return { on: true, ready, address: relay.address.toLowerCase(), balance: bal == null ? null : formatEther(bal), queue: queue.length, batchSeconds: BATCH_MS / 1000, powBits: POW_BITS, powRequired: POW_REQUIRED, many: { max: MANY_MAX, powBits: POW_BITS, powPerCount: 'log2' }, reason: ready ? undefined : 'The relay has no gas right now. Send it as a normal message, or try again later.' };
   }
 
   async function apiRelay(req) {
@@ -355,6 +371,54 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     queue.push({ id, data: lower, h });
     jobs.set(id, { state: 'queued', at: Date.now() });
     return { id, wait: Math.ceil(BATCH_MS / 1000) + 6 };
+  }
+  // Several sealed messages at once (groups). Messages that the relay carries or carried already are skipped, so a page may send
+  // a request again after an answer that got lost. -> { id (null when nothing was new), wait, n, skipped }
+  async function apiRelayMany(req) {
+    need();
+    if (!relay) throw httpError(503, 'The relay is not set up on this server.');
+    if (!MANY_MAX) throw httpError(404, 'Send these messages one by one: the proof of work of this relay is too hard for several at once.');
+    rateLimit(req, 'chat-relay-many', MANY_PER_IP, 3600);
+    const body = await readJson(req, 256 * 1024);
+    const list = body && Array.isArray(body.data) ? body.data : null;
+    if (!list || !list.length || list.length > MANY_MAX) throw httpError(400, `Send 1 to ${MANY_MAX} sealed messages.`);
+    if (list.some((d) => typeof d !== 'string' || !/^0x[0-9a-fA-F]*$/.test(d) || !envelopeOk(d))) throw httpError(400, 'This is not a sealed OysBio Chat message.');
+    const lower = list.map((d) => d.toLowerCase());
+    if (new Set(lower).size !== lower.length) throw httpError(400, 'The same sealed message is in this request twice.');
+    const nonce = body.pow != null ? String(body.pow) : '';
+    const bits = manyBits(lower.length);
+    if (bits > 0 && !(/^[0-9a-z]{1,16}$/.test(nonce) && zeroBits(crypto.createHash('sha256').update(lower.join('') + ':' + nonce).digest()) >= bits)) {
+      throw httpError(400, 'The small proof of work for these messages is not valid. Reload the page and send them again.');
+    }
+    const all = lower.map((data) => ({ data, h: crypto.createHash('sha256').update(data).digest('hex') }));
+    const isNew = (m) => !posted.has(m.h) && !flying.has(m.h) && !queue.some((q) => q.h === m.h);
+    let fresh = all.filter(isNew);
+    if (!fresh.length) return { id: null, wait: 0, n: 0, skipped: all.length };
+    const t = Math.floor(Date.now() / 3600e3);
+    if (hour.t !== t) hour = { t, n: 0 };
+    if (manyNets.t !== t) manyNets = { t, n: new Map() };
+    const net = netOf(clientKey(req));
+    const used = manyNets.n.get(net) || 0;
+    const n = fresh.length;
+    // the last quarter of the hour is for networks that sent little (as for single messages)
+    const quiet = used + (nets.t === t ? nets.n.get(net) || 0 : 0) < QUIET_NET;
+    if (hour.n + n > PER_HOUR || queue.length + n > QUEUE_MAX || used + n > MANY_PER_NET || (hour.n + n > PER_HOUR - RESERVE && !quiet)) throw httpError(429, 'The relay is busy. Try again in a few minutes.');
+    // count first, then wait for the balance (as in apiRelay)
+    hour.n += n;
+    manyNets.n.set(net, used + n);
+    const undo = (k) => { if (hour.t === t) { hour.n -= k; manyNets.n.set(net, Math.max(0, (manyNets.n.get(net) || k) - k)); } };
+    let bal;
+    try { bal = await relayBalance(); } catch (e) { undo(n); throw e; }
+    if (bal < MIN_BALANCE) { undo(n); throw httpError(503, 'The relay has no gas right now. Try again later.'); }
+    // what came in meanwhile is skipped and not counted
+    fresh = fresh.filter(isNew);
+    if (fresh.length < n) undo(n - fresh.length);
+    if (!fresh.length) return { id: null, wait: 0, n: 0, skipped: all.length };
+    if (queue.length + fresh.length > QUEUE_MAX) { undo(fresh.length); throw httpError(429, 'The relay is busy. Try again in a few minutes.'); }
+    const id = crypto.randomBytes(16).toString('hex');
+    for (const m of fresh) queue.push({ id, data: m.data, h: m.h });
+    jobs.set(id, { state: 'queued', at: Date.now(), left: fresh.length });
+    return { id, wait: Math.ceil(BATCH_MS / 1000) * Math.ceil(queue.length / BATCH_MAX) + 6, n: fresh.length, skipped: all.length - fresh.length };
   }
   function apiRelayStatus(params) {
     const id = String(params.get('id') || '');
@@ -411,7 +475,13 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
   function landed(batch, r) {
     splitTo = 0;
     for (const m of batch) { posted.set(m.h, Date.now()); flying.delete(m.h); }
-    for (const m of batch) Object.assign(jobs.get(m.id) || {}, { state: 'done', tx: r.tx, block: r.block });
+    for (const m of batch) {
+      const j = jobs.get(m.id);
+      if (!j || j.state === 'failed') continue;
+      // a job of several messages (relay-many) is done when its last one is on the chain
+      j.left = (j.left || 1) - 1;
+      Object.assign(j, j.left > 0 ? { state: 'sent', tx: r.tx } : { state: 'done', tx: r.tx, block: r.block });
+    }
     stats.relayed += batch.length;
     stats.batches++;
     balanceAt = 0;
@@ -420,11 +490,13 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
     for (const m of batch) {
       flying.delete(m.h);
       const j = jobs.get(m.id);
-      if (j && !j.retried) {
-        j.retried = true;
+      // once more per message (a job of several messages may have more than one in a batch); a job with a message given up
+      // stays failed
+      if (j && !m.retried && j.state !== 'failed') {
+        m.retried = true;
         j.state = 'queued';
         queue.unshift(m);
-      } else if (j) {
+      } else if (j && j.state !== 'failed') {
         j.state = 'failed';
         j.error = 'The relay could not put this message on the chain. Send it again.';
         stats.failed++;
@@ -537,7 +609,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
   }
 
   return {
-    get, apiRelay, apiInfo,
+    get, apiRelay, apiRelayMany, apiInfo,
     start() {
       if (relay) log(`Chat relay on: ${relay.address}, batches every ${BATCH_MS / 1000} s, at most ${BATCH_MAX} a batch`);
       timer = setInterval(() => {

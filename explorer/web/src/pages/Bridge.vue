@@ -16,15 +16,16 @@ import TokenIcon from '../components/TokenIcon.vue';
 import TokenPicker from '../components/TokenPicker.vue';
 import Icon from '../components/Icon.vue';
 import { api } from '../lib/api.js';
-import { wallet, hasWallet, connect, restoreAccount, sendTransaction, sendOnChain, callOnChain, estimateWithMargin, waitForReceipt, ensureChain, walletError, network as listedNetwork } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, sendTransaction, sendOnChain, callOnChain, estimateWithMargin, waitForReceipt, ensureChain, walletError, rpcCall, network as listedNetwork } from '../lib/wallet.js';
 import { ROUTER_NAMES, standardPins, routersFor, QUOTE, fromIntents, openRouters, rank, approveData, allowanceData, routeStatus, trackUrl, addressHex, usdPrices, S_TERMINAL } from '../lib/smart-bridge.js';
 import { isTestnet, sym, store, loadStats } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
-import { dex, NATIVE, loadDex, loadAccount, tokenOf, symbolOf, toUnits, num, percent, prefs, setSlippage, executeSwap, confirmRoute, approveIfNeeded } from '../lib/dex.js';
+import { dex, NATIVE, loadDex, loadAccount, tokenOf, symbolOf, toUnits, num, percent, prefs, setSlippage, executeSwap, confirmRoute, approveIfNeeded, isListed } from '../lib/dex.js';
+import { trustedBySymbol, slippageFromPercent } from '../lib/dex-guard.js';
 import { planRoutes, assess, MAX_IMPACT, WARN_IMPACT } from '../lib/route-core.js';
 import { loadXchain, estimateX, requestXQuote, xStatus, xchainPinMismatch, verifyXQuote, XTERMINAL } from '../lib/xchain-client.js';
-import { PINS } from '../lib/pins.js';
+import { PINS, bridgeMismatch, pinnedBridge } from '../lib/pins.js';
 import qrcode from 'qrcode-generator';
 import { copy } from '../lib/store.js';
 
@@ -62,15 +63,32 @@ let timer = null;
 let poll = null;
 
 const S = computed(() => (info.value && info.value.symbol) || sym());
-const open = computed(() => !!(info.value && info.value.enabled));
-const route = computed(() => (open.value ? info.value.routes[0] : null));
-const R = computed(() => (open.value ? info.value.remote : null));
+// BR1 (22 Dec 2026): the routers, the swap bridge, the other chain (id, RPC, explorer) and the fee limit are the ones
+// built into this page (lib/pins.js HYPERLANE), never only what /api/bridge says. The chain id of the page's network
+// comes from the host's own list (wallet.js network()); a server that names anything else closes the form.
+const homeChainId = ref(0);
+const bridgeBad = ref('');
+const pinned = computed(() => (info.value && info.value.enabled && homeChainId.value && !bridgeBad.value ? pinnedBridge(homeChainId.value, info.value) : null));
+const open = computed(() => !!pinned.value);
+const route = computed(() => (open.value ? pinned.value.route : null));
+const R = computed(() => (open.value ? pinned.value.remote : null));
+// BR8: an account with contract code (a smart contract wallet) may not exist at the same address on the other chain
+const walletIsContract = ref(false);
+const isContractCode = (code) => typeof code === 'string' && code !== '0x' && code !== '0x0' && !/^0xef0100[0-9a-f]{40}$/i.test(code);
+async function checkWalletCode() {
+  const a = wallet.account;
+  if (!a) { walletIsContract.value = false; return; }
+  const code = await rpcCall('eth_getCode', [a, 'latest']).catch(() => null);
+  if (wallet.account === a) walletIsContract.value = isContractCode(code);
+}
 const bridged = computed(() => (route.value ? route.value.local : ''));
 const dexOn = computed(() => !!(dex.info && dex.info.enabled));
 // the OysBio side of the transfer: the bridged token unless the visitor picked another one
 const local = computed(() => tokenLocal.value || bridged.value);
 const tokenInfo = (a) => tokenOf(a) || (a === bridged.value && route.value ? { address: a, symbol: route.value.symbol, name: route.value.name, decimals: route.value.decimals || 18 } : { address: a, symbol: '???', decimals: 18 });
 const localTok = computed(() => tokenInfo(local.value));
+// a token the visitor picked that is neither the bridged one nor on the OysBio list: named with its address (DN7)
+const localUnlisted = computed(() => !!local.value && local.value !== bridged.value && dexOn.value && !isListed(local.value));
 const fromName = computed(() => (dir.value === 'in' ? R.value.name : 'OysBio testnet'));
 const toName = computed(() => (dir.value === 'in' ? 'OysBio testnet' : R.value.name));
 const fromSym = computed(() => (dir.value === 'in' ? route.value.remoteSymbol : localTok.value.symbol));
@@ -142,8 +160,12 @@ const healthLabel = (h) => (!h ? '—' : { ok: 'Open', low: 'Open, relayer gas l
 
 async function load() {
   try {
-    info.value = await api('/bridge');
-    loadError.value = '';
+    const got = await api('/bridge');
+    if (got && got.enabled && !homeChainId.value) homeChainId.value = Number((await listedNetwork()).chainId) || 0;
+    const bad = got && got.enabled ? bridgeMismatch(homeChainId.value, got) : null;
+    bridgeBad.value = bad || '';
+    info.value = got;
+    loadError.value = bad || '';
   } catch (e) {
     if (!info.value) loadError.value = e.message;
   }
@@ -157,7 +179,8 @@ async function loadAcct() {
 function fromQuery() {
   if (!dexOn.value || !open.value) return;
   const t = String(q.query.token || '').toLowerCase();
-  const hit = t && dex.info.tokens.find((x) => x.address === t || x.symbol.toLowerCase() === t);
+  // an address may name any token; a symbol only a token on the OysBio list (DN7)
+  const hit = t && (dex.info.tokens.find((x) => x.address === t) || trustedBySymbol(dex.info.tokens, t, dex.info.woys));
   if (hit) tokenLocal.value = hit.address;
   if (q.query.dir === 'out' || q.query.dir === 'in') dir.value = q.query.dir;
 }
@@ -337,9 +360,12 @@ const fmtUsd = (v) => (v == null ? '—' : v < 0.01 ? '< $0.01' : `$${v.toFixed(
 const nativeOf = (a) => (a && a.chainId === 56 ? 'BNB' : 'ETH');
 function setMode(m) { xMode.value = m; xMsg.value = ''; }
 // the connected wallet as the recipient (EVM destinations) and the refund address (EVM origins), unless typed
-watch(() => [wallet.account, x.value.to, x.value.from, xMode.value], () => {
+// (BR8: not when the connected account is a smart contract wallet, which may not exist on the other chain: then the
+// recipient is typed, and a warning says why)
+watch(() => [wallet.account, x.value.to, x.value.from, xMode.value, walletIsContract.value], () => {
   if (!wallet.account || !isStd.value) return;
-  if (xTo.value && xTo.value.evm && !x.value.recipient) x.value.recipient = wallet.account;
+  if (walletIsContract.value && x.value.recipient === wallet.account) x.value.recipient = '';
+  if (xTo.value && xTo.value.evm && !x.value.recipient && !walletIsContract.value) x.value.recipient = wallet.account;
   if (xTo.value && !xTo.value.evm && x.value.recipient === wallet.account) x.value.recipient = '';
 });
 async function sEstimate() {
@@ -353,12 +379,13 @@ async function sEstimate() {
     const to = x.value.to;
     const amount = xUnits.value.toString();
     const list = routersFor(sp.value, from, to, sOpen.value);
+    const prices = api('/prices').then(usdPrices, () => null);
     const got = await Promise.all(list.map((r) => (r === 'intents'
       ? estimateX(from, to, amount, false).then((e) => (e.error ? { router: r, error: e.error } : fromIntents(e)))
       : QUOTE[r]({ sp: sp.value, from, to, amount })
     ).catch((e) => ({ router: r, error: e.message }))));
     if (`${x.value.from}:${x.value.to}:${xUnits.value}` !== want) return;
-    const ranked = rank(got, sp.value.maxLossBps);
+    const ranked = rank(got, sp.value.maxLossBps, { usd: await prices });
     sRoutes.value = ranked;
     sLoading.value = false;
     // keep the user's choice while it still works; otherwise the best price
@@ -452,9 +479,12 @@ async function sGo() {
   try {
     xBusy.value = `Getting a firm quote from ${ROUTER_NAMES[r.router]}…`;
     // a firm quote for this wallet and this recipient, checked against what was asked (lib/smart-bridge.js)
-    const f = await QUOTE[r.router]({ sp: sp.value, from: x.value.from, to: x.value.to, amount, sender: wallet.account, recipient, usd: usdPrices(await api('/prices').catch(() => null)) });
+    const usd = usdPrices(await api('/prices').catch(() => null));
+    const f = await QUOTE[r.router]({ sp: sp.value, from: x.value.from, to: x.value.to, amount, sender: wallet.account, recipient, usd });
     // priced like the others (deBridge's fixed fee in the coin needs another router's coin price)
-    const [checked] = rank([f, ...sRoutes.value.filter((y) => y.router !== r.router && !y.error).map((y) => ({ ...y }))], sp.value.maxLossBps).filter((y) => y === f);
+    const [checked] = rank([f, ...sRoutes.value.filter((y) => y.router !== r.router && !y.error).map((y) => ({ ...y }))], sp.value.maxLossBps, { usd }).filter((y) => y === f);
+    // BR5: a fixed fee that cannot be priced now is no route (rank() marks it)
+    if (checked.error) throw new Error(`${ROUTER_NAMES[r.router]}: ${checked.error}. Nothing was sent; choose another route.`);
     if (checked.tooCostly) throw new Error(`This route now costs more than ${sp.value.maxLossBps / 100}% of the amount. Nothing was sent; choose another route or send more.`);
     if (BigInt(f.amountOut) * 100n < BigInt(r.amountOut) * 98n) {
       sRoutes.value = sRoutes.value.map((y) => (y.router === r.router ? { ...y, ...f } : y));
@@ -505,6 +535,7 @@ onMounted(async () => {
   fromQuery();
   await restoreAccount();
   await loadAcct();
+  checkWalletCode();
   loadJobs();
   if (!isTestnet()) {
     xi.value = await loadXchain().catch(() => ({ enabled: false }));
@@ -517,11 +548,12 @@ onMounted(async () => {
 });
 onBeforeUnmount(() => { clearInterval(timer); clearInterval(poll); clearInterval(xPoll); clearTimeout(xTimer); clearInterval(sPoll); clearTimeout(sTimer); clearInterval(sRefresh); });
 // the transfers of the account now connected, before anything else can save the list under its key
-watch(() => wallet.account, () => { loadJobs(); loadAcct(); });
+watch(() => wallet.account, () => { loadJobs(); loadAcct(); checkWalletCode(); });
 
 const action = computed(() => {
   if (!hasWallet()) return { ok: false, label: 'Install a wallet to bridge' };
   if (!wallet.account) return { ok: true, label: 'Connect wallet' };
+  if (walletIsContract.value) return { ok: false, label: 'Connect a regular account' };
   if (amountUnits.value <= 0n) return { ok: false, label: 'Enter an amount' };
   if (planned.value.error) return { ok: false, label: 'No route for this token yet' };
   if (!plan.value) return { ok: false, label: dexOn.value ? 'No route' : 'Loading the pools…' };
@@ -542,9 +574,11 @@ function useMax() {
   else if (local.value === NATIVE) v -= fee.value + NATIVE_RESERVE;
   amount.value = v > 0n ? trim(formatUnits(v, fromDec.value)) : '0';
 }
+// 0.01% to 15% in whole basis points (DN9); anything else leaves the tolerance as it was and clears the field
 function customSlip() {
-  const v = Number(slipText.value);
-  if (v > 0 && v <= 50) setSlippage(Math.round(v * 100));
+  const r = slippageFromPercent(slipText.value);
+  if (r.bps) setSlippage(r.bps);
+  else slipText.value = '';
 }
 
 // Swap into the bridged token and bridge it: one transaction through the swap bridge, or two without it.
@@ -596,10 +630,16 @@ async function go() {
   let added = false;
   try {
     let hash;
+    // G3 + BR1 (22 Dec 2026): the chain the coins go to is the one this host lists for the network, and the routers,
+    // the other chain and the fee are the pinned ones; checked again just before signing
+    const home = await listedNetwork();
+    if (Number(info.value.chainId) !== Number(home.chainId)) throw new Error(`The bridge server names chain ${info.value.chainId}, not ${home.chainId}. Nothing was sent.`);
+    const bad = bridgeMismatch(home.chainId, info.value);
+    if (bad || Number(home.chainId) !== homeChainId.value) throw new Error(bad ? bad.replace('Nothing can be sent.', 'Nothing was sent.') : 'The network of this page changed. Reload the page. Nothing was sent.');
+    // BR8: the bridge delivers to the same address on the other chain; a smart contract wallet may not exist there
+    await checkWalletCode();
+    if (walletIsContract.value) throw new Error('Your connected account is a smart contract wallet. The bridge delivers to the same address on the other chain, where that wallet may not exist, so the funds could be lost. Connect a regular account. Nothing was sent.');
     if (dir.value === 'in') {
-      // G3 (22 Dec 2026): the chain the coins go to is the one this host lists for the network, never only what /bridge names
-      const home = await listedNetwork();
-      if (Number(info.value.chainId) !== Number(home.chainId)) throw new Error(`The bridge server names chain ${info.value.chainId}, not ${home.chainId}. Nothing was sent.`);
       busy.value = `Confirm in your wallet (on ${R.value.name})`;
       const data = encodeFunctionData({ abi: ROUTER, functionName: 'transferRemote', args: [info.value.chainId, to, a] });
       hash = await sendOnChain(R.value, { to: r.remote, data, value: a + fee.value, gas: 'estimate' });
@@ -757,6 +797,7 @@ const steps = computed(() => [
 
       <template v-if="open">
         <div class="notice warn" data-test="bridge-testnet"><b>Testnet bridge.</b> {{ R.name }} test ETH and {{ route.symbol }} have no value. Get {{ R.name }} ETH from a public faucet. The mainnet bridge is not open.</div>
+        <div v-if="walletIsContract" class="notice err" data-test="bridge-contract-wallet"><b>Smart contract wallet.</b> The bridge delivers to the same address on the other chain, where your wallet may not exist. Connect a regular account to bridge.</div>
         <div class="dx-deal">
           <section class="card iv pg-act dx-ticket" data-test="bridge-form" aria-label="Bridge">
             <div class="st-leg">
@@ -800,6 +841,7 @@ const steps = computed(() => [
               </ul>
             </div>
             <p v-else-if="planned.error && amountUnits > 0n" class="st-warn" data-test="bridge-noroute">{{ planned.error }} Pick another token, or <RouterLink to="/liquidity">add liquidity</RouterLink> for it.</p>
+            <p v-if="localUnlisted" class="st-warn" data-test="bridge-unlisted"><b>{{ localTok.symbol }} is not on the OysBio list.</b> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${local}`)" target="_blank" rel="noopener">{{ String(local).slice(0, 10) }}…</a> before you go on.</p>
 
             <dl class="st-facts wide">
               <template v-if="plan && plan.kind !== 'bridge'">
@@ -949,6 +991,7 @@ const steps = computed(() => [
                 </template>
               </button>
             </div>
+            <p v-if="walletIsContract && xTo && xTo.evm" class="st-warn" data-test="xchain-contract-wallet">Your connected account is a smart contract wallet: it may not exist at the same address on {{ xTo.chain }}. Type an address you control there.</p>
             <div v-if="toIsWallet && !toEdit" class="xc-to" data-test="xchain-to-wallet"><span>To your wallet on {{ xTo.chain }}</span><b class="mono">{{ short(wallet.account, 6, 4) }}</b><button type="button" class="st-link" data-test="xchain-to-change" @click="toEdit = true">Change</button></div>
             <label v-else class="xc-field"><span class="xc-lab">To, on {{ xTo.chain }}<button v-if="wallet.account && xTo.evm && !toIsWallet" type="button" class="st-link" data-test="xchain-to-mine" @click="useMyWallet">Use my wallet</button></span><input v-model="x.recipient" class="mono" :placeholder="xTo.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-recipient"></label>
             <p v-if="refundAuto && (!isStd || (sRoute && sRoute.router === 'intents'))" class="st-note">If it cannot be completed, everything goes back to your wallet on {{ xFrom.chain }}.</p>

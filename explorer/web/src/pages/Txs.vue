@@ -12,7 +12,7 @@ import { group } from '../lib/format.js';
 const route = useRoute();
 const page = (r) => Math.max(1, Number(r.query.page) || 1);
 const { data: d, error } = useLoad((r) => api('/txs?limit=25&page=' + page(r)));
-// Payments and calls between accounts (decided 17 December 2026). The operations of service contracts (the private vault) are left out, and the
+// Payments and calls between accounts (owner, 17 December 2026). The operations of service contracts (the private vault) are left out, and the
 // line under the list says so; the full list is one click away.
 const all = computed(() => route.query.show === 'all');
 const rows = computed(() => (d.value ? (all.value ? d.value.txs : d.value.txs.filter((t) => !isVaultTx(t))) : []));

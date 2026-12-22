@@ -6,7 +6,11 @@ import { encodeFunctionData, decodeFunctionResult, parseUnits, formatUnits } fro
 import { api, post } from './api.js';
 import { wallet, sendTransaction, waitForReceipt, network } from './wallet.js';
 import { fundsMismatch } from './pins.js';
-import { ROUTER_ABI, ERC20_ABI, PAIR_ABI, WOYS_ABI, NATIVE, bestExactIn, bestExactOut, priceImpact, withSlippage } from './swap-core.js';
+import { ROUTER_ABI, ERC20_ABI, PAIR_ABI, WOYS_ABI, NATIVE, bestExactIn, bestExactOut, priceImpact, withSlippage as rawSlippage } from './swap-core.js';
+import { trustedPool, routePairs, untrustedHops, storedSlippage, safeBps, removeOutputs } from './dex-guard.js';
+
+// the tolerance always reaches BigInt as a whole number in range (DN9)
+const withSlippage = (amount, bps, up = false) => rawSlippage(amount, safeBps(bps), up);
 
 export { NATIVE };
 export const dex = reactive({ info: null, error: '', balances: {}, positions: [], loadedFor: null });
@@ -89,6 +93,8 @@ export const feeText = () => {
 };
 export const lpFee = () => (dex.info && dex.info.protocolFee === 'on' ? '0.25%' : '0.30%');
 export const isListed = (addr) => { const t = tokenOf(addr); return !!t && !!(t.listed || t.native); };
+// a pool whose two sides the OysBio list names (or the native coin / WOYS): the only ones chosen by default (DN2)
+export const isTrustedPool = (p) => !!dex.info && trustedPool(p, tokenOf, dex.info.woys);
 export const percent = (v, d = 2) => (v == null || !Number.isFinite(Number(v)) ? '—' : `${(Number(v) * 100).toFixed(d)}%`);
 
 // pools as swap-core wants them
@@ -100,9 +106,12 @@ export function quoteRoute(from, to, amount, exactOut = false) {
   if (!dex.info || !from || !to || from === to || amount <= 0n) return null;
   const a = poolSide(from), b = poolSide(to);
   if (a === b) return { wrap: from === NATIVE ? 'wrap' : 'unwrap', path: [a], amounts: [amount, amount], impact: 0 };
-  const r = exactOut ? bestExactOut(pools(), a, b, amount) : bestExactIn(pools(), a, b, amount);
+  // Middle hops go only through tokens the OysBio list names (DN8). Only when no such route exists is a route through
+  // other tokens offered, and the ticket then names those tokens with their addresses.
+  const best = (list) => (exactOut ? bestExactOut(list, a, b, amount) : bestExactIn(list, a, b, amount));
+  const r = best(routePairs(pools(), a, b, tokenOf, dex.info.woys)) || best(pools());
   if (!r) return null;
-  return { ...r, impact: priceImpact(pools(), r) };
+  return { ...r, impact: priceImpact(pools(), r), unlistedHops: untrustedHops(r.path, tokenOf, dex.info.woys) };
 }
 
 async function call(to, abi, functionName, args = [], from) {
@@ -228,8 +237,9 @@ export async function addLiquidity({ a, b, amountA, amountB, slippageBps, isNew,
 export async function removeLiquidity({ p, lp, slippageBps, onStep }) {
   const me = wallet.account;
   const [R] = await pinnedDex();
-  const supply = BigInt(p.totalSupply);
-  const out0 = (lp * BigInt(p.reserve0)) / supply, out1 = (lp * BigInt(p.reserve1)) / supply;
+  // The minimums come from the pool itself, read just before signing, not from the API's copy (DN3).
+  const [[r0, r1], supply] = await Promise.all([call(p.address, PAIR_ABI, 'getReserves'), call(p.address, PAIR_ABI, 'totalSupply')]);
+  const [out0, out1] = removeOutputs(lp, r0, r1, supply);
   if ((await call(p.address, PAIR_ABI, 'allowance', [me, R])) < lp) {
     onStep && onStep('approve');
     await send(p.address, encodeFunctionData({ abi: PAIR_ABI, functionName: 'approve', args: [R, lp] }), 0n, GAS.approve);
@@ -259,11 +269,12 @@ export async function importToken(address) {
 // Slippage tolerance kept for the visit (basis points).
 export const prefs = reactive({ slippageBps: 50 });
 try {
-  const s = Number(localStorage.getItem('oys_slippage_bps'));
-  if (s >= 1 && s <= 5000) prefs.slippageBps = s;
+  const s = storedSlippage(localStorage.getItem('oys_slippage_bps'));
+  if (s != null) prefs.slippageBps = s;
 } catch {
 }
 export function setSlippage(bps) {
+  if (storedSlippage(bps) == null) return;
   prefs.slippageBps = bps;
   try {
     localStorage.setItem('oys_slippage_bps', String(bps));

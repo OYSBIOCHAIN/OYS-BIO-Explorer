@@ -2,6 +2,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, toEventSelector, getAddress, keccak256 } = require('viem');
 const { listedTokens } = require('./addresses.js');
+const { createTtlCache } = require('./ttlcache.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -11,7 +12,7 @@ const NONCE_AHEAD = 50;
 // the code of every Safe 1.4.1 (SafeProxy), the same on every chain: a contract with other code is not one, whatever it says
 const SAFE_PROXY_CODE = '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c';
 
-function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, httpError, rateLimit, readJson, log }) {
+function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, httpError, rateLimit, readJson, log, now = Date.now }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS multisig_safes (address TEXT PRIMARY KEY, block INTEGER, tx TEXT);
     CREATE TABLE IF NOT EXISTS multisig_owner_of (owner TEXT NOT NULL, safe TEXT NOT NULL, PRIMARY KEY (owner, safe));
@@ -161,12 +162,39 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     return out.sort((a, b) => a.created - b.created);
   }
 
+  // A cursor per Safe (continuous audit 22 Dec 2026, F1): blocks older than REORG_DEPTH are read once, in spans, and
+  // kept; only the newer blocks are read on each request. At most HISTORY_SAFES Safes are kept, the oldest used goes first.
+  const HISTORY_SAFES = 200;
+  const LOG_SPAN = 20000;
+  const REORG_DEPTH = 64;
+  const cursors = new Map(); // safe -> { start, to, byTx }
+  const HISTORY_TOPICS = ['ExecutionSuccess(bytes32,uint256)', 'ExecutionFailure(bytes32,uint256)', 'SafeMultiSigTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes,bytes)'].map((s) => toEventSelector(s));
+  const logsOf = (address, from, to) => rpc('eth_getLogs', [{ address, topics: [HISTORY_TOPICS], fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16) }]);
+
   async function history(address, fromBlock) {
     const { SAFE_ABI } = await C();
-    const topics = ['ExecutionSuccess(bytes32,uint256)', 'ExecutionFailure(bytes32,uint256)', 'SafeMultiSigTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes,bytes)'].map((s) => toEventSelector(s));
-    const logs = await rpc('eth_getLogs', [{ address, topics: [topics], fromBlock: '0x' + Math.max(0, fromBlock).toString(16), toBlock: 'latest' }]);
-    const byTx = new Map();
-    for (const l of logs) {
+    const start = Math.max(0, Number(fromBlock) || 0);
+    const head = Number(BigInt(await rpc('eth_blockNumber')));
+    let c = cursors.get(address);
+    if (!c || c.start !== start) c = { start, to: start - 1, byTx: new Map() };
+    cursors.delete(address);
+    cursors.set(address, c);
+    while (cursors.size > HISTORY_SAFES) cursors.delete(cursors.keys().next().value);
+    const settled = head - REORG_DEPTH;
+    while (c.to < settled) {
+      const from = c.to + 1;
+      const to = Math.min(settled, from + LOG_SPAN - 1);
+      addLogs(SAFE_ABI, c.byTx, await logsOf(address, from, to));
+      c.to = Math.max(c.to, to);
+    }
+    // the newest blocks may still change: read on every request, never kept
+    const recent = new Map();
+    if (head > c.to) addLogs(SAFE_ABI, recent, await logsOf(address, Math.max(start, c.to + 1), head));
+    return [...c.byTx.values(), ...recent.values()].filter((h) => h.safeTxHash).sort((a, b) => b.block - a.block);
+  }
+
+  function addLogs(SAFE_ABI, byTx, logs) {
+    for (const l of logs || []) {
       const d = decodeEventLog({ abi: SAFE_ABI, data: l.data, topics: l.topics });
       const h = byTx.get(l.transactionHash) || { txHash: l.transactionHash, block: Number(BigInt(l.blockNumber)) };
       if (d.eventName === 'SafeMultiSigTransaction') {
@@ -178,7 +206,6 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
       }
       byTx.set(l.transactionHash, h);
     }
-    return [...byTx.values()].filter((h) => h.safeTxHash).sort((a, b) => b.block - a.block);
   }
 
   function proposalView(p, state, done) {
@@ -192,9 +219,21 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     };
   }
 
-  async function apiSafe(address) {
+  // one answer per Safe for 15 s, shared by everyone who asks in that time (also while it is being read); a proposal or a
+  // signature drops the Safe's answer at once (continuous audit 22 Dec 2026, F1)
+  const answers = createTtlCache({ ttlMs: 15000, max: 500, now });
+  function apiSafe(address) {
     if (!RE_ADDR.test(address)) throw httpError(400, 'Bad Safe address.');
     address = address.toLowerCase();
+    const kept = answers.get(address);
+    if (kept) return kept;
+    const p = readSafe(address);
+    answers.set(address, p);
+    p.catch(() => { if (answers.get(address) === p) answers.delete(address); });
+    return p;
+  }
+
+  async function readSafe(address) {
     const state = await safeState(address);
     if (!state.isSafe) return state;
     await scan();
@@ -251,6 +290,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
       log(`Multisig: transaction ${hash.slice(0, 10)} proposed for Safe ${safe} (nonce ${t.nonce}) by ${signer}`);
     }
     Q.addSig.run(hash, signer, signature, Math.floor(Date.now() / 1000));
+    answers.delete(safe);
     return { ok: true, safeTxHash: hash, signer };
   }
 
@@ -263,6 +303,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     if (!p) throw httpError(404, 'Unknown proposal.');
     const { signer, signature } = await checked(p.safe, JSON.parse(p.tx), b.signature);
     Q.addSig.run(hash, signer, signature, Math.floor(Date.now() / 1000));
+    answers.delete(p.safe);
     log(`Multisig: ${signer} menandatangani ${hash.slice(0, 10)} (Safe ${p.safe})`);
     return { ok: true, safeTxHash: hash, signer };
   }
@@ -285,7 +326,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     return { safes: await safesOf(owner) };
   }
 
-  return { apiInfo, apiSafes, apiSafe, apiPropose, apiSign };
+  return { apiInfo, apiSafes, apiSafe, apiPropose, apiSign, history };
 }
 
 module.exports = { createMultisig };

@@ -10,6 +10,7 @@ import {
   allowance, loadDex, loadAccount, prefs, setSlippage, poolSide, isListed, lpFee,
 } from '../lib/dex.js';
 import { withSlippage } from '../lib/swap-core.js';
+import { nativeShort, slippageFromPercent, NATIVE_RESERVE, WARN_SLIPPAGE_BPS } from '../lib/dex-guard.js';
 import { wallet, hasWallet, connect, walletError } from '../lib/wallet.js';
 import { explorerHref } from '../lib/net.js';
 
@@ -69,10 +70,15 @@ const inWei = computed(() => (route.value ? route.value.amounts[0] : toUnits(amo
 const outWei = computed(() => (route.value ? route.value.amounts[route.value.amounts.length - 1] : 0n));
 const balIn = computed(() => balanceOf(fromT.value));
 const balOut = computed(() => balanceOf(toT.value));
-const short = computed(() => wallet.account && inWei.value > balIn.value);
+// The native coin must also cover the network fee, and an exact-output swap sends the whole "Maximum paid" (the router
+// refunds what it does not use), so that is what the balance is checked against (DN4).
+const spendIn = computed(() => (exact.value === 'out' && route.value && !route.value.wrap ? withSlippage(inWei.value, prefs.slippageBps, true) : inWei.value));
+const short = computed(() => wallet.account && (fromT.value === NATIVE ? nativeShort(spendIn.value, balIn.value) : spendIn.value > balIn.value));
 const impact = computed(() => (route.value ? route.value.impact : 0));
 const hops = computed(() => (shown.value && !shown.value.wrap ? shown.value.path.length - 1 : 0));
 const unlisted = computed(() => [fromT.value, toT.value].filter((a) => a && !isListed(a)).map((a) => ({ symbol: (showToken(a) || {}).symbol || 'This token', address: a })));
+// middle tokens of the route that the OysBio list does not name (only used when no listed route exists, DN8)
+const hopsUnlisted = computed(() => ((shown.value && shown.value.unlistedHops) || []).map((a) => ({ symbol: symbolOf(a), address: a })));
 // before an amount is typed the ticket shows what one whole unit would get, and the way it would go
 const idle = computed(() => (!route.value && dex.info && fromT.value && toT.value ? quoteRoute(fromT.value, toT.value, 10n ** BigInt(decIn.value)) : null));
 const shown = computed(() => route.value || idle.value);
@@ -93,7 +99,8 @@ const routeText = computed(() => {
   const r = shown.value;
   if (!r) return '';
   if (r.wrap) return r.wrap === 'wrap' ? `Wrap ${T(NATIVE).symbol} into WOYS, 1 to 1` : `Unwrap WOYS into ${T(NATIVE).symbol}, 1 to 1`;
-  return r.path.map((a, i) => (i === 0 ? T(fromT.value).symbol : i === r.path.length - 1 ? T(toT.value).symbol : symbolOf(a))).join(' → ');
+  const odd = new Set(r.unlistedHops || []);
+  return r.path.map((a, i) => (i === 0 ? T(fromT.value).symbol : i === r.path.length - 1 ? T(toT.value).symbol : odd.has(a) ? `${symbolOf(a)} (${a.slice(0, 8)}…, not listed)` : symbolOf(a))).join(' → ');
 });
 
 // approval needed? checked once the amount settles
@@ -118,7 +125,7 @@ const action = computed(() => {
   if (!fromT.value || !toT.value) return { label: 'Choose a token', ok: false };
   if (inWei.value === 0n && outWei.value === 0n) return { label: 'Enter an amount', ok: false };
   if (!route.value) return { label: poolSide(fromT.value) === poolSide(toT.value) ? 'Choose another token' : 'No pool for this pair yet', ok: false };
-  if (short.value) return { label: `Not enough ${T(fromT.value).symbol}`, ok: false };
+  if (short.value) return { label: fromT.value === NATIVE ? `Not enough ${T(fromT.value).symbol} (keep 0.05 for fees)` : `Not enough ${T(fromT.value).symbol}`, ok: false };
   if (impact.value > 0.15) return { label: 'Price impact above 15%', ok: false };
   const verb = route.value.wrap ? (route.value.wrap === 'wrap' ? 'Wrap' : 'Unwrap') : props.mode === 'trade' ? (side.value === 'buy' ? `Buy ${T(toT.value).symbol}` : `Sell ${T(fromT.value).symbol}`) : 'Swap';
   return { label: needsApproval.value ? `Approve ${T(fromT.value).symbol}, then ${verb[0].toLowerCase()}${verb.slice(1)}` : verb, ok: true };
@@ -166,15 +173,18 @@ function pick(a) {
   emit('pair', fromT.value, toT.value);
 }
 function useMax() {
-  const reserve = fromT.value === NATIVE ? 5n * 10n ** 16n : 0n; // keep 0.05 of the coin for network fees
+  const reserve = fromT.value === NATIVE ? NATIVE_RESERVE : 0n; // keep 0.05 of the coin for network fees
   const m = balIn.value > reserve ? balIn.value - reserve : 0n;
   exact.value = 'in';
   amountIn.value = trimZeros(fromUnits(m, decIn.value));
 }
 const slipOptions = [10, 50, 100];
+// a whole number of basis points from 0.01% to 15% (DN9); anything else is refused with a reason
+const slipErr = ref('');
 function customSlip() {
-  const v = Number(slipText.value);
-  if (v > 0 && v <= 50) setSlippage(Math.round(v * 100));
+  const r = slippageFromPercent(slipText.value);
+  slipErr.value = r.error || '';
+  if (r.bps) setSlippage(r.bps);
 }
 const typeIn = () => { exact.value = 'in'; };
 const typeOut = () => { exact.value = 'out'; };
@@ -223,6 +233,7 @@ const typeOut = () => { exact.value = 'out'; };
       <div v-else><dt>Route</dt><dd>{{ routeText }}</dd></div>
     </dl>
     <p v-else-if="toT && poolSide(fromT) !== poolSide(toT)" class="st-note">No pool connects these two tokens yet. <RouterLink class="dx-link" to="/liquidity">Add liquidity</RouterLink> for them and they can be swapped.</p>
+    <p v-for="t in hopsUnlisted" :key="'hop' + t.address" class="st-warn" data-test="unlisted-hop"><b>This route passes through {{ t.symbol }}, which is not on the OysBio list.</b> No route through listed tokens exists for this pair. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
     <p v-for="t in unlisted" :key="t.address" class="st-warn" data-test="unlisted"><b>{{ t.symbol }} is not on the OysBio list.</b> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
     <div v-if="slipOpen" class="st-slip">
       <span>Slippage tolerance: the swap stops if the price moves more than this before it is mined.</span>
@@ -230,7 +241,8 @@ const typeOut = () => { exact.value = 'out'; };
         <button v-for="b in slipOptions" :key="b" type="button" class="btn" :class="{ primary: prefs.slippageBps === b }" @click="setSlippage(b)">{{ b / 100 }}%</button>
         <input v-model="slipText" class="st-slip-in" type="text" inputmode="decimal" placeholder="Custom %" aria-label="Custom slippage in percent" @change="customSlip">
       </div>
-      <span v-if="prefs.slippageBps > 500" class="st-slip-warn" data-test="slip-warn">Above 5%: another trader can push the price against you by up to {{ prefs.slippageBps / 100 }}% and your swap still goes through.</span>
+      <span v-if="slipErr" class="st-slip-warn" role="alert" data-test="slip-err">{{ slipErr }}</span>
+      <span v-if="prefs.slippageBps > WARN_SLIPPAGE_BPS" class="st-slip-warn" data-test="slip-warn">Above 5%: another trader can push the price against you by up to {{ prefs.slippageBps / 100 }}% and your swap still goes through.</span>
     </div>
 
     <div class="st-end">

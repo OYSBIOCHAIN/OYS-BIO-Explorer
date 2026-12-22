@@ -63,6 +63,10 @@ transaction that moves the tokens into the lock. Anyone may press **Release unlo
 part always goes to the receiver. Nobody, not even the creator, can take a lock back early. The
 receiver may hand the lock to another address with `transferOwnership` on the explorer.
 
+Never call `renounceOwnership` on a lock: it does not lock anything more, it leaves the lock without a receiver, and what
+unlocks after that is lost. Locks made now refuse it. Locks made earlier still accept it, so on those, hand the lock to
+another address with `transferOwnership` instead.
+
 ## Your contracts
 
 The list at the bottom of the page shows everything this wallet made with the Studio on the current

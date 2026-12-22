@@ -55,7 +55,7 @@ const tabItems = computed(() => [
   { key: 'voting', label: 'Voting', count: d.value ? d.value.pending.length : null },
   { key: 'lifecycle', label: 'Onboarding & removal', count: d.value && d.value.pipeline ? d.value.pipeline.length : null },
 ]);
-// All validators together: this page does not count or number them (decided 20 December 2026). Every value is the sum, or the
+// All validators together: this page does not count or number them (owner, 20 December 2026). Every value is the sum, or the
 // worst one, so a validator that is offline shows. The addresses are in the chain (clique_getSigners).
 const all = computed(() => {
   const p = perf.value;

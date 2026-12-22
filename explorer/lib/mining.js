@@ -266,6 +266,24 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   // found close together do not wait for each other's receipts.
   let txChain = Promise.resolve();
   let nextNonce = null;
+  // When the chain's pending nonce stays below ours (a relayed transaction was dropped), every later transaction
+  // waits behind the gap; after NONCE_GAP_MS we go back to the chain's pending nonce (continuous audit 22 Dec 2026, M3).
+  const NONCE_GAP_MS = 30_000;
+  let nonceGapSince = 0;
+  function pickNonce(pending, now = Date.now()) {
+    if (nextNonce == null || pending >= nextNonce) {
+      nonceGapSince = 0;
+      return Math.max(pending, nextNonce ?? 0);
+    }
+    if (!nonceGapSince) nonceGapSince = now;
+    if (now - nonceGapSince > NONCE_GAP_MS) {
+      log(`Mining: the relayer nonce went back from ${nextNonce} to the chain's pending ${pending} (a transaction was dropped).`);
+      nextNonce = null;
+      nonceGapSince = 0;
+      return pending;
+    }
+    return nextNonce;
+  }
   const serial = (fn) => {
     const p = txChain.then(fn, fn);
     txChain = p.catch(() => {});
@@ -340,6 +358,31 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const hour = Math.floor(Date.now() / 3600e3);
     const h = ipHits.get(ip);
     if (h && h.hour === hour && h.n >= PER_IP) throw httpError(429, `This connection already sent ${PER_IP} solutions this hour. Try again later.`);
+    // Reserve the digest, the connection's hour count and the day count before the first await, so the same solution
+    // sent many times in parallel is sent once and parallel requests cannot pass the limits; a refusal gives them back
+    // (continuous audit 22 Dec 2026, M2).
+    recentDigests.set(digest, Date.now());
+    if (recentDigests.size > 2000) for (const [k, t] of recentDigests) if (Date.now() - t > 3600e3) recentDigests.delete(k);
+    const hit = h && h.hour === hour ? h : { hour, n: 0 };
+    hit.n++;
+    ipHits.set(ip, hit);
+    if (ipHits.size > 5000) for (const [k, v] of ipHits) if (v.hour !== hour) ipHits.delete(k);
+    day.n++;
+    const dayStart = day.start;
+    let sent = false;
+    const release = () => {
+      if (sent) return;
+      recentDigests.delete(digest);
+      if (hit.n > 0) hit.n--;
+      if (day.start === dayStart && day.n > 0) day.n--;
+    };
+    try {
+      return await relay();
+    } catch (e) {
+      release();
+      throw e;
+    }
+    async function relay() {
     const data = encodeFunctionData({ abi: MINING_ABI, functionName: 'submit', args: [epoch, getAddress(beneficiary), relayer.address, FEE_BPS, nonce] });
     const boostBps = Number(await call(c.address, MINING_ABI, 'boostOf', [getAddress(beneficiary)]));
     const refuse = (e) => {
@@ -354,8 +397,6 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     } catch (e) {
       throw refuse(e);
     }
-    recentDigests.set(digest, Date.now());
-    if (recentDigests.size > 2000) for (const [k, t] of recentDigests) if (Date.now() - t > 3600e3) recentDigests.delete(k);
     return serial(async () => {
       const [pendingNonce, gasPrice, bal] = await Promise.all([
         rpc('eth_getTransactionCount', [relayer.address, 'pending']),
@@ -373,7 +414,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
         counters.refused++;
         throw httpError(REVERTS.DailyLimit[0], REVERTS.DailyLimit[1]);
       }
-      const n = Math.max(numh(pendingNonce), nextNonce ?? 0);
+      const n = pickNonce(numh(pendingNonce));
       const tip = 1_000_000_000n;
       let hash;
       try {
@@ -391,16 +432,14 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
         throw httpError(502, 'The relayer could not send the transaction. Try again.');
       }
       nextNonce = n + 1;
+      sent = true;
       if (boostBps === 10000) freeInflight.set(who, [...(freeInflight.get(who) || []), { hash, amount: rewardWei, at: Date.now() }]);
       if (freeInflight.size > 5000) freeInflight.clear();
-      if (!h || h.hour !== hour) ipHits.set(ip, { hour, n: 1 });
-      else h.n++;
-      if (ipHits.size > 5000) for (const [k, v] of ipHits) if (v.hour !== hour) ipHits.delete(k);
-      day.n++;
       counters.relayed++;
       infoCache = null;
       return { ok: true, txHash: hash, digest, reward: String((Number(info.work.reward) * boostBps) / 10000), boostBps, feeBps: FEE_BPS };
     });
+    }
   }
 
   function metrics() {
@@ -415,7 +454,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     };
   }
 
-  return { enabled, apiInfo, apiRecent, apiAccount, apiSubmit, metrics, relayer: relayer ? relayer.address : null };
+  return { enabled, apiInfo, apiRecent, apiAccount, apiSubmit, metrics, relayer: relayer ? relayer.address : null, _nonce: { pick: pickNonce, set: (v) => { nextNonce = v; }, get: () => nextNonce } };
 }
 
 module.exports = { createMining };

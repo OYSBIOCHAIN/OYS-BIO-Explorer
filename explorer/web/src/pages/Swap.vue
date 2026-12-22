@@ -7,7 +7,7 @@ import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
 import PoolCurve from '../components/PoolCurve.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
-import { dex, NATIVE, loadDex, loadAccount, showToken, pairLabel, num, money, percent, lpFee, prefs } from '../lib/dex.js';
+import { dex, NATIVE, loadDex, loadAccount, showToken, pairLabel, num, money, percent, lpFee, prefs, isTrustedPool } from '../lib/dex.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
 import { explorerHref } from '../lib/net.js';
@@ -28,10 +28,9 @@ function fromQuery() {
   const f = resolve(route.query.from), t = resolve(route.query.to);
   if (f) from.value = f;
   if (t) to.value = t;
-  if (!to.value && dex.info && dex.info.enabled && dex.info.pairs.length) {
-    const p = dex.info.pairs[0];
-    to.value = p.quote === dex.info.woys ? p.base : p.quote;
-  }
+  // the default "get" token comes only from a pool of listed tokens (DN2); without one the ticket says "Choose"
+  const p = !to.value && dex.info && dex.info.enabled ? dex.info.pairs.find((x) => !x.empty && isTrustedPool(x)) : null;
+  if (p) to.value = p.quote === dex.info.woys ? p.base : p.quote;
 }
 function onPair(f, t) {
   from.value = f;

@@ -86,8 +86,19 @@ impact before you sign. You can compare the other paths and pick one yourself.
 The page also shows whether each direction is open: a direction pauses when the relayer runs out of gas on the
 destination chain (transfers then wait, nothing is lost) or when the backing does not add up.
 
-On the mainnet the bridge is not open yet: it needs bridge validators run by independent operators and an independent
-audit first.
+**What the page checks.** The bridge contracts, the chains and the fee of each route are written into the page itself.
+If the server names another contract, another chain or another fee, the page refuses and sends nothing. The bridge
+delivers to the same address on the other chain, so an account with contract code (a smart contract wallet, such as a
+Safe) cannot send here: it may not exist at that address on the other chain. Connect a regular account.
+
+**Between other chains.** On the mainnet the Bridge page moves coins between other chains (Ethereum, Base, BNB Chain,
+Solana, TRON and others) through independent routers. It compares what arrives, the cost and the time, and checks every
+answer against the routers' contracts and fee limits written into the page. On a private route the least you receive is never more
+than 3% below the amount shown. With a smart contract wallet, type an address you control on the other chain.
+
+Into and out of OysBio Chain on the mainnet is not open yet. It opens only when its conditions are met: bridge validators run
+by independent operators, each reading its own nodes, ownership by the OysBio Treasury timelock, a pause and a rate
+limit, and an independent audit.
 
 ## The contracts
 

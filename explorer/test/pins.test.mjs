@@ -125,6 +125,7 @@ test('AW2: the pinned fund contracts equal the registry of each network', () => 
     assert.equal(f.staking, r.staking ? lc(r.staking.address) : null, `${net} validator staking`);
     assert.equal(f.dexRouter, r.swap ? lc(r.swap.router) : null, `${net} DEX router`);
     assert.equal(f.dexWoys, r.swap ? lc(r.swap.woys) : null, `${net} WOYS`);
+    assert.equal(f.nftMarket, r.market ? lc(r.market.address) : null, `${net} NFT market (DN1)`);
     const b = r.mining && r.mining.boosterShop;
     if (!b) assert.equal(f.miningShop, null, `${net} has no booster shop, so none is pinned`);
     else {
@@ -150,4 +151,18 @@ test('AW2: a fund contract other than the pinned one is refused before anything 
   assert.match(shopMismatch(69798, shop, 0, '1'), /booster price/);
   assert.match(shopMismatch(69798, shop, 9, s.prices[0]), /booster price/);
   assert.match(shopMismatch(69797, shop, 0, s.prices[0]), /There is no/);
+});
+
+test('DN1: the NFT market is pinned per chain and any other market is refused before a purchase or an approval', () => {
+  for (const id of [69797, 69798]) {
+    const m = FUNDS[id].nftMarket;
+    assert.match(m, /^0x[0-9a-f]{40}$/);
+    assert.equal(fundsMismatch(id, 'nftMarket', m.toUpperCase().replace('0X', '0x')), null);
+    assert.match(fundsMismatch(id, 'nftMarket', '0x' + '34'.repeat(20)), /another NFT market contract than this page knows/);
+    assert.match(fundsMismatch(id, 'nftMarket', undefined), /another NFT market contract/);
+  }
+  assert.notEqual(FUNDS[69797].nftMarket, FUNDS[69798].nftMarket);
+  // a market of the other network is refused too
+  assert.match(fundsMismatch(69797, 'nftMarket', FUNDS[69798].nftMarket), /another NFT market contract/);
+  assert.match(fundsMismatch(5, 'nftMarket', FUNDS[69797].nftMarket), /does not know the NFT market contract/);
 });

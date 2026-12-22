@@ -2,7 +2,7 @@
 // Market: buy and sell ERC-721 NFTs for the native coin at a fixed price (OysBioNFTMarketV2). Listing is free and the NFT
 // stays in the seller's wallet until it sells; the market is approved for that one NFT only.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { encodeFunctionData, decodeFunctionResult, parseAbi, parseEther } from 'viem';
+import { encodeFunctionData, decodeFunctionResult, parseAbi } from 'viem';
 import DexClosed from '../components/DexClosed.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
@@ -11,6 +11,8 @@ import { isTestnet, sym } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
 import { num } from '../lib/dex.js';
+import { pinnedMarket } from '../nft/lib.js';
+import { parseNftPrice } from '../lib/dex-guard.js';
 
 const MKT = parseAbi([
   'function list(address collection, uint256 tokenId, uint256 price, uint64 expires)',
@@ -80,6 +82,8 @@ async function run(label, fn) {
   }
   busy.value = label;
   try {
+    // the market the API names must be the pinned one before a purchase or an approval is signed (DN1)
+    await pinnedMarket(info.value && info.value.address);
     await fn();
     busy.value = '';
     await load();
@@ -106,11 +110,11 @@ async function readCall(to, abi, functionName, args) {
 }
 const list = (n) => run(key(n), async () => {
   const p = String(prices[key(n)] || '').trim();
-  if (!/^\d*\.?\d+$/.test(p) || Number(p) <= 0) throw new Error(`Enter a price in ${S.value}.`);
+  const wei = parseNftPrice(p); // more than 0, at most 18 decimals, at most what the market stores (DN11)
   const id = BigInt(n.tokenId);
   // The price first, the approval second: the NFT cannot be bought before the price is the one just set here (an
   // older price left on this NFT is replaced before the market is allowed to move it).
-  await send(info.value.address, encodeFunctionData({ abi: MKT, functionName: 'list', args: [n.collection, id, parseEther(p), 0n] }), 0n, GAS.list);
+  await send(info.value.address, encodeFunctionData({ abi: MKT, functionName: 'list', args: [n.collection, id, wei, 0n] }), 0n, GAS.list);
   const approved = String(await readCall(n.collection, NFT, 'getApproved', [id])).toLowerCase() === info.value.address;
   if (!approved) {
     busy.value = 'approve:' + key(n);

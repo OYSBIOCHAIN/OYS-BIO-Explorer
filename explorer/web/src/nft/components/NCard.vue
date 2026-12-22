@@ -3,7 +3,8 @@
 // button for a listed NFT that is not the visitor's own.
 import { computed } from 'vue';
 import NImg from './NImg.vue';
-import { img, itemName, price, isMe } from '../lib.js';
+import NMark from './NMark.vue';
+import { img, itemName, price, isMe, collectionOf } from '../lib.js';
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -17,6 +18,8 @@ defineEmits(['buy']);
 const c = computed(() => props.item.collection || props.collection);
 const name = computed(() => itemName({ ...props.item, collection: c.value }, props.colName));
 const listing = computed(() => props.item.listing || (props.item.priceWei ? props.item : null));
+// beside the collection's name: its verified mark and short address, as names can be copied (DN6)
+const colInfo = computed(() => collectionOf(c.value) || { address: c.value });
 const mine = computed(() => isMe(listing.value ? listing.value.seller : props.item.owner));
 </script>
 
@@ -25,7 +28,7 @@ const mine = computed(() => isMe(listing.value ? listing.value.seller : props.it
     <RouterLink class="n-card-link" :to="`/item/${c}/${item.tokenId}`" :aria-label="name">
       <NImg class="n-card-img" :src="img(c, item.tokenId)" :label="`#${item.tokenId}`" :seed="c" :alt="name" />
       <span class="n-card-cap">
-        <small v-if="showCollection" class="n-card-col">{{ colName || item.name }}</small>
+        <small v-if="showCollection" class="n-card-col">{{ colName || item.name }} <NMark :c="colInfo" short /> <span class="mono">{{ c.slice(0, 6) }}…{{ c.slice(-4) }}</span></small>
         <b class="n-card-name">{{ name }}</b>
         <span class="n-card-price">
           <template v-if="listing"><b>{{ price(listing.price) }}</b> {{ coin }}</template>

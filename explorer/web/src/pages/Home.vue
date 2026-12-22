@@ -22,7 +22,7 @@ const vaultWei = ref(null); // balance of the fee vault; null until read (and on
 const blocks = ref([]);
 const last50 = ref([]); // for the numbers under the rings
 const txs = ref([]);
-// Payments and contract calls between accounts (decided 17 December 2026). Operations of the private vault are not listed here: they are in their
+// Payments and contract calls between accounts (owner, 17 December 2026). Operations of the private vault are not listed here: they are in their
 // blocks, at their addresses and by their hash, and in the full list of the Transactions page.
 const plainTxs = computed(() => txs.value.filter((t) => !isVaultTx(t)).slice(0, ROWS.txs));
 const charts = ref(null);

@@ -37,7 +37,7 @@ export const siteName = () => (onNftHost() ? (isTestnet() ? 'OysBio NFT Testnet'
 export function labelOf(a) {
   const s = store.stats;
   if (!s || !a) return null;
-  if (s.labels && s.labels[a]) return s.labels[a].replace(/^Validator \d+$/, 'Validator'); // not numbered (decided 20 December 2026)
+  if (s.labels && s.labels[a]) return s.labels[a].replace(/^Validator \d+$/, 'Validator'); // not numbered (owner, 20 December 2026)
   if (s.signers && s.signers.includes(a)) return 'Validator';
   return null;
 }

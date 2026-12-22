@@ -66,3 +66,23 @@ test('other code, a changed template byte, or a contract made by another contrac
   await assert.rejects(harness(good, { to: '0x' + '22'.repeat(20) }).studio.apiVerify({}), /not created directly/);
   await assert.rejects(harness(good, { code: '0x' }).studio.apiVerify({}), /no contract/);
 });
+
+test('a token lock made with the earlier template (before renounceOwnership was turned off) is still verified', async () => {
+  const S = require('../lib/studio-sources.json');
+  const old = S.templates['OysBioStudioVesting-1.0.0'];
+  assert.ok(old && old.earlier, 'the earlier lock template is shipped to the explorer');
+  assert.notEqual(old.bytecode, T.templates.vesting.bytecode, 'the page deploys the new template');
+  const input = encodeDeployData({ abi: old.abi, bytecode: old.bytecode, args: [OWNER, 1800000000n, 0n, 0n] });
+  const { studio, saved } = harness(input);
+  const r = await studio.apiVerify({});
+  assert.equal(r.name, 'OysBioStudioVesting');
+  assert.equal(r.template, 'vesting');
+  assert.equal(saved[0][1], 'OysBioStudioVesting');
+  assert.ok(!JSON.parse(saved[0][9]).some((x) => x.name === 'RenounceDisabled'), 'published with its own ABI');
+  // the new one is published with the new ABI, and the list of templates names each kind once
+  const v = T.templates.vesting;
+  const b = harness(encodeDeployData({ abi: v.abi, bytecode: v.bytecode, args: [OWNER, 1800000000n, 0n, 0n] }));
+  await b.studio.apiVerify({});
+  assert.ok(JSON.parse(b.saved[0][9]).some((x) => x.name === 'RenounceDisabled'));
+  assert.deepEqual(studio.info().templates.map((t) => t.key).sort(), ['nft', 'token', 'vesting']);
+});

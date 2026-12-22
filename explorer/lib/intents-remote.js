@@ -1,6 +1,6 @@
 'use strict';
 const { sharedKeyBudget } = require('./key-budget.js');
-// OysBio Intents beyond the one chain the OysBio bridge connects to (decided 30 November 2026: into OysBio Chain only
+// OysBio Intents beyond the one chain the OysBio bridge connects to (the owner, 30 November 2026: into OysBio Chain only
 // through OysBio's own bridge; out to Ethereum, Robinhood Chain and the like through a router; every transfer through
 // the private bridge). The bridge links OysBio Chain with Base; for another destination a remote deposit address
 // (contracts/src/intents/OysBioRemoteDeposits.sol, on Base) sends the ETH on through Across, whose relayers fill from

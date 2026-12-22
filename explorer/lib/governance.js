@@ -36,7 +36,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     sigs: db.prepare('SELECT owner, created_at FROM multisig_signatures WHERE safe_tx_hash = ? ORDER BY created_at'),
     meta: db.prepare('SELECT v FROM meta WHERE k = ?'),
     setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
-    tokens: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.bal != '0' AND t.kind = 'ERC-20' ORDER BY t.symbol LIMIT 20"),
+    tokens: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.bal != '0' AND t.kind = 'ERC-20' ORDER BY t.symbol LIMIT 500"),
   };
   let gov = null;
   let ms = null;
@@ -204,8 +204,19 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     })() };
   }
 
+  // Holdings of the Treasury and the timelocks: listed tokens only, chosen before the cap of 20, so a token anybody can
+  // make and send ("USDT", 1,000,000) is never shown as held and cannot push real ones out (continuous audit 22 Dec 2026, M1)
+  function heldListed(cfg, address) {
+    return Q.tokens.all(address).filter((x) => cfg.listed.has(lc(x.token))).slice(0, 20).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal }));
+  }
+
   let cache = null;
-  async function apiGovernance() {
+  // one computation at a time, shared by everyone who asks meanwhile (continuous audit 22 Dec 2026, M8)
+  let computing = null;
+  function apiGovernance() {
+    return computing || (computing = computeGovernance().finally(() => { computing = null; }));
+  }
+  async function computeGovernance() {
     const cfg = config();
     if (!cfg) return { available: false, chainId: network.chainId, reason: `No governance contracts on ${network.name} yet. On Mainnet they are part of the launch genesis.` };
     const latest = await rpc('eth_getBlockByNumber', ['latest', false]);
@@ -317,7 +328,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
       }
       timelocks.push({
         address: t.address, label: names[t.address], minDelay: minDelay == null ? null : Number(minDelay), balance: BigInt(balance).toString(),
-        tokens: Q.tokens.all(t.address).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal })),
+        tokens: heldListed(cfg, t.address),
         roles, block: t.block ?? null,
         history: evs.filter((e) => ['MinDelayChange', 'RoleGranted', 'RoleRevoked'].includes(e.name)).map((e) => {
           const a = JSON.parse(e.args);
@@ -345,7 +356,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
 
     const treasury = [];
     for (const t of cfg.treasury) {
-      treasury.push({ address: t.address, label: t.label || names[t.address], kind: t.kind || null, balance: BigInt(await rpc('eth_getBalance', [t.address, 'latest'])).toString(), tokens: Q.tokens.all(t.address).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal })) });
+      treasury.push({ address: t.address, label: t.label || names[t.address], kind: t.kind || null, balance: BigInt(await rpc('eth_getBalance', [t.address, 'latest'])).toString(), tokens: heldListed(cfg, t.address) });
     }
     const count = (s) => operations.filter((o) => o.status === s).length;
     const body = {
@@ -392,7 +403,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     };
   }
 
-  return { apiGovernance, apiTreasury, labelOf, start, scan, config };
+  return { apiGovernance, apiTreasury, labelOf, start, scan, config, heldListed };
 }
 
 module.exports = { createGovernance };

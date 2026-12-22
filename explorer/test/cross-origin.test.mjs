@@ -55,6 +55,17 @@ test('OysBio Wallet may hand locked messages to the chat relay, and nothing else
   assert.equal(walletPostFor('https://evil.example')(req('https://evil.example'), '/chat/relay'), false); // only an extension origin
 });
 
+test('wallet 0.10.8: group sends (relay-many) and the Firefox build of the wallet', () => {
+  const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
+  const F = 'moz-extension://3f2a9c1e-7b4d-4e8a-9c21-0a1b2c3d4e5f';
+  const req = (origin) => ({ headers: origin ? { origin } : {} });
+  assert.equal(walletPostFor(W)(req(W), '/chat/relay-many'), true);
+  assert.equal(walletPostFor(W)(req(F), '/chat/relay'), true);
+  assert.equal(walletPostFor(W)(req(F), '/faucet'), false);
+  for (const o of ['moz-extension://not-a-uuid', F + '/', F.toUpperCase(), 'moz-extension://3f2a9c1e7b4d4e8a9c210a1b2c3d4e5f']) assert.equal(fromWalletFor(W)(req(o)), false, o);
+  assert.equal(fromWalletFor('')(req(F)), false); // no wallet configured: Firefox opens nothing either
+});
+
 // internal review 21 Dec 2026: the private orders of the wallet (/api/shielded) use the same check, so a wrong WALLET_ORIGIN opens nothing
 test('only a real extension origin counts as the wallet, for the private orders as for the relay', () => {
   const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';

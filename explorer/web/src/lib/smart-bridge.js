@@ -90,12 +90,21 @@ function worthIt(router, { sp, from, to, amount, minOut, mid, midAmount, usd }) 
   else refuse(router, 'a swap whose value cannot be checked now');
   if (!ok) refuse(router, 'a swap that may give much less than you pay');
 }
-/** What is delivered against what is paid, at the prices of this site (a router's own dollar values are only its word). */
+/**
+ * What is delivered against what is paid, at the prices of this site (a router's own dollar values are only its word).
+ * BR6 (22 Dec 2026): never skipped. The same kind on both sides (ETH to ETH, a dollar to a dollar) needs no price; across
+ * kinds, a missing or stale price refuses the route instead of letting any rate through.
+ */
 function fair(router, { sp, from, to, amount, minOut, usd }) {
   const f = kindOf(from);
   const t = kindOf(to);
-  if (!f || !t || !usd || !usd[f[0]] || !usd[t[0]]) return;
+  if (!f || !t) refuse(router, 'an asset whose value this page cannot check');
   const floor = 1 - Number(sp.maxLossBps || 500) / 10000;
+  if (f[0] === t[0]) {
+    if (units(minOut, t[1]) < units(amount, f[1]) * floor) refuse(router, 'much less than you pay');
+    return;
+  }
+  if (!usd || !usd[f[0]] || !usd[t[0]]) refuse(router, 'a rate this page cannot check now (no current price); try again shortly');
   if (units(minOut, t[1]) * usd[t[0]] < units(amount, f[1]) * usd[f[0]] * floor) refuse(router, 'much less than you pay');
 }
 const isEvm = (a) => /^0x[0-9a-fA-F]{40}$/.test(String(a || ''));
@@ -291,6 +300,9 @@ function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
   const cap = (d.outputAmount * BigInt(feeBps + 50)) / 10000n;
   const fee = lc(feeRecipient);
   let drains = 0;
+  // BR4 (22 Dec 2026): every payment to the fee address together, not each on its own, stays within the cap
+  let feePaid = 0n;
+  const payFee = (v) => { feePaid += v; if (feePaid > cap) refuse('across', 'a fee above OysBio\'s'); };
   for (const c of ins.calls) {
     const target = lc(c.target);
     let x = null;
@@ -308,9 +320,10 @@ function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
     } else if (target === outTok) {
       try { x = decodeFunctionData({ abi: TOKEN_CALLS, data: c.callData }); } catch { refuse('across', 'instructions this page cannot read'); }
       if (x.functionName !== 'transfer' || c.value !== 0n) refuse('across', 'instructions with a call this page does not accept');
-      if (lc(x.args[0]) === fee) { if (x.args[1] > cap) refuse('across', 'a fee above OysBio\'s'); } else if (lc(x.args[0]) !== lc(rcpt)) refuse('across', 'instructions that hand the asset to someone else');
+      if (lc(x.args[0]) === fee) payFee(x.args[1]); else if (lc(x.args[0]) !== lc(rcpt)) refuse('across', 'instructions that hand the asset to someone else');
     } else if (c.value > 0n) {
-      if (target !== fee || (c.callData && c.callData !== '0x') || c.value > cap) refuse('across', 'instructions that move coins elsewhere');
+      if (target !== fee || (c.callData && c.callData !== '0x')) refuse('across', 'instructions that move coins elsewhere');
+      payFee(c.value);
     }
     // any other call carries no value and is not to the delivered asset: it cannot move what the handler holds
   }
@@ -360,11 +373,14 @@ export async function debridgeQuote({ sp, from, to, amount, sender, recipient, u
   if (Number(so.chainId) !== tc || !same(so.address, tcur)) refuse('debridge', 'another asset to deliver');
   const fix = big(j.fixFee);
   if (fix < 0n) refuse('debridge', 'an unreadable protocol fee');
+  // BR5 (22 Dec 2026): the fixed fee has a ceiling built into this page, per origin chain (pins.js maxFixFee)
+  const maxFix = sp.debridge.maxFixFee && sp.debridge.maxFixFee[fc];
+  if (maxFix == null || fix > big(maxFix)) refuse('debridge', 'a fixed protocol fee above what this page accepts');
   const inUsd = num(si.approximateUsdValue);
   const outUsd = num(so.approximateUsdValue);
   const out = {
     router: 'debridge', amountIn: String(amount), amountOut: String(so.amount), minOut: String(so.amount), timeSec: num(j.order && j.order.approximateFulfillmentDelay), extraNative: fix.toString(),
-    inUsd, costUsd: inUsd != null && outUsd != null ? inUsd - outUsd : null, nativeUsdPerWei: fcur === Z && inUsd != null && big(amount) > 0n ? inUsd / Number(amount) : null, plan: null, track: {},
+    inUsd, costUsd: inUsd != null && outUsd != null ? inUsd - outUsd : null, nativeUsdPerWei: fcur === Z && inUsd != null && big(amount) > 0n ? inUsd / Number(amount) : null, nativeCoin: middleOf(fc, Z)[0], plan: null, track: {},
   };
   if (!/^\d+$/.test(out.amountOut) || big(out.amountOut) <= 0n) refuse('debridge', 'no amount to deliver');
   if (!sender) return out;
@@ -405,19 +421,23 @@ export const QUOTE = { relay: relayQuote, across: acrossQuote, debridge: debridg
  * Every route side by side: the cost in dollars (with deBridge's fixed fee in the coin of the origin chain, priced
  * from another router's answer), the share of the value it costs, and the labels "Best price" and "Fastest".
  */
-export function rank(routes, maxLossBps = 500) {
+export function rank(routes, maxLossBps = 500, { usd } = {}) {
   const ok = routes.filter((r) => !r.error);
-  const perWei = ok.map((r) => r.nativeUsdPerWei).find((v) => v != null) ?? null;
+  const quoted = ok.map((r) => r.nativeUsdPerWei).find((v) => v != null) ?? null;
   const inUsd = ok.map((r) => r.inUsd).find((v) => v != null && v > 0) ?? null;
   for (const r of ok) {
     const extra = big(r.extraNative);
+    // RV1 (22 Dec 2026): another router's coin price first, else this site's price of the origin chain's coin (18 decimals)
+    const perWei = quoted ?? (r.nativeCoin && usd && usd[r.nativeCoin] > 0 ? usd[r.nativeCoin] / 1e18 : null);
     r.extraUsd = extra > 0n ? (perWei != null ? Number(extra) * perWei : null) : 0;
+    // BR5 (22 Dec 2026): a fixed fee in the coin that cannot be priced now is not offered (it could be any share)
+    if (r.extraUsd === null) { r.error = 'its fixed protocol fee cannot be priced right now'; r.tooCostly = false; r.totalUsd = null; r.costPct = null; continue; }
     r.totalUsd = r.costUsd != null && r.extraUsd != null ? r.costUsd + r.extraUsd : null;
     const base = r.inUsd || inUsd;
     r.costPct = r.totalUsd != null && base ? r.totalUsd / base : null;
     r.tooCostly = r.costPct != null && r.costPct > maxLossBps / 10000;
   }
-  const usable = ok.filter((r) => !r.tooCostly);
+  const usable = ok.filter((r) => !r.error && !r.tooCostly);
   const byCost = usable.filter((r) => r.totalUsd != null).sort((a, b) => a.totalUsd - b.totalUsd);
   // without prices: the most delivered, but not a route whose fixed fee in the coin could not be priced
   const best = byCost[0] || [...usable].filter((r) => r.extraUsd !== null).sort((a, b) => (big(b.amountOut) > big(a.amountOut) ? 1 : -1))[0];

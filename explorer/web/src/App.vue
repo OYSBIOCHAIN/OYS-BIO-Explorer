@@ -7,6 +7,7 @@ import { CODE } from './lib/code-links.js';
 import SearchBox from './components/SearchBox.vue';
 import WalletButton from './components/WalletButton.vue';
 import AppWallet from './components/AppWallet.vue';
+import WalletChooser from './components/WalletChooser.vue';
 import SignIn from './components/SignIn.vue';
 import GuidedTour from './components/GuidedTour.vue';
 import { TOURS, DOC_FOR, startTour } from './lib/tour.js';
@@ -368,4 +369,5 @@ const activeFor = (name) =>
   <div class="toast" :class="{ show: !!store.toast }" role="status" aria-live="polite">{{ store.toast }}</div>
   <GuidedTour v-if="app" />
   <SignIn v-else />
+  <WalletChooser />
 </template>

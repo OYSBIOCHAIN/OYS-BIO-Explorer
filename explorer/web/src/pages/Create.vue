@@ -858,7 +858,7 @@ onMounted(() => {
             <li><b>Token.</b> The whole starting supply goes to you. With a cap you can mint more later; give up that right any time with <code>renounceOwnership</code>.</li>
             <li><b>Meme coin.</b> A token with a fixed supply. Giving up ownership is final, which is the point.</li>
             <li><b>NFTs.</b> Pictures you upload are made small and stored on the chain inside each NFT's data. For big or high-resolution sets, put the pictures and 1.json, 2.json … in an IPFS folder and mint by number. A folder link can be fixed until you freeze it on the explorer (<code>freezeMetadata</code>).</li>
-            <li><b>Lock.</b> Nobody, not even you, can take it back early. Anyone may press release; the unlocked part always goes to the receiver.</li>
+            <li><b>Lock.</b> Nobody, not even you, can take it back early. Anyone may press release; the unlocked part always goes to the receiver. A lock always keeps a receiver: it can be handed to another address (<code>transferOwnership</code>), never given up.</li>
           </ul>
         </div>
         <p class="pg-foot">Templates: OysBioStudioToken, OysBioStudioNFT and OysBioStudioVesting, built on OpenZeppelin 5.4.0 and compiled with solc {{ T.compiler }} for the OysBio EVM. They are part of the OysBio security review.</p>

@@ -76,7 +76,8 @@ export function quoteSigned(r, managerKey) {
  * The signed 1Click quote `signed`, checked against what the user asked for (want: { from, to, amount, recipient,
  * refundTo }, asset ids and the amount in the smallest unit). Returns the deposit address and the amounts.
  */
-export function verifyXQuote(signed, chainId, want, { pins = PINS, maxLossBps = 500, now = Date.now() } = {}) {
+export const MAX_SLIPPAGE_BPS = 300;
+export function verifyXQuote(signed, chainId, want, { pins = PINS, maxLossBps = 500, maxSlippageBps = MAX_SLIPPAGE_BPS, now = Date.now() } = {}) {
   const fail = (what) => { throw new Error(`The router does not confirm this quote (${what}). Do not send anything.`); };
   const p = pins[Number(chainId)] && pins[Number(chainId)].xchain;
   if (!p) fail('no private bridge on this page');
@@ -100,5 +101,11 @@ export function verifyXQuote(signed, chainId, want, { pins = PINS, maxLossBps = 
   const lossBps = inUsd > 0 && outUsd >= 0 ? Math.round((1 - outUsd / inUsd) * 10000) : null;
   if (lossBps == null || lossBps > maxLossBps) fail(`more than ${maxLossBps / 100}% lost on the way`);
   if (!/^\d+$/.test(String(q.minAmountOut)) || BigInt(q.minAmountOut) <= 0n) fail('minimum received');
+  // BR7 (22 Dec 2026): the slippage the quote was asked with, and the minimum it then promises, are bounded here; a
+  // server that asked for a wide slippage would let a solver fill far below the amount shown
+  const slip = qr.slippageTolerance;
+  if (typeof slip !== 'number' || !Number.isInteger(slip) || slip < 0 || slip > maxSlippageBps) fail(`a slippage above ${maxSlippageBps / 100}%`);
+  if (!/^\d+$/.test(String(q.amountOut)) || BigInt(q.minAmountOut) > BigInt(q.amountOut)) fail('amount received');
+  if (BigInt(q.minAmountOut) * 10000n < BigInt(q.amountOut) * BigInt(10000 - maxSlippageBps)) fail(`a minimum more than ${maxSlippageBps / 100}% below the amount shown`);
   return { depositAddress: q.depositAddress, amountOut: String(q.amountOut), minAmountOut: String(q.minAmountOut), lossBps, endsAt: ends };
 }

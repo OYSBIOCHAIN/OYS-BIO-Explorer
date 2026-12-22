@@ -83,7 +83,13 @@ export const PINS = {
           },
         },
         // DlnSource and DeBridgeRouter, the same on every EVM chain
-        debridge: { api: 'https://dln.debridge.finance/v1.0', contracts: ['0xef4fb24ad0916217251f553c0596f8edc630eb66', '0x663dc15d3c1ac63ff12e45ab68fea3f0a883c251'] },
+        // maxFixFee (BR5, 22 Dec 2026): the most deBridge's fixed protocol fee may be, per origin chain, in the coin's
+        // smallest unit (several times its published fee of about 0.001 ETH or 0.005 BNB); a quote with more is refused
+        debridge: {
+          api: 'https://dln.debridge.finance/v1.0',
+          contracts: ['0xef4fb24ad0916217251f553c0596f8edc630eb66', '0x663dc15d3c1ac63ff12e45ab68fea3f0a883c251'],
+          maxFixFee: { 1: '5000000000000000', 8453: '5000000000000000', 42161: '5000000000000000', 4663: '5000000000000000', 56: '25000000000000000' },
+        },
         // per asset: the EVM chain and token the wallet pays (token null = the coin), and each router's chain id and
         // currency; a router missing from an asset does not carry it
         assets: {
@@ -105,9 +111,9 @@ export const PINS = {
   },
 };
 
-// Contracts the Earn, Staking, Mining and DEX pages send funds to (review of 22 December 2026, AW2), per chain ID.
+// Contracts the Earn, Staking, Mining, DEX and NFT market pages send funds to (review of 22 December 2026, AW2, DN1), per chain ID.
 // null means the network has no such contract: the page then refuses any address the API names for it. Must equal
-// chain/<network>/contracts.json (holderStaking, staking, mining.boosterShop, swap); explorer/test/pins.test.mjs checks it.
+// chain/<network>/contracts.json (holderStaking, staking, mining.boosterShop, swap, market); explorer/test/pins.test.mjs checks it.
 export const FUNDS = {
   69797: {
     earn: '0x9eba5e45130d460a758cc836af70c44ddecb1a94',
@@ -115,6 +121,7 @@ export const FUNDS = {
     miningShop: null,
     dexRouter: '0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97',
     dexWoys: '0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643',
+    nftMarket: '0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc',
   },
   69798: {
     earn: '0xfec39a67fd2266abe870fb94f03750d898c785af',
@@ -128,9 +135,10 @@ export const FUNDS = {
     },
     dexRouter: '0xe685e20e8565891f4dd34823c32005df10e7b945',
     dexWoys: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68',
+    nftMarket: '0x0c42d73560877ea1529703f5f5e4701801f64edd',
   },
 };
-const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS' };
+const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market' };
 
 /**
  * null when `got` (an address) is the pinned contract `key` of `chainId`; otherwise a short reason. An unknown chain,
@@ -158,6 +166,70 @@ export function shopMismatch(chainId, shop, tierId, priceRaw, funds = FUNDS) {
 }
 
 const lc = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
+
+// The Hyperlane bridge of the Bridge page (BR1, 22 Dec 2026), per chain ID of the page's network: the routers the
+// wallet sends to, the mailboxes, the swap bridge, and the other chain (id, name, coin, explorer, the RPC the wallet is
+// given). The page builds the chain it switches the wallet to from these values, never from /api/bridge, and refuses
+// to send when the server names anything else. null: no Hyperlane bridge on that network (the page refuses one).
+// maxFee: the most the bridge may charge per transfer and direction, in the paying chain's coin (today it charges 0).
+// Must equal chain/<network>/contracts.json bridge: explorer/test/bridge-pins.test.mjs checks it.
+export const HYPERLANE = {
+  69797: null,
+  69798: {
+    localMailbox: '0x99eb2bc11a8e2fa980a5fb554d07986e4be672a5',
+    remote: {
+      chainId: 11155111,
+      name: 'Sepolia',
+      symbol: 'ETH',
+      explorer: 'https://sepolia.etherscan.io',
+      walletRpc: 'https://ethereum-sepolia-rpc.publicnode.com',
+      mailbox: '0x98002096d59d185e63afc08e61abc9cb096251f2',
+    },
+    routes: [
+      { symbol: 'sepETH', local: '0xa44cce36aa09a9a077709e0b7562807c53d9dfe5', remote: '0xdbbda1ee70d60d53f715b31505d0e44c7f8a494f', swapBridge: '0x1c3c419f5fc071bd6a261e28b1c377fe04ff355b' },
+    ],
+    maxFee: { in: '1000000000000000', out: '1000000000000000000' },
+  },
+};
+
+/**
+ * null when /api/bridge (`info`) names exactly the pinned Hyperlane bridge of the page's chain `chainId`, with fees
+ * not above the pinned maximum; otherwise the reason, in words. A bridge the server reports as closed needs no pins.
+ */
+export function bridgeMismatch(chainId, info, pins = HYPERLANE) {
+  if (!info || !info.enabled) return null;
+  const want = pins[Number(chainId)];
+  if (!want) return `This page knows no bridge on chain ${chainId}. Nothing can be sent.`;
+  if (Number(info.chainId) !== Number(chainId)) return `The bridge server names chain ${info.chainId}, not ${chainId}. Nothing can be sent.`;
+  const rm = info.remote || {};
+  if (Number(rm.chainId) !== want.remote.chainId) return `The bridge server names another chain (${rm.chainId}) than ${want.remote.name}. Nothing can be sent.`;
+  if (lc(rm.mailbox) !== want.remote.mailbox || lc((info.local || {}).mailbox) !== want.localMailbox) return 'The bridge server names another mailbox than this page knows. Nothing can be sent.';
+  const routes = Array.isArray(info.routes) ? info.routes : [];
+  if (!routes.length) return 'The bridge server names no route. Nothing can be sent.';
+  for (const r of routes) {
+    const p = want.routes.find((x) => x.local === lc(r && r.local));
+    if (!p || lc(r.remote) !== p.remote || (r.swapBridge != null && lc(r.swapBridge) !== p.swapBridge)) return 'The bridge server names a bridge contract this page does not know. Nothing can be sent.';
+    for (const d of ['in', 'out']) {
+      let f;
+      try { f = BigInt((r.fee || {})[d] || 0); } catch { return 'The bridge server names an unreadable fee. Nothing can be sent.'; }
+      if (f < 0n || f > BigInt(want.maxFee[d])) return 'The bridge fee the server names is above what this page accepts. Nothing can be sent.';
+    }
+  }
+  return null;
+}
+
+/**
+ * The route and the other chain as the page uses them: the server's display fields with every address and chain
+ * value replaced by the pinned one. null without pins. Call it only after bridgeMismatch() said null.
+ */
+export function pinnedBridge(chainId, info, pins = HYPERLANE) {
+  const want = pins[Number(chainId)];
+  if (!want || !info || !Array.isArray(info.routes) || !info.routes.length) return null;
+  const r = info.routes[0];
+  const p = want.routes.find((x) => x.local === lc(r && r.local));
+  if (!p) return null;
+  return { route: { ...r, local: p.local, remote: p.remote, swapBridge: r.swapBridge ? p.swapBridge : null }, remote: { ...want.remote }, maxFee: want.maxFee };
+}
 
 /**
  * null when the pinned values of `section` for `chainId` (all of them, or only `keys`) equal what `got` says;

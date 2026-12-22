@@ -34,7 +34,7 @@ export const LIMITS = {
   maxValid: 900, // seconds an order may be valid
   workBits: 17, // of the small proof of work of a registration: 1 or 2 seconds on a PC
 };
-// What a withdrawal costs more than a transfer (decided 20 December 2026): a part of its amount, which goes to the fee vault of the chain. Only a
+// What a withdrawal costs more than a transfer (the owner, 20 December 2026): a part of its amount, which goes to the fee vault of the chain. Only a
 // withdrawal has it: its amount is public. The price of a transfer stays the same for everybody, because the price is public, and a part of a hidden
 // amount would show the amount. from: the time of the first step with this rule (every step carries its time, so old steps stay right).
 // A change of the rate or of the address is a new line at the end of a list, with its start in the future; a line that has started is never edited,

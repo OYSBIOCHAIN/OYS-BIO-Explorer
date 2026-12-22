@@ -24,7 +24,7 @@ import { v2, learnV2 } from '../lib/private-v2.js';
 import { prove, stop as stopProver } from '../lib/shielded-prover.js';
 import ChatNote from '../components/ChatNote.vue';
 
-// Two things can be done: put coins in, and send them on. Where a send arrives is a choice inside it (decided 20 December 2026): in the private balance of
+// Two things can be done: put coins in, and send them on. Where a send arrives is a choice inside it (owner, 20 December 2026): in the private balance of
 // the receiver ('send'), or as ordinary coins in a wallet, paid by the vault in public ('withdraw').
 const TABS = [['add', 'Add'], ['send', 'Send']];
 const main = !isTestnet(); // the Mainnet: real coins, a trial
@@ -75,7 +75,7 @@ const prefix = computed(() => (info.value ? c.NETWORKS[sc.CHAIN].prefix : 'oyst'
 // the limits of the vault for deposits, where it is a contract: { until, most, held } in seconds and gwei
 const limits = computed(() => { const d = info.value?.deposits; return d ? { until: d.until, most: BigInt(d.most), held: d.held === null ? null : BigInt(d.held) } : null; });
 const ended = computed(() => !!limits.value && Math.floor(Date.now() / 1000) + offset >= limits.value.until);
-// an end more than twenty years away is none: the operator ends the trial himself, and says so before (decided 17 December 2026)
+// an end more than twenty years away is none: the operator ends the trial himself, and says so before (owner, 17 December 2026)
 const openEnd = computed(() => !!limits.value && limits.value.until - Date.now() / 1000 > 20 * 366 * 86_400);
 const room = computed(() => (limits.value && limits.value.held !== null ? (limits.value.most > limits.value.held ? limits.value.most - limits.value.held : 0n) : null));
 const endText = computed(() => (limits.value ? new Date(limits.value.until * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''));

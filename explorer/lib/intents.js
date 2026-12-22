@@ -104,7 +104,7 @@ function loadKey(dir, log) {
 }
 
 // solverKey: a private key given directly (tests only); otherwise the keystore in <key dir>/intents-solver
-function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, swap, bridge, solverKey = null, clientKey = null }) {
+function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, swap, bridge, solverKey = null, clientKey = null, depositWait = undefined, receiptWaitMs = 8000, maxPerTick = 200, tickBudgetMs = 20000, allowSpotSolver = false }) {
   // quotes kept per client (an IPv4 address or an IPv6 /64) until their deadline: a few clients cannot fill the cap
   // over all clients and so stop private payments for everyone (audit 3 Dec 2026, E10)
   const openByClient = new Map();
@@ -197,8 +197,17 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       maxOpenPerClient: Number.isInteger(c.maxOpenQuotesPerClient) ? c.maxOpenQuotesPerClient : 20,
     };
   }
-  const enabled = () => !!(config() && solver && config().solver === lc(solver.address));
-  const offReason = () => (!config() ? 'OysBio Intents is not open on this network.' : !solver ? 'No solver is set up on this server.' : 'The solver key on this server is not the registered solver.');
+  // Solver mode prices each quote from the pools' spot reserves and pays at least the quote from the solver's own
+  // inventory, so a pool moved for one block can be quoted and settled at the moved price (continuous audit 22 Dec 2026,
+  // M7). It stays off until it has a TWAP or outside reference price, a cap on the deviation between quote and
+  // settlement, and a size limit against pool depth. Only the tests (allowSpotSolver) run it; router mode is unaffected.
+  const solverModeBlocked = () => {
+    const c = config();
+    return !!(c && c.mode === 'solver' && !allowSpotSolver);
+  };
+  const SOLVER_BLOCKED = 'OysBio Intents in solver mode is switched off on this server: it needs a TWAP or outside price and a deviation cap first. Use router mode.';
+  const enabled = () => !!(config() && solver && config().solver === lc(solver.address) && !solverModeBlocked());
+  const offReason = () => (!config() ? 'OysBio Intents is not open on this network.' : solverModeBlocked() ? SOLVER_BLOCKED : !solver ? 'No solver is set up on this server.' : 'The solver key on this server is not the registered solver.');
   const tokenAddr = (k) => (k === 'native' ? ZERO : getAddress(k));
   const keyOf = (a) => (lc(a) === ZERO ? 'native' : lc(a));
   const tokenOf = (c, k) => c.tokens.find((t) => t.address === k) || null;
@@ -499,15 +508,58 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     return shape(q);
   }
 
+  // A reported deposit transaction is stored only when its receipt shows it paid this deposit address on the network
+  // named: it succeeded and it went to the address (the coin), or one of its logs names the address (a token Transfer, or
+  // the bridge's transfer from the other chain). The first such report stays (continuous audit 22 Dec 2026, M5).
+  const VERIFY_MAX = 50;
+  let verifying = 0;
+  const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+  const APPROVAL_TOPIC = '0x8c5be1e5ebec7d5bd14f71427d1e84f3dd0314c0f7b2291e5b200ac8c7c3b925';
+  async function depositPaid(chain, hash, dep, { waitMs = 45000, stepMs = 3000 } = {}) {
+    const call = chain === 'remote' ? (bridge && typeof bridge.remoteRpc === 'function' ? bridge.remoteRpc : null) : rpc;
+    if (!call) return false;
+    const padded = '0x' + dep.slice(2).padStart(64, '0');
+    for (const end = Date.now() + waitMs; ;) {
+      const r = await call('eth_getTransactionReceipt', [hash]);
+      if (r) {
+        if (r.status !== '0x1') return false;
+        if (lc(r.to || '') === dep) return true;
+        // RV2 (23 Dec 2026): a Transfer must pay the deposit address (its "to"); an Approval or a Transfer FROM it says nothing
+        return (r.logs || []).some((l) => {
+          const t = (l.topics || []).map(lc);
+          if (t[0] === APPROVAL_TOPIC) return false;
+          if (t[0] === TRANSFER_TOPIC) return t[2] === padded;
+          return t.slice(1).includes(padded) || (chain === 'remote' && lc(l.data || '').includes(dep.slice(2)));
+        });
+      }
+      // not mined yet: wait for it while the node knows the transaction; an unknown hash is refused at once
+      if (!(await call('eth_getTransactionByHash', [hash])) || Date.now() + stepMs > end) return false;
+      await sleep(stepMs);
+    }
+  }
   async function apiDepositTx(req) {
     rateLimit(req, 'intents-deposit-tx', 60, 60);
     const b = await readJson(req);
     if (!RE_ADDR.test(String(b.depositAddress || '')) || !RE_HASH.test(String(b.txHash || ''))) throw httpError(400, 'depositAddress and txHash are required.');
     const chain = ['oysbio', 'remote'].includes(b.chain) ? b.chain : 'oysbio';
-    const q = Q.byDeposit.get(lc(b.depositAddress));
+    const dep = lc(b.depositAddress);
+    const q = Q.byDeposit.get(dep);
     if (!q) throw httpError(404, 'Deposit address not found.');
-    if (!q.deposit_tx && OPEN.includes(q.status)) Q.depositTx.run(lc(b.txHash), chain, Math.floor(Date.now() / 1000), q.id);
-    return shape(Q.byDeposit.get(lc(b.depositAddress)));
+    if (!q.deposit_tx && OPEN.includes(q.status)) {
+      if (verifying >= VERIFY_MAX) throw httpError(503, 'Too many deposit reports are being checked. Try again in a minute.');
+      verifying++;
+      let ok = false;
+      try {
+        ok = await depositPaid(chain, lc(b.txHash), dep, depositWait);
+      } catch {
+        ok = false;
+      } finally {
+        verifying--;
+      }
+      if (!ok) throw httpError(400, `This transaction did not pay the deposit address on ${chain === 'remote' ? 'the other network' : network.name || 'this network'}.`);
+      Q.depositTx.run(lc(b.txHash), chain, Math.floor(Date.now() / 1000), q.id);
+    }
+    return shape(Q.byDeposit.get(dep));
   }
 
   function shape(q) {
@@ -545,12 +597,38 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: BigInt(fee) * 2n + tip, maxPriorityFeePerGas: tip,
     });
     const hash = await rpc('eth_sendRawTransaction', [raw]);
-    for (let i = 0; i < 90; i++) {
+    // a short wait only: a transaction not mined by then is followed in later ticks (awaiting below), so one slow
+    // transaction does not hold up every other quote (continuous audit 22 Dec 2026, M6)
+    for (const end = Date.now() + receiptWaitMs; ;) {
       const r = await rpc('eth_getTransactionReceipt', [hash]);
       if (r) return { hash, ok: r.status === '0x1', logs: r.logs || [] };
+      if (Date.now() >= end) break;
       await sleep(1000);
     }
     return { hash, ok: null, logs: [] };
+  }
+  // quote id -> { hash, at, done }: a sent transaction whose receipt is read in the next ticks; the quote is not worked
+  // on meanwhile. Past AWAIT_MAX_MS (or after a restart) the quote is worked on again as before.
+  const AWAIT_MAX_MS = 10 * 60_000;
+  const awaiting = new Map();
+  async function afterSend(q, r, now, status, reason, done) {
+    if (r.ok !== null) return done(r, now);
+    awaiting.set(q.id, { hash: r.hash, at: Date.now(), done });
+    Q.set.run(status, `${reason} (${r.hash}).`, now, q.id);
+  }
+  // true while the quote waits for its transaction (or its outcome was just handled)
+  async function followUp(q, now) {
+    const a = awaiting.get(q.id);
+    if (!a) return false;
+    const rc = await rpc('eth_getTransactionReceipt', [a.hash]);
+    if (!rc) {
+      if (Date.now() - a.at < AWAIT_MAX_MS) return true;
+      awaiting.delete(q.id);
+      return false;
+    }
+    awaiting.delete(q.id);
+    await a.done({ hash: a.hash, ok: rc.status === '0x1', logs: rc.logs || [] }, now);
+    return true;
   }
   const reasonOf = (e) => String((e && (e.shortMessage || e.message)) || e).replace(/\s+/g, ' ').slice(0, 300);
 
@@ -594,6 +672,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     const terms = parse(q.terms);
     const kIn = keyOf(terms.tokenIn);
     if (q.remote_deposit && ['BRIDGING', 'FORWARDING', 'RELAYING'].includes(q.status)) return settleBeyond(c, q, now);
+    if (await followUp(q, now)) return;
     if (q.status === 'BRIDGING') {
       const m = await bridge.apiMessage(q.message_id).catch(() => null);
       if (m && m.delivered) Q.delivered.run(m.deliveredTx || null, now, q.id);
@@ -636,9 +715,10 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
         Q.set.run(q.status, `Refund refused: ${reasonOf(e)}`, now, q.id);
         return;
       }
-      if (r.ok) Q.refund.run(r.hash, held < BigInt(terms.minAmountIn) ? 'Less than the quoted amount arrived before the deadline.' : 'Not settled before the deadline.', now, q.id);
-      else Q.set.run(q.status, `Refund not confirmed yet (${r.hash}).`, now, q.id);
-      return;
+      return afterSend(q, r, now, q.status, 'Refund sent, not confirmed yet', (r, now) => {
+        if (r.ok) Q.refund.run(r.hash, held < BigInt(terms.minAmountIn) ? 'Less than the quoted amount arrived before the deadline.' : 'Not settled before the deadline.', now, q.id);
+        else Q.set.run(q.status, `Refund not confirmed yet (${r.hash}).`, now, q.id);
+      });
     }
     if (held === 0n) return;
     if (held < BigInt(terms.minAmountIn)) {
@@ -672,6 +752,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       Q.set.run('PROCESSING', `Execution refused: ${reasonOf(e)}`, now, q.id);
       return;
     }
+    return afterSend(q, r, now, 'PROCESSING', 'Execution sent, not confirmed yet', (r, now) => executed(c, q, terms, o, r, now));
+  }
+  function executed(c, q, terms, o, r, now) {
     if (!r.ok) {
       Q.set.run('PROCESSING', r.ok === null ? `Execution sent, not confirmed yet (${r.hash}).` : `Execution reverted (${r.hash}); retrying until the deadline.`, now, q.id);
       return;
@@ -734,6 +817,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       Q.set.run('PROCESSING', `Execution refused: ${reasonOf(e)}`, now, q.id);
       return;
     }
+    return afterSend(q, r, now, 'PROCESSING', 'Execution sent, not confirmed yet', (r, now) => executedThroughRouter(q, terms, expected, r, now));
+  }
+  function executedThroughRouter(q, terms, expected, r, now) {
     if (!r.ok) {
       Q.set.run('PROCESSING', r.ok === null ? `Execution sent, not confirmed yet (${r.hash}).` : `Execution reverted (${r.hash}); retrying until the deadline.`, now, q.id);
       return;
@@ -932,6 +1018,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   }
 
   let busy = false;
+  let turn = 0;
   let timer = null;
   let gauges = null;
   let lastTick = 0;
@@ -949,7 +1036,17 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       const c = config();
       const head = await rpc('eth_getBlockByNumber', ['latest', false]);
       const now = Number(BigInt(head.timestamp));
-      for (const q of Q.open.all(...OPEN)) {
+      // Funded, reported or expired quotes first, then a turn of the quotes still waiting for a deposit; at most
+      // maxPerTick quotes and tickBudgetMs per tick, the rest in the next ones (continuous audit 22 Dec 2026, M6)
+      const all = Q.open.all(...OPEN);
+      const waiting = all.filter((q) => q.status === 'PENDING_DEPOSIT' && now <= q.deadline && !awaiting.has(q.id));
+      const first = all.filter((q) => !(q.status === 'PENDING_DEPOSIT' && now <= q.deadline && !awaiting.has(q.id)));
+      const from = waiting.length ? turn % waiting.length : 0;
+      const work = first.concat(waiting.slice(from), waiting.slice(0, from)).slice(0, maxPerTick);
+      turn += Math.max(1, maxPerTick - first.length);
+      const t0 = Date.now();
+      for (const q of work) {
+        if (Date.now() - t0 > tickBudgetMs) break;
         try {
           await settle(c, q, now);
         } catch (e) {
@@ -989,7 +1086,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     if (timer) return;
     timer = setInterval(tick, TICK_MS);
     if (timer.unref) timer.unref();
-    if (enabled()) log(`Intents: solver ${solver.address} on`);
+    if (solverModeBlocked()) log(`Intents: refusing to start: ${SOLVER_BLOCKED}`);
+    else if (enabled()) log(`Intents: solver ${solver.address} on`);
   }
   function stop() {
     clearInterval(timer);

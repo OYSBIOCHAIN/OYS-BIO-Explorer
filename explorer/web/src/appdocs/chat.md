@@ -49,6 +49,29 @@ When a [private transfer](private) to one address is done, the page offers **Add
 receiver**. Write it and press **Send message**: it reaches the receiver as a private message that names the
 amount. You need a published chat key for it.
 
+## Groups
+
+Open **Groups** beside **Chats**. To make one, give it a name, choose who can read it and list the members (addresses
+or saved names, one per line, up to 99 besides you):
+
+| | Private group | Public group |
+|---|---|---|
+| Who reads | the members only | anyone with the group link |
+| Who writes | the members | the members you add; messages from others are not shown |
+| Remove someone | the group gets a new key they do not get: they cannot read what comes after | what they write is no longer shown; they can still read, like anyone with the link |
+| New member | reads from the moment they are added (the group gets a new key) | reads everything |
+
+You made the group, so you are its admin: under **Members** you add and remove people, and a public group shows its link
+to copy. In a private group every change of members gives the group a new key. A member can leave the group: you are
+told and offered to remove them; until you do, they still hold the key and could read it. If you change the members in
+two windows or devices at once, nobody can write until you press **Give the group a new key**: everyone that either change
+removed stays out, and anyone only one change added must be added again. A message sent with the old key just after a
+change is marked; its sender always sees it. Someone who has not opened Chat yet gets the key when they have and you open your
+chat. Group messages go through the relay like private messages: free for you, and the chain shows no member.
+
+To read a public group, paste its link under **Read a public group**; a link you open from an address asks first. The links you open stay in this browser only.
+Groups need the relay: OysBio Wallet up to 0.10 does not show group messages, open Chat on the site for them.
+
 ## In OysBio Wallet
 
 In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later, press **Chat** on the home of {{NAME}}: the same Chat opens

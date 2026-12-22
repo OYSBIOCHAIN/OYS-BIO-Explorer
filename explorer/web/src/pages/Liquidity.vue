@@ -12,6 +12,7 @@ import {
   dex, NATIVE, loadDex, loadAccount, showToken, symbolOf, decimalsOf, balanceOf, pairLabel, toUnits, fromUnits, num, money, percent,
   poolFor, reservesFrom, addLiquidity, removeLiquidity, prefs, lpFee, feeText,
 } from '../lib/dex.js';
+import { nativeShort } from '../lib/dex-guard.js';
 import { quote as poolQuote } from '../lib/swap-core.js';
 import { wallet, hasWallet, connect, restoreAccount, walletError } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
@@ -74,8 +75,11 @@ const action = computed(() => {
   if (!wallet.account) return { label: 'Connect wallet', ok: hasWallet() };
   if (!a.value || !b.value) return { label: 'Choose two tokens', ok: false };
   if (weiA.value === 0n || weiB.value === 0n) return { label: 'Enter the amounts', ok: false };
-  if (weiA.value > balanceOf(a.value)) return { label: `Not enough ${T(a.value).symbol}`, ok: false };
-  if (weiB.value > balanceOf(b.value)) return { label: `Not enough ${T(b.value).symbol}`, ok: false };
+  // the native coin keeps 0.05 for the network fee (DN10)
+  const lacks = (t, w) => (t === NATIVE ? nativeShort(w, balanceOf(t)) : w > balanceOf(t));
+  const notEnough = (t) => `Not enough ${T(t).symbol}${t === NATIVE ? ' (keep 0.05 for fees)' : ''}`;
+  if (lacks(a.value, weiA.value)) return { label: notEnough(a.value), ok: false };
+  if (lacks(b.value, weiB.value)) return { label: notEnough(b.value), ok: false };
   return { label: isNew.value ? 'Create the pool and add' : 'Add liquidity', ok: true };
 });
 async function add() {

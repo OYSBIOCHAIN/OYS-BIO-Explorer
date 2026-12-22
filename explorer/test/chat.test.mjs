@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 import * as cc from '../web/src/lib/chat-crypto.js';
+import { createHash } from 'node:crypto';
 
 const require = createRequire(import.meta.url);
 const { encodeFunctionData, parseAbi } = require('viem');
@@ -371,7 +372,8 @@ test('above its price limit the relay waits instead of paying, and the last part
     clientKey: () => who,
   });
   const env = () => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'p' }));
-  const { id } = await c6.apiRelay({ ip: 'p1', body: { data: env() } });
+  const w = () => { const d = env(); return { data: d, pow: work(d) }; };
+  const { id } = await c6.apiRelay({ ip: 'p1', body: w()  });
   price = '0x' + (20n * 10n ** 9n).toString(16); // 20 gwei, above the limit of 10 gwei
   await c6._test.flush();
   assert.equal((await c6.get('/relay', params({ id }))).state, 'queued');
@@ -380,20 +382,148 @@ test('above its price limit the relay waits instead of paying, and the last part
   await c6._test.flush();
   assert.equal((await c6.get('/relay', params({ id }))).state, 'done');
   // 8 an hour, 4 a network: one network sends its 4, another 1 more (6 of 8); the last 2 are for networks that sent nothing yet
-  for (let i = 2; i <= 4; i++) await c6.apiRelay({ ip: 'p' + i, body: { data: env() } });
+  for (let i = 2; i <= 4; i++) await c6.apiRelay({ ip: 'p' + i, body: w()  });
   who = '203.0.113.5';
-  await c6.apiRelay({ ip: 'q1', body: { data: env() } });
-  await c6.apiRelay({ ip: 'q2', body: { data: env() } });
-  await assert.rejects(c6.apiRelay({ ip: 'q3', body: { data: env() } }), (e) => e.status === 429);
+  await c6.apiRelay({ ip: 'q1', body: w()  });
+  await c6.apiRelay({ ip: 'q2', body: w()  });
+  await assert.rejects(c6.apiRelay({ ip: 'q3', body: w()  }), (e) => e.status === 429);
   who = '192.0.2.44';
-  await c6.apiRelay({ ip: 'r1', body: { data: env() } });
+  await c6.apiRelay({ ip: 'r1', body: w()  });
   who = '192.0.2.200';
-  await assert.rejects(c6.apiRelay({ ip: 'r2', body: { data: env() } }), (e) => e.status === 429, 'the network 192.0.2.0/24 sent one already');
+  await assert.rejects(c6.apiRelay({ ip: 'r2', body: w()  }), (e) => e.status === 429, 'the network 192.0.2.0/24 sent one already');
   who = '198.18.0.1';
-  await c6.apiRelay({ ip: 'r3', body: { data: env() } });
+  await c6.apiRelay({ ip: 'r3', body: w()  });
   who = '198.18.9.1';
-  await assert.rejects(c6.apiRelay({ ip: 'r4', body: { data: env() } }), (e) => e.status === 429, 'the hour is full');
+  await assert.rejects(c6.apiRelay({ ip: 'r4', body: w()  }), (e) => e.status === 429, 'the hour is full');
   c6._test.queue.length = 0;
+});
+
+// OYS-791: a small proof of work per relayed message
+function work(hex, bits = 16) {
+  for (let i = 0; ; i++) {
+    const n = i.toString(36);
+    const d = createHash('sha256').update(hex.toLowerCase() + ':' + n).digest();
+    let z = 0;
+    for (const x of d) { if (x === 0) { z += 8; continue; } z += Math.clz32(x) - 24; break; }
+    if (z >= bits) return n;
+  }
+}
+
+test('the relay checks the small proof of work; messages without it only use the first half of the hour', async (t) => {
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
+  const mk = (extra) => createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_RELAY_PER_HOUR: '4', CHAT_RELAY_PER_NET: '100', CHAT_RELAY_PER_IP: '100', ...extra })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+  });
+  const env = () => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'w' }));
+  const c = mk({});
+  assert.equal((await c.apiInfo()).relay.powBits, 16);
+  const d1 = env();
+  await assert.rejects(c.apiRelay({ ip: 'w1', body: { data: d1, pow: 'zzzz' } }), /proof of work/);
+  await c.apiRelay({ ip: 'w1', body: { data: d1, pow: work(d1) } });
+  await c.apiRelay({ ip: 'w2', body: { data: env() } }); // old page, grace window
+  await assert.rejects(c.apiRelay({ ip: 'w4', body: { data: env() } }), (e) => e.status === 429, 'no work: only the first half of the hour');
+  const d2 = env();
+  await c.apiRelay({ ip: 'w5', body: { data: d2, pow: work(d2) } }); // with work there is still room
+  c._test.queue.length = 0;
+  const c2 = mk({ CHAT_POW_REQUIRED: '1' });
+  await assert.rejects(c2.apiRelay({ ip: 'x1', body: { data: env() } }), /out of date/);
+  c2._test.queue.length = 0;
+});
+
+// groups (22 Dec 2026): several sealed messages in one request, one proof of work over all of them
+test('relay-many: several sealed messages at once, within their own limits, sent again without harm', async (t) => {
+  if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
+  let who = '198.51.100.1';
+  const c8 = createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_BATCH_MAX: '4', CHAT_POW_BITS: '8', CHAT_MANY_PER_IP: '6', CHAT_MANY_PER_NET: '20' })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+    clientKey: () => who,
+  });
+  const many = (await c8.apiInfo()).relay.many;
+  assert.deepEqual(many, { max: BATCH_LIMIT, powBits: 8, powPerCount: 'log2' });
+  // the work grows with the count (review 22 Dec 2026, GC6): 8 bits for one, 8 + ceil(log2(n)) for n, never less per message
+  const bitsFor = (n) => many.powBits + Math.ceil(Math.log2(n));
+  assert.deepEqual([1, 2, 5, 24].map(bitsFor), [8, 9, 11, 13]);
+  const env = () => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'g' }));
+  const body = (data, pow) => ({ data, pow: pow === undefined ? work(data.map((d) => d.toLowerCase()).join(''), bitsFor(data.length)) : pow });
+  // a nonce with exactly the bits of one message (8 to 10 zero bits) does not carry five
+  const zeros = (hex, n) => { const d = createHash('sha256').update(hex + ':' + n).digest(); let z = 0; for (const x of d) { if (x === 0) { z += 8; continue; } z += Math.clz32(x) - 24; break; } return z; };
+  const weak = (data) => { const hex = data.map((d) => d.toLowerCase()).join(''); for (let i = 0; ; i++) { const n = i.toString(36); const z = zeros(hex, n); if (z >= 8 && z < bitsFor(data.length)) return n; } };
+  let ip = 0;
+  const ask = (b) => c8.apiRelayMany({ ip: 'm' + ++ip, body: b });
+  // what it refuses
+  await assert.rejects(ask({ data: [] }), (e) => e.status === 400 && /1 to 24/.test(e.message));
+  await assert.rejects(ask({ data: Array.from({ length: BATCH_LIMIT + 1 }, env) }), /1 to 24/);
+  await assert.rejects(ask({ data: 'nope' }), /1 to 24/);
+  const one = env();
+  await assert.rejects(ask(body([one, one.slice(0, -2)])), /not a sealed/);
+  await assert.rejects(ask(body([one, one])), /twice/);
+  await assert.rejects(ask(body([one], 'zzzz')), /proof of work/);
+  await assert.rejects(ask({ data: [one] }), /proof of work/);
+  const fiveWeak = Array.from({ length: 5 }, env);
+  await assert.rejects(ask({ data: fiveWeak, pow: weak(fiveWeak) }), /proof of work/);
+  // five go in one request, one job: done when the last of its batches is on the chain
+  const five = Array.from({ length: 5 }, env);
+  const r1 = await ask(body(five));
+  assert.equal(r1.n, 5);
+  assert.equal(r1.skipped, 0);
+  assert.match(r1.id, /^[0-9a-f]{32}$/);
+  // the same request again (an answer that got lost): nothing new, nothing counted
+  assert.deepEqual(await ask(body(five)), { id: null, wait: 0, n: 0, skipped: 5 });
+  // three old ones and two new ones: only the new go
+  const two = [env(), env()];
+  const r2 = await ask(body([...five.slice(0, 3), ...two]));
+  assert.equal(r2.n, 2);
+  assert.equal(r2.skipped, 3);
+  // a single one of them again through /relay: refused as before
+  await assert.rejects(c8.apiRelay({ ip: 'single', body: { data: five[0], pow: work(five[0], 8) } }), (e) => e.status === 409);
+  await c8._test.flush(); // 4 of the first 5
+  assert.equal((await c8.get('/relay', params({ id: r1.id }))).state, 'sent');
+  await c8._test.flush(); // the 5th and the two
+  const s1 = await c8.get('/relay', params({ id: r1.id }));
+  assert.equal(s1.state, 'done');
+  assert.equal((await c8.get('/relay', params({ id: r2.id }))).state, 'done');
+  const sealed = await c8.get('/sealed', params({}));
+  const seen = new Set(sealed.messages.map((m) => m.data.toLowerCase()));
+  assert.ok([...five, ...two].every((d) => seen.has(d.toLowerCase())));
+  // per network: 7 of 20 used; 13 more fit, then the network is full and another one is not
+  who = '198.51.100.2';
+  await ask(body(Array.from({ length: 13 }, env)));
+  await assert.rejects(ask(body([env()])), (e) => e.status === 429 && /busy/.test(e.message));
+  who = '192.0.2.7';
+  assert.equal((await ask(body([env()]))).n, 1);
+  // group sends have their own count per network (re-review 22 Dec 2026, GC16): the network 198.51.100.x has used all 20 of
+  // it, yet its single messages still go; and single messages do not use up the count of group sends
+  who = '198.51.100.9';
+  { const d = env(); assert.match((await c8.apiRelay({ ip: 'single-2', body: { data: d, pow: work(d, 8) } })).id, /^[0-9a-f]{32}$/); }
+  who = '203.0.113.5';
+  for (const d of [env(), env()]) await c8.apiRelay({ ip: 's' + d.slice(10, 20), body: { data: d, pow: work(d, 8) } });
+  assert.equal((await ask(body(Array.from({ length: 20 }, env)))).n, 20);
+  await assert.rejects(ask(body([env()])), (e) => e.status === 429);
+  // per address: CHAT_MANY_PER_IP requests an hour
+  const fixed = { ip: 'one-ip' };
+  for (let i = 0; i < 6; i++) await c8.apiRelayMany({ ...fixed, body: { data: [] } }).catch(() => {});
+  await assert.rejects(c8.apiRelayMany({ ...fixed, body: body([env()]) }), /Too many/);
+  c8._test.queue.length = 0;
+  // the server never asks for more work than a page does (GC14): 24 bits gives one message a request, above 24 none, and
+  // /chat says so (max 0), so pages send one by one
+  const at = (bits) => createChat({
+    NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),
+    envFor: (n) => ({ CHAT_BATCH_MS: '600000', CHAT_POW_BITS: String(bits) })[n] || '', httpError, rateLimit, readJson: async (req) => req.body, log: () => {}, relayAccount: ACC.relay,
+    clientKey: () => '192.0.2.99',
+  });
+  const c20 = at(20);
+  const c24 = at(24);
+  const c25 = at(25);
+  assert.equal((await c20.apiInfo()).relay.many.max, 16);
+  assert.equal((await c24.apiInfo()).relay.many.max, 1);
+  assert.equal((await c25.apiInfo()).relay.many.max, 0);
+  await assert.rejects(c25.apiRelayMany({ ip: 'x25', body: { data: [env()] } }), (e) => e.status === 404 && /one by one/.test(e.message));
+  for (const c of [c20, c24, c25]) c._test.queue.length = 0;
 });
 
 test('a relay without gas refuses and says why', async (t) => {
@@ -410,3 +540,4 @@ test('a relay without gas refuses and says why', async (t) => {
   const good = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'x' }));
   await assert.rejects(poor.apiRelay({ ip: '9', body: { data: good } }), /no gas/);
 });
+

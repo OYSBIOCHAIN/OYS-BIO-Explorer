@@ -15,7 +15,8 @@ import { explorerHref } from '../../lib/net.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
 import { copy } from '../../lib/store.js';
 import { ago, short, dateText } from '../../lib/format.js';
-import { img, price, isMe, list, cancel, approveOnly, marketError, loadCollections } from '../lib.js';
+import { img, price, isMe, list, cancel, approveOnly, marketError, loadCollections, collectionOf, nftPriceWarning, httpsLink } from '../lib.js';
+import { parseNftPrice } from '../../lib/dex-guard.js';
 
 const route = useRoute();
 const addr = computed(() => String(route.params.addr).toLowerCase());
@@ -61,6 +62,16 @@ const youGet = computed(() => {
   const roy = (it.value.royaltyBps || 0) / 10000;
   return `You receive about ${price(v * (1 - fee - roy))} ${sym.value} (${(it.value.feeBps || 0) / 100}% market fee${roy ? `, ${roy * 100}% creator royalty` : ''}). A later rise of either does not apply to this listing.`;
 });
+// a price under half of the floor or of the last sale is shown as a warning and needs a second press (DN11)
+const priceWarn = computed(() => {
+  if (!it.value) return '';
+  let wei;
+  try { wei = parseNftPrice(priceIn.value); } catch { return ''; }
+  return nftPriceWarning(wei, { floorWei: (collectionOf(addr.value) || {}).floorWei, lastSale: it.value.lastSale && it.value.lastSale.price });
+});
+const warnSeen = ref('');
+// the metadata link only when it is https, with its host shown (DN12)
+const metaLink = computed(() => (meta.value && meta.value.metadataUrl ? httpsLink(meta.value.metadataUrl) : null));
 const traitsShown = computed(() => (it.value && it.value.traits) || (meta.value ? meta.value.attributes.map((a) => ({ type: a.type, value: a.value, count: null, of: null })) : []));
 
 async function act(fn, done) {
@@ -83,7 +94,11 @@ async function act(fn, done) {
   }
 }
 const item = () => ({ collection: addr.value, tokenId: id.value });
-const doList = () => act((s) => list(it.value.market, item(), priceIn.value, Number(days.value), s), `Listed for ${price(priceIn.value)} ${sym.value}.`);
+function doList() {
+  if (priceWarn.value && warnSeen.value !== priceIn.value) { warnSeen.value = priceIn.value; return; }
+  return listNow();
+}
+const listNow = () => act((s) => list(it.value.market, item(), priceIn.value, Number(days.value), s), `Listed for ${price(priceIn.value)} ${sym.value}.`);
 const doCancel = () => act((s) => cancel(it.value.market, item(), s), 'No longer for sale.');
 const doApprove = () => act((s) => approveOnly(it.value.market, item(), s), 'The listing is active.');
 function openBuy() {
@@ -105,6 +120,7 @@ const chart = computed(() => {
 });
 let t;
 onMounted(async () => {
+  loadCollections().catch(() => {});
   await Promise.all([load(), loadMeta()]);
   t = setInterval(load, 30000);
 });
@@ -160,7 +176,8 @@ onBeforeUnmount(() => clearInterval(t));
                     <label v-for="[d, l] in [[0, 'Never'], [1, '1 day'], [7, '7 days'], [30, '30 days']]" :key="d" :class="{ on: days === d }"><input v-model="days" type="radio" name="n-ends" :value="d">{{ l }}</label>
                   </div>
                   <p class="pg-small">{{ youGet || 'Your wallet asks twice: the price, then the approval of this one NFT. It stays in your wallet until it sells.' }}</p>
-                  <button class="btn primary pg-cta" type="submit" :disabled="!!step" data-test="n-list">{{ step || (forSale ? 'Set the new price' : 'List for sale') }}</button>
+                  <p v-if="priceWarn" class="n-err" role="alert" data-test="n-price-warn">{{ priceWarn }}</p>
+                  <button class="btn primary pg-cta" type="submit" :disabled="!!step" data-test="n-list">{{ step || (priceWarn && warnSeen === priceIn ? 'List at this price anyway' : forSale ? 'Set the new price' : 'List for sale') }}</button>
                 </form>
                 <p v-if="msg" class="n-ok-msg" data-test="n-msg">{{ msg }} <a v-if="tx" :href="explorerHref(`/tx/${tx}`)" target="_blank" rel="noopener">View the transaction ↗</a></p>
                 <p v-if="fail" class="n-err" role="alert">{{ fail }}</p>
@@ -174,7 +191,7 @@ onBeforeUnmount(() => clearInterval(t));
                 <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${addr}`)">{{ short(addr, 8, 6) }}</a> <button class="copy" type="button" aria-label="Copy the contract address" @click="copy(addr)"><Icon name="copy" /></button></dd></div>
                 <div><dt>Token ID</dt><dd class="mono">{{ id }}</dd></div>
                 <div><dt>Standard</dt><dd>ERC-721 on {{ sym === 'tOYS' ? 'OysBio Chain Testnet' : 'OysBio Chain' }}</dd></div>
-                <div v-if="meta && meta.metadataUrl"><dt>Metadata</dt><dd><a :href="meta.metadataUrl" target="_blank" rel="noopener nofollow">Stored off the chain ↗</a></dd></div>
+                <div v-if="meta && meta.metadataUrl"><dt>Metadata</dt><dd><a v-if="metaLink" :href="metaLink.href" target="_blank" rel="noopener nofollow noreferrer">Stored off the chain at {{ metaLink.host }} ↗</a><span v-else>Stored off the chain (not an https link, so not linked)</span></dd></div>
                 <div v-else-if="meta && !meta.error"><dt>Metadata</dt><dd>Stored on the chain</dd></div>
                 <div><dt>Creator royalty</dt><dd>{{ it.royaltyBps ? `${it.royaltyBps / 100}%` : 'None' }}</dd></div>
               </dl>

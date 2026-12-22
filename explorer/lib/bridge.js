@@ -236,7 +236,10 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
         let supply = null;
         let locked = null;
         try { supply = await call('local', r.local, ROUTER, 'totalSupply'); } catch {}
-        try { locked = await balance('remote', r.remote); } catch {}
+        // BR9 (22 Dec 2026): the backing is the coin the router holds only for a native route (HypNative). A route that
+        // locks a token (collateral) would need balanceOf(router) of that token: until that is built, its backing
+        // reads as unknown (null), never as the router's coin balance.
+        if (r.kind === 'native') { try { locked = await balance('remote', r.remote); } catch {} }
         // fee in the native coin of the sending chain, quoted by each router for a sample amount
         const fee = { in: null, out: null };
         const who = b32('0x000000000000000000000000000000000000dead');

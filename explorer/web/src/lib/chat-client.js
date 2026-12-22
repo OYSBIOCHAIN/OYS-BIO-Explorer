@@ -4,14 +4,18 @@ import { encodeFunctionData, parseAbi, stringToHex } from 'viem';
 import { api, post } from './api.js';
 import { rpcCall, sendTransaction, waitForReceipt } from './wallet.js';
 import * as cc from './chat-crypto.js';
+import * as cg from './chat-group.js';
 import { sha256 } from '@noble/hashes/sha2';
 import { utf8ToBytes } from '@noble/hashes/utils';
 
 // Small proof of work for the relay (OYS-791): a nonce so that sha256(hex + ":" + nonce) starts with `bits` zero bits.
 // The prefix is hashed once (a sha256 state that is copied per nonce), the page gets a turn every few thousand tries, and the
-// number of bits a server asks for is held to 20 (a server asking for more must not freeze the tab).
-export async function relayWork(hex, bits) {
-  const want = Math.max(0, Math.min(20, Number.isFinite(Number(bits)) ? Number(bits) | 0 : 0));
+// number of bits a server asks for is held to 20 (a server asking for more must not freeze the tab). Several messages in one
+// request (groups) are worked at up to MANY_POW_CAP bits: the work grows with their number (lib/chat.js apiRelayMany).
+export const MANY_POW_CAP = 24;
+export const manyPowBits = (base, n) => (base > 0 ? base + Math.ceil(Math.log2(Math.max(1, n))) : 0);
+export async function relayWork(hex, bits, cap = 20) {
+  const want = Math.max(0, Math.min(cap, Number.isFinite(Number(bits)) ? Number(bits) | 0 : 0));
   const base = sha256.create().update(utf8ToBytes(hex.toLowerCase() + ':'));
   for (let i = 0; ; i++) {
     const nonce = i.toString(36);
@@ -210,7 +214,13 @@ async function shape(raw, me, keys, sealed) {
     if (p) return p;
   }
   const o = cc.open(raw.data, keys);
-  if (!o) return null;
+  // a sealed message my own key does not open may be one of my groups
+  if (!o) return sealed ? groupTry(raw, me) : null;
+  // group messages are kept apart (groups()), never shown in a conversation; they only count when they came through the relay
+  if (cg.GROUP_KINDS.has(o.body.k)) {
+    if (sealed) await groupOwn(o, raw, me);
+    return null;
+  }
   const chain = await chainOf();
   const look = async (fresh) => {
     const senderKeys = (await keyOf(o.body.f, { all: true, fresh }).catch(() => ({ keys: [] }))).keys || [];
@@ -282,6 +292,8 @@ export async function readSealed(me, keys, before) {
 // One page of my messages: normal ones to me and from me, and sealed ones. cursor: { in, out, sealed } blocks (undefined: newest).
 // -> { messages, cursor } ; a part whose cursor is 0 is done.
 export async function readPage(me, keys, cursor = {}) {
+  me = String(me).toLowerCase();
+  useGroups(me);
   const q = (b) => (b === undefined ? '' : `&before=${b}`);
   const [inn, out, sealed] = await Promise.all([
     cursor.in === 0 ? null : api(`/chat/messages?addr=${me}&dir=in${q(cursor.in)}`),
@@ -315,4 +327,385 @@ export function conversations(messages, me) {
     by.set(other, c);
   }
   return [...by.values()].sort((a, b) => b.last.block - a.last.block || (b.last.log || 0) - (a.last.log || 0));
+}
+
+// ---- groups (chat-group.js, docs/chat.md "Groups") ----
+// What the keys of `me` opened so far that belongs to groups: invites (group keys), group messages and public groups followed
+// by their link. Kept in this tab only, for one address at a time; nothing is stored here (the page keeps followed links).
+let gMe = null;
+let gItems = new Map(); // envelope id (or 'follow:' + g) -> item
+let gMap = new Map(); // g -> group, from buildGroups
+let gDirty = false;
+const gScanned = new Set(); // `${g}:${epoch}`: keys whose older messages were looked for
+let gVersion = 0;
+const handedGroup = new Set();
+function useGroups(me) {
+  const m = me ? String(me).toLowerCase() : null;
+  if (m === gMe) return;
+  gMe = m;
+  gItems = new Map();
+  gMap = new Map();
+  gDirty = false;
+  gScanned.clear();
+  handedGroup.clear();
+  gVersion++;
+}
+export function resetGroups() { useGroups(null); }
+// changes each time something about the groups was learned (the page redraws then)
+export const groupsVersion = () => gVersion;
+function addItem(it) {
+  const old = gItems.get(it.id);
+  // one copy per envelope: a copy from the chain before one the page read back after sending (GC7), a signed one before one
+  // without, then the first on the chain (as mergeCopies)
+  if (old) {
+    if (!!old.local !== !!it.local) { if (it.local) return; }
+    else if ((old.check === 'ok') !== (it.check === 'ok') ? old.check === 'ok' : old.block <= it.block) return;
+  }
+  gItems.set(it.id, it);
+  gDirty = true;
+  gVersion++;
+}
+function groupState() {
+  if (gDirty) {
+    gMap = cg.buildGroups([...gItems.values()], gMe);
+    gDirty = false;
+  }
+  return gMap;
+}
+async function signerKeys(address, fresh) {
+  return (await keyOf(address, { all: true, fresh }).catch(() => ({ keys: [] }))).keys || [];
+}
+// a group message: the signature against the sender's published keys; the receiver must be the group's own address
+async function groupCheck(opened, g, block) {
+  const chain = await chainOf();
+  const look = async (fresh) => cg.checkGroup(opened, { g, senderKeys: await signerKeys(opened.body.f, fresh), block, chain });
+  const c = await look(false);
+  return c === 'unsigned' ? look('stale') : c;
+}
+// via: 'group' (a group key opened it; sid: which key) or 'own' (my own chat key: my sent copy); opened is kept to check it
+// again later
+function msgItem(o, m, raw, check, via, sid = null) {
+  return { type: 'msg', id: o.id, g: m.g, epoch: m.epoch, sid, msg: m, from: o.body.f, text: m.type === 'text' ? cc.cleanText(o.body.m) : '', re: o.body.r || null,
+    at: o.body.a, block: raw.block, log: raw.log, tx: raw.tx, check, via, local: !!raw.local, opened: o };
+}
+// a group-kind message that my own key opened: an invite for me (or one I handed out as admin), or my own group message
+async function groupOwn(o, raw, me) {
+  if (me !== gMe) return;
+  if (o.body.k === 'group-key') {
+    const inv = cg.inviteOf(o.body);
+    if (!inv) return;
+    const chain = await chainOf();
+    const look = async (fresh) => cc.checkFrom(o, { onChain: null, me, senderKeys: await signerKeys(o.body.f, fresh), block: raw.block, chain });
+    let check = await look(false);
+    if (check === 'unsigned') check = await look('stale');
+    if (check === 'not-mine') return;
+    addItem({ type: 'invite', id: o.id, inv, block: raw.block, log: raw.log, tx: raw.tx, check, local: !!raw.local });
+    return;
+  }
+  // a group message that my own key opened: only my own sent copy. Anyone who knows a group's id could lock a "group" message
+  // for my key alone, without holding the group key (review 22 Dec 2026, GC3)
+  if (o.body.f !== me) return;
+  const m = cg.groupMsgOf(o.body);
+  if (!m) return;
+  // and only with a valid signature: a copy of mine always has one, a text someone else locked for my key in my name does not
+  // (re-review 22 Dec 2026, GC13). The same message is found again with the group key if it was really sent to the group.
+  const check = await groupCheck(o, m.g, raw.block);
+  if (check === 'ok') addItem(msgItem(o, m, raw, check, 'own'));
+}
+// a sealed message for one of my groups
+async function groupTry(raw, me, only = null) {
+  if (me !== gMe) return null;
+  const keys = only || cg.keysFor(groupState(), raw.block);
+  if (!keys.length) return null;
+  const r = cg.openGroup(raw.data, keys);
+  if (!r) return null;
+  // in a public group anyone holds the key: a sender on none of its lists is not shown anyway, so their published keys are
+  // not looked up (GC8); the message is checked when a list names them
+  const G = groupState().get(r.g);
+  const skip = G && (G.pub || G.candidate) && !G.ever.has(r.opened.body.f);
+  addItem(msgItem(r.opened, r.msg, raw, skip ? 'skipped' : await groupCheck(r.opened, r.g, raw.block), 'group', r.sid));
+  return null;
+}
+// messages passed by above whose sender a member list now names: checked now
+async function recheckSkipped(me) {
+  const state = groupState();
+  for (const it of [...gItems.values()]) {
+    if (me !== gMe) return;
+    if (it.type !== 'msg' || it.check !== 'skipped') continue;
+    const G = state.get(it.g);
+    if (!G || !G.ever.has(it.from)) continue;
+    it.check = await groupCheck(it.opened, it.g, it.block);
+    gDirty = true;
+    gVersion++;
+  }
+}
+
+// Group keys learned after the older pages were read: those pages are read again for them, down to where each key began
+// (for a public group: to the first page). -> the number of group messages found
+export async function groupCatchUp(me, { maxPages = 400 } = {}) {
+  me = String(me).toLowerCase();
+  if (me !== gMe) return 0;
+  await recheckSkipped(me);
+  const todo = [];
+  for (const G of groupState().values()) for (const k of G.keys) if (!gScanned.has(`${k.g}:${k.epoch}:${k.sid}`)) todo.push(k);
+  if (!todo.length) return 0;
+  const floor = Math.max(0, Math.min(...todo.map((k) => (k.start || 0) - cg.GRACE_BLOCKS)));
+  const was = gItems.size;
+  let before;
+  for (let i = 0; i < maxPages; i++) {
+    const s = await api(`/chat/sealed${before === undefined ? '' : `?before=${before}`}`);
+    for (const m of s.messages) {
+      if (m.block < floor) continue;
+      const keys = todo.filter((k) => !(k.start && m.block < k.start - cg.GRACE_BLOCKS));
+      if (keys.length) await groupTry(m, me, keys).catch(() => null);
+    }
+    if (!s.next || s.next < floor) break;
+    before = s.next;
+  }
+  if (me !== gMe) return 0;
+  for (const k of todo) gScanned.add(`${k.g}:${k.epoch}:${k.sid}`);
+  await recheckSkipped(me);
+  return Math.max(0, gItems.size - was);
+}
+
+// Every group of `me`, newest first (chat-group.js buildGroups: name, admin, isAdmin, pub, follow, member, canWrite, roster,
+// out, left, waiting, messages, hidden, last, lastBlock)
+export function groups(me) {
+  if (String(me || '').toLowerCase() !== gMe) return [];
+  // a link alone shows a group once its member list was read (a link of a private group opens nothing)
+  // (only once its admin signed it public: a link of a private group shows nothing; GC2)
+  return [...groupState().values()].filter((G) => (G.epoch > 0 || G.out) && (G.isAdmin || G.myInvite || G.roster) && (!G.candidate || G.pub))
+    .sort((a, b) => b.lastBlock - a.lastBlock);
+}
+export const groupLink = cg.groupLink;
+// Read a public group by its link (admin-salt). -> its id; groupCatchUp() then reads its messages
+export function followGroup(me, link) {
+  me = String(me).toLowerCase();
+  useGroups(me);
+  const p = cg.parseLink(link);
+  if (!p) throw fault('group', 'This is not a group link.');
+  addItem({ type: 'follow', id: `follow:${p.g}`, g: p.g, admin: p.admin, salt: p.salt, block: 0, check: 'ok' });
+  return p.g;
+}
+export function unfollowGroup(me, g) {
+  if (String(me || '').toLowerCase() !== gMe || !gItems.delete(`follow:${g}`)) return;
+  gDirty = true;
+  gVersion++;
+}
+
+// Several sealed messages through the relay: in requests of at most relay.many.max, each with one small proof of work over
+// all of them. A server without /chat/relay-many takes them one by one.
+// -> { last: { hash, block } of the last one, at: per envelope its { hash, block }, or null when the relay had it already }
+let many = null;
+async function manyConf() {
+  if (!many) {
+    const c = await api('/chat').catch(() => null);
+    const m = c && c.relay && c.relay.many;
+    // max 0 (or more work than a page does): one by one (re-review 22 Dec 2026, GC14)
+    const max = m ? Number(m.max) | 0 : 0;
+    const bits = m ? Number(m.powBits) | 0 : 0;
+    many = max > 0 && bits >= 0 && manyPowBits(bits, Math.min(24, max)) <= MANY_POW_CAP ? { max: Math.min(24, max), bits } : { max: 0, bits: 0 };
+  }
+  return many;
+}
+async function relayMany(envs, onStep = () => {}) {
+  const at = envs.map(() => null);
+  if (!envs.length) return { last: null, at };
+  await manyConf();
+  if (!many.max) {
+    for (let i = 0; i < envs.length; i++) at[i] = await relay(envs[i], onStep);
+    return { last: at[at.length - 1], at };
+  }
+  const hexes = envs.map((e) => cc.toHex(e).toLowerCase());
+  let last = null;
+  for (let i = 0; i < hexes.length; i += many.max) {
+    const part = hexes.slice(i, i + many.max);
+    onStep('relay', { done: i, of: hexes.length });
+    const body = { data: part };
+    // base bits + ceil(log2(count)): never less work per message than single ones (review 22 Dec 2026, GC6)
+    if (many.bits > 0) body.pow = await relayWork(part.join(''), manyPowBits(many.bits, part.length), MANY_POW_CAP);
+    let r;
+    try {
+      r = await post('/chat/relay-many', body);
+    } catch (e) {
+      if (e.status === 429 || e.status === 503) throw fault('busy', e.message);
+      if (e.status === 404) {
+        many = { max: 0, bits: 0 };
+        const rest = await relayMany(envs.slice(i), onStep);
+        rest.at.forEach((x, k) => { at[i + k] = x; });
+        return { last: rest.last || last, at };
+      }
+      throw e;
+    }
+    if (!r.id) continue; // all of them on their way already
+    last = await waitJob(r.id, r.wait, onStep);
+    for (let k = 0; k < part.length; k++) at[i + k] = last;
+  }
+  return { last, at };
+}
+async function waitJob(id, wait, onStep) {
+  const end = Date.now() + Math.max(60, (wait || 10) * 6) * 1000;
+  while (Date.now() < end) {
+    await sleep(2500);
+    const s = await api(`/chat/relay?id=${id}`).catch(() => null);
+    if (s && s.state === 'done') return { hash: s.tx, block: s.block };
+    if (s && s.state === 'failed') throw fault('relay', s.error || 'The relay could not send these messages. Try again.');
+    if (s && s.state === 'sent') onStep('block', s.tx);
+  }
+  throw fault('relay', 'The relay has not confirmed the messages yet. Look again in a minute before you try again.');
+}
+
+// The published chat keys of members, a few at a time. -> Map address -> key (members without a usable key are left out)
+async function memberKeys(list) {
+  const out = new Map();
+  const todo = [...list];
+  await Promise.all(Array.from({ length: Math.min(4, todo.length) }, async () => {
+    while (todo.length) {
+      const a = todo.shift();
+      const k = await lockKeyOf(a).catch(() => ({ key: null }));
+      if (k.key) out.set(a, k.key);
+    }
+  }));
+  return out;
+}
+const groupOf = (G) => ({ g: G.g, salt: G.salt, admin: G.admin, name: G.name, epoch: G.epoch, secret: G.secret, rev: G.rev, pub: !!G.pub });
+// What a plan sends, in this order (review 22 Dec 2026, GC1): the key to the admin (so its other devices find it) and the new
+// member list in the first request, so the list of an epoch is on the chain before any of its keys goes to a member; then the
+// key to every member in inviteTo that has a chat key, and the note to removed members. A plan of more than one request sends
+// the list once more at its end, so a member whose key came later also finds it after their key.
+// -> { envs, waiting: members without a chat key }
+async function planEnvelopes(plan, keys) {
+  const chain = await chainOf();
+  const admin = plan.group.admin;
+  const others = [...new Set([...plan.inviteTo, ...plan.outTo])].filter((a) => a !== admin);
+  const found = await memberKeys(others);
+  const roster = () => cg.sealRoster({ me: keys, group: plan.group, roster: plan.roster, chain });
+  const envs = [cg.sealInvite({ me: keys, group: plan.group, to: admin, toBundle: keys.bundle, chain }), ...roster()];
+  const waiting = [];
+  for (const a of plan.inviteTo) {
+    if (a === admin) continue;
+    if (found.has(a)) envs.push(cg.sealInvite({ me: keys, group: plan.group, to: a, toBundle: found.get(a), chain }));
+    else waiting.push(a);
+  }
+  for (const a of plan.outTo) if (found.has(a)) envs.push(cg.sealInvite({ me: keys, group: plan.group, to: a, toBundle: found.get(a), out: true, chain }));
+  if (envs.length > Math.max(1, (await manyConf()).max)) envs.push(...roster());
+  return { envs, waiting };
+}
+// What was sent is read back at once (my own key opens the sender copy), each with the block of its own request, as a copy that
+// the one read from the chain replaces; one without a block (the relay had it already) is left to the chain (GC7)
+async function readBack(env, r, keys, me) {
+  if (!r || !Number.isSafeInteger(r.block)) return;
+  const o = cc.open(env, keys);
+  if (o) await groupOwn(o, { block: r.block, log: 0, tx: r.hash || null, local: true }, me);
+}
+async function runPlan(plan, keys, me, onStep) {
+  const { envs, waiting } = await planEnvelopes(plan, keys);
+  const { last, at } = await relayMany(envs, onStep);
+  for (let i = 0; i < envs.length; i++) await readBack(envs[i], at[i], keys, me);
+  return { g: plan.group.g, waiting, sent: envs.length, ...(last || {}) };
+}
+
+// A new group: me is its admin. members: addresses (me is added); pub: a public group. -> { g, waiting, sent, hash, block }
+export async function createGroup({ keys, me, name, members, pub = false, onStep = () => {} }) {
+  me = String(me).toLowerCase();
+  useGroups(me);
+  return runPlan(cg.planCreate({ admin: me, name, members, pub }), keys, me, onStep);
+}
+function adminGroup(me, g) {
+  const G = groupState().get(g);
+  if (!G || !G.isAdmin || String(me).toLowerCase() !== G.admin) throw fault('group', 'Only the admin of this group can change its members.');
+  if (!G.roster || !G.secret) throw fault('group', 'The member list of this group has not been read yet. Wait a moment and try again.');
+  return G;
+}
+// Right before a change of members the newest messages are read once more: if another window or device of the admin changed
+// the members meanwhile, this change is refused instead of making a second key for the same epoch (re-review 22 Dec 2026, GC11)
+async function sameAsChain(me, keys, G) {
+  const s = await api('/chat/sealed');
+  for (const m of s.messages) await shape(m, me, keys, true).catch(() => null);
+  await groupCatchUp(me, { maxPages: 20 }).catch(() => 0);
+  const now = groupState().get(G.g);
+  if (!now || now.epoch !== G.epoch || now.sid !== G.sid || now.rev !== G.rev || !!now.conflict !== !!G.conflict) {
+    throw fault('group', 'The members of this group were changed in another window or device just now. Look at the list again, then make your change.');
+  }
+  return now;
+}
+// the members a change starts from: after two changes made at once, the winning list less everyone either of them removed
+const baseOf = (G) => (G.conflict ? G.fixRoster : G.roster);
+// More members (admin only). A private group gets a new key for everyone on the new list, so the new members read what is
+// written from now on and not before (GC5); a public group hands them its one key (they read everything).
+export async function addMembers({ keys, me, g, add, onStep = () => {} }) {
+  me = String(me).toLowerCase();
+  const G = await sameAsChain(me, keys, adminGroup(me, g));
+  return runPlan(cg.planAdd(groupOf(G), baseOf(G), add), keys, me, onStep);
+}
+// Fewer members (admin only): a private group gets a new key for those who stay, so the removed ones cannot read what comes
+// after; a public group a new list, so what they write is not shown.
+export async function removeMembers({ keys, me, g, remove, onStep = () => {} }) {
+  me = String(me).toLowerCase();
+  const G = await sameAsChain(me, keys, adminGroup(me, g));
+  return runPlan(cg.planRemove(groupOf(G), baseOf(G), remove), keys, me, onStep);
+}
+// After two changes of members made at once (another window or device): a new key for the winning list less everyone either
+// change removed; those left out are told (admin only, private groups; GC11)
+export async function rekeyGroup({ keys, me, g, onStep = () => {} }) {
+  me = String(me).toLowerCase();
+  const G = await sameAsChain(me, keys, adminGroup(me, g));
+  if (!G.conflict) throw fault('group', 'This group needs no new key.');
+  return runPlan(cg.planRekey(groupOf(G), G.fixRoster, G.fixOut), keys, me, onStep);
+}
+function writerGroup(me, g) {
+  const G = groupState().get(g);
+  if (!G || !G.canWrite) throw fault('group', 'You are not a member of this group.');
+  return G;
+}
+// A text to a group, through the relay. -> { hash, block }
+export async function sendGroupText({ keys, me, g, text, re = null, onStep = () => {} }) {
+  me = String(me).toLowerCase();
+  const G = writerGroup(me, g);
+  const env = cg.sealText({ me: keys, from: me, group: groupOf(G), text, re, chain: await chainOf() });
+  const r = await relay(env, onStep);
+  await readBack(env, r, keys, me);
+  return r;
+}
+// Leave a group (a member; the admin removes members instead). The admin's app then offers to remove them.
+export async function leaveGroup({ keys, me, g, onStep = () => {} }) {
+  me = String(me).toLowerCase();
+  const G = writerGroup(me, g);
+  if (G.isAdmin) throw fault('group', 'The admin cannot leave: remove the other members instead.');
+  const env = cg.sealLeave({ me: keys, from: me, group: groupOf(G), chain: await chainOf() });
+  const r = await relay(env, onStep);
+  await readBack(env, r, keys, me);
+  return r;
+}
+// The admin's app hands the current key to members who had no chat key before (like deliverWaiting): only to members on the
+// list of the current epoch who were never removed at that list or later (chat-group.js waiting, GC1), then that list again,
+// so a key that comes long after the list still finds it (GC12). -> the number of keys handed
+export async function deliverGroupWaiting(me, keys) {
+  me = String(me).toLowerCase();
+  if (me !== gMe) return 0;
+  const chain = await chainOf();
+  const envs = [];
+  const marks = [];
+  for (const G of groupState().values()) {
+    if (!G.isAdmin || !G.secret || G.unfinished || G.conflict || !G.waiting.length) continue;
+    const todo = G.waiting.filter((a) => !handedGroup.has(`${G.g}:${G.epoch}:${a}`));
+    if (!todo.length) continue;
+    const found = await memberKeys(todo);
+    const plan = cg.planWaiting(G, [...found.keys()]);
+    if (!plan) continue;
+    for (const a of plan.inviteTo) {
+      envs.push(cg.sealInvite({ me: keys, group: plan.group, to: a, toBundle: found.get(a), chain }));
+      marks.push(`${G.g}:${G.epoch}:${a}`);
+    }
+    envs.push(...cg.sealRoster({ me: keys, group: plan.group, roster: plan.roster, chain }));
+  }
+  if (!marks.length) return 0;
+  marks.forEach((k) => handedGroup.add(k));
+  try {
+    await relayMany(envs);
+  } catch {
+    marks.forEach((k) => handedGroup.delete(k)); // the next look tries again
+    return 0;
+  }
+  return marks.length;
 }

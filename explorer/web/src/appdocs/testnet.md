@@ -37,7 +37,8 @@ receiver, while keeping a way to prove where the money came from.
    time (about 10 minutes on the testnet).
 3. **Withdraw** to any address privately through the relayer: it pays the network fee for you. Each
    private withdrawal costs 5% of the amount, paid to the OysBio vault; the page shows the fee and what
-   the receiver gets before you confirm. You can also withdraw directly from your own wallet, which
+   the receiver gets before you confirm. The relayer takes withdrawals of at least 1 t{{BASE_SYMBOL}}, and only
+   when its fee covers the gas of the withdrawal. You can also withdraw directly from your own wallet, which
    links that wallet to the withdrawal.
 4. **Report**: you can make a report that shows an auditor which deposits a withdrawal came from,
    without making it public.
@@ -63,7 +64,7 @@ asks for a quote, checks that the one-time deposit address really belongs to tha
 sends the withdrawal to it. That address can only swap at or above the quoted minimum and deliver as the
 quote says; if it cannot settle within 30 minutes, the t{{BASE_SYMBOL}} goes to the receiver's address on
 this chain instead, never back to your wallet. The deposit address swaps through the OysBio DeFi pools
-itself, at the pools' price: there is no solver inventory and no spread. Costs: the relayer fee of 5% and
+itself, at the pools' price: OysBio Intents runs in router mode only, with no solver inventory and no spread. Costs: the relayer fee of 5% and
 the pool fee of 0.3% per pool on the way.
 
 > **One payment spends one deposit.** The most you can send in one go is your largest approved deposit;

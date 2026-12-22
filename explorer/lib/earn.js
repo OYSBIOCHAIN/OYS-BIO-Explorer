@@ -15,6 +15,7 @@ function createEarn({ NETWORK, network, rpc, systemContracts, envFor, httpError 
   let core = null;
   const K = async () => core || (core = await import(CORE));
   let cache = null;
+  let computing = null;
 
   function config() {
     if (!enabled) return null;
@@ -33,6 +34,10 @@ function createEarn({ NETWORK, network, rpc, systemContracts, envFor, httpError 
     const c = config();
     if (!c) return { enabled: false, reason: enabled ? 'Staking is not deployed on this network yet.' : 'Staking is not open on this network yet.' };
     if (cache && Date.now() - cache.at < 5000) return cache.body;
+    // one computation at a time, shared by everyone who asks meanwhile (continuous audit 22 Dec 2026, M8)
+    return computing || (computing = compute(c).finally(() => { computing = null; }));
+  }
+  async function compute(c) {
     const S = (fn, args) => call(c.address, fn, args);
     const [plans, minStake, cap, staked, owed, paid, pool, paused, end, maxYearly, admin, guardian] = await Promise.all([
       S('plans'), S('minStake'), S('maxTotalStaked'), S('totalStaked'), S('totalOwed'), S('totalPaid'), S('rewardPool'), S('paused'), S('rewardsEnd'), S('maxYearlyRewards'), S('admin'), S('guardian'),

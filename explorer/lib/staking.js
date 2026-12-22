@@ -16,6 +16,7 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
   let core = null;
   const K = async () => core || (core = await import(CORE));
   let cache = null;
+  let computing = null;
 
   function config() {
     if (!enabled) return null;
@@ -46,6 +47,10 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
     const c = config();
     if (!c) return { enabled: false, reason: offReason() };
     if (cache && Date.now() - cache.at < 5000) return cache.body;
+    // one computation at a time, shared by everyone who asks meanwhile (continuous audit 22 Dec 2026, M8)
+    return computing || (computing = compute(c).finally(() => { computing = null; }));
+  }
+  async function compute(c) {
     const { STAKING_ABI, STATUS } = await K();
     const S = (fn, args) => call(c.address, STAKING_ABI, fn, args);
     const [[durations, aprs], minStake, maxValidators, unbonding, pool, [owedNow, perYear], totalLocked, paid, paused, ops, signers, registrar, rewardCap, maxYearly] = await Promise.all([

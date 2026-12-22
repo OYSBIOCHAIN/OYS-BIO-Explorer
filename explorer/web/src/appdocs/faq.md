@@ -12,6 +12,14 @@ open to everyone.
 Any EVM browser wallet: OysBio Wallet, MetaMask, Rabby and others. On a phone, use your wallet app's
 built-in browser.
 
+**What is the quantum vault in OysBio Wallet?**
+A second place for {{SYMBOL}} on {{NAME}}, made from the same recovery phrase. It signs with hash-based one-time
+signatures, designed to resist future quantum computers; every transfer uses a new key. An account is controlled by an
+elliptic-curve key, so the vault is a small contract of its own, with its own address, that only its one-time keys can
+move. From wallet 0.10.8 the wallet shows one Total {{SYMBOL}} (tap it to see the account and the vault apart), and Send
+takes from the account first, then from the vault, and shows the split before you sign. On the mainnet the vault is a
+trial with real OYS, and its contract has not been audited by an outside firm: keep small amounts in it.
+
 **I connected the wrong account. How do I switch?**
 Switch the account in your wallet; the app follows. Or choose **Disconnect** in the account menu and
 connect again.

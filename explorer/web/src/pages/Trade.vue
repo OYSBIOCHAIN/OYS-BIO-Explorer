@@ -9,7 +9,8 @@ import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
 import Icon from '../components/Icon.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
-import { dex, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, fromUnits, lpFee } from '../lib/dex.js';
+import { dex, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, fromUnits, lpFee, tokenOf, isTrustedPool } from '../lib/dex.js';
+import { pickPool } from '../lib/dex-guard.js';
 import { api } from '../lib/api.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
@@ -34,13 +35,12 @@ const qSym = computed(() => (pool.value ? symbolOf(pool.value.quote) : ''));
 const bSym = computed(() => (pool.value ? symbolOf(pool.value.base) : ''));
 const reserveOf = (p, a) => fromUnits(a === p.token0 ? p.reserve0 : p.reserve1, a === p.token0 ? p.token0Decimals : p.token1Decimals);
 
+// ?pair= with an address opens that pool; a label ("oys-usdc") and the default only pick pools whose two tokens are on the
+// OysBio list (DN2): anyone can create a pool of look-alike tokens. Without one the page asks the visitor to choose.
 function pickDefault() {
   if (!pools.value.length) return;
-  const q = String(route.query.pair || '').toLowerCase();
-  const hit = pools.value.find((p) => p.address === q || pairLabel(p).toLowerCase().replace('/', '-') === q);
-  // without a choice: the native coin against a stable coin, the market most people look for first
-  const home = pools.value.find((p) => p.base === dex.info.woys && /USD/i.test(symbolOf(p.quote)));
-  pairAddr.value = (hit || home || pools.value[0]).address;
+  const p = pickPool(pools.value, route.query.pair, { label: pairLabel, tokenOf, woys: dex.info.woys, quoteSymbol: (x) => symbolOf(x.quote) });
+  pairAddr.value = p ? p.address : '';
 }
 function choose(p) {
   pairAddr.value = p.address;
@@ -102,7 +102,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
               </button>
               <div v-if="listOpen" class="tr-list" role="listbox" aria-label="Markets">
                 <button v-for="p in pools" :key="p.address" type="button" role="option" :aria-selected="p.address === pool.address" :data-pool="pairLabel(p)" @click="choose(p)">
-                  <span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="22" /><TokenIcon :token="showToken(p.quote)" :size="22" /></span><b>{{ pairLabel(p) }}</b></span>
+                  <span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="22" /><TokenIcon :token="showToken(p.quote)" :size="22" /></span><b>{{ pairLabel(p) }}</b><small v-if="!isTrustedPool(p)" class="tr-unl">not listed</small></span>
                   <span class="mono">{{ num(p.price) }}</span>
                 </button>
               </div>
@@ -168,6 +168,18 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
         </div>
       </template>
 
+      <div v-else-if="pools.length" class="pg-deal">
+        <section class="card pg-win dx-win tr-none" data-test="choose-market">
+          <div class="card-h"><h2>Choose a market</h2><span class="sub">{{ pools.length }} {{ pools.length === 1 ? 'pool' : 'pools' }}</span></div>
+          <p class="pg-small tr-choose-note">None of these pools is made only of tokens on the OysBio list, so none is opened for you. Anyone can create a token with any name: check both addresses before you trade.</p>
+          <div class="tr-choose">
+            <button v-for="p in pools" :key="p.address" type="button" class="btn" :data-pool="pairLabel(p)" @click="choose(p)">
+              <span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="22" /><TokenIcon :token="showToken(p.quote)" :size="22" /></span><b>{{ pairLabel(p) }}</b><small class="mono">{{ short(p.address, 6, 4) }}</small>
+            </button>
+          </div>
+        </section>
+      </div>
+
       <div v-else class="pg-deal">
         <section class="card pg-win dx-win tr-none">
           <div class="card-h"><h2>Markets</h2><span class="sub">0 pools</span></div>
@@ -192,6 +204,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 </template>
 
 <style scoped>
+.tr-unl { margin-left: 8px; font-size: 11px; color: var(--warn, #e8b04b); }
+.tr-choose-note { padding: 0 22px; }
+.tr-choose { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 22px 22px; }
+.tr-choose .btn { display: inline-flex; align-items: center; gap: 8px; }
 /* the market bar: the pair, its price, four figures */
 .tr-top { position: relative; z-index: 3; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: stretch; overflow: visible !important; }
 .tr-mk { display: flex; align-items: center; gap: 22px 30px; padding: 22px 34px 22px 22px; }

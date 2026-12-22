@@ -22,6 +22,8 @@ const RELAY = parseAbi(['function depositNative(address depositor, bytes32 id)',
 const pad = (a) => a.slice(2).toLowerCase().padStart(64, '0');
 const json = (body, status = 200) => async () => ({ ok: status < 400, status, json: async () => body });
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// BR6 (22 Dec 2026): a route between two kinds (a dollar to the coin) is refused without current prices
+const PRICES = { usd: 1, eth: 2000, sol: 150 };
 
 // ---- Relay ----
 function relayAnswer({ native = true, amount = '10000000000000000', depositor = SENDER, to = DEPOSITORY, value, recipient = RCPT, outChain = 42161, outAddr = Z } = {}) {
@@ -61,7 +63,7 @@ test('Relay: a coin and a token accepted as asked; the plan pays the pinned depo
   assert.equal(a.plan.approve, null);
   assert.deepEqual(a.track, { requestId: REQ });
   assert.equal(a.costUsd.toFixed(2), '0.35');
-  const t = await relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), fetchImpl: json(relayAnswer({ native: false, amount: '20000000' })) });
+  const t = await relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), usd: PRICES, fetchImpl: json(relayAnswer({ native: false, amount: '20000000' })) });
   assert.deepEqual(t.plan.approve, { token: USDC, spender: DEPOSITORY, amount: '20000000' });
   assert.equal(t.plan.tx.value, '0');
   // an estimate (no sender) has no plan
@@ -81,7 +83,7 @@ test('Relay: refused when the API answers with anything else', async () => {
   await bad(sig, /step this page does not take/);
   const evilApprove = relayAnswer({ native: false, amount: '20000000' });
   evilApprove.steps[0].items[0].data.data = approveData('0x' + '99'.repeat(20), '20000000');
-  await assert.rejects(relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), fetchImpl: json(evilApprove) }), /approval for another contract/);
+  await assert.rejects(relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), usd: PRICES, fetchImpl: json(evilApprove) }), /approval for another contract/);
 });
 
 // ---- Across ----
@@ -174,7 +176,7 @@ test('Across: the deposit is read in full: chain, payer, amount, pool, asset, am
   await bad(native({ drainTo: EVIL, fallback: RCPT }), /hand the asset to someone else/);
   await bad(native({ fallback: EVIL }), /fallback recipient/);
   await bad(native({ feeTo: EVIL }), /move coins elsewhere/);
-  await bad(native({ fee: OUT / 10n }), /move coins elsewhere/);
+  await bad(native({ fee: OUT / 10n }), /move coins elsewhere|fee above OysBio/);
   await bad(native({ innerFn: 'transfer' }), /call this page does not accept/);
   await bad(native({ message: instructions([call(HANDLER, 'drainLeftoverTokens', [ARB_WETH, RCPT]), call(ARB_WETH, 'transfer', [EVIL, OUT])]) }), /hand the asset to someone else/);
   await bad(native({ message: instructions([call(LOGGER, null, [], 0n)], RCPT) }), /never hand the asset to the recipient/);
@@ -196,7 +198,7 @@ test('Across: a swap on the origin chain before the bridge (swapAndBridge) is re
     depositData: { inputToken: over.inputToken || '0x4200000000000000000000000000000000000006', outputToken: b32(ARB_WETH), outputAmount: OUT, depositor: over.payer || SENDER, recipient: b32(HANDLER), destinationChainId: 42161n, exclusiveRelayer: b32(Z), quoteTimestamp: 1, fillDeadline: 2, exclusivityParameter: 3, message: instructions(coinCalls(over), over.fallback) },
     swapToken: over.swapToken || USDC, exchange: '0x0000000000001ff3684f28c67538d4d072c22734', transferType: 0, swapTokenAmount: over.amount ?? 20000000n, minExpectedInputTokenAmount: over.minIn ?? 10_000_000_000_000_000n, routerCalldata: '0x1234', enableProportionalAdjustment: true, spokePool: over.pool || BASE_SPOKE, nonce: 0n,
   }] });
-  const sw = (data) => acrossQuote({ ...acrossAsk({ from: 'base-usdc', amount: '20000000' }), fetchImpl: json(acrossAnswer({ value: '0', inAddr: USDC, inputAmount: '20000000', data })) });
+  const sw = (data) => acrossQuote({ ...acrossAsk({ from: 'base-usdc', amount: '20000000' }), usd: PRICES, fetchImpl: json(acrossAnswer({ value: '0', inAddr: USDC, inputAmount: '20000000', data })) });
   assert.equal((await sw(swap())).plan.tx.to, PERIPHERY);
   await assert.rejects(sw(swap({ subFee: 5_000_000n })), /fee or a pool/);
   await assert.rejects(sw(swap({ minIn: 0n })), /fee or a pool/);
@@ -248,7 +250,7 @@ test('deBridge: the fixed fee is added to the value and shown apart; refused whe
   await bad(dlnAnswer({ orderId: 'x' }), /no order id/);
   // a Solana recipient is found in the order by its key's bytes
   const solKey = '0x' + addressHex(SOL);
-  const s = await debridgeQuote({ ...dlnAsk({ to: 'sol', recipient: SOL }), fetchImpl: json(dlnAnswer({ outChain: 7565164, outAddr: '11111111111111111111111111111111', data: order({ take: '0x' + '00'.repeat(32), chain: 7565164n, receiver: solKey }) })) });
+  const s = await debridgeQuote({ ...dlnAsk({ to: 'sol', recipient: SOL }), usd: PRICES, fetchImpl: json(dlnAnswer({ outChain: 7565164, outAddr: '11111111111111111111111111111111', data: order({ take: '0x' + '00'.repeat(32), chain: 7565164n, receiver: solKey }) })) });
   assert.equal(s.plan.tx.to, DLN);
 });
 
@@ -312,4 +314,57 @@ test('status: each router\'s answer in the page\'s terms', async () => {
   assert.equal((await st('across', { error: 'DepositNotFoundException' }, 404)).state, 'run', 'not seen yet');
   assert.equal((await st('debridge', { status: 'Fulfilled' })).state, 'done');
   assert.equal((await st('debridge', { status: 'ClaimedOrderCancel' })).state, 'refunded');
+});
+
+// ---- audit continuous-20261222 (BR4, BR5, BR6) ----
+test('BR4 Across: fee payments are summed; two payments that each pass alone are refused together', async () => {
+  const twice = instructions([
+    ...coinCalls().slice(0, 2),
+    call(FEE, null, [], (OUT * 2n) / 100n),
+    ...coinCalls().slice(2),
+  ]);
+  await assert.rejects(acrossQuote({ ...acrossAsk(), fetchImpl: json(acrossAnswer({ data: native({ message: twice }) })) }), /fee above OysBio/);
+  // one payment of the agreed fee still passes
+  assert.equal((await acrossQuote({ ...acrossAsk(), fetchImpl: json(acrossAnswer({ data: native() })) })).plan.tx.to, PERIPHERY);
+});
+
+test('BR5 deBridge: the fixed fee has a ceiling per origin chain; no ceiling means no route', async () => {
+  const fixed = (fix) => debridgeQuote({ ...dlnAsk(), fetchImpl: json(dlnAnswer({ fix, value: (10000000000000000n + BigInt(fix)).toString() })) });
+  assert.equal((await fixed(sp.debridge.maxFixFee[8453])).plan.tx.to, DLN, 'exactly the ceiling is accepted');
+  await assert.rejects(fixed((BigInt(sp.debridge.maxFixFee[8453]) + 1n).toString()), /fixed protocol fee above/);
+  const noCeiling = { ...sp, debridge: { ...sp.debridge, maxFixFee: {} } };
+  await assert.rejects(debridgeQuote({ ...dlnAsk({ sp: noCeiling }), fetchImpl: json(dlnAnswer()) }), /fixed protocol fee above/);
+});
+
+test('BR5 ranking: a fixed fee in the coin that cannot be priced is an error, never "best"', () => {
+  const r = rank([
+    { router: 'debridge', amountOut: '99999', timeSec: 1, extraNative: '1000000000000000', inUsd: null, costUsd: null },
+    { router: 'across', amountOut: '9788', timeSec: 2, extraNative: '0', inUsd: null, costUsd: null },
+  ], 500);
+  const by = Object.fromEntries(r.map((x) => [x.router, x]));
+  assert.match(by.debridge.error, /cannot be priced/);
+  assert.equal(by.debridge.best, false);
+  assert.equal(by.across.best, true);
+  assert.deepEqual(r.map((x) => x.router), ['across', 'debridge']);
+});
+
+test('BR6 fair: across two kinds a route needs current prices; the same kind needs none', async () => {
+  // base-usdc -> arb-eth without prices: refused before anything else
+  await assert.rejects(relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), fetchImpl: json(relayAnswer({ native: false, amount: '20000000' })) }), /no current price/);
+  // with prices it passes, and a price that makes the rate bad refuses it
+  assert.ok(await relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), usd: PRICES, fetchImpl: json(relayAnswer({ native: false, amount: '20000000' })) }));
+  await assert.rejects(relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), usd: { usd: 1, eth: 1000 }, fetchImpl: json(relayAnswer({ native: false, amount: '20000000' })) }), /much less than you pay/);
+  // ETH to ETH: no price needed
+  assert.ok(await relayQuote({ ...relayAsk(), fetchImpl: json(relayAnswer()) }));
+});
+
+test('RV1 ranking: with no other coin price, the site price of the origin chain coin prices the fixed fee', () => {
+  const route = () => ({ router: 'debridge', amountOut: '99000000', timeSec: 1, extraNative: '1000000000000000', nativeCoin: 'eth', inUsd: 100, costUsd: 1 });
+  const [r] = rank([route()], 500, { usd: { usd: 1, eth: 3000 } });
+  assert.equal(r.error, undefined);
+  assert.ok(Math.abs(r.extraUsd - 3) < 1e-9);
+  assert.equal(r.best, true);
+  // without the site price it is still refused
+  assert.match(rank([route()], 500)[0].error, /cannot be priced/);
+  assert.match(rank([route()], 500, { usd: { usd: 1 } })[0].error, /cannot be priced/);
 });

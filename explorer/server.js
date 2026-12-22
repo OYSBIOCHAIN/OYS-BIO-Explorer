@@ -28,6 +28,7 @@ const { createPrices } = require('./lib/prices.js');
 const { createPortfolio } = require('./lib/portfolio.js');
 const { createChainStats } = require('./lib/chainstats.js');
 const { createEns } = require('./lib/ens.js');
+const { createTtlCache } = require('./lib/ttlcache.js');
 const { createSourcifyApi } = require('./lib/sourcify-api.js');
 const { createNftMedia } = require('./lib/nftmedia.js');
 const { createMining } = require('./lib/mining.js');
@@ -42,6 +43,7 @@ const { createHeavy } = require('./lib/heavy.js');
 const { num, big, topicAddr, word, tokenTransfers, flattenCalls } = require('./lib/decode.js');
 const { createBridge } = require('./lib/bridge.js');
 const { createCallGuard } = require('./lib/callguard.js');
+const { createVaultCalls } = require('./lib/vault-calls.js');
 const { decodeFunctionData, decodeEventLog, toFunctionSelector, toEventSelector } = require('viem');
 const { formatAbiItem } = require('viem/utils');
 
@@ -212,6 +214,11 @@ const hex = (n) => '0x' + n.toString(16);
 // gas for a read of somebody's token (a normal one uses well under 50,000)
 const READ_GAS = '0x7a120';
 const httpError = (status, message) => Object.assign(new Error(message), { status });
+// what the public sees instead of internal error text (continuous audit 22 Dec 2026, F4): errors we raise on purpose
+// (with a status) keep their own words; anything else is logged on the server and answered with this
+const PUBLIC_INDEXER_ERROR = 'The indexer is waiting for its node.';
+const PUBLIC_INTERNAL_ERROR = 'Internal error. Try again in a minute.';
+const publicError = (e) => (e && e.status ? e.message : PUBLIC_INTERNAL_ERROR);
 // 400 pages of 25 = the 10,000 rows the CSV gives; deeper pages only cost the database (internal review 22 Dec 2026 evening, E1)
 const clampPage = (p) => Math.max(1, Math.min(400, Number(p) || 1));
 
@@ -617,6 +624,7 @@ function createNetwork(NETWORK, prefix) {
 
   const vstats = createValidatorStats({ db, rpc, rpcBatch, hex, clique, log });
   const heavy = createHeavy({ file: path.join(DATA_DIR, 'index.db'), log });
+  const vaultCalls = createVaultCalls({ db, httpError, indexed: () => indexed }); // wallet 0.10.8, review QR5
   // bodies sized to what each API needs (audit 3 Dec 2026, E2): a Safe transaction carries at most 64 KB of call data
   const msig = createMultisig({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, httpError, rateLimit, readJson: (r) => readJson(r, 512 * 1024), log });
   const studio = createStudio({ db, Q, rpc, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), httpError, log });
@@ -625,7 +633,7 @@ function createNetwork(NETWORK, prefix) {
   const nftMedia = createNftMedia({ rpc, gateway: envFor('NFT_IPFS_GATEWAY', NETWORK) || 'https://ipfs.io', log });
   const privacy = createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
   // OysBio Chat (lib/chat.js): reads the chat contract for the app and relays sealed messages; it never sees a key or a text
-  const chat = createChat({ NETWORK, network, ROOT, rpc, db, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, 16 * 1024), log, clientKey: (req) => ipKey(clientIp(req)) });
+  const chat = createChat({ NETWORK, network, ROOT, rpc, db, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r, max = 16 * 1024) => readJson(r, max), log, clientKey: (req) => ipKey(clientIp(req)) });
   const staking = createStaking({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError, getSigners: () => getSigners(), log });
   const earn = createEarn({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError });
   const swap = createSwap({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, logos, httpError, log });
@@ -656,6 +664,7 @@ function createNetwork(NETWORK, prefix) {
   const prices = createPrices({ log, oysUsd: async () => (network.testnet ? null : ((await swap.apiInfo()) || {}).oysUsd), oysReferenceUsd: network.testnet ? null : envFor('OYS_REFERENCE_USD', NETWORK) || null });
   const portfolio = createPortfolio({
     network: { ...network, name: network.name || 'OysBio Chain' }, prices, httpError, rateLimit, log,
+    clientKey: (req) => ipKey(clientIp(req)), // F3: each client's share of the fresh reads (an IPv6 /64 is one client)
     own: async (a) => {
       const [balance] = await rpcBatch([['eth_getBalance', [a, 'latest']]]);
       const sc = systemContracts() || {};
@@ -812,6 +821,9 @@ function createNetwork(NETWORK, prefix) {
   let indexed = Number(meta('last_block') ?? -1);
   let lastHeadSeen = null;
   let indexerError = null;
+  // public answers say only that the indexer waits; the node's own error text (paths, sqlite, fetch) stays in the log
+  // (continuous audit 22 Dec 2026, F4)
+  const publicIndexerError = () => (indexerError ? PUBLIC_INDEXER_ERROR : null);
 
   async function checkGenesis() {
     const id = num(await rpc('eth_chainId', []));
@@ -1337,7 +1349,7 @@ function createNetwork(NETWORK, prefix) {
       },
       head,
       indexed,
-      indexerError,
+      indexerError: publicIndexerError(),
       tracing,
       avgBlockTime: span > 0 && latest && older ? (num(latest.timestamp) - num(older.timestamp)) / span : null,
       baseFee: latest && latest.baseFeePerGas ? big(latest.baseFeePerGas).toString() : null,
@@ -1638,10 +1650,18 @@ function createNetwork(NETWORK, prefix) {
     const frac = (v % base).toString().padStart(decimals, '0').replace(/0+$/, '');
     return (v / base).toString() + (frac ? '.' + frac : '');
   }
+  // the same file asked again within 15 s is not built again; a few files at most (up to ~2.5 MB each) (continuous audit 22 Dec 2026, F2)
+  const csvCache = createTtlCache({ ttlMs: 15000, max: 8 });
   function apiAddressCsv(addr, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address.');
     const a = addr.toLowerCase();
-    const rows = (SERVICE && params && params.get('plain') === '1' ? Q.plainTxs.all(a, a, a, SERVICE, SERVICE, 10000, 0) : Q.addrTxs.all(a, a, a, 10000, 0)).map(rowToTx);
+    const csvKey = a + '|' + (SERVICE && params && params.get('plain') === '1' ? 'plain' : 'all');
+    const kept = csvCache.get(csvKey);
+    if (kept !== undefined) return kept;
+    return csvCache.set(csvKey, buildAddressCsv(a, params));
+  }
+  function buildAddressCsv(a, params) {
+    const rows =(SERVICE && params && params.get('plain') === '1' ? Q.plainTxs.all(a, a, a, SERVICE, SERVICE, 10000, 0) : Q.addrTxs.all(a, a, a, 10000, 0)).map(rowToTx);
     const head = ['Transaction Hash', 'Block', 'DateTime (UTC)', 'From', 'To', 'Contract Created',
       `Value In (${network.symbol})`, `Value Out (${network.symbol})`, `Fee (${network.symbol})`, 'Status', 'Method'];
     const lines = [head.join(',')];
@@ -1920,11 +1940,13 @@ function createNetwork(NETWORK, prefix) {
     const ts = q ? Q.tokenBySymbol.all(q, q) : [];
     if (ts.length > 1) throw httpError(409, 'More than one token uses that name or symbol. Search by its contract address.');
     if (ts.length === 1) return { type: 'token', id: ts[0].address };
-    // an ENS name (vitalik.eth): the address it points to on Ethereum, which the same key controls here
+    // an ENS name (vitalik.eth): the address it points to on Ethereum, only to open its page. A key-held address is the
+    // same key here; a contract on Ethereum (a Safe, a smart account) may not be, so the answer says so (continuous audit
+    // 22 Dec 2026, F5). ENS is never used to choose where funds go.
     if (ens.looksLikeName(q)) {
       rateLimit(req, 'ens-resolve', 60, 60);
       const r = await ens.resolve(q).catch(() => null);
-      if (r && r.address) return { type: 'address', id: r.address, ens: r.name };
+      if (r && r.address) return { type: 'address', id: r.address, ens: r.name, ...(r.contract ? { ensContract: true, note: r.note } : {}) };
     }
     throw httpError(404, 'Nothing on OysBio Chain matches that. Try a block number, a 0x address, a transaction hash, a token symbol or an ENS name.');
   }
@@ -1940,7 +1962,7 @@ function createNetwork(NETWORK, prefix) {
     return {
       ok, degraded: c.mode === 'fallback', head, indexed, safeHead: c.safeHead, safeSource: c.safeSource, safeReorgs,
       validators: c.validators, activeValidators: c.active, requiredForNormal: c.required, mode: c.mode,
-      secondsSinceLastBlock: age, indexLag: lag, tracing, indexerError,
+      secondsSinceLastBlock: age, indexLag: lag, tracing, indexerError: publicIndexerError(),
       database: {
         recoveredAt: Number(meta('db_recovered_at')) || null, recoveryReason: meta('db_recovered_reason') || null,
         backup: backups.status(),
@@ -2036,6 +2058,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/studio/verify') return changed({ body: await studio.apiVerify(req) });
     if (p === '/privacy/relay') return { body: await privacy.apiRelay(req) };
     if (p === '/chat/relay') return { body: await chat.apiRelay(req) };
+    if (p === '/chat/relay-many') return { body: await chat.apiRelayMany(req) };
     if (p === '/intents/quote') return { body: await intents.apiQuote(req) };
     if (p.startsWith('/private/')) return { body: await privateTx.apiPost(req, p.slice(8)) };
     if (p === '/xchain/quote') return { body: await xchain.apiQuote(req) };
@@ -2083,7 +2106,7 @@ function createNetwork(NETWORK, prefix) {
         h = await apiHealth();
       } catch (e) {
         if (e && e.status && e.status < 500) throw e;
-        h = { ok: false, degraded: true, nodeReachable: false, indexed, indexerError, reason: 'The chain node does not answer.' };
+        h = { ok: false, degraded: true, nodeReachable: false, indexed, indexerError: publicIndexerError(), reason: 'The chain node does not answer.' };
       }
       const strict = params.get('strict') === '1';
       if (!h.ok || (strict && h.degraded)) throw Object.assign(new Error(JSON.stringify(h)), { status: 503, health: h });
@@ -2091,7 +2114,10 @@ function createNetwork(NETWORK, prefix) {
     }
     if (p === '/stats') return apiStats();
     if (p === '/status') return status.apiStatus();
-    if (p === '/governance') return govern.apiGovernance();
+    if (p === '/governance') {
+      rateLimit(req, 'governance', 60, 60); // continuous audit 22 Dec 2026, M8
+      return govern.apiGovernance();
+    }
     if (p === '/supply') return supply.apiSupply();
     if (p === '/governance/treasury') return govern.apiTreasury(params);
     if (p === '/charts') return apiCharts();
@@ -2117,7 +2143,10 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/privacy/events') return privacy.apiEvents();
     if (p === '/privacy/set') return privacy.apiSet();
     if (p === '/mining') return mining.apiInfo();
-    if (p === '/staking') return staking.apiInfo();
+    if (p === '/staking') {
+      rateLimit(req, 'staking', 60, 60); // continuous audit 22 Dec 2026, M8
+      return staking.apiInfo();
+    }
     if (p === '/earn') return earn.apiInfo();
     if (p === '/swap') return swap.apiInfo();
     if (p === '/swap/trades') return swap.apiTrades(params);
@@ -2199,12 +2228,19 @@ function createNetwork(NETWORK, prefix) {
       rateLimit(req, 'market-read', 240, 60);
       return market.apiActivity(params);
     }
-    if ((m = p.match(/^\/earn\/account\/([^/]+)$/))) return earn.apiAccount(m[1]);
-    if ((m = p.match(/^\/staking\/operator\/([^/]+)$/))) return staking.apiOperator(m[1]);
+    if ((m = p.match(/^\/earn\/account\/([^/]+)$/))) {
+      rateLimit(req, 'earn-account', 60, 60); // continuous audit 22 Dec 2026, M8
+      return earn.apiAccount(m[1]);
+    }
+    if ((m = p.match(/^\/staking\/operator\/([^/]+)$/))) {
+      rateLimit(req, 'staking-operator', 60, 60); // continuous audit 22 Dec 2026, M8
+      return staking.apiOperator(m[1]);
+    }
     if (p === '/mining/recent') return mining.apiRecent();
     if ((m = p.match(/^\/mining\/address\/([^/]+)$/))) return mining.apiAccount(m[1]);
-    if (p === '/multisig/safes') return msig.apiSafes(params);
-    if ((m = p.match(/^\/multisig\/safe\/(0x[0-9a-fA-F]{40})$/))) return msig.apiSafe(m[1]);
+    // both read the node (logs, owners of many Safes): limited per client (continuous audit 22 Dec 2026, F1)
+    if (p === '/multisig/safes') { rateLimit(req, 'multisig-safes', 30, 60); return msig.apiSafes(params); }
+    if ((m = p.match(/^\/multisig\/safe\/(0x[0-9a-fA-F]{40})$/))) { rateLimit(req, 'multisig-safe', 30, 60); return msig.apiSafe(m[1]); }
     if (p === '/search') return apiSearch(req, params.get('q'));
     if ((m = p.match(/^\/block\/([^/]+)$/))) return apiBlock(m[1]);
     if ((m = p.match(/^\/tx\/([^/]+)$/))) return apiTx(m[1]);
@@ -2214,6 +2250,7 @@ function createNetwork(NETWORK, prefix) {
     }
     if ((m = p.match(/^\/address\/([^/]+)\/approvals$/))) return apiApprovals(m[1], req, params);
     if ((m = p.match(/^\/address\/([^/]+)$/))) return apiAddress(m[1], params);
+    if ((m = p.match(/^\/vault-calls\/([^/]+)$/))) { rateLimit(req, 'vault-calls', 120, 60); return vaultCalls.list(m[1], params); }
     if ((m = p.match(/^\/token\/([^/]+)$/))) return apiToken(m[1], params);
     throw httpError(404, 'Unknown endpoint');
   }
@@ -2652,6 +2689,8 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/live') return net.live(req, res);
     const csv = p.match(/^\/api\/address\/([^/]+)\/export\.csv$/);
     if (csv) {
+      // up to 10,000 rows built on the main thread: 10 a minute per client, answers kept 15 s (continuous audit 22 Dec 2026, F2)
+      rateLimit(req, 'csv', 10, 60);
       return send(res, 200, net.csv(csv[1], url.searchParams), 'text/csv; charset=utf-8', {
         'content-disposition': `attachment; filename="oysbio-${net.prefix ? net.key + '-' : ''}${csv[1].toLowerCase()}.csv"`,
       });
@@ -2718,12 +2757,15 @@ const server = http.createServer(async (req, res) => {
     return serveStatic(p, res);
   } catch (e) {
     const status = e.status || 502;
-    if (!e.status) net.log(`API ${url.pathname}: ${e.message}`);
+    if (!e.status) {
+      if (net) net.log(`API ${url.pathname}: ${e.message}`);
+      else console.error(`API ${url.pathname}: ${e.message}`);
+    }
     // Errors stay readable for the pages that call this API from another origin (the app host).
     const api = p.startsWith('/api/') && !p.startsWith('/api/auth');
     const from = api && req.method === 'POST' ? crossAppPost(req, p.slice(4)) : '';
     const cors = !api ? {} : req.method === 'POST' ? (from ? { 'access-control-allow-origin': from, vary: 'Origin' } : {}) : { 'access-control-allow-origin': '*' };
-    if (!res.headersSent) send(res, status, JSON.stringify(e.health || { error: e.message }), 'application/json', cors);
+    if (!res.headersSent) send(res, status, JSON.stringify(e.health || { error: publicError(e) }), 'application/json', cors);
   }
 });
 server.on('error', (e) => {
