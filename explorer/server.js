@@ -9,7 +9,7 @@ const { createAuth } = require('./lib/auth.js');
 const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
 const { createFaucet, ipKey } = require('./lib/faucet.js');
-const { crossOriginFor, parseFaucetOrigin, walletPostFor, fromWalletFor } = require('./lib/cross-origin.js');
+const { crossOriginFor, ownHostFor, parseFaucetOrigin, walletPostFor, fromWalletFor } = require('./lib/cross-origin.js');
 const { byteRange } = require('./lib/byte-range.js');
 const { createStatus, commonAncestor } = require('./lib/status.js');
 const { createGovernance } = require('./lib/governance.js');
@@ -161,6 +161,7 @@ try {
 const crossAppPost = crossOriginFor({ origins: [APP_ORIGIN, DEX_ORIGIN], faucetOrigin: FAUCET_ORIGIN });
 // version 2 of the private transactions has its page on the app host only
 const appHostPost = crossOriginFor({ origins: [APP_ORIGIN] });
+const ownHostPost = ownHostFor([DEX_ORIGIN, NFT_ORIGIN]);
 // OysBio Wallet in the Chrome Web Store: its own private page hands orders to /api/shielded and nothing else (wallet/src/private/). What it sends
 // carries no cookie and stands for itself: an order has its proof, a registration and a withdrawal the signature of their account.
 const WALLET_ORIGIN = process.env.WALLET_ORIGIN || 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
@@ -553,7 +554,7 @@ function createNetwork(NETWORK, prefix) {
       WHERE vote_addr IS NOT NULL ORDER BY number DESC LIMIT ?`),
     hasToken: db.prepare('SELECT 1 AS x FROM tokens WHERE address = ?'),
     token: db.prepare('SELECT * FROM tokens WHERE address = ?'),
-    tokenBySymbol: db.prepare('SELECT address FROM tokens WHERE lower(symbol) = lower(?) OR lower(name) = lower(?) LIMIT 1'),
+    tokenBySymbol: db.prepare('SELECT address FROM tokens WHERE lower(symbol) = lower(?) OR lower(name) = lower(?) LIMIT 2'),
     tokenCount: db.prepare('SELECT COUNT(*) AS n FROM tokens'),
     tokenTransfers: db.prepare('SELECT * FROM transfers WHERE token = ? ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
     tokenTransferCount: db.prepare('SELECT COUNT(*) AS n FROM transfers WHERE token = ?'),
@@ -569,7 +570,8 @@ function createNetwork(NETWORK, prefix) {
       ORDER BY rank_key DESC LIMIT ? OFFSET ?`),
     tbCount: db.prepare('SELECT COUNT(*) AS n FROM token_balances WHERE token = ? AND rank_key IS NOT NULL'),
     tbAll: db.prepare('SELECT bal FROM token_balances WHERE token = ? AND rank_key IS NOT NULL'),
-    tbHolder: db.prepare('SELECT token, bal FROM token_balances WHERE holder = ? AND rank_key IS NOT NULL'),
+    // At most 500 tokens per address, the first it received (internal review of 22 December 2026: holdings had no limit).
+    tbHolder: db.prepare('SELECT token, bal FROM token_balances WHERE holder = ? AND rank_key IS NOT NULL ORDER BY rowid LIMIT 500'),
     accTouch: db.prepare(`INSERT INTO accounts (addr, txs, dirty) VALUES (?, ?, 1)
       ON CONFLICT(addr) DO UPDATE SET txs = max(0, txs + excluded.txs), dirty = 1`),
     accDirty: db.prepare('SELECT addr FROM accounts WHERE dirty = 1 LIMIT ?'),
@@ -1519,7 +1521,7 @@ function createNetwork(NETWORK, prefix) {
     if (!fresh && hit && Date.now() - hit.at < 30000) return hit.body;
     rateLimit(req, 'approvals', 20, 60);
     const head = num(await rpc('eth_blockNumber'));
-    const scan = await scanApprovals({ rpc, owner, head });
+    const scan = await scanApprovals({ rpc, owner, head, known: (t) => !!Q.token.get(t) });
     const now = await rpcBatch(scan.approvals.map((a) => ['eth_call', [{ to: a.token, data: (a.kind === 'token' ? '0xdd62ed3e' : '0xe985e9c5') + addrWord(owner) + addrWord(a.spender), gas: READ_GAS }, 'latest']]), true);
     const approvals = scan.approvals.map((a, i) => {
       const r = typeof now[i] === 'string' && /^0x[0-9a-fA-F]{64}$/.test(now[i]) ? BigInt(now[i]) : null;
@@ -1530,7 +1532,9 @@ function createNetwork(NETWORK, prefix) {
         ...a, ...sc,
         tokenName: t.name ? String(t.name).slice(0, 60) : null, tokenSymbol: t.symbol ? String(t.symbol).slice(0, 20) : null,
         tokenDecimals: Number.isInteger(t.decimals) ? t.decimals : null, tokenKind: t.kind || null,
-        spenderName: labelFor(a.spender, null) || (c && c.name ? String(c.name).slice(0, 60) : null), spenderVerified: !!(c && c.match),
+        // spenderName: only an official label of this explorer. The name a verified contract gives itself is spenderContract and
+        // never stands in for the address: anyone can verify a contract named "UniswapV2Router02" (internal review 22 Dec 2026, WF2).
+        spenderName: labelFor(a.spender, null) || null, spenderContract: c && c.name ? String(c.name).slice(0, 60) : null, spenderVerified: !!(c && c.match),
       };
     });
     const body = { owner, head, ...scan, approvals };
@@ -1894,8 +1898,10 @@ function createNetwork(NETWORK, prefix) {
       if (await rpc('eth_getTransactionByHash', [q])) return { type: 'tx', id: q };
       if (await rpc('eth_getBlockByHash', [q, false])) return { type: 'block', id: q };
     }
-    const t = q && Q.tokenBySymbol.get(q, q);
-    if (t) return { type: 'token', id: t.address };
+    // two tokens with one symbol: none is opened for the other (internal review 22 Dec 2026, EB10); the address finds the right one
+    const ts = q ? Q.tokenBySymbol.all(q, q) : [];
+    if (ts.length > 1) throw httpError(409, 'More than one token uses that name or symbol. Search by its contract address.');
+    if (ts.length === 1) return { type: 'token', id: ts[0].address };
     // an ENS name (vitalik.eth): the address it points to on Ethereum, which the same key controls here
     if (ens.looksLikeName(q)) {
       rateLimit(req, 'ens-resolve', 60, 60);
@@ -1992,7 +1998,7 @@ function createNetwork(NETWORK, prefix) {
   }
 
   async function apiPost(req, p) {
-    if (crossAppPost(req, p) || OPEN_POST.has(p) || walletPost(req, p)) {
+    if (crossAppPost(req, p) || ownHostPost(req, p) || OPEN_POST.has(p) || walletPost(req, p)) {
       if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw httpError(415, 'Send JSON.');
     } else auth.checkSameSite(req);
     if (!ready) throw notReady();

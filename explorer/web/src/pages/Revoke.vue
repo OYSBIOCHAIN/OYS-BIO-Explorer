@@ -33,7 +33,9 @@ const mine = computed(() => !!wallet.account && !!who.value && wallet.account ==
 const list = computed(() => (data.value ? data.value.approvals : []));
 const active = computed(() => list.value.filter((a) => a.active));
 const shown = computed(() => (showAll.value ? list.value : active.value));
-const risky = (a) => a.active && (a.unlimited || a.kind === 'all') && !a.spenderVerified && !a.spenderName;
+// an unlimited approval to anything without an official OysBio label is worth a look, verified or not: a contract chooses
+// its own name when it is verified (internal review 22 Dec 2026, WF2)
+const risky = (a) => a.active && (a.unlimited || a.kind === 'all') && !a.spenderName;
 const counts = computed(() => ({ active: active.value.length, unlimited: active.value.filter((a) => a.unlimited || a.kind === 'all').length, risky: active.value.filter(risky).length }));
 
 function allowanceText(a) {
@@ -139,9 +141,10 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
         <section class="rv-stats" data-test="rv-stats">
           <div><span>Active approvals</span><b data-test="rv-active">{{ counts.active }}</b></div>
           <div><span>Unlimited or all items</span><b>{{ counts.unlimited }}</b></div>
-          <div :class="{ warn: counts.risky }"><span>To unnamed, unverified contracts</span><b>{{ counts.risky }}</b></div>
+          <div :class="{ warn: counts.risky }"><span>Unlimited, to contracts without an OysBio label</span><b>{{ counts.risky }}</b></div>
         </section>
-        <div v-if="!data.complete" class="notice warn">Scanned up to block {{ data.scannedTo.toLocaleString('en-US') }} of {{ data.head.toLocaleString('en-US') }} (the first 500 pairs). Revoke some, then check again for the rest.</div>
+        <div v-if="!data.complete && data.cut" class="notice warn" data-test="rv-cut">This address has more approvals than this page lists. Tokens this explorer knows come first, at most 20 spenders per contract. Revoke some, then check again for the rest.</div>
+        <div v-else-if="!data.complete" class="notice warn">Scanned up to block {{ data.scannedTo.toLocaleString('en-US') }} of {{ data.head.toLocaleString('en-US') }} (the first 500 pairs). Revoke some, then check again for the rest.</div>
         <div v-if="who && !mine && wallet.account" class="notice">You are looking at <span class="mono">{{ short(who, 8, 6) }}</span>. Only that address can revoke its approvals.</div>
 
         <section class="card">
@@ -158,10 +161,12 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
                 <small>{{ a.tokenName || kindText(a) }}<template v-if="a.tokenName"> · {{ kindText(a) }}</template></small>
               </span>
               <span role="cell" class="rv-spender">
-                <a :href="explorerHref(`/address/${a.spender}`)" class="mono">{{ a.spenderName || short(a.spender, 8, 6) }}</a>
+                <a :href="explorerHref(`/address/${a.spender}`)" class="mono">{{ short(a.spender, 8, 6) }}</a>
                 <small>
+                  <b v-if="a.spenderName" class="rv-label">{{ a.spenderName }}</b>
+                  <span v-else-if="a.spenderContract" class="rv-own" title="The name this contract gave itself when it was verified">calls itself {{ a.spenderContract }}</span>
                   <span v-if="a.spenderVerified" class="tag ok">Verified</span>
-                  <span v-else-if="!a.spenderName" class="tag">Unverified</span>
+                  <span v-else class="tag">Unverified</span>
                   <span v-if="risky(a)" class="tag bad">Check this one</span>
                 </small>
               </span>
@@ -228,6 +233,8 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
 .rv-asset, .rv-spender { display: grid; gap: 3px; min-width: 0; }
 .rv-asset small, .rv-spender small { color: var(--text-3); font-size: 12.5px; display: flex; gap: 6px; flex-wrap: wrap; }
 .rv-spender a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rv-spender .rv-label { color: var(--text); font-weight: 600; }
+.rv-spender .rv-own { overflow-wrap: anywhere; }
 .rv-allow { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .rv-allow.big { font-weight: 600; color: var(--warn, var(--bad)); }
 .rv-when { color: var(--text-2); font-size: 13px; }

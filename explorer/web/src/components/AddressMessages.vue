@@ -23,6 +23,7 @@ const me = computed(() => String(wallet.account || '').toLowerCase());
 const meta = ref(null);
 const list = ref(null);
 const cursor = ref({});
+const keysMatch = ref(true); // false: this wallet now gives another chat key than the one it published (internal review 22 Dec 2026, WF5)
 const sealedNext = ref(undefined); // block to read sealed messages before (undefined: newest; 0: done)
 const loadErr = ref('');
 const older = ref(false);
@@ -116,6 +117,7 @@ async function ensureKeys() {
 async function openWith(published) {
   const r = await chat.openKeys(me.value, { published, onAsk: (n, of) => { keyBusy.value = of > 1 ? `Sign the fixed text of OysBio Chat in your wallet (${n} of ${of})…` : 'Sign the fixed text of OysBio Chat in your wallet…'; } });
   keys.value = r.keys;
+  keysMatch.value = r.matches !== false;
   if (r.matches === false) keyMsg.value = 'This wallet now gives another chat key than the one it published: messages locked for the published key stay closed. Open OysBio Chat to publish the new one.';
   return keys.value;
 }
@@ -161,6 +163,7 @@ async function send() {
       // the receiver checks the signature inside against the sender's published key: without one it would show as unsigned
       const k = await ensureKeys();
       if (!k) { needsChat.value = true; busy.value = ''; return; }
+      if (!keysMatch.value) { busy.value = ''; err.value = 'This wallet now gives another chat key than the one it published, so the receiver could not check your message. Open OysBio Chat and publish the new key first. Nothing was sent.'; return; }
       const peer = await chat.keyOf(target.value, { fresh: true });
       peerKey.value = peer.key || null;
       sent.value = peer.key

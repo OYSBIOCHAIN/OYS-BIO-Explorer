@@ -323,7 +323,7 @@
       "runtimeCodeKeccak": "0x13f92c20385d47437c78e76527a9de88e5931456c5d3e57bf19a22c48670d6fc",
       "verified": true,
       "review": "Internal review only (Foundry 17 tests with fuzzing, 24/24 mutants killed, anvil tests of the explorer relay). Independent security review outstanding.",
-      "approval": "owner order 21 Dec 2026: chat straight to Mainnet without further confirmation",
+      "approval": "Approved by OysBio, 21 December 2026: OysBio Chat straight to the Mainnet",
       "verifiedAt": "2026-12-20T21:19:04.484Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x577560e8de875c80d0cc69f85d147a380377fd68",

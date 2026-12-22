@@ -15,13 +15,14 @@ const ORIGIN = 'https://app.oys.bio';
 
 function world(file) {
   const stores = new Map();
+  let failPut = false;
   const store = (name) => {
     if (!stores.has(name)) {
       const m = new Map();
       stores.set(name, {
         m,
         async match(r) { const u = typeof r === 'string' ? new URL(r, ORIGIN).href : r.url; const hit = m.get(u); return hit ? hit.clone() : undefined; },
-        async put(r, res) { m.set(typeof r === 'string' ? new URL(r, ORIGIN).href : r.url, res); },
+        async put(r, res) { if (failPut) throw new Error('QuotaExceededError'); m.set(typeof r === 'string' ? new URL(r, ORIGIN).href : r.url, res); },
         async keys() { return [...m.keys()].map((u) => new Request(u)); },
         async delete(r) { return m.delete(typeof r === 'string' ? r : r.url); },
         async addAll(list) { for (const u of list) { const res = await net(new Request(new URL(u, ORIGIN).href)); m.set(new URL(u, ORIGIN).href, res); } },
@@ -67,7 +68,7 @@ function world(file) {
     if (opts.navigate) Object.defineProperty(r, 'mode', { value: 'navigate' });
     return r;
   };
-  return { fire, get, stores, fetched, setOnline: (v) => { online = v; }, setRedirect: (v) => { redirectOffline = v; } };
+  return { fire, get, stores, fetched, setFailPut: (v) => { failPut = v; }, setOnline: (v) => { online = v; }, setRedirect: (v) => { redirectOffline = v; } };
 }
 
 for (const file of SOURCES) {
@@ -81,6 +82,14 @@ for (const file of SOURCES) {
     w.setOnline(false);
     const off = await w.fire('fetch', { request: w.get('/portfolio', { navigate: true }) });
     assert.match(await off.text(), /You are offline/);
+  });
+
+  test(`${which}: a store that refuses the copy does not fail the answer of the network (WF7)`, async () => {
+    const w = world(file);
+    await w.fire('install');
+    w.setFailPut(true);
+    const res = await w.fire('fetch', { request: w.get('/assets/Chat-NicwPtQq.js') });
+    assert.match(await res.text(), /^live \/assets\/Chat/);
   });
 
   test(`${which}: API and node answers are never touched, online or offline`, async () => {

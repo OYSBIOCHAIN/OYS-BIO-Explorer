@@ -28,6 +28,18 @@ function crossOriginFor({ origins = [], faucetOrigin = '' } = {}) {
   };
 }
 
+// A POST from a page of a host this process also serves (the DEX and NFT hosts, DEX_URL and NFT_URL) to that same host. Such a
+// request is same-site, but the sign-in check knows only the explorer and app hosts, so these pages were refused with 403 on the
+// Mainnet (internal review of 22 December 2026, EB4). Sign-in stays refused here: it is bound to the explorer and app hosts.
+function ownHostFor(origins = []) {
+  const all = new Set(origins.filter(Boolean));
+  return function ownHost(req, p) {
+    const origin = String(req.headers.origin || '');
+    if (!all.has(origin) || String(p).startsWith('/auth')) return false;
+    return String(req.headers.host || '').toLowerCase() === new URL(origin).host.toLowerCase();
+  };
+}
+
 // OysBio Wallet's own pages (chrome-extension://<store item>, wallet 0.10.0, Chat inside the wallet window): the chat relay only.
 // The relay takes no cookie and carries locked messages that anyone may hand it; the extension reads the answer through its host
 // permission, so no CORS answer is given. Every other POST from the wallet stays refused here (its private orders have their own
@@ -44,4 +56,4 @@ function walletPostFor(walletOrigin) {
   return (req, p) => from(req) && WALLET_POSTS.has(String(p));
 }
 
-module.exports = { crossOriginFor, parseFaucetOrigin, walletPostFor, fromWalletFor };
+module.exports = { crossOriginFor, ownHostFor, parseFaucetOrigin, walletPostFor, fromWalletFor };

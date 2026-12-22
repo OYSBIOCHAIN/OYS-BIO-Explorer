@@ -81,8 +81,16 @@ export async function refreshSession() {
   }
 }
 
+// The chain comes from the server of the network the page shows; on the app, DEX and NFT hosts the Testnet's server is
+// another one. Its answer must name the chain this host lists for that network (/api/networks, same origin): a changed
+// remote server could otherwise switch the wallet to the Mainnet under a "Testnet" header (internal review 22 Dec 2026, WF1).
 async function network() {
-  return (store.stats || (await loadStats())).network;
+  const n = (store.stats || (await loadStats())).network;
+  const listed = net.list.find((x) => x.key === net.key);
+  if (listed && Number(listed.chainId) > 0 && Number(n.chainId) !== Number(listed.chainId)) {
+    throw new Error(`The server of ${listed.name} names chain ${n.chainId}, not ${listed.chainId}. Nothing was sent.`);
+  }
+  return n;
 }
 
 export function chainParams(n, path = onToolHost() ? net.explorerUrl + net.explorerPath : net.path) {
@@ -256,8 +264,13 @@ export async function signOut() {
 // gas: a limit, nothing (the wallet estimates), or 'estimate': this page estimates on the right chain and adds room. The chat
 // needs room: a message writes the block number into two slots, which costs less in the estimate when the last message
 // of that address is in the newest block, and a wallet that sends the bare estimate then runs out of gas (21 December 2026).
-export async function sendTransaction({ to, data, value = 0n, gas }) {
+// expect: the account the page planned with (a job of several transactions); another account in the wallet is refused,
+// so a later batch is never paid from an account the user switched to meanwhile (internal review 22 Dec 2026, WF9).
+export async function sendTransaction({ to, data, value = 0n, gas, expect }) {
   const from = await connect();
+  if (expect && String(from).toLowerCase() !== String(expect).toLowerCase()) {
+    throw new Error(`Your wallet is now on ${from}, not on ${expect}, which this job was planned with. Switch back, then try again. Nothing was sent.`);
+  }
   const n = await ensureChain();
   if (gas === 'estimate') gas = await estimateWithMargin({ from, to, data, value });
   // chainId in the request: the wallet refuses it if the user changed network after the check above

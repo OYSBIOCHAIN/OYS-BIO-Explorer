@@ -233,9 +233,10 @@ watch(() => f.value.token, async (t) => {
   if (!isAddress(String(t).trim(), { strict: false })) return;
   try {
     const [sym, dec, bal] = await Promise.all([read(t.trim(), ERC20_ABI, 'symbol'), read(t.trim(), ERC20_ABI, 'decimals'), read(t.trim(), ERC20_ABI, 'balanceOf', [safeAddr.value])]);
-    f.value.tokenInfo = { symbol: sym, decimals: Number(dec), balance: bal };
+    // a late answer for an earlier address is dropped (internal review 22 Dec 2026, WF10)
+    if (f.value.token === t) f.value.tokenInfo = { symbol: sym, decimals: Number(dec), balance: bal };
   } catch {
-    f.value.tokenInfo = { error: 'Not an ERC-20 token.' };
+    if (f.value.token === t) f.value.tokenInfo = { error: 'Not an ERC-20 token.' };
   }
 });
 const draft = computed(() => {

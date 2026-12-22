@@ -259,10 +259,15 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     const net = netOf(clientKey(req));
     const sent = nets.n.get(net) || 0;
     if (hour.n >= PER_HOUR || queue.length >= QUEUE_MAX || sent >= PER_NET_HOUR || (hour.n >= PER_HOUR - RESERVE && sent >= QUIET_NET)) throw httpError(429, 'The relay is busy. Try again in a few minutes.');
-    const bal = await relayBalance();
-    if (bal < MIN_BALANCE) throw httpError(503, 'The relay has no gas right now. Send it as a normal message, or try again later.');
+    // count first, then wait for the balance: every request sees the ones before it (internal review 22 Dec 2026, EB6)
     hour.n++;
-    nets.n.set(net, (nets.n.get(net) || 0) + 1);
+    nets.n.set(net, sent + 1);
+    const undo = () => { if (hour.t === t) { hour.n--; nets.n.set(net, Math.max(0, (nets.n.get(net) || 1) - 1)); } };
+    let bal;
+    try { bal = await relayBalance(); } catch (e) { undo(); throw e; }
+    if (bal < MIN_BALANCE) { undo(); throw httpError(503, 'The relay has no gas right now. Send it as a normal message, or try again later.'); }
+    if (posted.has(h) || flying.has(h) || queue.some((m) => m.h === h)) { undo(); throw httpError(409, 'This sealed message is on its way or on the chain already.'); }
+    if (queue.length >= QUEUE_MAX) { undo(); throw httpError(429, 'The relay is busy. Try again in a few minutes.'); }
     const id = crypto.randomBytes(16).toString('hex');
     queue.push({ id, data: lower, h });
     jobs.set(id, { state: 'queued', at: Date.now() });
@@ -295,7 +300,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   }
   // the node's own "no" (it does not hold the transaction): anything else, a lost answer or "already known", leaves its fate open
   const REFUSED = /oversized|nonce too (low|high)|underpriced|base fee|insufficient funds|intrinsic gas|gas limit|invalid sender|txpool is full|fee cap/i;
-  const refused = (e) => !/already known/i.test(String(e && e.message)) && (typeof e.code === 'number' || REFUSED.test(String(e && e.message)));
+  // -32002 and -32003 style answers are a timeout or a busy node, not a refusal (internal review 22 Dec 2026, EB8)
+const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.message)) && e.code !== -32002 && (typeof e.code === 'number' || REFUSED.test(String(e && e.message)));
   async function sendBatch(c, batch) {
     const s = await signBatch(c, batch);
     const open = (why) => Object.assign(new Error(`relay batch ${s.hash} ${why}; it waits for it`), { stuck: { txs: [s.hash], nonce: s.nonce, gas: s.gas } });

@@ -116,7 +116,7 @@ jobs:
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" out/* --clobber
             if [ -n "$NOTES" ]; then gh release edit "$tag" --notes-file "$NOTES"; fi
-            gh release edit "$tag" --title "OysBio Explorer $V" --draft=false --latest
+            gh release edit "$tag" --title "OysBio Explorer $V" --draft=false  # no --latest: a re-run of an old version must not become Latest (O4)
             echo "Release $tag updated" >> "$GITHUB_STEP_SUMMARY"
           else
             if [ -n "$NOTES" ]; then text=(--notes-file "$NOTES"); else text=(--generate-notes); fi

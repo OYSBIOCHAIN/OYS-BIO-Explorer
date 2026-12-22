@@ -135,11 +135,18 @@ async function readCollection(address) {
 }
 watch(() => lk.token, async (a) => {
   lk.tokenInfo = null;
-  if (isAddress(a || '')) lk.tokenInfo = await readToken(a).catch(() => null);
+  if (isAddress(a || '')) {
+    const info = await readToken(a).catch(() => null);
+    // a late answer for an earlier address is dropped (internal review 22 Dec 2026, WF10)
+    if (lk.token === a) lk.tokenInfo = info;
+  }
 });
 watch(() => mt.collection, async (a) => {
   mt.info = null;
-  if (isAddress(a || '')) mt.info = await readCollection(a).catch(() => null);
+  if (isAddress(a || '')) {
+    const info = await readCollection(a).catch(() => null);
+    if (mt.collection === a) mt.info = info;
+  }
   if (mt.info && !mt.info.batch && mt.mode !== 'one') mt.mode = 'one';
 });
 

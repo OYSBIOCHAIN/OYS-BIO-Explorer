@@ -130,3 +130,24 @@ test('sourcify api: five submits at once from one IP make two jobs; three get 42
   assert.equal(jobs, 2, 'only the accepted requests reached the verifier');
   assert.equal(v.queued(), 0, 'both places given back');
 });
+
+test('sourcify api: a creation hash from the caller counts only when that transaction created the address (EB2)', async () => {
+  const H = (n) => '0x' + String(n).repeat(64);
+  const inputs = { [H(1)]: '0xREAL', [H(2)]: '0xFAKE' };
+  const created = { [H(1)]: ADDR, [H(2)]: null };
+  const run = async (hash, indexed = null) => {
+    const seen = [];
+    const api = createSourcifyApi({
+      chainId: 69797,
+      rpc: async (m, p) => (m === 'eth_getCode' ? '0x6080' : m === 'eth_getTransactionReceipt' ? { contractAddress: created[p[0]] } : m === 'eth_getTransactionByHash' ? { input: inputs[p[0]] } : null),
+      verify: async ({ address, creationInput }) => { seen.push(creationInput); return { address, match: 'exact', name: 'C', file: 'src/C.sol', compiler: 'v0.8.38', abi: [], sources: {}, settings: {} }; },
+      getContract: () => null, getCreatorTx: () => indexed, save: () => {}, readJson, rateLimit: () => {},
+    });
+    const s = await api.handle(req('POST', { ...GOOD, creationTransactionHash: hash }), `/v2/verify/69797/${ADDR}`);
+    await until(api, s.body.verificationId);
+    return seen[0];
+  };
+  assert.equal(await run(H(1)), '0xREAL', 'the transaction that created the address');
+  assert.equal(await run(H(2)), null, 'a transaction that only carries the code is ignored');
+  assert.equal(await run(H(2), H(1)), '0xREAL', 'the indexed creator wins over the caller');
+});

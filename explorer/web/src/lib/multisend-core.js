@@ -20,7 +20,7 @@ export function parseList(text) {
     if (i === 0 || !rows.length) {
       if (/^(address|recipient|wallet|to)$/i.test(parts[0] || '')) return;
     }
-    rows.push({ line: i + 1, address: parts[0] || '', amount: parts[1] || '', extra: parts.length > 2 });
+    rows.push({ line: i + 1, address: parts[0] || '', amount: parts[1] || '', extra: parts.length > 2, extraNumeric: parts.slice(2).some((p) => /^[\d.]+$/.test(p)) });
   });
   return rows;
 }
@@ -83,7 +83,8 @@ export function checkRows(rows, { mode, decimals, equalAmount, contract, token, 
       if (v.error) errors.push(v.error);
       value = v.value;
     }
-    if (r.extra) warnings.push('Extra columns ignored');
+    if (r.extraNumeric) errors.push('Extra numeric column: use a dot as the decimal point and no thousands separator');
+    else if (r.extra) warnings.push('Extra columns ignored');
     let duplicateOf = null;
     if (a.ok && seen.has(a.key)) {
       duplicateOf = seen.get(a.key);
@@ -144,6 +145,9 @@ export const batchIdOf = (jobId, index) => keccak256(stringToHex(`oysbio-multise
 
 export function callFor({ native, mode, token, rows, start, end, batchId }) {
   const slice = rows.slice(start, end);
+  if (!slice.length) throw new Error('Batch is empty.');
+  const bad = slice.findIndex((r) => (r.errors && r.errors.length) || typeof r.value !== 'bigint' || r.value <= 0n);
+  if (bad >= 0) throw new Error(`Row ${start + bad + 1} did not pass the check and cannot be sent.`);
   const recipients = slice.map((r) => r.address);
   const equal = mode === 'equal';
   const amount = slice[0].value;
@@ -167,7 +171,11 @@ export async function planBatches({ count, estimate, blockGasLimit, maxBlockShar
   if (!(maxBlockShare > 0 && maxBlockShare <= 0.9)) throw new Error('Safety margin must leave 10% to 100% of a block unused.');
   const cap = Math.floor(Number(blockGasLimit) * maxBlockShare);
   const budget = cap / headroom;
-  const est = async (s, e) => Number(await estimate(s, e));
+  const est = async (s, e) => {
+    const g = Number(await estimate(s, e));
+    if (!Number.isFinite(g) || g <= 0) throw new Error('The gas estimate is not a valid number.');
+    return g;
+  };
   const g1 = await est(0, 1);
   if (g1 > budget) throw new Error(`One transfer needs ${g1.toLocaleString()} gas, more than the ${Math.floor(budget).toLocaleString()} allowed per batch.`);
   const probe = Math.min(count, 16);

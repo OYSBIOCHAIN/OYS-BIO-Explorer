@@ -405,7 +405,7 @@ async function runFrom(first) {
       b.status = 'wallet';
       b.error = '';
       try {
-        b.hash = await sendTransaction({ to: job.value.contract, data: b.data, value: BigInt(b.value), gas: BigInt(b.gasLimit) });
+        b.hash = await sendTransaction({ to: job.value.contract, data: b.data, value: BigInt(b.value), gas: BigInt(b.gasLimit), expect: job.value.sender });
       } catch (e) {
         b.status = e && e.code === 4001 ? 'rejected' : 'failed';
         b.error = walletError(e);

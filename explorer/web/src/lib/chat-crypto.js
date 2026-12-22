@@ -20,6 +20,7 @@
 //
 // Nothing here talks to the network or to a wallet: chat-client.js does that.
 import { x25519, ed25519 } from '@noble/curves/ed25519';
+import { secp256k1 } from '@noble/curves/secp256k1';
 import { ml_kem768 } from '@noble/post-quantum/ml-kem';
 import { hkdf } from '@noble/hashes/hkdf';
 import { sha256 } from '@noble/hashes/sha2';
@@ -70,10 +71,29 @@ export function keyText(address) {
   ].join('\n');
 }
 
+// The same signature written another way is the same signature: v as 0/1 or 27/28, and s or n-s (internal review 22 Dec 2026, WF6).
+// Everything is brought to v = 27/28 and the low s before the keys are made, so every wallet gives one key for one account.
+export function canonicalSignature(sig) {
+  const out = Uint8Array.from(sig);
+  let v = out[64];
+  if (v < 27) v += 27;
+  if (v !== 27 && v !== 28) throw new Error('This is not a wallet signature.');
+  const s = BigInt('0x' + bytesToHex(out.slice(32, 64)));
+  const n = secp256k1.CURVE.n;
+  if (s === 0n || s >= n) throw new Error('This is not a wallet signature.');
+  if (s > n / 2n) {
+    out.set(hexToBytes((n - s).toString(16).padStart(64, '0')), 32);
+    v = v === 27 ? 28 : 27;
+  }
+  out[64] = v;
+  return out;
+}
+
 // signature (0x hex, 65 bytes) -> the keys of this wallet
 export function keysFrom(signature) {
-  const sig = fromHex(signature);
-  if (sig.length !== 65) throw new Error('A wallet signature has 65 bytes.');
+  const raw = fromHex(signature);
+  if (raw.length !== 65) throw new Error('A wallet signature has 65 bytes.');
+  const sig = canonicalSignature(raw);
   const okm = hkdf(sha256, sig, utf8ToBytes('oysbio-chat'), utf8ToBytes('keys v1'), 128);
   const x = okm.slice(0, 32);
   const e = okm.slice(32, 64);

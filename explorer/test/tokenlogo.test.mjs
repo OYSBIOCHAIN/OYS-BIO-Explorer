@@ -35,3 +35,26 @@ test('logos are read from contractURI() and cached; contracts without it have no
   assert.equal(await logos.get('0x' + '22'.repeat(20)), null);
   assert.equal(logos.peek('0x' + '33'.repeat(20)), null, 'lists answer at once');
 });
+
+test('a holder of many tokens starts few reads at once, each with a gas limit, and the cache stays small', async () => {
+  let open = 0, most = 0, calls = 0;
+  const gases = new Set();
+  const big = encodeAbiParameters([{ type: 'string' }], [json({ image: 'data:image/png;base64,' + 'A'.repeat(15000) })]);
+  const rpc = async (method, [call]) => {
+    calls++; open++; most = Math.max(most, open); gases.add(call.gas);
+    await new Promise((r) => setTimeout(r, 2));
+    open--;
+    return big;
+  };
+  const logos = createTokenLogos({ rpc });
+  const addr = (i) => '0x' + i.toString(16).padStart(40, '0');
+  for (let i = 1; i <= 5000; i++) logos.peek(addr(i));
+  assert.ok(calls + logos.stats().waiting <= 64 + 4, `queue is bounded (${calls} started, ${logos.stats().waiting} waiting)`);
+  await new Promise((r) => setTimeout(r, 300));
+  assert.ok(most <= 4, `at most 4 reads at once (saw ${most})`);
+  assert.deepEqual([...gases], ['0x7a120'], 'every read carries a gas limit');
+  for (let i = 5001; i <= 5700; i++) await logos.get(addr(i));
+  const st = logos.stats();
+  assert.ok(st.bytes <= 8 * 1024 * 1024, `cache kept under 8 MB (${st.bytes})`);
+  assert.ok(st.items <= 5000);
+});

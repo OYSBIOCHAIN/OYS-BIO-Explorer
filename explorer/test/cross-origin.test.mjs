@@ -63,3 +63,15 @@ test('only a real extension origin counts as the wallet, for the private orders 
   for (const o of ['chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'https://app.oys.bio', 'null', '', W + '/', W.toUpperCase()]) assert.equal(fromWalletFor(W)(req(o)), false, o);
   for (const bad of ['null', '', 'https://evil.example', 'chrome-extension://short', W + '/', undefined]) assert.equal(fromWalletFor(bad)(req(String(bad))), false, String(bad));
 });
+
+test('a page of the DEX or NFT host may POST to that same host; sign-in and other origins stay refused (EB4)', async () => {
+  const { ownHostFor } = require('../lib/cross-origin.js');
+  const own = ownHostFor(['https://dex.oys.bio', 'https://nft.oys.bio', '']);
+  const req = (origin, host) => ({ headers: { origin, host } });
+  assert.equal(own(req('https://dex.oys.bio', 'dex.oys.bio'), '/call'), true);
+  assert.equal(own(req('https://nft.oys.bio', 'nft.oys.bio'), '/call'), true);
+  assert.equal(own(req('https://dex.oys.bio', 'dex.oys.bio'), '/auth/login'), false, 'sign-in is not opened');
+  assert.equal(own(req('https://dex.oys.bio', 'explorer.oys.bio'), '/call'), false, 'only the same host');
+  assert.equal(own(req('https://evil.example', 'evil.example'), '/call'), false);
+  assert.equal(own(req('', 'dex.oys.bio'), '/call'), false);
+});

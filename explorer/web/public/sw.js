@@ -49,13 +49,16 @@ async function orStored(req, key = req) {
 async function builtFile(req) {
   const res = await orStored(req);
   if (res.ok && res.status === 200 && res.type === 'basic') {
-    const c = await caches.open(VERSION);
-    if (!(await c.match(req))) {
-      await c.put(req, res.clone());
-      const keys = await c.keys();
-      const files = keys.filter((k) => !KEEP.includes(new URL(k.url).pathname));
-      for (const k of files.slice(0, Math.max(0, files.length - MAX_FILES))) await c.delete(k);
-    }
+    // a store that is full or refused must never fail the answer of the network (internal review 22 Dec 2026, WF7)
+    try {
+      const c = await caches.open(VERSION);
+      if (!(await c.match(req))) {
+        await c.put(req, res.clone());
+        const keys = await c.keys();
+        const files = keys.filter((k) => !KEEP.includes(new URL(k.url).pathname));
+        for (const k of files.slice(0, Math.max(0, files.length - MAX_FILES))) await c.delete(k);
+      }
+    } catch { /* the page is served all the same */ }
   }
   return res;
 }

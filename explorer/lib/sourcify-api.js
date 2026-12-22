@@ -59,7 +59,14 @@ function createSourcifyApi({ chainId, rpc, verify, refusal = () => null, reserve
       const code = await rpc('eth_getCode', [address, 'latest']);
       if (!code || code === '0x') throw fail(400, 'contract_not_deployed', `There is no contract at ${address} on chain ${chainId}.`);
       let creationInput = null;
-      const txHash = RE_HASH.test(String(body.creationTransactionHash || '')) ? body.creationTransactionHash : getCreatorTx(address);
+      // The creation transaction is the one this explorer indexed. A hash the caller names is used only when that
+      // transaction itself created this address: any other transaction could carry the creation code with made-up
+      // constructor arguments, which an exact match would then show for ever (internal review of 22 December 2026, EB2).
+      let txHash = getCreatorTx(address);
+      if (!txHash && RE_HASH.test(String(body.creationTransactionHash || ''))) {
+        const rc = await rpc('eth_getTransactionReceipt', [body.creationTransactionHash]).catch(() => null);
+        if (rc && String(rc.contractAddress || '').toLowerCase() === String(address).toLowerCase()) txHash = body.creationTransactionHash;
+      }
       if (txHash) {
         const tx = await rpc('eth_getTransactionByHash', [txHash]).catch(() => null);
         creationInput = tx ? tx.input : null;

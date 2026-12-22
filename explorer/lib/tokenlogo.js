@@ -31,18 +31,52 @@ function pictureOf(uri) {
   }
 }
 
+// Reads are bounded (internal review of 22 December 2026): a holder of 100,000 made-up tokens used to start 100,000
+// node calls with the node's full gas at once, and every answer was kept for ever. Now each call carries READ_GAS,
+// at most LOADS calls run at once, at most QUEUE wait (others are skipped and tried on a later visit), and the cache
+// keeps at most CACHE_BYTES of pictures and CACHE_ITEMS entries, dropping the oldest first.
+const READ_GAS = '0x7a120';
+const LOADS = 4;
+const QUEUE = 64;
+const CACHE_ITEMS = 5000;
+const CACHE_BYTES = 8 * 1024 * 1024;
+
 function createTokenLogos({ rpc }) {
   const cache = new Map();
-  async function load(a) {
+  let bytes = 0;
+  let running = 0;
+  const waiting = [];
+  const sizeOf = (e) => (e && e.logo ? e.logo.length : 0) + 64;
+  function put(a, e) {
+    const old = cache.get(a);
+    if (old) { bytes -= sizeOf(old); cache.delete(a); }
+    cache.set(a, e);
+    bytes += sizeOf(e);
+    for (const [k, v] of cache) {
+      if (cache.size <= CACHE_ITEMS && bytes <= CACHE_BYTES) break;
+      if (k === a) continue;
+      bytes -= sizeOf(v);
+      cache.delete(k);
+    }
+  }
+  async function read(a) {
     let logo = null;
     try {
-      logo = pictureOf(decodeString(await rpc('eth_call', [{ to: a, data: SELECTOR }, 'latest'])));
+      logo = pictureOf(decodeString(await rpc('eth_call', [{ to: a, data: SELECTOR, gas: READ_GAS }, 'latest'])));
     } catch {
       logo = null;
     }
-    cache.set(a, { logo, at: Date.now() });
+    put(a, { logo, at: Date.now() });
     return logo;
   }
+  function next() {
+    while (running < LOADS && waiting.length) {
+      const job = waiting.shift();
+      running++;
+      read(job.a).then(job.ok, job.ok).finally(() => { running--; next(); });
+    }
+  }
+  const load = (a) => new Promise((ok) => { waiting.push({ a, ok }); next(); });
   // For one token page: wait for the answer.
   async function get(address) {
     const a = String(address).toLowerCase();
@@ -50,17 +84,18 @@ function createTokenLogos({ rpc }) {
     if (c && !c.pending && Date.now() - c.at < TTL) return c.logo;
     return load(a);
   }
-  // For lists: answer from the cache at once and refresh in the background.
+  // For lists: answer from the cache at once and refresh in the background, while the queue has room.
   function peek(address) {
     const a = String(address).toLowerCase();
     const c = cache.get(a);
-    if (!c || (!c.pending && Date.now() - c.at >= TTL)) {
-      cache.set(a, { logo: c ? c.logo : null, at: c ? c.at : 0, pending: true });
+    if ((!c || (!c.pending && Date.now() - c.at >= TTL)) && waiting.length < QUEUE) {
+      put(a, { logo: c ? c.logo : null, at: c ? c.at : 0, pending: true });
       load(a).catch(() => {});
     }
     return c ? c.logo : null;
   }
-  return { get, peek };
+  const stats = () => ({ items: cache.size, bytes, running, waiting: waiting.length });
+  return { get, peek, stats };
 }
 
 module.exports = { createTokenLogos, pictureOf, decodeString };

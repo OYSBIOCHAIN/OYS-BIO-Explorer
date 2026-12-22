@@ -5,10 +5,18 @@ const TOPIC_APPROVAL_ALL = '0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489
 const RE_TOPIC_ADDRESS = /^0x0{24}[0-9a-f]{40}$/;
 const RE_ADDRESS = /^0x[0-9a-f]{40}$/;
 
-async function scanApprovals({ rpc, owner, head, step = 250000, max = 500 }) {
+// Bounded against made-up events (internal review of 22 December 2026, WF3): any contract can emit Approval(owner, x) for
+// any owner, so 500 such events used to push an address's real approvals out of the newest-500 cut while the scan still
+// read as complete. Now one contract keeps at most PER_TOKEN spenders (its newest), tokens this explorer indexed (known)
+// come first when the list is cut, and a cut list is never "complete".
+const PER_TOKEN = 20;
+
+async function scanApprovals({ rpc, owner, head, step = 250000, max = 500, known = () => false }) {
   const ownerTopic = '0x' + String(owner).toLowerCase().slice(2).padStart(64, '0');
   const pairs = new Map();
+  const perToken = new Map();
   let scannedTo = -1;
+  let cut = false;
   for (let from = 0; from <= head; from += step) {
     const to = Math.min(head, from + step - 1);
     const logs = await rpc('eth_getLogs', [{ fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16), topics: [[TOPIC_APPROVAL, TOPIC_APPROVAL_ALL], ownerTopic] }]);
@@ -22,13 +30,24 @@ async function scanApprovals({ rpc, owner, head, step = 250000, max = 500 }) {
       const block = parseInt(l.blockNumber, 16) || 0;
       const key = `${kind}:${token}:${spender}`;
       const cur = pairs.get(key);
-      if (!cur || block > cur.lastBlock) pairs.set(key, { kind, token, spender, lastBlock: block });
+      if (cur) { if (block > cur.lastBlock) cur.lastBlock = block; continue; }
+      pairs.set(key, { kind, token, spender, lastBlock: block });
+      const keys = perToken.get(token) || [];
+      keys.push(key);
+      perToken.set(token, keys);
+      if (keys.length > PER_TOKEN) {
+        keys.sort((a, b) => pairs.get(b).lastBlock - pairs.get(a).lastBlock);
+        pairs.delete(keys.pop());
+        cut = true;
+      }
     }
     scannedTo = to;
     if (pairs.size >= max) break;
   }
-  const approvals = [...pairs.values()].sort((a, b) => b.lastBlock - a.lastBlock).slice(0, max);
-  return { approvals, scannedTo, complete: scannedTo >= head };
+  if (pairs.size > max) cut = true;
+  const rank = (a) => (known(a.token) ? 0 : 1);
+  const approvals = [...pairs.values()].sort((a, b) => rank(a) - rank(b) || b.lastBlock - a.lastBlock).slice(0, max);
+  return { approvals, scannedTo, complete: scannedTo >= head && !cut, cut };
 }
 
 module.exports = { scanApprovals, TOPIC_APPROVAL, TOPIC_APPROVAL_ALL };

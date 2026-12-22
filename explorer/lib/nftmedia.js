@@ -1,4 +1,6 @@
 'use strict';
+// every node read here carries a gas limit, as the token reads of server.js do (internal review of 22 December 2026, EB7)
+const READ_GAS = '0x7a120';
 // NFT pictures stored outside the chain, fetched by the explorer so that wallets and browsers do not
 // have to contact the host named by an NFT contract (that host only ever sees this server).
 //
@@ -244,7 +246,7 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
     for (const [sel, standard] of [[SEL_TOKEN_URI, 'ERC-721'], [SEL_URI, 'ERC-1155']]) {
       let hex;
       try {
-        hex = await rpc('eth_call', [{ to: token, data: sel + arg }, 'latest']);
+        hex = await rpc('eth_call', [{ to: token, data: sel + arg, gas: READ_GAS }, 'latest']);
       } catch {
         continue;
       }
@@ -406,7 +408,7 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
     const out = { token, name: null, description: null, image: null, imageType: null, error: null };
     let uri;
     try {
-      const hex = await rpc('eth_call', [{ to: token, data: SEL_CONTRACT_URI }, 'latest']);
+      const hex = await rpc('eth_call', [{ to: token, data: SEL_CONTRACT_URI, gas: READ_GAS }, 'latest']);
       if (!hex || hex === '0x' || hex.length > MAX_URI_BYTES * 2 + 300) return { ...out, error: 'no contractURI' };
       [uri] = decodeAbiParameters([{ type: 'string' }], hex);
     } catch {

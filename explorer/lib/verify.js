@@ -163,7 +163,8 @@ function createVerifier({ dataDir, log = () => {} }) {
     delete settings.modelChecker;
     settings.outputSelection = {
       '*': {
-        '*': ['abi', 'metadata', 'evm.bytecode.object', 'evm.bytecode.linkReferences',
+        // no 'metadata': nothing reads it, and its size grows with the square of the number of files (EB9)
+        '*': ['abi', 'evm.bytecode.object', 'evm.bytecode.linkReferences',
           'evm.deployedBytecode.object', 'evm.deployedBytecode.linkReferences', 'evm.deployedBytecode.immutableReferences'],
       },
     };

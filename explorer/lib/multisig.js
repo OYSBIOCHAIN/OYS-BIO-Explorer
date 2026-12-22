@@ -29,7 +29,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     safes: db.prepare('SELECT address, block, tx FROM multisig_safes ORDER BY block'),
     safe: db.prepare('SELECT address, block, tx FROM multisig_safes WHERE address = ?'),
     // who owned a Safe when it was read: where to look for the Safes of an address (the chain is asked before one is shown)
-    ofOwner: db.prepare('SELECT s.address, s.block, s.tx FROM multisig_owner_of o JOIN multisig_safes s ON s.address = o.safe WHERE o.owner = ? ORDER BY s.block LIMIT 1000'),
+    ofOwner: db.prepare('SELECT s.address, s.block, s.tx FROM multisig_owner_of o JOIN multisig_safes s ON s.address = o.safe WHERE o.owner = ? ORDER BY s.block LIMIT 400'),
     addOwner: db.prepare('INSERT OR IGNORE INTO multisig_owner_of (owner, safe) VALUES (?, ?)'),
     unread: db.prepare('SELECT address FROM multisig_safes s WHERE NOT EXISTS (SELECT 1 FROM multisig_read r WHERE r.safe = s.address) ORDER BY block DESC LIMIT 200'),
     setRead: db.prepare('INSERT OR IGNORE INTO multisig_read (safe) VALUES (?)'),
@@ -138,7 +138,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const { e } = contracts();
     const out = [];
     if (ownersCache.size > 5000) ownersCache.clear();
-    // up to 1000 Safes that name the address, read twenty at a time; a proxy of other code is never one of them (internal
+    // up to 400 Safes (1,200 node calls at most, EB-info of 22 Dec 2026) that name the address, read twenty at a time; a proxy of other code is never one of them (internal
     // review, 21 December 2026, L14a: 200 Safes made to name an address hid its real ones)
     const rows = Q.ofOwner.all(owner);
     for (let at = 0; at < rows.length; at += 20) {
