@@ -40,12 +40,7 @@ jobs:
           case "$GITHUB_REF" in refs/tags/v*) only="${GITHUB_REF_NAME#v}";; esac
           for f in release-notes/*.md; do
             v=$(basename "$f" .md)
-            printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+
-            body=$(gh release view "v$v" -R "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null) || { echo "v$v: no release"; continue; }
-            if [ "$(printf '%s' "$body" | tr -d '\r')" = "$(cat "$f")" ]; then echo "v$v: the same"; continue; fi
-            gh release edit "v$v" -R "$GITHUB_REPOSITORY" --notes-file "$f" >/dev/null && echo "v$v: updated"
-          done
- || continue
+            printf '%s' "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || continue
             if [ -n "$only" ] && [ "$v" != "$only" ]; then continue; fi
             body=$(gh release view "v$v" -R "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null) || { echo "v$v: no release"; continue; }
             if [ "$(printf '%s' "$body" | tr -d '\r')" = "$(cat "$f")" ]; then echo "v$v: the same"; continue; fi
