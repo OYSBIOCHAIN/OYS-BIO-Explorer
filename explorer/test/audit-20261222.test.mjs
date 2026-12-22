@@ -76,7 +76,9 @@ test('SB6/WF8: callFor refuses unchecked rows, planBatches rejects a bad estimat
   await assert.rejects(ms.planBatches({ count: 2, estimate: async () => 'abc', blockGasLimit: 30_000_000n }), /not a valid number/);
 });
 
-test('PT1: a full rate table keeps the counters of the current window and refuses the new client', async () => {
+// the shielded service and the wallet are not in the public explorer repository: those checks run only in the full tree
+const SHIELDED = path.join(ROOT, '..', 'shielded', 'service', 'api.mjs'), WALLET_CC = path.join(ROOT, '..', 'wallet/src/private/app/lib/chat-crypto.js');
+test('PT1: a full rate table keeps the counters of the current window and refuses the new client', { skip: !fs.existsSync(SHIELDED) && 'the shielded service is not in this tree' }, async () => {
   const { createApi } = await import('../../shielded/service/api.mjs');
   const src2 = fs.readFileSync(path.join(ROOT, '..', 'shielded', 'service', 'api.mjs'), 'utf8');
   assert.match(src2, /only older windows go \(PT1\)/);
@@ -103,8 +105,8 @@ test('WF6: keysFrom with an account refuses a signature of another account or an
   // the other spelling of the same signature (v 0/1) is still the account's
   const alt = sigA.slice(0, -2) + (parseInt(sigA.slice(-2), 16) - 27).toString(16).padStart(2, '0');
   assert.equal(cc.keysFrom(alt, A).bundleHex, cc.keysFrom(sigA).bundleHex);
-  // the wallet copy is the same file
-  assert.equal(src('web/src/lib/chat-crypto.js'), fs.readFileSync(path.join(ROOT, '..', 'wallet/src/private/app/lib/chat-crypto.js'), 'utf8'));
+  // the wallet copy is the same file (only where the wallet is in the tree)
+  if (fs.existsSync(WALLET_CC)) assert.equal(src('web/src/lib/chat-crypto.js'), fs.readFileSync(WALLET_CC, 'utf8'));
 });
 
 test('EB5: address pages read each index in page order and merge, and give the same rows as one big sort', async () => {
