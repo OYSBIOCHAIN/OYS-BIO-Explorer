@@ -57,7 +57,7 @@ function loadKey(dir, log) {
   }
 }
 
-function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, relayAccount = null, clientKey = () => '?' }) {
+function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, relayAccount = null, db = null, clientKey = () => '?' }) {
   const num = (name, d, min = 0) => {
     const raw = String(envFor(name, NETWORK) ?? '');
     const v = Number(raw);
@@ -185,24 +185,77 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     return out.sort((x, y) => Number(y.l.logIndex) - Number(x.l.logIndex));
   }
   const envelopeOk = (data) => typeof data === 'string' && data.length === 2 + ENVELOPE * 2 && data.toLowerCase().startsWith('0x0102');
+  // Sealed posts are kept in a table (scope, block, log) and read from it with an indexed, paged query, so a page never walks the
+  // chain block by block and is not cut at 60 blocks (internal review of 22 December 2026, EB3). The table is filled from the
+  // chain in ranges (eth_getLogs over a block range, then the receipts of the blocks that hold a post), only with envelopes of the
+  // one size that one of this network's relays sent. It changes no chain data; a copy that is lost is simply read again.
+  const REORG_BACK = 16; // blocks read again on every round, so a short reorg cannot leave a post that is gone
+  const RANGE = 2000; // blocks in one eth_getLogs call
+  const ROUND_BLOCKS = 300; // blocks with posts read in one round; the next request goes on
+  let sdb = db;
+  const sealedDb = () => {
+    if (!sdb) {
+      sdb = new (require('node:sqlite').DatabaseSync)(':memory:');
+    }
+    if (!sealedDb.ready) {
+      sdb.exec(`CREATE TABLE IF NOT EXISTS chat_sealed (scope TEXT NOT NULL, block INTEGER NOT NULL, log INTEGER NOT NULL, tx TEXT NOT NULL, data TEXT NOT NULL,
+        PRIMARY KEY (scope, block, log)) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS chat_sealed_state (scope TEXT PRIMARY KEY, done INTEGER NOT NULL);`);
+      sealedDb.q = {
+        state: sdb.prepare('SELECT done FROM chat_sealed_state WHERE scope = ?'),
+        setState: sdb.prepare('INSERT INTO chat_sealed_state (scope, done) VALUES (?, ?) ON CONFLICT(scope) DO UPDATE SET done = excluded.done'),
+        cut: sdb.prepare('DELETE FROM chat_sealed WHERE scope = ? AND block >= ?'),
+        add: sdb.prepare('INSERT OR REPLACE INTO chat_sealed (scope, block, log, tx, data) VALUES (?, ?, ?, ?, ?)'),
+        page: sdb.prepare('SELECT block, log, tx, data FROM chat_sealed WHERE scope = ? AND block <= ? ORDER BY block DESC, log DESC LIMIT ?'),
+        rest: sdb.prepare('SELECT block, log, tx, data FROM chat_sealed WHERE scope = ? AND block = ? AND log < ? ORDER BY log DESC'),
+        older: sdb.prepare('SELECT MAX(block) AS b FROM chat_sealed WHERE scope = ? AND block < ?'),
+      };
+      sealedDb.ready = true;
+    }
+    return sealedDb.q;
+  };
+  const scopeOf = (c) => c.address + '|' + [...relayAddrs].sort().join(',');
+  let ingesting = null;
+  async function ingestOnce(c) {
+    const q = sealedDb();
+    const scope = scopeOf(c);
+    const st = q.state.get(scope);
+    const head = Number(BigInt(await rpc('eth_blockNumber', [])));
+    let from = Math.max(st ? st.done + 1 - REORG_BACK : 0, c.block, 0);
+    q.cut.run(scope, from);
+    let budget = ROUND_BLOCKS;
+    while (from <= head && budget > 0) {
+      const to = Math.min(from + RANGE - 1, head);
+      const logs = await rpc('eth_getLogs', [{ address: c.address, fromBlock: hexn(from), toBlock: hexn(to), topics: [T_SEALED] }]);
+      const blocks = [...new Set((logs || []).map((l) => Number(l.blockNumber)))].sort((x, y) => x - y);
+      let done = to;
+      for (const b of blocks) {
+        if (budget <= 0) { done = b - 1; break; }
+        budget--;
+        for (const x of await sealedAt(c, b)) {
+          if (envelopeOk(x.e.args.data) && (!relayAddrs.size || relayAddrs.has(x.from))) q.add.run(scope, b, Number(x.l.logIndex), x.l.transactionHash, x.e.args.data);
+        }
+      }
+      q.setState.run(scope, done);
+      from = done + 1;
+      if (done < to) break;
+    }
+  }
+  const ingest = (c) => (ingesting = ingesting || ingestOnce(c).finally(() => { ingesting = null; }));
   async function apiSealed(params) {
     const c = need();
     const before = params.get('before');
-    const start = before != null && before !== '' ? Number(before) : Number(await read(c, 'lastSealed'));
+    const start = before != null && before !== '' ? Number(before) : Number.MAX_SAFE_INTEGER;
     if (!Number.isSafeInteger(start) || start < 0) throw httpError(400, 'before: a block number');
-    // walk back block by block through every sealed message (each names the block of the one before it), and serve only
-    // envelopes of the one size that a relay of this network put on the chain
-    const out = [];
-    let b = start;
-    let blocks = 0;
-    while (b > 0 && out.length < 100 && blocks < MAX_BLOCKS) {
-      blocks++;
-      const logs = await sealedAt(c, b);
-      for (const x of logs) if (envelopeOk(x.e.args.data) && (!relayAddrs.size || relayAddrs.has(x.from))) out.push(x);
-      const pointers = logs.map((x) => Number(x.e.args.previous)).filter((p) => p < b);
-      b = logs.length && pointers.length ? Math.max(...pointers) : 0;
-    }
-    return { next: b, messages: out.map(({ l, e }) => ({ data: e.args.data, block: Number(l.blockNumber), tx: l.transactionHash, log: Number(l.logIndex) })) };
+    await ingest(c);
+    const q = sealedDb();
+    const scope = scopeOf(c);
+    const LIMIT = 100;
+    const rows = q.page.all(scope, start, LIMIT);
+    // whole blocks: the rest of the last block is added
+    if (rows.length === LIMIT) rows.push(...q.rest.all(scope, rows[rows.length - 1].block, rows[rows.length - 1].log));
+    const next = rows.length >= LIMIT ? (q.older.get(scope, rows[rows.length - 1].block).b || 0) : 0;
+    return { next, messages: rows.map((r) => ({ data: r.data, block: r.block, tx: r.tx, log: r.log })) };
   }
 
   // ---- the relay ----

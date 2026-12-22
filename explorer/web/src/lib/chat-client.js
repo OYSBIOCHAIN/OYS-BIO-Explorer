@@ -66,16 +66,16 @@ export async function openKeys(account, { published = null, onAsk = () => {} } =
   const sign = () => rpcCall('personal_sign', [stringToHex(text), account]);
   const twice = !published;
   onAsk(1, twice ? 2 : 1);
-  const k = cc.keysFrom(await sign());
+  const k = cc.keysFrom(await sign(), account);
   if (twice) {
     onAsk(2, 2);
-    if (!cc.sameKeys(k, cc.keysFrom(await sign()))) throw fault('loose', LOOSE);
+    if (!cc.sameKeys(k, cc.keysFrom(await sign(), account))) throw fault('loose', LOOSE);
     return { keys: k, matches: null };
   }
   if (k.bundleHex === published.toLowerCase()) return { keys: k, matches: true };
   // another key than the published one: one more signature tells a loose wallet from a key published elsewhere
   onAsk(2, 2);
-  if (!cc.sameKeys(k, cc.keysFrom(await sign()))) throw fault('loose', LOOSE);
+  if (!cc.sameKeys(k, cc.keysFrom(await sign(), account))) throw fault('loose', LOOSE);
   return { keys: k, matches: false };
 }
 

@@ -19,6 +19,7 @@ const { decodeAbiString, decodeDecimals } = require('./lib/tokenmeta.js');
 const { scanApprovals } = require('./lib/approvals.js');
 const { createPrivacy } = require('./lib/privacy.js');
 const { createChat } = require('./lib/chat.js');
+const { addressQueries } = require('./lib/addr-pages.js');
 const { createIntents } = require('./lib/intents.js');
 const { createPrivateTx } = require('./lib/private-tx.js');
 const { createShielded } = require('./lib/shielded.js');
@@ -473,6 +474,10 @@ function createNetwork(NETWORK, prefix) {
     CREATE INDEX IF NOT EXISTS txs_recipient ON txs (recipient, block DESC);
     CREATE INDEX IF NOT EXISTS txs_contract  ON txs (contract);
     CREATE INDEX IF NOT EXISTS txs_order     ON txs (block DESC, idx DESC);
+    -- the address page and the CSV read each of these three in page order and merge them (internal review of 22 December 2026, EB5)
+    CREATE INDEX IF NOT EXISTS txs_sender_page    ON txs (sender, block DESC, idx DESC);
+    CREATE INDEX IF NOT EXISTS txs_recipient_page ON txs (recipient, block DESC, idx DESC);
+    CREATE INDEX IF NOT EXISTS txs_contract_page  ON txs (contract, block DESC, idx DESC);
     CREATE INDEX IF NOT EXISTS txs_ts        ON txs (ts);
     CREATE TABLE IF NOT EXISTS transfers (
       tx TEXT, log_idx INTEGER, block INTEGER, ts INTEGER, token TEXT,
@@ -482,6 +487,8 @@ function createNetwork(NETWORK, prefix) {
     CREATE INDEX IF NOT EXISTS transfers_token     ON transfers (token, block DESC);
     CREATE INDEX IF NOT EXISTS transfers_sender    ON transfers (sender, block DESC);
     CREATE INDEX IF NOT EXISTS transfers_recipient ON transfers (recipient, block DESC);
+    CREATE INDEX IF NOT EXISTS transfers_sender_page    ON transfers (sender, block DESC, log_idx DESC);
+    CREATE INDEX IF NOT EXISTS transfers_recipient_page ON transfers (recipient, block DESC, log_idx DESC);
     CREATE TABLE IF NOT EXISTS tokens (
       address TEXT PRIMARY KEY, name TEXT, symbol TEXT, decimals INTEGER, kind TEXT, first_block INTEGER
     );
@@ -492,6 +499,8 @@ function createNetwork(NETWORK, prefix) {
     );
     CREATE INDEX IF NOT EXISTS internal_sender    ON internal_txs (sender, block DESC);
     CREATE INDEX IF NOT EXISTS internal_recipient ON internal_txs (recipient, block DESC);
+    CREATE INDEX IF NOT EXISTS internal_sender_page    ON internal_txs (sender, block DESC, tx, idx);
+    CREATE INDEX IF NOT EXISTS internal_recipient_page ON internal_txs (recipient, block DESC, tx, idx);
     CREATE TABLE IF NOT EXISTS blocks (
       number INTEGER PRIMARY KEY, hash TEXT, ts INTEGER, signer TEXT, inturn INTEGER,
       vote_addr TEXT, vote_auth INTEGER
@@ -524,6 +533,7 @@ function createNetwork(NETWORK, prefix) {
   `);
 
   const Q = {
+    ...addressQueries(db),
     meta: db.prepare('SELECT v FROM meta WHERE k = ?'),
     contract: db.prepare('SELECT * FROM contracts WHERE address = ?'),
     contractBrief: db.prepare('SELECT name, match, verified_at FROM contracts WHERE address = ?'),
@@ -580,29 +590,18 @@ function createNetwork(NETWORK, prefix) {
     accPage: db.prepare('SELECT addr, txs, wei FROM accounts WHERE rank_key IS NOT NULL ORDER BY rank_key DESC LIMIT ? OFFSET ?'),
     accRanked: db.prepare('SELECT COUNT(*) AS n FROM accounts WHERE rank_key IS NOT NULL'),
     accCount: db.prepare('SELECT COUNT(*) AS n FROM accounts'),
-    addrTransfers: db.prepare(`SELECT x.*, t.name, t.symbol, t.decimals, t.kind FROM transfers x
-      LEFT JOIN tokens t ON t.address = x.token
-      WHERE x.sender = ? OR x.recipient = ? ORDER BY x.block DESC, x.log_idx DESC LIMIT ? OFFSET ?`),
     addrTransferCount: db.prepare('SELECT COUNT(*) AS n FROM transfers WHERE sender = ? OR recipient = ?'),
     txInternals: db.prepare('SELECT * FROM internal_txs WHERE tx = ? ORDER BY idx'),
-    addrInternals: db.prepare(`SELECT * FROM internal_txs WHERE sender = ? OR recipient = ?
-      ORDER BY block DESC, tx, idx LIMIT ? OFFSET ?`),
     addrInternalCount: db.prepare('SELECT COUNT(*) AS n FROM internal_txs WHERE sender = ? OR recipient = ?'),
     internalCount: db.prepare('SELECT COUNT(*) AS n FROM internal_txs'),
     latestTxs: db.prepare('SELECT * FROM txs ORDER BY block DESC, idx DESC LIMIT ? OFFSET ?'),
     countTxs: db.prepare('SELECT COUNT(*) AS n FROM txs'),
     burned: db.prepare('SELECT SUM(CAST(burned AS REAL)) AS b FROM txs'),
-    addrTxs: db.prepare(`SELECT * FROM txs WHERE sender = ? OR recipient = ? OR contract = ?
-      ORDER BY block DESC, idx DESC LIMIT ? OFFSET ?`),
     addrCount: db.prepare('SELECT COUNT(*) AS n FROM txs WHERE sender = ? OR recipient = ? OR contract = ?'),
     addrSpan: db.prepare(`SELECT MIN(ts) AS first, MAX(ts) AS last FROM txs WHERE sender = ? OR recipient = ? OR contract = ?`),
     // the same without the operations of one service contract
-    plainTxs: db.prepare(`SELECT * FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?
-      ORDER BY block DESC, idx DESC LIMIT ? OFFSET ?`),
     plainCount: db.prepare('SELECT COUNT(*) AS n FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?'),
     plainSpan: db.prepare('SELECT MIN(ts) AS first, MAX(ts) AS last FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?'),
-    plainInternals: db.prepare(`SELECT * FROM internal_txs WHERE (sender = ? OR recipient = ?) AND sender IS NOT ? AND recipient IS NOT ?
-      ORDER BY block DESC, tx, idx LIMIT ? OFFSET ?`),
     plainInternalCount: db.prepare('SELECT COUNT(*) AS n FROM internal_txs WHERE (sender = ? OR recipient = ?) AND sender IS NOT ? AND recipient IS NOT ?'),
     creator: db.prepare('SELECT hash, sender FROM txs WHERE contract = ? LIMIT 1'),
     internalCreator: db.prepare("SELECT tx, sender FROM internal_txs WHERE recipient = ? AND type LIKE 'CREATE%' LIMIT 1"),
@@ -625,7 +624,7 @@ function createNetwork(NETWORK, prefix) {
   const nftMedia = createNftMedia({ rpc, gateway: envFor('NFT_IPFS_GATEWAY', NETWORK) || 'https://ipfs.io', log });
   const privacy = createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
   // OysBio Chat (lib/chat.js): reads the chat contract for the app and relays sealed messages; it never sees a key or a text
-  const chat = createChat({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, 16 * 1024), log, clientKey: (req) => ipKey(clientIp(req)) });
+  const chat = createChat({ NETWORK, network, ROOT, rpc, db, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, 16 * 1024), log, clientKey: (req) => ipKey(clientIp(req)) });
   const staking = createStaking({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError, getSigners: () => getSigners(), log });
   const earn = createEarn({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError });
   const swap = createSwap({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, logos, httpError, log });

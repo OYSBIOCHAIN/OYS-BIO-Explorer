@@ -89,11 +89,24 @@ export function canonicalSignature(sig) {
   return out;
 }
 
-// signature (0x hex, 65 bytes) -> the keys of this wallet
-export function keysFrom(signature) {
+// The account that signed the fixed text of `address` (personal_sign form), recovered from the signature (internal review 22 Dec 2026, WF6).
+export function signerOf(signature, address) {
   const raw = fromHex(signature);
   if (raw.length !== 65) throw new Error('A wallet signature has 65 bytes.');
   const sig = canonicalSignature(raw);
+  const text = utf8ToBytes(keyText(address));
+  const hash = keccak_256(concatBytes(utf8ToBytes(`\x19Ethereum Signed Message:\n${text.length}`), text));
+  const pub = secp256k1.Signature.fromCompact(bytesToHex(sig.slice(0, 64))).addRecoveryBit(sig[64] - 27).recoverPublicKey(hash).toRawBytes(false);
+  return '0x' + bytesToHex(keccak_256(pub.slice(1)).slice(-20));
+}
+
+// signature (0x hex, 65 bytes) -> the keys of this wallet. With `address` the signature must come from that account: a
+// signature of another account (or of another text) gives no keys (internal review 22 Dec 2026, WF6).
+export function keysFrom(signature, address = null) {
+  const raw = fromHex(signature);
+  if (raw.length !== 65) throw new Error('A wallet signature has 65 bytes.');
+  const sig = canonicalSignature(raw);
+  if (address !== null && signerOf(signature, address) !== String(address).toLowerCase()) throw new Error('This signature is not from this account.');
   const okm = hkdf(sha256, sig, utf8ToBytes('oysbio-chat'), utf8ToBytes('keys v1'), 128);
   const x = okm.slice(0, 32);
   const e = okm.slice(32, 64);

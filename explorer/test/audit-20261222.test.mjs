@@ -83,3 +83,119 @@ test('PT1: a full rate table keeps the counters of the current window and refuse
   assert.match(src2, /netRates/);
   assert.equal(typeof createApi, 'function');
 });
+
+test('WF6: keysFrom with an account refuses a signature of another account or another text', async () => {
+  const { keccak_256 } = await import('@noble/hashes/sha3');
+  const sign = (secret, text) => {
+    const m = new TextEncoder().encode(text);
+    const h = keccak_256(new Uint8Array([...new TextEncoder().encode(`\x19Ethereum Signed Message:\n${m.length}`), ...m]));
+    const s = secp256k1.sign(h, secret);
+    return '0x' + s.toCompactHex() + (27 + s.recovery).toString(16);
+  };
+  const addrOf = (secret) => '0x' + bytesToHex(keccak_256(secp256k1.getPublicKey(secret, false).slice(1)).slice(-20));
+  const sa = '11'.repeat(32), sb = '22'.repeat(32);
+  const A = addrOf(sa), B = addrOf(sb);
+  const sigA = sign(sa, cc.keyText(A));
+  assert.equal(cc.signerOf(sigA, A), A);
+  assert.equal(cc.keysFrom(sigA, A).bundleHex, cc.keysFrom(sigA).bundleHex);
+  assert.throws(() => cc.keysFrom(sigA, B), /not from this account/);
+  assert.throws(() => cc.keysFrom(sign(sa, 'some other text'), A), /not from this account/);
+  // the other spelling of the same signature (v 0/1) is still the account's
+  const alt = sigA.slice(0, -2) + (parseInt(sigA.slice(-2), 16) - 27).toString(16).padStart(2, '0');
+  assert.equal(cc.keysFrom(alt, A).bundleHex, cc.keysFrom(sigA).bundleHex);
+  // the wallet copy is the same file
+  assert.equal(src('web/src/lib/chat-crypto.js'), fs.readFileSync(path.join(ROOT, '..', 'wallet/src/private/app/lib/chat-crypto.js'), 'utf8'));
+});
+
+test('EB5: address pages read each index in page order and merge, and give the same rows as one big sort', async () => {
+  const { DatabaseSync } = require('node:sqlite');
+  const { addressQueries } = require('../lib/addr-pages.js');
+  const server = src('server.js');
+  for (const ix of ['txs_sender_page', 'txs_recipient_page', 'txs_contract_page', 'transfers_sender_page', 'transfers_recipient_page', 'internal_sender_page', 'internal_recipient_page']) assert.match(server, new RegExp('CREATE INDEX IF NOT EXISTS ' + ix));
+  assert.match(server, /\.\.\.addressQueries\(db\)/);
+  const db = new DatabaseSync(':memory:');
+  db.exec(`CREATE TABLE txs (hash TEXT PRIMARY KEY, block INTEGER, idx INTEGER, ts INTEGER, sender TEXT, recipient TEXT, value TEXT, status INTEGER, contract TEXT, gas_used TEXT, fee TEXT, burned TEXT, method TEXT);
+    CREATE INDEX a ON txs (sender, block DESC, idx DESC); CREATE INDEX b ON txs (recipient, block DESC, idx DESC); CREATE INDEX c ON txs (contract, block DESC, idx DESC);
+    CREATE TABLE transfers (tx TEXT, log_idx INTEGER, block INTEGER, token TEXT, sender TEXT, recipient TEXT, value TEXT);
+    CREATE TABLE tokens (address TEXT, name TEXT, symbol TEXT, decimals INTEGER, kind TEXT);
+    CREATE TABLE internal_txs (tx TEXT, idx INTEGER, block INTEGER, sender TEXT, recipient TEXT, PRIMARY KEY (tx, idx));`);
+  const X = '0xaa', Y = '0xbb', S = '0xee';
+  const ins = db.prepare('INSERT INTO txs (hash, block, idx, sender, recipient, contract) VALUES (?, ?, ?, ?, ?, ?)');
+  const tr = db.prepare('INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?, ?)');
+  const it = db.prepare('INSERT INTO internal_txs VALUES (?, ?, ?, ?, ?)');
+  let n = 0;
+  for (let b = 1; b <= 60; b++) for (let i = 0; i < 3; i++) {
+    const k = (b * 7 + i * 3) % 5;
+    ins.run('h' + n, b, i, k === 0 ? X : Y, k === 1 ? X : k === 2 ? S : Y, k === 3 ? X : null);
+    tr.run('h' + n, i, b, '0xt', k === 0 ? X : Y, k === 1 ? X : Y, '1');
+    it.run('h' + n, i, b, k === 0 ? X : Y, k === 1 ? X : k === 2 ? S : Y);
+    n++;
+  }
+  const Q = addressQueries(db);
+  const ids = (rows, f) => rows.map(f);
+  const all = db.prepare('SELECT * FROM txs WHERE sender = ? OR recipient = ? OR contract = ? ORDER BY block DESC, idx DESC').all(X, X, X);
+  for (const [limit, off] of [[50, 0], [50, 50], [7, 20], [10, 400]]) {
+    assert.deepEqual(ids(Q.addrTxs.all(X, X, X, limit, off), (r) => r.hash), ids(all.slice(off, off + limit), (r) => r.hash), `page ${limit}/${off}`);
+  }
+  const plainAll = db.prepare('SELECT * FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ? ORDER BY block DESC, idx DESC').all(X, X, X, S, S);
+  assert.deepEqual(ids(Q.plainTxs.all(X, X, X, S, S, 30, 5), (r) => r.hash), ids(plainAll.slice(5, 35), (r) => r.hash));
+  const trAll = db.prepare('SELECT * FROM transfers WHERE sender = ? OR recipient = ? ORDER BY block DESC, log_idx DESC').all(X, X);
+  assert.deepEqual(ids(Q.addrTransfers.all(X, X, 25, 10), (r) => r.tx), ids(trAll.slice(10, 35), (r) => r.tx));
+  const inAll = db.prepare('SELECT * FROM internal_txs WHERE sender = ? OR recipient = ? ORDER BY block DESC, tx, idx').all(X, X);
+  assert.deepEqual(ids(Q.addrInternals.all(X, X, 25, 10), (r) => r.tx + r.idx), ids(inAll.slice(10, 35), (r) => r.tx + r.idx));
+  const inPlain = db.prepare('SELECT * FROM internal_txs WHERE (sender = ? OR recipient = ?) AND sender IS NOT ? AND recipient IS NOT ? ORDER BY block DESC, tx, idx').all(X, X, S, S);
+  assert.deepEqual(ids(Q.plainInternals.all(X, X, S, S, 20, 3), (r) => r.tx + r.idx), ids(inPlain.slice(3, 23), (r) => r.tx + r.idx));
+  // the CSV keeps its row limit
+  assert.match(server, /Q\.addrTxs\.all\(a, a, a, 10000, 0\)/);
+});
+
+test('EB3: sealed posts are read from an indexed table, one page is not limited to 60 blocks', async () => {
+  const { createChat } = require('../lib/chat.js');
+  const { DatabaseSync } = require('node:sqlite');
+  const { encodeAbiParameters, encodeEventTopics, parseAbi } = require('viem');
+  const abi = parseAbi(['event Sealed(bytes32 indexed tag, bytes data, uint64 previous)']);
+  const CHAT = '0x' + 'c1'.repeat(20), RELAY = '0x' + 'd2'.repeat(20);
+  const data = '0x0102' + 'ab'.repeat(4398 - 2);
+  const topics = encodeEventTopics({ abi, eventName: 'Sealed', args: { tag: '0x' + '00'.repeat(32) } });
+  const T = topics[0];
+  const HEAD = 500;
+  const hx = (n) => '0x' + n.toString(16);
+  // one post in each of 300 blocks (4, 6, ...): the old walk stopped after 60 blocks
+  const has = (b) => b >= 4 && b % 2 === 0 && b <= 602;
+  const logAt = (b) => ({ address: CHAT, topics: [T, topics[1]], data: encodeAbiParameters([{ type: 'bytes' }, { type: 'uint64' }], [data, 0n]), blockNumber: hx(b), logIndex: '0x0', transactionHash: '0x' + b.toString(16).padStart(64, '0') });
+  let rangeCalls = 0;
+  const rpc = async (m, p) => {
+    if (m === 'eth_blockNumber') return hx(HEAD);
+    if (m === 'eth_getLogs') {
+      rangeCalls++;
+      const from = parseInt(p[0].fromBlock, 16), to = parseInt(p[0].toBlock, 16), out = [];
+      for (let b = from; b <= to; b++) if (has(b)) out.push(logAt(b));
+      return out;
+    }
+    if (m === 'eth_getBlockReceipts') { const b = parseInt(p[0], 16); return has(b) ? [{ from: RELAY, logs: [logAt(b)] }] : []; }
+    throw new Error('unexpected ' + m);
+  };
+  const db = new DatabaseSync(':memory:');
+  const mk = () => createChat({
+    NETWORK: 'testnet', network: { name: 'T', chainId: 1, testnet: true }, ROOT: '/nonexistent', rpc, db,
+    systemContracts: () => ({ contracts: { OysBioChat: { address: CHAT, block: 1, version: '1' } } }),
+    envFor: (n) => (n === 'CHAT_RELAY_ADDRESSES' ? RELAY : n === 'CHAT_RELAY' ? 'off' : ''),
+    httpError: (s, m) => Object.assign(new Error(m), { status: s }), rateLimit: () => {}, readJson: async () => ({}), log: () => {},
+  });
+  const chat = mk();
+  const p1 = await chat.get('/sealed', new URLSearchParams());
+  assert.equal(p1.messages.length, 100);
+  assert.equal(p1.messages[0].block, 500);
+  assert.equal(p1.messages[99].block, 500 - 2 * 99);
+  const p2 = await chat.get('/sealed', new URLSearchParams({ before: String(p1.next) }));
+  assert.equal(p2.messages.length, 100);
+  assert.equal(p2.messages[0].block, p1.messages[99].block - 2);
+  const p3 = await chat.get('/sealed', new URLSearchParams({ before: String(p2.next) }));
+  assert.equal(p3.messages.length, 49);
+  assert.equal(p3.next, 0);
+  // a second reader finds the table and reads only the last blocks again
+  rangeCalls = 0;
+  await mk().get('/sealed', new URLSearchParams());
+  assert.ok(rangeCalls <= 2, 'a filled table is not read again from the start');
+  assert.match(fs.readFileSync(path.join(ROOT, 'lib/chat.js'), 'utf8'), /PRIMARY KEY \(scope, block, log\)/);
+});
