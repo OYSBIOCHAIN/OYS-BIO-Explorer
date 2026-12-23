@@ -177,8 +177,7 @@ To rebuild the index: stop the explorer, remove `explorer/data/<network>/`, star
 ## License and security
 
 MIT, see [LICENSE](LICENSE). The OYS BIO CHAIN name and logo are trademarks of OysBio and are not covered by the MIT
-licence. Please report security problems privately, as the
-[security policy](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/blob/main/SECURITY.md) describes, not in a public issue.
+licence. Please report security problems privately, as [SECURITY.md](SECURITY.md) describes, not in a public issue.
 
 <br>
 
