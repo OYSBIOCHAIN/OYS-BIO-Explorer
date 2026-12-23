@@ -44,9 +44,13 @@ test('traits: a date trait as a day (UTC), the Expiry of a name also without a d
   assert.equal(traitText(null), '');
   assert.deepEqual([...NAME_DATE_TRAITS], ['Expiry']);
   // the contract writes exactly that trait (tokenURI of OysBioNames 1.5.0)
-  const sol = fs.readFileSync(path.join(ROOT, 'contracts', 'src', 'OysBioNames.sol'), 'utf8');
-  assert.match(sol, /\{"trait_type":"Expiry","display_type":"date","value":/);
-  assert.match(sol, /\{"trait_type":"Expiry","value":"Never"\}/);
+  // (only in the full repository: the public explorer repository has no contracts/)
+  const solPath = path.join(ROOT, 'contracts', 'src', 'OysBioNames.sol');
+  if (fs.existsSync(solPath)) {
+    const sol = fs.readFileSync(solPath, 'utf8');
+    assert.match(sol, /\{"trait_type":"Expiry","display_type":"date","value":/);
+    assert.match(sol, /\{"trait_type":"Expiry","value":"Never"\}/);
+  }
 });
 
 test('the names contract comes from the network (its /api/names), never a fixed Mainnet or Testnet address in the pages', () => {

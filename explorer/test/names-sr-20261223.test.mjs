@@ -104,9 +104,13 @@ test('SR-01: the server\'s reservation proof of work equals the client library (
   assert.equal(commitPowOk(c, o, 69798, NAMES, 20811, BigInt(w.workNonce), 12) && commitPowOk(c, o, 69797, NAMES, 20812, BigInt(w.workNonce), 12), false, 'bound to the chain and the day');
   assert.equal(commitPowOk(c, o, 69797, NAMES, 20811, 1n, 0), true, '0 bits: no work');
   // the three copies of the library stay the same file
-  const lib = (p) => fs.readFileSync(path.join(HERE, '..', '..', p));
-  assert.ok(lib('contracts/lib/names.mjs').equals(lib('explorer/web/src/lib/names.js')));
-  assert.ok(lib('contracts/lib/names.mjs').equals(lib('wallet/src/core/names.js')));
+  // (only in the full repository: the public explorer repository has no contracts/ and no wallet/)
+  const at = (p) => path.join(HERE, '..', '..', p);
+  if (fs.existsSync(at('contracts/lib/names.mjs')) && fs.existsSync(at('wallet/src/core/names.js'))) {
+    const lib = (p) => fs.readFileSync(at(p));
+    assert.ok(lib('contracts/lib/names.mjs').equals(lib('explorer/web/src/lib/names.js')));
+    assert.ok(lib('contracts/lib/names.mjs').equals(lib('wallet/src/core/names.js')));
+  }
 });
 
 test('SR-09/SR-13/SR-03: per-network defaults, a warning names them; Testnet stays open for the wallet 0.10.12', async () => {
