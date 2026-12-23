@@ -27,7 +27,7 @@ export const TOURS = {
 };
 
 // Pages without a tour open the matching part of the docs from the ? button.
-export const DOC_FOR = { trade: 'dex', swap: 'dex', liquidity: 'dex', market: 'dex', bridge: 'dex', earn: 'earn', mining: 'mining', staking: 'staking', multisig: 'multisig', multisend: 'multisend', supply: 'supply', faucet: 'testnet', privacy: 'testnet', private: 'private', shielded: 'private', 'private-pool': 'testnet', docs: 'start', team: 'start' };
+export const DOC_FOR = { trade: 'dex', swap: 'dex', liquidity: 'dex', market: 'dex', bridge: 'dex', earn: 'earn', mining: 'mining', staking: 'staking', multisig: 'multisig', multisend: 'multisend', supply: 'supply', names: 'names', faucet: 'testnet', privacy: 'testnet', private: 'private', shielded: 'private', 'private-pool': 'testnet', docs: 'start', team: 'start' };
 
 export const tour = reactive({ name: '', step: 0, active: false });
 const SEEN = 'oys_tour_seen';

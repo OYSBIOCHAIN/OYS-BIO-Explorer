@@ -269,7 +269,7 @@ test('SR-02/SR-08: the history has its own limit; GET /api/names reads the balan
 
 test('SR-11: the explorer\'s Names page sends the proof of work; a refused relay renewal falls back to the wallet', () => {
   const vue = fs.readFileSync(path.join(HERE, '..', 'web', 'src', 'pages', 'Names.vue'), 'utf8');
-  assert.match(vue, /mineCommitPow/);
+  assert.match(vue, /kind: 'commit'/);
   assert.match(vue, /commitWork/);
   assert.match(vue, /409/);
 });

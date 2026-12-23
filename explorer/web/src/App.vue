@@ -160,7 +160,7 @@ const menu = app ? appMenu : [
 const appTools = computed(() => [
   ...(app ? [
     ['/chat', 'Chat', 'chat', 'Public or private messages, kept on the chain'],
-    ...(isTestnet() ? [['/names', 'Wallet names', 'names', 'A free name for your wallet, easy to remember']] : []),
+    ['/names', 'Wallet names', 'names', 'A free name for your wallet, easy to remember'],
     ['/portfolio', 'Portfolio', 'portfolio', 'Your assets on every chain, in your currency'],
     ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],

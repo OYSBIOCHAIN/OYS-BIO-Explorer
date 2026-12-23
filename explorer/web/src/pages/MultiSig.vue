@@ -15,6 +15,7 @@ import {
   SAFE_ABI, FACTORY_ABI, ERC20_ABI, checkOwners, createSafeCall, predictSafeAddress, safeTxTypedData, typedDataJson, normalizeTx,
   packSignatures, execCall, templates, describeTx, explainSafeError, safeTxHash, queueExport, queueImportList,
 } from '../lib/multisig-core.js';
+import { pqFromApi } from '../lib/pq-core.js';
 import { actions as govActions, scheduleTx, cancelTx, saltOf, decodeTimelockTx, describeAction, GOVERNANCE_DELAY_SECONDS } from '../lib/governance-core.js';
 
 const route = useRoute();
@@ -97,6 +98,28 @@ watch(safeAddr, () => {
   loadSafe();
 });
 const isOwner = computed(() => !!(safe.value && safe.value.isSafe && me.value && safe.value.owners.includes(me.value)));
+// B3 (hybrid accounts, docs/hybrid-pq-accounts.md 8.11): the Safe checks owner signatures with ecrecover, which gives
+// nothing for a hybrid account. Such an owner approves on chain (approveHash, a normal transaction from the account)
+// instead of signing; the explorer reads the approval from the Safe. The answer comes from /api/pq-account (the node).
+const myPq = ref(null);
+const hybrid = computed(() => !!(myPq.value && myPq.value.active && myPq.value.enrolled && myPq.value.address.toLowerCase() === me.value));
+watch(me, async (a) => {
+  myPq.value = null;
+  if (!a) return;
+  const got = pqFromApi(await api(`/pq-account/${a}`).catch(() => null), a);
+  if (me.value === a) myPq.value = got;
+}, { immediate: true });
+const usableSigs = (p) => p.signatures.filter((s) => s.usable !== false);
+const hasMine = (p) => usableSigs(p).some((s) => s.owner === me.value);
+async function approveOnChain(hash) {
+  await connect();
+  await ensureChain();
+  const tx = await sendTransaction({ to: safeAddr.value, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'approveHash', args: [hash] }) });
+  toast('Approving on chain…');
+  const r = await waitForReceipt(tx);
+  if (!r) throw new Error('No receipt yet. Check the transaction in a minute, then press the button again.');
+  if (r.status !== '0x1') throw new Error('The approval did not succeed on chain.');
+}
 
 const tokenMeta = ref({});
 async function loadTokenMeta() {
@@ -338,9 +361,14 @@ async function propose() {
   if (draft.value.error || !draft.value.tx) return toast(draft.value.error || 'Fill in the transaction.');
   busy.value = 'propose';
   try {
-    const signature = await approve(draft.value.tx);
-    await post('/multisig/propose', { safe: safeAddr.value, tx: plain(draft.value.tx), signature, note: f.value.note });
-    toast('Proposed and signed. Other owners can sign it now.');
+    if (hybrid.value) {
+      await approveOnChain(safeTxHash({ chainId: info.value.chainId, safe: safeAddr.value, tx: draft.value.tx }));
+      await post('/multisig/propose', { safe: safeAddr.value, tx: plain(draft.value.tx), approvedBy: me.value, note: f.value.note });
+    } else {
+      const signature = await approve(draft.value.tx);
+      await post('/multisig/propose', { safe: safeAddr.value, tx: plain(draft.value.tx), signature, note: f.value.note });
+    }
+    toast(hybrid.value ? 'Proposed and approved on chain. Other owners can sign it now.' : 'Proposed and signed. Other owners can sign it now.');
     f.value = { ...f.value, to: '', amount: '', data: '0x', owner: '', newOwner: '', note: '' };
     await loadSafe();
   } catch (e) {
@@ -352,9 +380,15 @@ async function propose() {
 async function signProposal(p) {
   busy.value = p.safeTxHash;
   try {
-    const signature = await approve(normalizeTx(p.tx));
-    await post('/multisig/sign', { safeTxHash: p.safeTxHash, signature });
-    toast('Signed.');
+    if (hybrid.value) {
+      await approveOnChain(p.safeTxHash);
+      await post('/multisig/sign', { safeTxHash: p.safeTxHash, approvedBy: me.value });
+      toast('Approved on chain.');
+    } else {
+      const signature = await approve(normalizeTx(p.tx));
+      await post('/multisig/sign', { safeTxHash: p.safeTxHash, signature });
+      toast('Signed.');
+    }
     await loadSafe(true);
   } catch (e) {
     toast(walletError(e));
@@ -366,8 +400,14 @@ async function reject(p) {
   busy.value = p.safeTxHash;
   try {
     const tx = normalizeTx({ to: safeAddr.value, value: 0n, data: '0x', nonce: BigInt(p.nonce) });
-    const signature = await approve(tx);
-    await post('/multisig/propose', { safe: safeAddr.value, tx: plain(tx), signature, note: `Reject the transaction with nonce ${p.nonce}` });
+    const note = `Reject the transaction with nonce ${p.nonce}`;
+    if (hybrid.value) {
+      await approveOnChain(safeTxHash({ chainId: info.value.chainId, safe: safeAddr.value, tx }));
+      await post('/multisig/propose', { safe: safeAddr.value, tx: plain(tx), approvedBy: me.value, note });
+    } else {
+      const signature = await approve(tx);
+      await post('/multisig/propose', { safe: safeAddr.value, tx: plain(tx), signature, note });
+    }
     toast('Rejection proposed. It needs the same number of signatures.');
     await loadSafe(true);
   } catch (e) {
@@ -409,7 +449,7 @@ async function importQueue(ev) {
     busy.value = '';
   }
 }
-const canExecute = (p) => safe.value && p.nonce === safe.value.nonce && (p.confirmations >= p.threshold || (isOwner.value && p.confirmations >= p.threshold - 1 && !p.signatures.some((s) => s.owner === me.value)));
+const canExecute = (p) => safe.value && p.nonce === safe.value.nonce && (p.confirmations >= p.threshold || (isOwner.value && p.confirmations >= p.threshold - 1 && !hasMine(p)));
 async function execute(p) {
   busy.value = p.safeTxHash;
   try {
@@ -547,6 +587,7 @@ onBeforeUnmount(() => clearInterval(timer));
 
               <section class="card iv pg-act mg-new" aria-label="New transaction">
                 <h2>New transaction</h2>
+                <p v-if="isOwner && hybrid" class="mg-hy" role="note" data-test="ms-hybrid">This wallet is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44). The Safe cannot check its signatures, so this page approves on chain instead: proposing, approving and rejecting each send a small approveHash transaction from this account (gas applies).</p>
                 <template v-if="!isOwner">
                   <p>Only an owner can propose and sign. {{ me ? 'The connected wallet is not an owner of this Safe.' : 'Connect an owner wallet.' }}</p>
                   <dl class="pg-rows">
@@ -653,11 +694,12 @@ onBeforeUnmount(() => clearInterval(timer));
                       <div v-if="p.says.bytes"><dt>Call</dt><dd><details><summary><span class="mono">{{ p.says.fn || 'no function' }}</span>, {{ p.says.bytes }} bytes of data</summary><code class="mono">{{ p.tx.data }}</code></details></dd></div>
                     </dl>
                     <div class="mg-sigs">
-                      <span v-for="o in safe.owners" :key="o" class="mg-sig" :class="{ on: p.signatures.some((s) => s.owner === o) }">
-                        <Icon :name="p.signatures.some((s) => s.owner === o) ? 'check' : 'clock'" />{{ short(o, 6, 4) }}{{ o === me ? ' (you)' : '' }}</span>
+                      <span v-for="o in safe.owners" :key="o" class="mg-sig" :class="{ on: usableSigs(p).some((s) => s.owner === o), void: p.signatures.some((s) => s.owner === o && s.usable === false) }"
+                        :title="p.signatures.some((s) => s.owner === o && s.kind === 'approved') ? 'Approved on chain (approveHash)' : p.signatures.some((s) => s.owner === o && s.usable === false) ? 'Hybrid account: this signature would fail on chain and does not count. Approve on chain instead.' : undefined">
+                        <Icon :name="usableSigs(p).some((s) => s.owner === o) ? 'check' : 'clock'" />{{ short(o, 6, 4) }}{{ o === me ? ' (you)' : '' }}{{ p.signatures.some((s) => s.owner === o && s.kind === 'approved') ? ' · on chain' : '' }}</span>
                     </div>
                     <div class="mg-row">
-                      <button v-if="isOwner && !p.signatures.some((s) => s.owner === me)" class="btn sm" type="button" :disabled="!!busy" @click="signProposal(p)">Sign</button>
+                      <button v-if="isOwner && !hasMine(p)" class="btn sm" type="button" :disabled="!!busy" @click="signProposal(p)">{{ hybrid ? 'Approve on chain' : 'Sign' }}</button>
                       <button v-if="canExecute(p)" class="btn primary sm" type="button" :disabled="!!busy" @click="execute(p)">{{ busy === p.safeTxHash ? 'Working…' : p.confirmations >= p.threshold ? 'Execute' : 'Approve and execute' }}</button>
                       <span v-else-if="p.nonce > safe.nonce" class="faint">Waits for nonce {{ safe.nonce }} first</span>
                       <button v-if="isOwner && !(p.tx.to === safe.address && p.tx.data === '0x' && p.tx.value === '0')" class="btn sm" type="button" :disabled="!!busy" @click="reject(p)">Reject</button>
@@ -768,6 +810,8 @@ onBeforeUnmount(() => clearInterval(timer));
 .mg-sig { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--hair-2); font: 500 12px var(--mono); color: var(--t3); }
 .mg-sig.on { border-color: transparent; background: var(--ok-soft); color: #d3f5e3; }
 .mg-sig .icon { width: 12px; height: 12px; }
+.mg-sig.void { text-decoration: line-through; opacity: .7; }
+.mg-hy { margin: 0 0 12px; padding: 12px 15px; border-radius: 14px; border: 1px solid var(--hair-2); font-size: 13.5px; line-height: 1.5; }
 .mg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .mg-ctr dt { font-size: 13.5px; }
 .mg-ctr small { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--t3); }

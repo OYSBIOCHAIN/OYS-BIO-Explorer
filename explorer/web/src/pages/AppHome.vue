@@ -79,6 +79,8 @@ function dismissOffer() {
 const testnetPath = (net.list.find((n) => n.testnet) || {}).path || '';
 const moreTools = computed(() => [
   { key: 'chat', to: '/chat', title: 'Chat', text: 'Public or private messages, kept on the chain' },
+  // OysBio Names on both networks (contract 1.6.0 on Mainnet and Testnet): the first name of a wallet is free
+  { key: 'names', to: '/names', title: 'Wallet names', text: 'A free name for your wallet, easy to remember', side: { s: 'First one free' } },
   ...(isTestnet() ? [] : [
     { key: 'portfolio', to: '/portfolio', title: 'Portfolio', text: 'All you hold, on seven chains' },
   ]),

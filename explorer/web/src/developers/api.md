@@ -103,13 +103,13 @@ The multisig endpoints accept only signatures of current owners, only plain call
 
 ## OysBio Names
 
-Short names for wallets, such as `arnod07` (5 to 10 characters, `a-z` and `0-9`). Mainnet runs `OysBioNames` 1.5.0 at `0xc9f19f884d2c8f37139d2165dff888e6a164c026`, the testnet 1.4.0 at `0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f`. The first name of a wallet is free and gasless through the relay below; each extra name costs 1,000 {{SYMBOL}} one time, is paid from the wallet itself and never expires. Rules, signatures and the contract calls: [docs.oys.bio/names](https://docs.oys.bio/names).
+Short names for wallets, such as `arnod07` (5 to 10 characters, `a-z` and `0-9`). Both networks run `OysBioNames` 1.6.0: Mainnet at `0xa459cb73a9b8d8d8201b989647585eea740c9245`, the testnet at `0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd`. The first name of a wallet is free and gasless through the relay below; each extra name costs 1,000 {{SYMBOL}} one time, is paid from the wallet itself and never expires. A free name renews free only for the address that registered it; a received one is kept with `makePermanent(name)` for the same fee, once. Rules, signatures and the contract calls: [docs.oys.bio/names](https://docs.oys.bio/names).
 
 | Endpoint | Returns |
 |---|---|
 | `GET /names` | Contract, version, fee, settings (term, grace, proof-of-work bits by length, commit window), and the relay's state and daily limits |
 | `GET /names/resolve?name=` | `{ name, address }`; 404 when not registered or expired |
-| `GET /names/of?addresses=` | Primary name and expiry of up to 20 addresses (`name: ""` when none, `permanent: true` for a bought name) |
+| `GET /names/of?addresses=` | Primary name and expiry of up to 20 addresses (`name: ""` when none, `permanent: true` for a bought name or one made permanent) |
 | `GET /names/status?names=` | Status of up to 12 names: `available`, `active`, `grace`, `reserved`, `lookalike` or `invalid` |
 | `GET /names/held?address=` | The names an address holds, its primary name and when its free renewal opens |
 | `GET /names/history?name=` | Registrations, renewals, transfers, primary changes and releases of a name |

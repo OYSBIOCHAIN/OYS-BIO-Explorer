@@ -111,7 +111,9 @@ test('Names 1.4.0: extra names cost the fee once and never expire; renewals are 
   assert.match(v, /const forever = \(n\) => !!n && \(n\.permanent === true \|\| isPermanentExpiry\(n\.expiry\)\)/);
   assert.match(v, /Never expires/);
   assert.match(v, /data-test="names-renew"/);
-  assert.match(v, /v-if="!forever\(n\)" class="btn sm primary"/, 'a bought name has no renew button');
+  // a bought name has no renew button (renewsFree is false for it); contract 1.6.0: only the registrant sees it
+  assert.match(v, /const renewsFree = \(n\) => !forever\(n\) && n\.renewsFree !== false;/);
+  assert.match(v, /v-if="renewsFree\(n\)" class="btn sm primary"/, 'a bought name has no renew button');
   assert.match(v, /Bought by \$\{short\(e\.owner, 6, 4\)\} \(\$\{coins\(e\.paid\)\}, never expires\)/);
   assert.match(v, /Renewed: 'Renewed free'/);
   const ad = src('web/src/pages/Address.vue');
@@ -151,4 +153,30 @@ test('Names 1.5.0 (review IR-1..IR-5): signed reservations, the secret in the si
   assert.match(b, /const now = await readKind\(\);/);
   assert.match(b, /:disabled="!!step \|\| \(wallet\.account && risky && !ack\)"/);
   assert.match(b, /does not become your primary name by itself/);
+});
+
+test('Names on the app host of both networks: menu, app home, guide; the page asks the network for its contract and work', () => {
+  const app = src('web/src/App.vue');
+  assert.match(app, /^ {4}\['\/names', 'Wallet names', 'names', 'A free name for your wallet, easy to remember'\],$/m, 'the menu item for every network');
+  assert.doesNotMatch(app, /isTestnet\(\) \? \[\['\/names'/, 'never only on the Testnet again');
+  const home = src('web/src/pages/AppHome.vue');
+  const tools = home.slice(home.indexOf('const moreTools'), home.indexOf('const info = ref('));
+  const row = tools.indexOf("{ key: 'names', to: '/names', title: 'Wallet names', text: 'A free name for your wallet, easy to remember'");
+  assert.ok(row > 0, 'the app home lists Wallet names');
+  assert.ok(row < tools.indexOf('...(isTestnet()'), 'before the first network-only list, so on both networks');
+  assert.match(src('web/src/components/Knot.vue'), /^ {2}names: \[/m, 'its own mark');
+  assert.match(src('web/src/pages/AppDocs.vue'), /\['names', 'Wallet names'\]/);
+  assert.match(src('web/src/lib/tour.js'), /names: 'names'/);
+  const doc = src('web/src/appdocs/names.md');
+  assert.match(doc, /^# Wallet names$/m);
+  assert.match(doc, /1,000 \{\{SYMBOL\}\} once/);
+  for (const w of [/\bN[E]AR\b/, /quantum-[s]afe/i, /F[i]refox|E[d]ge\b/, /r[u]piah|O[J]K/i]) assert.doesNotMatch(doc, w);
+  // no fixed network in the page: contract, chain and the reservation's proof of work come from GET /api/names
+  const v = src('web/src/pages/Names.vue');
+  assert.doesNotMatch(v, /isTestnet/);
+  assert.match(v, /info\.value = await api\('\/names'\);/);
+  assert.match(v, /const w = info\.value\.relay && info\.value\.relay\.commitWork;/);
+  // review NR3-07: the relay's bits (at most 24) and the relay's day
+  assert.match(v, /pow\(\{ kind: 'commit', commitment, owner, chainId: info\.value\.chainId, contract: info\.value\.contract, bits: Math\.min\(MAX_WORK_BITS, Number\(w\.bits\)\), day,/);
+  for (const p of ['names', 'chat']) assert.match(src('web/src/lib/net.js'), new RegExp(`APP_PAGES = new Set\\(\\[[^\\]]*'${p}'`));
 });

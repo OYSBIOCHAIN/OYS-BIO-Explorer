@@ -23,6 +23,7 @@ import { SWITCH_DATE, late } from '../lib/private-switch.js';
 import { v2, learnV2 } from '../lib/private-v2.js';
 import { prove, stop as stopProver } from '../lib/shielded-prover.js';
 import ChatNote from '../components/ChatNote.vue';
+import { pqFromApi } from '../lib/pq-core.js';
 
 // Two things can be done: put coins in, and send them on. Where a send arrives is a choice inside it (decided 20 December 2026): in the private balance of
 // the receiver ('send'), or as ordinary coins in a wallet, paid by the vault in public ('withdraw').
@@ -159,6 +160,26 @@ function inLine(work) {
 }
 const readList = () => inLine(async () => { const state = await fresh(); dir = await checked((dir || new sc.Directory()).update(state, read('directory'))); });
 
+// B4 (hybrid accounts, docs/hybrid-pq-accounts.md 8.12): for a hybrid account the OysBio Wallet signs, on a site, only
+// the fixed key text of the private balance (from app.oys.bio). The orders of this page (the registration and the
+// withdrawal of a waiting balance, both typed data, and the claim-back text) stay refused, so the page says so and sends
+// them to the wallet's own Private page instead of asking for a signature that cannot come.
+// Inside the wallet this same file is that Private page (wallet/sync-private.mjs copies it; build-private.mjs gives it the
+// wallet's own lib/wallet.js, whose orders the wallet signs itself for its own page): there nothing is refused and no
+// notice is shown. The wallet build is told apart by the extension page it runs in, and by its wallet object (unlocked,
+// exists), which the explorer's wallet object does not have.
+const IN_WALLET = (typeof location !== 'undefined' && location.protocol === 'chrome-extension:') || ('unlocked' in wallet && 'exists' in wallet);
+const myPq = ref(null);
+const hybrid = computed(() => !IN_WALLET && !!(myPq.value && myPq.value.active && myPq.value.enrolled && wallet.account && myPq.value.address.toLowerCase() === wallet.account.toLowerCase()));
+watch(() => wallet.account, async (a) => {
+  myPq.value = null;
+  if (!a || IN_WALLET) return;
+  let j = null;
+  try { const r = await fetch(`${apiBase()}/pq-account/${a}`); j = r.ok ? await r.json() : null; } catch {}
+  if (wallet.account === a) myPq.value = pqFromApi(j, a);
+}, { immediate: true });
+const HYBRID_ORDER = 'This wallet is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44). The wallet does not sign this request for a site. Do it in the OysBio Wallet: open its Private page.';
+const hybridStop = () => Object.assign(new Error(HYBRID_ORDER), { code: 'hybrid' });
 // ---- opening: the keys, the registration, the notes ----
 async function ownKey() { // a contract cannot sign the text, and its coins belong to nobody here
   const account = await connect();
@@ -257,6 +278,7 @@ async function takeOut() {
   msg.value = '';
   try {
     if ((await connect()) !== from) throw new Error('Your wallet uses another account now.');
+    if (hybrid.value) throw hybridStop();
     const order = v1.withdrawOrder({ from, to: from, amount, nonce: waiting.value.nonce, now: now() });
     const signature = await signTypedData(JSON.stringify(v1.walletRequest(order, sc.CHAIN)));
     busy.value = 'Asking for the payout…';
@@ -280,6 +302,7 @@ async function takeBack() {
   let from = null;
   try {
     from = await ownKey();
+    if (hybrid.value) throw hybridStop();
     const until = deadlineFrom(now());
     busy.value = 'Sign the text in your wallet…';
     const signature = await rpcCall('personal_sign', [stringToHex(sc.claimBackText(until)), from]);
@@ -305,6 +328,7 @@ async function openList(again = false) {
   return (openOut = all);
 }
 async function register(account) {
+  if (hybrid.value) throw hybridStop();
   busy.value = 'Sign the registration in your wallet…';
   const entry = sc.registrationEntry(keys, now());
   const signature = await signTypedData(JSON.stringify(c.registrationData(entry, sc.CHAIN)));
@@ -878,6 +902,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
       <template v-else>
         <p v-if="!main" class="notice warn" data-test="sh-notice"><b>Testnet, test coins without value.</b> {{ sc.TEXTS.privacy }} {{ sc.TEXTS.audit }}</p>
         <p v-else class="notice warn" data-test="sh-notice"><b>{{ sc.trial.title }}</b> <template v-if="limits">{{ sc.trial[openEnd ? 'open' : 'text']({ most: fmt(limits.most), end: endText, out: outText }) }}{{ ' ' }}</template>{{ sc.TEXTS.privacy }} {{ sc.TEXTS.audit }}</p>
+        <p v-if="hybrid" class="notice warn" role="note" data-test="sh-hybrid"><b>Hybrid account.</b> This wallet is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44). On a site the OysBio Wallet signs only the key text of the private balance, and only for app.oys.bio, so the balance opens there. A first registration, the withdrawal of a waiting balance and taking a balance back to this address are orders the wallet does not sign for a site: do them in the OysBio Wallet's own Private page. Before enrolling another account, withdraw its private balance first.</p>
         <p v-if="otherKey" class="notice err" data-test="sh-key-new"><b>Another disclosure key.</b> New transfers would be sealed to key number {{ s.key.n }}, tag <span class="mono">{{ s.key.tag }}</span>, which this page does not know. Whoever holds its secret can open them. OysBio announces a new key on oys.bio/announcements: if you find nothing there, do not send. <button type="button" class="sh-link" data-test="sh-key-ok" @click="takeKey">I have read it there, use this key</button></p>
         <p v-if="cut && !me" class="notice warn" role="status" data-test="sh-cut"><b>Your list was cut off.</b> {{ cut.wallets.toLocaleString('en-US') }} {{ cut.wallets === 1 ? 'wallet is' : 'wallets are' }} paid, {{ cut.list.length.toLocaleString('en-US') }} {{ cut.list.length === 1 ? 'is' : 'are' }} left. The rest waits on this page: open the balance of {{ who(cut.owner) }} again to go on. <button type="button" class="sh-link" data-test="sh-cut-save" @click="saveRest(cut.list)">Save the rest as a file</button></p>
         <p v-if="refused" class="notice err" data-test="sh-region"><b>{{ refusal.title }}</b> {{ refusal.text }}</p>

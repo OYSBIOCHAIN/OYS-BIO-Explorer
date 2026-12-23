@@ -44,6 +44,28 @@
 //   - every node and signer call of the send queue has a timeout, a job has a deadline, the queue a size (SR-05);
 //   - the history comes from an index of the contract's logs in the explorer database (SR-02); per-network defaults with
 //     a warning when one is used (SR-09); a connection whose relayed transactions revert gets half its allowance (SR-12).
+//
+// Round 3 of 24 Dec 2026 (OYS-1158, 1159, 1161, 1171, 1175, 1188), relay and read side only:
+//   - GET /api/names/resolve also answers `lookalikes` (other held names that look almost the same: nn/m, uu/w, 9/g/q,
+//     6/b, 2/z, 7/t, j/i, explorer/lib/names-lookalike.js) and `holder` (since when the current holder has the name, the
+//     holder before, and `recent` when it changed hands in the last 90 days), so every send screen can warn (1158, 1159);
+//   - one gasless registration per wallet (NAMES_RELAY_ONE_FREE, Mainnet default on): a wallet that registered, sent
+//     away or released a name before registers again from the wallet itself (still free of the fee, it pays the gas);
+//     GET /api/names/held says relayFree (1161, 1171, 1175 a);
+//   - relayed registrations per connection per 7 days (NAMES_RELAY_REG_WEEK_PER_IP, Mainnet 3) and per day
+//     (NAMES_RELAY_REG_DAILY, Mainnet 100); 0 switches either off (1161);
+//   - GET /api/names/held reads past stale entries until 50 held names are found (1175 b);
+//   - a relayed transaction that reverts counts at once (its receipt is read when the next request comes); a wallet with
+//     2 reverted relayed transactions in 24 hours and a connection with 3 are paused for a day; only one relayed request
+//     per name is on its way at a time (1188).
+//
+// Contract 1.6.0 (OYS-1172, OYS-1180, owner approval 24 Dec 2026): a free name renews free only for the address that
+// registered it (registrant(key)); the relay checks that before any gas (409 for another holder, which keeps the name with
+// makePermanent from the wallet itself: exactly the fee, once, never through the relay); GET /api/names/held gives each
+// name its registrant and GET /api/names/kind gives the registrant, mintBlock and what a buyer has to do to keep a free name.
+// The constructor copied the names of the earlier registry: each copy logs Registered (indexed here) and Seeded (not
+// indexed: the Registered log of the same copy already carries the name) in the deploy block, so the index backfills from
+// the block in contracts.json minus one.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -53,6 +75,7 @@ const { decryptKeystore, ipKey } = require('./faucet.js');
 const { remoteAccount } = require('./signer-client.js');
 const { createTtlCache } = require('./ttlcache.js');
 const { createGate } = require('./callguard.js');
+const { nameOfKey, lookalikesOf } = require('./names-lookalike.js');
 
 const ABI = parseAbi([
   'function commit(bytes32 commitment)',
@@ -76,11 +99,15 @@ const ABI = parseAbi([
   'function period() view returns (uint64)',
   'function grace() view returns (uint64)',
   'function commits(bytes32 commitment) view returns (uint64 block, uint64 time)',
+  // 1.6.0
+  'function makePermanent(string name) payable',
+  'function registrant(bytes32 key) view returns (address)',
+  'function mintBlock(bytes32 key) view returns (uint64)',
   'error InvalidName()', 'error ReservedName()', 'error NameTaken()', 'error LookAlikeTaken()',
   'error WeakProofOfWork()', 'error NotHolder()', 'error NameExpired()', 'error NoName()', 'error BadSignature()',
   'error SignatureExpired()', 'error DeadlineTooFar()', 'error NoCommit()', 'error CommitTooNew()', 'error CommitExpired()',
   'error CommitPending()', 'error WrongPayment(uint256 price)', 'error NotFreeYet(uint64 from)', 'error FeeTransferFailed()',
-  'error Permanent()',
+  'error Permanent()', 'error RemintSameBlock()', 'error NotRegistrant()', 'error BadSeed()',
   'event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)',
   'event Registered(bytes32 indexed key, string name, address indexed owner, uint64 expiry, uint256 paid)',
   'event Renewed(bytes32 indexed key, string name, address indexed owner, uint64 expiry, uint256 paid)',
@@ -88,6 +115,7 @@ const ABI = parseAbi([
   'event Freed(bytes32 indexed key, string name, address indexed previousOwner)',
   'event PrimarySet(address indexed owner, bytes32 indexed key, string name)',
   'event NonceUsed(address indexed owner, uint256 nonce)',
+  'event Seeded(bytes32 indexed key, string name, address indexed holder, uint64 expiry, bool primary)',
 ]);
 // the off-chain request of a wallet to have its commitment stored by the relay (contracts/lib/names.mjs, kind 'commit')
 const COMMIT_TYPES = { Commit: [{ name: 'commitment', type: 'bytes32' }, { name: 'owner', type: 'address' }, { name: 'deadline', type: 'uint256' }] };
@@ -100,7 +128,10 @@ const PLAIN = {
   WrongPayment: 'This wallet already has a primary name. A further name is bought from the wallet itself; the free relay only takes a first name.',
   NotFreeYet: 'The free renewal of this name is not open yet.',
   FeeTransferFailed: 'The fee could not be paid to the fee vault. Try again later.',
-  Permanent: 'This name was bought and never expires; it needs no renewal.',
+  Permanent: 'This name never expires (its fee was paid once); it needs no renewal.',
+  NotRegistrant: 'Only the wallet that registered this name renews it free. A name received from someone else is kept by paying the fee once to make it permanent before it expires; otherwise it runs out on its expiry date.',
+  RemintSameBlock: 'This name was given up in this same block. Wait a few seconds and try again.',
+  BadSeed: 'The names contract refused one of the names copied from the earlier registry.',
   WeakProofOfWork: 'The proof of work for this name is not valid. Try again.',
   NotHolder: 'This wallet does not hold that name.',
   NameExpired: 'This name has expired. Register it again.',
@@ -204,7 +235,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
   // none on Mainnet unless set (SR-13: the Names page signs; the wallet 0.10.12 sends unsigned ones on Testnet only)
   const UNSIGNED_DAILY = num('NAMES_RELAY_UNSIGNED_DAILY', MAIN ? 0 : 300);
   // the relay's own proof of work on a reservation (SR-01), 0 = none: Testnet stays without one for the released wallet 0.10.12
-  const COMMIT_BITS = Math.min(32, Math.floor(num('NAMES_RELAY_COMMIT_BITS', MAIN ? 18 : 0)));
+  const COMMIT_BITS = Math.min(24, Math.floor(num('NAMES_RELAY_COMMIT_BITS', MAIN ? 18 : 0)));
   // an IPv6 connection counts per /56 for the relay (48 to 64)
   const V6_BITS = Math.max(48, Math.min(64, Math.floor(num('NAMES_RELAY_V6_PREFIX', 56))));
   const MIN_BALANCE = parseEther(String(num('NAMES_RELAY_MIN', 0.01)));
@@ -214,6 +245,11 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
   const DAILY_OYS = parseEther(String(num('NAMES_RELAY_DAILY_OYS', MAIN ? 0.25 : 5)));
   // the send queue: at most this many jobs waiting (SR-05)
   const MAX_QUEUE = Math.max(1, Math.floor(num('NAMES_RELAY_MAX_QUEUE', 50)));
+  // round 3 (OYS-1161/1171/1175): one gasless registration per wallet (1 on, 0 off; Testnet off for the released wallet
+  // 0.10.12), relayed registrations per connection per 7 days and per day (0: no such limit)
+  const ONE_FREE = num('NAMES_RELAY_ONE_FREE', MAIN ? 1 : 0) >= 1;
+  const REG_WEEK_PER_IP = Math.floor(num('NAMES_RELAY_REG_WEEK_PER_IP', MAIN ? 3 : 0));
+  const REG_DAILY = Math.floor(num('NAMES_RELAY_REG_DAILY', MAIN ? 100 : 0));
   // each node call of the relay (NAMES_RELAY_RPC_MS, 200 to 10,000; only tests lower it), the signer or
   // eth_sendRawTransaction twice that, and a job that waited six times that in the queue is refused before it sends anything
   const RPC_MS = Math.max(200, Math.min(10_000, Number(envFor('NAMES_RELAY_RPC_MS', NETWORK)) || 10_000));
@@ -260,6 +296,12 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       settle: db.prepare('UPDATE names_relay SET status = ?, cost = ? WHERE id = ?'),
       toCheck: db.prepare("SELECT id, ref FROM names_relay WHERE action = 'commit' AND status = 1 AND ref IS NOT NULL AND (revealed IS NULL OR revealed = 0) AND at < ? AND at > ? AND (checked IS NULL OR checked < ?) ORDER BY at LIMIT 50"),
       reveal: db.prepare('UPDATE names_relay SET revealed = ?, checked = ? WHERE id = ?'),
+      // round 3 (OYS-1188, 1161, 1171)
+      ownerReverted: db.prepare('SELECT COUNT(*) AS n FROM names_relay WHERE owner = ? AND status = 0 AND at > ?'),
+      settleTx: db.prepare('UPDATE names_relay SET status = ?, cost = ? WHERE tx = ? AND status IS NULL'),
+      ipRegs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE ip = ? AND action = 'register' AND (status IS NULL OR status = 1) AND at > ?"),
+      regs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE action = 'register' AND (status IS NULL OR status = 1) AND at > ?"),
+      ownerRegs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE owner = ? AND action = 'register' AND (status IS NULL OR status = 1)"),
     };
   }
   const now = () => Math.floor(Date.now() / 1000);
@@ -274,6 +316,24 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
   };
   const SLOW = 'The node is slow right now; the free name relay waits. Try again later.';
   const rr = (method, params = []) => within(rpc(method, params, { timeoutMs: RPC_MS }), RPC_MS + 1000, SLOW);
+  // B5 (hybrid accounts, transaction type 0x50, docs/hybrid-pq-accounts.md 8.11): registerFor/renewFor/releaseFor check the
+  // wallet's signature with ecrecover, which gives nothing for an enrolled address, although the signature still recovers
+  // off chain. The relay asks the node first (oys_pqAccount) and sends such a wallet to the direct path; a node without the
+  // method (-32601), or one that does not answer, counts as "not enrolled" (the contract refuses on its own anyway).
+  const HYBRID_TEXT = {
+    register: 'This account is a hybrid account: register directly (gas applies). The free relay works with a wallet signature that the Names contract checks the classic way (ecrecover), which a hybrid account (hybrid signatures, ECDSA + ML-DSA-44) cannot give. On the Names page press "Register directly (pays gas)": no fee for the first name.',
+    renew: 'This account is a hybrid account: renew directly (gas applies, no fee). The free relay cannot renew for a hybrid account (hybrid signatures, ECDSA + ML-DSA-44).',
+    release: 'This account is a hybrid account: release the name directly (gas applies). The free relay cannot act for a hybrid account (hybrid signatures, ECDSA + ML-DSA-44).',
+  };
+  const hybridError = (action) => httpError(409, HYBRID_TEXT[action] || HYBRID_TEXT.register);
+  async function isHybrid(owner) {
+    try {
+      const a = await rr('oys_pqAccount', [getAddress(owner), 'latest']);
+      return !!(a && typeof a === 'object' && String(a.address || '').toLowerCase() === String(owner).toLowerCase() && a.active === true && a.enrolled === true);
+    } catch {
+      return false;
+    }
+  }
 
   function contract() {
     const r = systemContracts();
@@ -339,13 +399,20 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       // 1.5.0: the price depends on the primary name only, a transfer never sets the receiver's primary name, and the
       // Register signature covers the commitment secret (clients add it from this version on)
       priceByPrimary: atLeast(s.version, 1, 5), registerSignsSecret: atLeast(s.version, 1, 5),
-      renewals: 'A free name lasts a period and renews free: one free renewal per wallet per period, from the last eighth of it. A bought name never expires: no yearly fee, no renewal.',
+      renewals: atLeast(s.version, 1, 6)
+        ? 'A free name lasts a period and renews free for the wallet that registered it: one free renewal per wallet per period, from the last eighth of it. A free name received from someone else does not renew free: its holder keeps it by paying the fee once to make it permanent before it expires, or it runs out. A bought name never expires: no yearly fee, no renewal.'
+        : 'A free name lasts a period and renews free: one free renewal per wallet per period, from the last eighth of it. A bought name never expires: no yearly fee, no renewal.',
       paidNamesPermanent: atLeast(s.version, 1, 4),
+      // 1.6.0: free renewals only for the registrant; makePermanent(name) with exactly the fee, from the holder itself
+      renewByRegistrant: atLeast(s.version, 1, 6), makePermanent: atLeast(s.version, 1, 6),
       relay: relay ? {
         on: bal >= MIN_BALANCE, address: relay.address.toLowerCase(), balance: formatEther(bal), low: bal < MIN_BALANCE * 5n, perIpPerDay: PER_IP, perWalletPerDay: PER_OWNER, dailyTotal: DAILY, commitsPerDay: COMMIT_DAILY, unsignedCommitsPerDay: UNSIGNED_DAILY, commitSignature: 'Commit(bytes32 commitment,address owner,uint256 deadline)',
         // SR-01: the relay's proof of work on a reservation (bits 0: none); the body carries workDay and workNonce
-        commitWork: { bits: COMMIT_BITS, hash: 'keccak256(abi.encodePacked(bytes32 commitment, address owner, uint256 chainId, address contract, uint256 utcDay, uint256 nonce))', utcDay: Math.floor(now() / DAY) },
+        commitWork: { bits: COMMIT_BITS, hash: 'keccak256(abi.encodePacked(bytes32 commitment, address owner, uint256 chainId, address contract, uint256 utcDay, uint256 nonce))', utcDay: Math.floor(now() / DAY) }, serverTime: now(),
         maxGwei: Number(MAX_GWEI), dailyOys: formatEther(DAILY_OYS),
+        // round 3: one gasless registration per wallet; relayed registrations per connection per week and per day (0: none)
+        oneFreePerWallet: ONE_FREE, registrationsPerIpPerWeek: REG_WEEK_PER_IP, registrationsPerDay: REG_DAILY,
+        revertPause: { perWallet: 2, perIp: 3, hours: 24 },
       } : { on: false },
     };
   }
@@ -395,7 +462,78 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     if (!RE_NAME.test(name)) throw httpError(400, 'A name has 5 to 10 characters: a-z and 0-9 only.');
     const r = await resolve(name);
     if (!r) throw httpError(404, `The name ${name} is not registered or has expired.`);
-    return r;
+    // round 3 (OYS-1158, 1159): what a send screen should say next to the address; never in the way of the answer
+    // itself (null when it cannot be read right now)
+    const x = await resolveExtras(contract(), name, r.address).catch(() => null);
+    return { ...r, lookalikes: x ? x.lookalikes : null, holder: x ? x.holder : null };
+  }
+
+  // the other held names that look almost the same as `name`, and since when its holder has it; cached a minute
+  const extraCache = createTtlCache({ ttlMs: 60_000, max: 2_000, lru: true });
+  const RECENT_SEC = 90 * DAY;
+  async function resolveExtras(c, name, address) {
+    if (!c) return null;
+    const hit = extraCache.get(c + name);
+    if (hit !== undefined && hit.address === address) return hit.v;
+    await histGate.enter();
+    let v;
+    try {
+      const latest = Number(BigInt(await rr('eth_blockNumber')));
+      const [lookalikes, holder] = await Promise.all([
+        lookalikesLive(c, name, latest).catch(() => null),
+        holderSince(c, name, address, latest).catch(() => null),
+      ]);
+      v = { lookalikes, holder };
+    } finally {
+      histGate.leave();
+    }
+    extraCache.set(c + name, { address, v });
+    return v;
+  }
+  // every name the contract has seen (the keys of the log index plus the newest blocks), cached a minute
+  let keysCache = { c: '', at: 0, names: [] };
+  async function knownNames(c, latest) {
+    if (!L) return null;
+    if (keysCache.c === c && Date.now() - keysCache.at < 60_000) return keysCache.names;
+    const cur = await fill(c, latest);
+    const keys = new Set(L.keys.all(c.toLowerCase()).map((r) => r.key));
+    const from = Math.max(cur + 1, latest - HIST_STEP + 1);
+    if (from <= latest) for (const l of (await getLogs(c, from, latest)) || []) { const k = logKey(l); if (k) keys.add(k); }
+    const names = [...keys].map(nameOfKey).filter(Boolean);
+    keysCache = { c, at: Date.now(), names };
+    return names;
+  }
+  async function lookalikesLive(c, name, latest) {
+    const names = await knownNames(c, latest);
+    if (!names) return null;
+    const out = [];
+    for (const n of lookalikesOf(name, names).slice(0, 12)) {
+      const [status, owner, expiry] = await call(c, 'statusOf', [n]);
+      const st = STATUS[Number(status)] || 'invalid';
+      if (st !== 'active' && st !== 'grace') continue;
+      out.push({ name: n, address: owner.toLowerCase(), status: st, permanent: isPermanent(expiry) });
+      if (out.length >= 5) break;
+    }
+    return out;
+  }
+  // since when `address` holds `name`: { block, since (time), how: registered | transfer, previous, recent }
+  async function holderSince(c, name, address, latest) {
+    const r = await logsOf(c, nameKey(name), latest);
+    const events = decodeHistory(r.logs);
+    const a = address.toLowerCase();
+    const i = events.findIndex((e) => (e.event === 'Transfer' && e.to === a) || (e.event === 'Registered' && e.owner === a));
+    if (i < 0) return null;
+    const got = events[i];
+    let previous = got.event === 'Transfer' ? got.from : null;
+    if (!previous) {
+      for (const e of events.slice(i + 1)) {
+        const who = e.event === 'Transfer' ? e.to : e.owner;
+        if (who && who !== a) { previous = who; break; }
+      }
+    }
+    const b = await rr('eth_getBlockByNumber', [toHex(got.block), false]);
+    const since = Number(BigInt(b.timestamp));
+    return { block: got.block, since, how: got.event === 'Transfer' ? 'transfer' : 'registered', previous, recent: !!previous && since > now() - RECENT_SEC, truncated: !!r.truncated };
   }
 
   function plainError(e) {
@@ -413,6 +551,12 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     return null;
   }
 
+  // 1.6.0: the address that registered a name (lower case), null when there is none
+  async function registrantOf(c, name) {
+    const r = await call(c, 'registrant', [nameKey(name)]);
+    return ZERO.test(r) ? null : r.toLowerCase();
+  }
+
   // the names an address holds: at most 50 shown, with its primary name, what a further name costs and from when a free
   // name renews free (1.4.0: bought names are permanent and never renewed)
   async function apiHeld(params) {
@@ -421,14 +565,39 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     const a = String(params.get('address') || '').trim();
     if (!RE_ADDR.test(a)) throw httpError(400, 'Give the address (0x and 40 hex characters).');
     const o = getAddress(a);
-    const [[names, expiries, total], [primary], regFee, freeFrom] = await Promise.all([
+    const [first, [primary], regFee, freeFrom] = await Promise.all([
       call(c, 'namesOf', [o, 0n, 50n]), call(c, 'heldBy', [o]), call(c, 'registrationFee', [o]), call(c, 'freeRenewalFrom', [o]),
     ]);
+    // round 3 (OYS-1175 b): namesOf reads a window of token indices and leaves out stale ones (expired past grace, not yet
+    // freed), so a window full of stale tokens looked empty: read further windows until 50 held names are found (at most
+    // 20 windows, 1,000 token indices)
+    const total = Number(first[2]);
+    const names = [...first[0]];
+    const expiries = [...first[1]];
+    let next = 50;
+    for (let w = 1; w < 20 && names.length < 50 && next < total; w++, next += 50) {
+      const [n2, e2] = await call(c, 'namesOf', [o, BigInt(next), 50n]);
+      names.push(...n2);
+      expiries.push(...e2);
+    }
     const t = now();
+    const list = names.slice(0, 50).map((n, i) => ({ name: n, expiry: expiryJson(expiries[i]), permanent: isPermanent(expiries[i]), grace: !isPermanent(expiries[i]) && Number(expiries[i]) <= t, primary: n === primary }));
+    // 1.6.0: who registered each free name (only that address renews it free); null with an older contract or when it
+    // cannot be read right now
+    if (atLeast(s.version, 1, 6)) {
+      await Promise.all(list.map(async (x) => {
+        x.registrant = x.permanent ? null : await registrantOf(c, x.name).catch(() => null);
+        x.renewsFree = x.permanent ? false : x.registrant ? x.registrant === a.toLowerCase() : null;
+      }));
+    }
+    list.sort((x, y) => Number(y.primary) - Number(x.primary));
+    // whether the gasless relay registers a name for this wallet (round 3, one per wallet); null: cannot say right now
+    let relayFree = !!relay;
+    if (relay && ONE_FREE && regFee === 0n) relayFree = await hadName(c, o).then((h) => !h, () => null);
     return {
-      address: a.toLowerCase(), total: Number(total), primary: primary || '',
-      names: names.map((n, i) => ({ name: n, expiry: expiryJson(expiries[i]), permanent: isPermanent(expiries[i]), grace: !isPermanent(expiries[i]) && Number(expiries[i]) <= t, primary: n === primary })),
-      registrationFee: formatEther(regFee), fee: formatEther(s.fee), freeRenewalFrom: Number(freeFrom),
+      address: a.toLowerCase(), total, primary: primary || '',
+      names: list, more: next < total && names.length >= 50,
+      registrationFee: formatEther(regFee), fee: formatEther(s.fee), freeRenewalFrom: Number(freeFrom), relayFree,
     };
   }
 
@@ -463,6 +632,9 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       setCursor: db.prepare('INSERT INTO names_log_cursor (contract, block) VALUES (?, ?) ON CONFLICT(contract) DO UPDATE SET block = excluded.block'),
       add: db.prepare('INSERT OR IGNORE INTO names_log (contract, block, idx, key, tx, topics, data) VALUES (?, ?, ?, ?, ?, ?, ?)'),
       byKey: db.prepare('SELECT block, idx, tx, topics, data FROM names_log WHERE contract = ? AND key = ? ORDER BY block DESC, idx DESC LIMIT 1000'),
+      // round 3: every name seen (look-alike warnings) and the logs that name an address in a topic (one gasless name)
+      keys: db.prepare('SELECT DISTINCT key FROM names_log WHERE contract = ?'),
+      byTopic: db.prepare('SELECT topics FROM names_log WHERE contract = ? AND topics LIKE ? LIMIT 500'),
     };
   }
   const getLogs = (c, from, to) => rpc('eth_getLogs', [{ address: c, fromBlock: toHex(from), toBlock: toHex(to), topics: TOPICS }], { timeoutMs: 30_000 });
@@ -574,18 +746,72 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     return Number(BigInt(b.timestamp)) > Number(expiry) - Number(period);
   }
 
+  // round 3 (OYS-1161, 1171, 1175 a): whether `owner` registered, sent away or released a name of this contract before,
+  // or made one its primary name. Such a wallet registers again from the wallet itself (the contract still asks no fee
+  // while it has no primary name; the wallet pays the gas), not through the gasless relay, so moving or releasing the
+  // primary name never gives a wallet a second relayed name. The relay's own records count too; the index of the
+  // contract's logs must be close to the head (else 503, never a guess).
+  const T_REG = topicOf('Registered');
+  const T_TRANSFER = topicOf('Transfer');
+  const T_REL = topicOf('Released');
+  const T_PRIMARY = topicOf('PrimarySet');
+  const namesAddress = (topics, pad) => {
+    const t = (topics || []).map((x) => String(x || '').toLowerCase());
+    return (t[0] === T_REG && t[2] === pad) || (t[0] === T_TRANSFER && t[1] === pad) || (t[0] === T_REL && t[2] === pad) || (t[0] === T_PRIMARY && t[1] === pad);
+  };
+  async function hadName(c, owner) {
+    const o = owner.toLowerCase();
+    if (Q && Q.ownerRegs.get(o).n > 0) return true;
+    if (!L) return false;
+    const latest = Number(BigInt(await rr('eth_blockNumber')));
+    let cur;
+    try {
+      cur = await fill(c, latest);
+    } catch {
+      const row = L.cursor.get(c.toLowerCase());
+      cur = row ? Number(row.block) : Math.max(0, deployBlock() - 1);
+    }
+    if (latest - cur > HIST_STEP) throw httpError(503, 'The free name relay cannot check this wallet right now. Try again later.');
+    const pad = '0x' + '0'.repeat(24) + o.slice(2);
+    for (const r of L.byTopic.all(c.toLowerCase(), `%${pad}%`)) {
+      let t;
+      try { t = JSON.parse(r.topics); } catch { continue; }
+      if (namesAddress(t, pad)) return true;
+    }
+    if (cur < latest) for (const l of (await getLogs(c, cur + 1, latest)) || []) if (namesAddress(l.topics, pad)) return true;
+    return false;
+  }
+  const ONE_FREE_TEXT = 'This wallet had a name before, so the free relay does not register another one for it. Register it from the wallet itself: no fee while the wallet has no primary name, the wallet pays only the gas.';
+  async function oneFreeCheck(c, owner) {
+    if (!ONE_FREE) return;
+    let had;
+    try {
+      had = await hadName(c, owner);
+    } catch (e) {
+      throw e && e.status === 503 ? e : httpError(503, 'The free name relay cannot check this wallet right now. Try again later.');
+    }
+    if (had) throw httpError(409, ONE_FREE_TEXT);
+  }
+
   // the last relayed transaction of each wallet while it may still be pending: a second signed request of the same wallet
   // waits for it, so two requests signed with one nonce never both reach the chain (the second would fail there and the
   // relay would pay for it; internal security review 24 Dec 2026, NAMES-04)
+  // Round 3 (OYS-1188): the same for each name (key 'name:<name>'): a second relayed register, renew or release of one
+  // name waits until the first is mined, so the relay never pays for one that can only revert behind it. A receipt
+  // found here settles the relay's record at once, so a revert counts against the next request straight away.
   const inFlight = new Map();
   const IN_FLIGHT_SEC = 180;
-  async function stillPending(owner) {
-    const f = inFlight.get(owner);
+  async function stillPending(key) {
+    const f = inFlight.get(key);
     if (!f) return false;
-    if (f.at < now() - IN_FLIGHT_SEC) { inFlight.delete(owner); return false; }
+    if (f.at < now() - IN_FLIGHT_SEC) { inFlight.delete(key); return false; }
     // SR-05: within the send queue every node call has a time limit; no answer counts as still pending
     const rc = await rr('eth_getTransactionReceipt', [f.tx]).catch(() => null);
-    if (rc) { inFlight.delete(owner); return false; }
+    if (rc) {
+      inFlight.delete(key);
+      if (Q) Q.settleTx.run(rc.status === '0x1' ? 1 : 0, (BigInt(rc.gasUsed || 0) * BigInt(rc.effectiveGasPrice || 0)).toString(), f.tx);
+      return false;
+    }
     return true;
   }
 
@@ -608,16 +834,25 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     for (const r of Q.costs.all(since)) { try { s += BigInt(r.cost); } catch { /* not a number */ } }
     return s;
   };
-  async function relayTx(req, owner, action, data, label, signed = true, ref = null) {
+  async function relayTx(req, owner, action, data, label, signed = true, ref = null, name = null) {
     const ip = ipHash(clientIp(req));
     const who = signed ? owner.toLowerCase() : '';
     const checkLimits = () => {
       const day = now() - DAY;
-      // a connection whose relayed transactions reverted twice in a day gets half its allowance (SR-12)
-      const perIp = Q.reverted.get(ip, day).n >= 2 ? Math.max(1, Math.floor(PER_IP / 2)) : PER_IP;
+      // a connection whose relayed transactions reverted twice in a day gets half its allowance (SR-12), three times: none
+      // for the rest of the day; a wallet with two reverted relayed transactions in a day is paused too (round 3, OYS-1188)
+      const reverts = Q.reverted.get(ip, day).n;
+      if (reverts >= 3) throw httpError(429, 'Requests from this connection failed on the chain 3 times in the last 24 hours, so the free name relay pauses it for a day. The wallet can still send its own transactions.');
+      if (signed && Q.ownerReverted.get(who, day).n >= 2) throw httpError(429, 'Two requests of this wallet failed on the chain in the last 24 hours, so the free name relay pauses it for a day. The wallet can still send its own transactions.');
+      const perIp = reverts >= 2 ? Math.max(1, Math.floor(PER_IP / 2)) : PER_IP;
       const r = Q.byIp.get(ip, day);
       if (r.n >= perIp) throw httpError(429, `This connection (IP address) used the free name relay ${perIp} times in the last 24 hours. Try again later.`);
       if (signed && Q.byOwner.get(who, day).n >= PER_OWNER) throw httpError(429, `This wallet used the free name relay ${PER_OWNER} times in the last 24 hours. Try again later.`);
+      // round 3 (OYS-1161): relayed registrations per connection per 7 days and per day (the commitment is held to them too)
+      if (action === 'register' || action === 'commit') {
+        if (REG_WEEK_PER_IP && Q.ipRegs.get(ip, now() - 7 * DAY).n >= REG_WEEK_PER_IP) throw httpError(429, `This connection (IP address) registered ${REG_WEEK_PER_IP} names through the free relay in the last 7 days. Register from the wallet itself, or try again later.`);
+        if (REG_DAILY && Q.regs.get(day).n >= REG_DAILY) throw httpError(503, 'The free name relay registered as many names as it does in a day. Register from the wallet itself, or try again tomorrow.');
+      }
       if (!signed && Q.byOwner.get('', day).n >= UNSIGNED_DAILY) throw httpError(503, 'The free name relay takes no more unsigned reservations today. Sign the reservation with the wallet, or try again tomorrow.');
       if (Q.day.get(day).n >= DAILY) throw httpError(503, 'The free name relay reached its daily limit. Try again tomorrow.');
       if (action === 'commit') {
@@ -638,15 +873,21 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     return serial(async () => {
       try {
         if (Date.now() > until) throw httpError(503, BUSY);
-        checkLimits();
+        // the wallet's and the name's last relayed transactions first: a receipt found there settles the record, so a
+        // revert counts in the limits checked right after (round 3, OYS-1188)
         if (signed && await stillPending(who)) throw httpError(429, 'The last request of this wallet is still on its way. Wait for it, then try again.');
+        if (name && await stillPending(`name:${name}`)) throw httpError(429, 'A request for this name is still on its way. Wait a minute, then look at the name again.');
+        checkLimits();
         let gas;
         try {
           // against the pending state: a request that only works before one still waiting in the pool is refused here
           gas = BigInt(await rr('eth_estimateGas', [{ from: relay.address, to: c, data }, 'pending']));
         } catch (e) {
           if (e && e.status === 503) throw e;
-          throw plainError(e) || httpError(400, 'The chain refused this request. Check the name and try again.');
+          const pe = plainError(e);
+          // a BadSignature of an owner who enrolled meanwhile: say what to do instead of "try again"
+          if (pe && pe.message === PLAIN.BadSignature && signed && await isHybrid(owner)) throw hybridError(action === 'commit' ? 'register' : action);
+          throw pe || httpError(400, 'The chain refused this request. Check the name and try again.');
         }
         if (gas > MAX_GAS) throw httpError(400, 'This request needs more gas than the relay pays.');
         const [nonce, price, bal] = await Promise.all([
@@ -679,6 +920,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
         }
         const ins = Q.add.run(ip, who, action, now(), txHash);
         Q.meta.run(cost.toString(), ref, ins.lastInsertRowid);
+        if (name) inFlight.set(`name:${name}`, { tx: txHash, at: now() });
         if (signed) {
           inFlight.set(who, { tx: txHash, at: now() });
           if (inFlight.size > 5000) for (const [k, v] of inFlight) if (v.at < now() - IN_FLIGHT_SEC) inFlight.delete(k);
@@ -747,6 +989,8 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     if (!RE_ADDR.test(owner)) throw httpError(400, 'Give the wallet address (0x and 40 hex characters).');
     const commitment = String(body.commitment || '').trim().toLowerCase();
     if (!/^0x[0-9a-f]{64}$/.test(commitment)) throw httpError(400, 'Give the commitment (0x and 64 hex characters).');
+    // a hybrid account could never use the reservation through the relay: refused before the relay spends gas on it
+    if (await isHybrid(owner)) throw hybridError('register');
     // SR-01: the relay's own proof of work on the reservation, for this UTC day (yesterday and tomorrow too, for clocks)
     if (COMMIT_BITS) {
       const day = Number(body.workDay);
@@ -758,6 +1002,8 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       }
     }
     const signed = await commitSigned(c, owner, commitment, body.deadline, body.sig);
+    // round 3: a wallet that had a name before reserves and registers from the wallet itself (one gasless name per wallet)
+    if (signed) await oneFreeCheck(c, owner);
     const data = encodeFunctionData({ abi: ABI, functionName: 'commit', args: [commitment] });
     const txHash = await relayTx(req, owner, 'commit', data, 'commit', signed, commitment);
     return { ok: true, action: 'commit', owner: owner.toLowerCase(), signed, txHash };
@@ -785,10 +1031,26 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       graceEnds: held && !isPermanent(expiry) ? Number(expiry) + s.grace : null,
       at: t,
     };
+    // 1.6.0: who registered it (only that address renews it free), the block of this registration (a market can tell a
+    // re-registered name from the one it listed), and what keeping a free name costs anyone else (the fee, once)
+    const v16 = atLeast(s.version, 1, 6);
+    if (v16) {
+      out.registrantOnly = true;
+      const key = nameKey(name);
+      const [reg, mb] = held ? await Promise.all([call(c, 'registrant', [key]), call(c, 'mintBlock', [key])]) : [null, 0n];
+      out.registrant = reg && !ZERO.test(reg) ? reg.toLowerCase() : null;
+      out.mintBlock = held ? Number(mb) : null;
+      out.keepFee = out.kind === 'Free' ? formatEther(s.fee) : null;
+    }
     if (buyerIn) {
       const from = Number(await call(c, 'freeRenewalFrom', [getAddress(buyerIn)]));
       const b = { address: buyerIn.toLowerCase(), freeRenewalFrom: from, renewOpensAt: Math.max(from, t) };
-      if (out.kind === 'Free') {
+      if (out.kind === 'Free' && v16 && out.registrant !== b.address) {
+        // 1.6.0: a buyer that did not register the name never renews it free: it pays the fee once (makePermanent) before
+        // the expiry, or the name runs out on that date
+        b.renewal = 'make-permanent';
+        b.keepBy = out.expiry;
+      } else if (out.kind === 'Free') {
         // in time: before the name stops resolving; late: only in grace (it does not resolve meanwhile); lost: after grace
         b.renewal = b.renewOpensAt < out.expiry ? 'in-time' : b.renewOpensAt < out.graceEnds ? 'late' : 'lost';
       } else b.renewal = out.kind === 'Bought' ? 'never-needed' : null;
@@ -812,6 +1074,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     if (!Number.isInteger(deadline) || deadline <= now() || deadline > now() + DAY) throw httpError(400, 'The signed request must expire within 24 hours.');
     const sig = String(body.sig || '');
     if (!/^0x[0-9a-fA-F]{130}$/.test(sig)) throw httpError(400, 'Give the 65-byte signature.');
+    if (await isHybrid(owner)) throw hybridError(action);
     let powNonce = 0n;
     let secret = null;
     if (action !== 'release') {
@@ -825,9 +1088,20 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       // a bought name never expires: nothing to renew (1.4.0), refused before any gas is spent
       if (action === 'renew' && isPermanent(round)) throw httpError(400, PLAIN.Permanent);
       if ((action === 'register' || round > 0n) && !powOk(name, owner, network.chainId, c, powNonce, bitsFor(name, s.difficulty), round)) throw httpError(400, PLAIN.WeakProofOfWork);
-      // SR-04: a name that came to this wallet by a transfer in its current period is not renewed for free by the relay
-      // (otherwise names moved to a fresh address before each expiry would be kept for ever at the relay's cost)
-      if (action === 'renew' && round > 0n) {
+      // 1.6.0: only the address that registered a free name renews it free; any other holder keeps it with makePermanent
+      // from the wallet itself (the fee, once). Checked here so the relay spends nothing on a renewal that can only revert.
+      if (action === 'renew' && round > 0n && atLeast(s.version, 1, 6)) {
+        let reg;
+        try {
+          reg = await within(registrantOf(c, name), RPC_MS + 1000, SLOW);
+        } catch (e) {
+          throw e && e.status === 503 ? e : httpError(503, 'The free name relay cannot check this name right now. Try again later.');
+        }
+        if (reg !== owner.toLowerCase()) throw httpError(409, `Only the wallet that registered this name renews it free. Keep it by paying ${formatEther(s.fee)} ${network.symbol || 'OYS'} once to make it permanent before it expires (from the wallet itself, on the Names page); otherwise it runs out on its expiry date.`);
+      } else if (action === 'renew' && round > 0n) {
+        // SR-04 (contracts before 1.6.0): a name that came to this wallet by a transfer in its current period is not
+        // renewed for free by the relay (otherwise names moved to a fresh address before each expiry would be kept for
+        // ever at the relay's cost)
         let recent;
         try {
           recent = await receivedThisPeriod(c, name, owner, round, s.period);
@@ -840,13 +1114,15 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     if (action === 'register') {
       secret = String(body.secret || '');
       if (!/^0x[0-9a-fA-F]{64}$/.test(secret)) throw httpError(400, 'Give the secret of the reservation (0x and 64 hex characters).');
+      await oneFreeCheck(c, owner);
     }
     const o = getAddress(owner);
     const data = action === 'register' ? encodeFunctionData({ abi: ABI, functionName: 'registerFor', args: [name, o, BigInt(deadline), powNonce, secret, sig] })
       : action === 'renew' ? encodeFunctionData({ abi: ABI, functionName: 'renewFor', args: [name, o, BigInt(deadline), powNonce, sig] })
         : encodeFunctionData({ abi: ABI, functionName: 'releaseFor', args: [name, o, BigInt(deadline), sig] });
-    const txHash = await relayTx(req, owner, action, data, `${action} ${name}`);
+    const txHash = await relayTx(req, owner, action, data, `${action} ${name}`, true, null, name);
     histCache.delete(c + name);
+    extraCache.delete(c + name);
     return { ok: true, action, name, owner: owner.toLowerCase(), txHash };
   }
 
@@ -873,7 +1149,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
   }
 
   if (relay) {
-    log(`Names relay on: ${relay.address}, ${PER_IP} per IP, ${PER_OWNER} per wallet, ${DAILY} in all per day (${COMMIT_DAILY} reservations, ${UNSIGNED_DAILY} unsigned), reservation work ${COMMIT_BITS} bits, at most ${MAX_GWEI} gwei and ${formatEther(DAILY_OYS)} OYS a day, IPv6 per /${V6_BITS}`);
+    log(`Names relay on: ${relay.address}, ${PER_IP} per IP, ${PER_OWNER} per wallet, ${DAILY} in all per day (${COMMIT_DAILY} reservations, ${UNSIGNED_DAILY} unsigned), reservation work ${COMMIT_BITS} bits, at most ${MAX_GWEI} gwei and ${formatEther(DAILY_OYS)} OYS a day, IPv6 per /${V6_BITS}, one gasless name per wallet ${ONE_FREE ? 'on' : 'off'}, registrations ${REG_WEEK_PER_IP || 'any'} per IP a week and ${REG_DAILY || 'any'} a day`);
     // SR-09: a missing or misspelt env line is visible
     if (defaulted.length) log(`Names relay: WARNING, defaults in use for ${NETWORK}: ${defaulted.join(', ')}`);
   }

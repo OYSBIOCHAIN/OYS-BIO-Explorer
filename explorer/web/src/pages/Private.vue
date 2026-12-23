@@ -33,6 +33,7 @@ import * as P from '../lib/privacy-core.js';
 import * as prover from '../lib/privacy-prover.js';
 import { loadIntents, requestQuote, quoteStatus, reportDeposit, checkQuote, checkRemoteQuote, verifyIntentsQuote, paysDeposit, knownDestinations, isDepositAddressOf, termsArgs, firstFreeIndex, intentsPinMismatch, TERMINAL } from '../lib/intents-client.js';
 import { pinMismatch } from '../lib/pins.js';
+import { pqFromApi } from '../lib/pq-core.js';
 
 const ERC20 = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
 const APPROVE = parseAbi(['function approve(address spender, uint256 amount) returns (bool)']);
@@ -188,8 +189,25 @@ const typedJson = () => {
   const req = P.keyRequest(pinfo.value.chainId, pinfo.value.entrypoint);
   return JSON.stringify({ ...req, types: { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }], ...req.types } });
 };
+// B4 (hybrid accounts, docs/hybrid-pq-accounts.md 8.11/8.12): the unlock key of this pool is a typed-data signature.
+// The OysBio Wallet gives no typed-data signature for a hybrid account (8.12 point 3), so the wallet unlock would only
+// fail. Such an account opens its balance with the recovery key it saved; the page says so before anything is asked.
+const myPq = ref(null);
+const hybrid = computed(() => !!(myPq.value && myPq.value.active && myPq.value.enrolled && wallet.account && myPq.value.address.toLowerCase() === wallet.account.toLowerCase()));
+watch(() => wallet.account, async (a) => {
+  myPq.value = null;
+  if (!a) return;
+  const got = pqFromApi(await api(`/pq-account/${a}`).catch(() => null), a);
+  if (wallet.account === a) myPq.value = got;
+}, { immediate: true });
+const HYBRID_UNLOCK = 'This wallet is a hybrid account, and the wallet does not sign the unlock request for it. Open the balance with your recovery key (Use a recovery key, below).';
 async function unlockWithWallet() {
   unlock.error = '';
+  if (hybrid.value) {
+    unlock.error = HYBRID_UNLOCK;
+    unlock.showRecovery = true;
+    return;
+  }
   unlock.mismatch = false;
   unlock.busy = true;
   try {
@@ -462,6 +480,7 @@ const action = computed(() => {
   if (!avail.value) return { ok: false, label: 'Not available here' };
   if (!keys.value) {
     if (!hasWallet()) return { ok: false, label: 'Install a wallet, or use a recovery key' };
+    if (hybrid.value) return { ok: true, label: 'Open with the recovery key', run: 'unlock' };
     return unlock.busy ? { ok: false, label: 'Check your wallet…' } : { ok: true, label: 'Unlock private balance', run: 'unlock' };
   }
   if (busy.value) return { ok: false, label: busy.value };
@@ -1098,6 +1117,7 @@ onBeforeUnmount(() => {
               <button v-if="review.kind === 'add' && review.from === 'wallet'" type="button" class="st-link" :disabled="!!busy" data-test="pr-manual" @click="runAddQuoted(true)">Pay it from another wallet instead</button>
               <button type="button" class="st-link plain" :disabled="!!busy" data-test="pr-back" @click="review = null">Change</button>
             </div>
+            <p v-if="hybrid && !keys" class="notice warn" role="note" data-test="pr-hybrid"><b>Hybrid account.</b> This wallet is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44). The private balance is unlocked with a typed-data signature, which the OysBio Wallet does not give for a hybrid account. Open a balance you paid in before enrolling with the recovery key you saved, and withdraw it to any address. Without the recovery key this page cannot open it. Before enrolling another account, withdraw its private balance first.</p>
             <div v-if="!keys" class="pr-alt">
               <button type="button" class="st-link" data-test="pr-recovery-toggle" @click="unlock.showRecovery = !unlock.showRecovery">Use a recovery key</button>
             </div>

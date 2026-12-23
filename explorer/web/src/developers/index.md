@@ -6,8 +6,8 @@ OysBio Chain is an EVM chain: Solidity contracts, Ethereum wallets, and the usua
 |---|---|---|
 | Chain ID | 69797 (`0x110a5`) | 69798 (`0x110a6`) |
 | Currency | OYS | tOYS (no value) |
-| Public RPC | `https://rpc.oys.bio` | `https://testnet-rpc.oys.bio` |
-| WebSocket | `wss://rpc.oys.bio/ws` | `wss://testnet-rpc.oys.bio/ws` |
+| Public RPC | `https://rpc.oys.bio`, second endpoint `https://rpc2.oys.bio` | `https://testnet-rpc.oys.bio` |
+| WebSocket | `wss://rpc.oys.bio/ws`, `wss://rpc2.oys.bio/ws` | `wss://testnet-rpc.oys.bio/ws` |
 | Explorer | `https://explorer.oys.bio` | `https://explorer-testnet.oys.bio` |
 | Explorer API | `https://explorer.oys.bio/api` | `https://explorer-testnet.oys.bio/api` |
 

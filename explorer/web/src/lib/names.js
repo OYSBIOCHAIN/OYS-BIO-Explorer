@@ -18,6 +18,10 @@
 //     while the address has no primary name that is registered or in grace. The Register signature binds the commitment
 //     secret; useNonce voids every signature not used yet. The relay counts a commitment against an owner only with the
 //     owner's off-chain Commit signature (namesTypedData('commit', ...)).
+//   - contract 1.6.0: a free name renews free only for the address that registered it (registrant(key), key = the token id
+//     as bytes32; NotRegistrant otherwise); the holder of a free name that has not expired (a received one too) can pay
+//     exactly `fee` once with makePermanent(name) and the name never expires; a name burnt in a block cannot be registered
+//     again in that block (RemintSameBlock); mintBlock(key) is the block of the current registration.
 //   Apps always show the address a name resolves to (short form) next to the name before anything is sent.
 // only @noble/hashes (keccak), so the same file runs in the contracts tests, the explorer pages and the wallet
 import { keccak_256 } from '@noble/hashes/sha3.js';
@@ -67,6 +71,9 @@ export const NAMES_ABI = [
   { type: 'function', name: 'registerFor', stateMutability: 'nonpayable', inputs: [{ name: 'name', type: 'string' }, { name: 'owner', type: 'address' }, { name: 'deadline', type: 'uint256' }, { name: 'powNonce', type: 'uint256' }, { name: 'secret', type: 'bytes32' }, { name: 'sig', type: 'bytes' }], outputs: [{ name: '', type: 'uint64' }] },
   { type: 'function', name: 'renew', stateMutability: 'nonpayable', inputs: [{ name: 'name', type: 'string' }, { name: 'powNonce', type: 'uint256' }], outputs: [{ name: '', type: 'uint64' }] },
   { type: 'function', name: 'renewFor', stateMutability: 'nonpayable', inputs: [{ name: 'name', type: 'string' }, { name: 'owner', type: 'address' }, { name: 'deadline', type: 'uint256' }, { name: 'powNonce', type: 'uint256' }, { name: 'sig', type: 'bytes' }], outputs: [{ name: '', type: 'uint64' }] },
+  { type: 'function', name: 'makePermanent', stateMutability: 'payable', inputs: [{ name: 'name', type: 'string' }], outputs: [] },
+  { type: 'function', name: 'registrant', stateMutability: 'view', inputs: [{ name: '', type: 'bytes32' }], outputs: [{ name: '', type: 'address' }] },
+  { type: 'function', name: 'mintBlock', stateMutability: 'view', inputs: [{ name: '', type: 'bytes32' }], outputs: [{ name: '', type: 'uint64' }] },
   { type: 'function', name: 'difficultyOf', stateMutability: 'view', inputs: [{ name: 'name', type: 'string' }], outputs: [{ name: '', type: 'uint8' }] },
   { type: 'function', name: 'release', stateMutability: 'nonpayable', inputs: [{ name: 'name', type: 'string' }], outputs: [] },
   { type: 'function', name: 'releaseFor', stateMutability: 'nonpayable', inputs: [{ name: 'name', type: 'string' }, { name: 'owner', type: 'address' }, { name: 'deadline', type: 'uint256' }, { name: 'sig', type: 'bytes' }], outputs: [] },
@@ -92,6 +99,12 @@ export const NAMES_ABI = [
     type: 'function', name: 'statusOf', stateMutability: 'view', inputs: [{ name: 'name', type: 'string' }],
     outputs: [{ name: 'status', type: 'uint8' }, { name: 'owner', type: 'address' }, { name: 'expiry', type: 'uint64' }, { name: 'conflict', type: 'string' }],
   },
+  // the contract's errors (1.6.0), so an app can say in plain words why a transaction would fail
+  ...['InvalidName', 'ReservedName', 'NameTaken', 'LookAlikeTaken', 'WeakProofOfWork', 'NotHolder', 'NameExpired', 'NoName', 'BadSignature',
+    'SignatureExpired', 'DeadlineTooFar', 'NoCommit', 'CommitTooNew', 'CommitExpired', 'CommitPending', 'FeeTransferFailed', 'Permanent',
+    'RemintSameBlock', 'NotRegistrant', 'BadSeed'].map((name) => ({ type: 'error', name, inputs: [] })),
+  { type: 'error', name: 'WrongPayment', inputs: [{ name: 'price', type: 'uint256' }] },
+  { type: 'error', name: 'NotFreeYet', inputs: [{ name: 'from', type: 'uint64' }] },
 ];
 
 /** Lower-cases and trims what a person typed (the contract itself only takes lower case). */

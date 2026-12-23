@@ -554,17 +554,17 @@
       }
     },
     "OysBioNames": {
-      "address": "0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f",
-      "version": "1.4.0",
-      "deployTx": "0x8c065c6052405c6f33ccaf05910536993943f1f0d0819bb676efe83b43b17461",
-      "block": 890060,
+      "address": "0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd",
+      "version": "1.6.0",
+      "deployTx": "0x2ada11f5d738923f22356d9ef0bcfd4fef3dc00a6acc4f7d453e13ea2b5cebe7",
+      "block": 897645,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "deployedAt": "2026-12-23T12:41:51.390Z",
-      "gasUsed": 4454375,
+      "deployedAt": "2026-12-23T19:01:09.072Z",
+      "gasUsed": 4745384,
       "compiler": "v0.8.38+commit.1835d247",
       "evmVersion": "paris",
       "source": "contracts/src/OysBioNames.sol",
-      "runtimeCodeKeccak": "0xb27561aae89be48bd97a986786bb423f44f5df55d0e347c498fef1e390ef277e",
+      "runtimeCodeKeccak": "0xba6a8ceb0f35ef448469805a900932f9f3a60c8c4c4d989c118ad8054bfac8bd",
       "verified": true,
       "difficulty": 18,
       "period": 31536000,
@@ -572,15 +572,54 @@
       "fee": "1000000000000000000000",
       "feeVault": "0xe6063c83766d29dc35956c3389674b00a92c64ea",
       "standard": "ERC-721",
-      "review": "Internal review only (contracts/test/names.test.mjs on a dev chain). Independent security review outstanding.",
-      "verifiedAt": "2026-12-23T12:42:15.354Z",
+      "seededFrom": {
+        "address": "0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f",
+        "chainId": 69798,
+        "version": "1.4.0",
+        "totalSupply": 0,
+        "block": 897643,
+        "blockTime": 1798052454
+      },
+      "seeds": [],
+      "review": "Internal tests contracts/test/names*.test.mjs (names-v16.test.mjs for 1.6.0). 1.5.0: independent review audit/fixall-20261224/names-15-review.md. The 1.6.0 changes (constructor seeding, renewal by the registrant, make permanent) have no independent review yet.",
+      "previous": [
+        {
+          "address": "0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f",
+          "version": "1.4.0",
+          "deployTx": "0x8c065c6052405c6f33ccaf05910536993943f1f0d0819bb676efe83b43b17461",
+          "block": 890060,
+          "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+          "deployedAt": "2026-12-23T12:41:51.390Z",
+          "gasUsed": 4454375,
+          "compiler": "v0.8.38+commit.1835d247",
+          "evmVersion": "paris",
+          "source": "contracts/src/OysBioNames.sol",
+          "runtimeCodeKeccak": "0xb27561aae89be48bd97a986786bb423f44f5df55d0e347c498fef1e390ef277e",
+          "verified": true,
+          "difficulty": 18,
+          "period": 31536000,
+          "grace": 2592000,
+          "fee": "1000000000000000000000",
+          "feeVault": "0xe6063c83766d29dc35956c3389674b00a92c64ea",
+          "standard": "ERC-721",
+          "review": "Internal review only (contracts/test/names.test.mjs on a dev chain). Independent security review outstanding.",
+          "verifiedAt": "2026-12-23T12:42:15.354Z",
+          "verification": {
+            "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f",
+            "match": "exact"
+          },
+          "retiredAt": "2026-12-23T19:01:09.076Z",
+          "replacedBy": "0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd"
+        }
+      ],
+      "verifiedAt": "2026-12-23T19:02:01.112Z",
       "verification": {
-        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f",
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd",
         "match": "exact"
       }
     }
   },
-  "updated": "2026-12-23T12:42:15.356Z",
+  "updated": "2026-12-23T19:02:01.114Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",

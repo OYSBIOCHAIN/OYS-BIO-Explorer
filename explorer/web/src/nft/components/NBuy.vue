@@ -4,6 +4,10 @@
 // chain (/api/names/kind, no cache), with the buyer's own free renewal date; a late or lost renewal, or a kind that cannot
 // be read, needs a tick before the purchase; right before the purchase the kind is read again and nothing is sent if the
 // name, its expiry or its holder changed. A bought name never becomes the buyer's primary name by itself.
+// Contract 1.6.0: a free name renews free only for the wallet that registered it, so a buyer keeps a free name by paying
+// the fee once (makePermanent) before it expires, or it runs out on its expiry date (/api/names/kind says
+// buyer.renewal 'make-permanent', which needs a tick like a late or lost renewal; the wallet that registered the name gets
+// the old in-time, late or lost answer).
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import NImg from './NImg.vue';
 import NMark from './NMark.vue';
@@ -31,7 +35,9 @@ const isName = computed(() => isNamesContract(props.item.collection));
 const nameText = computed(() => (isName.value ? nameOfToken(props.item.tokenId) : ''));
 const day = (t) => (t ? new Date(Number(t) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 // a tick is needed when the renewal would come too late, or when the kind could not be read
-const risky = computed(() => isName.value && (!kind.value || !!kind.value.error || !kind.value.held || (kind.value.buyer && ['late', 'lost'].includes(kind.value.buyer.renewal))));
+const risky = computed(() => isName.value && (!kind.value || !!kind.value.error || !kind.value.held || (kind.value.buyer && ['late', 'lost', 'make-permanent'].includes(kind.value.buyer.renewal))));
+// what keeping a free name costs a wallet that did not register it (the server's fee; 1,000 when it does not say)
+const keepFee = computed(() => `${Number((kind.value && kind.value.keepFee) || 1000).toLocaleString('en-US')} ${props.coin}`);
 async function readKind() {
   const q = `/names/kind?name=${encodeURIComponent(nameText.value)}${wallet.account ? `&buyer=${wallet.account}` : ''}`;
   return api(q);
@@ -99,13 +105,17 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
           <div v-if="kind && kind.kind === 'Bought'"><dt>Expiry</dt><dd data-test="n-name-expiry">Never expires</dd></div>
           <template v-else-if="kind && kind.kind === 'Free'">
             <div><dt>Expiry</dt><dd data-test="n-name-expiry">{{ day(kind.expiry) }}<template v-if="kind.status === 'grace'"> (expired: in its grace period until {{ day(kind.graceEnds) }})</template></dd></div>
-            <div v-if="kind.buyer"><dt>Your free renewal</dt><dd data-test="n-name-renewal">{{ kind.buyer.freeRenewalFrom > kind.at ? `from ${day(kind.buyer.freeRenewalFrom)}` : 'open now' }}</dd></div>
+            <div v-if="kind.buyer && kind.buyer.renewal === 'make-permanent'"><dt>Free renewal</dt><dd data-test="n-name-renewal">Only for the wallet that registered it</dd></div>
+            <div v-else-if="kind.buyer"><dt>Your free renewal</dt><dd data-test="n-name-renewal">{{ kind.buyer.freeRenewalFrom > kind.at ? `from ${day(kind.buyer.freeRenewalFrom)}` : 'open now' }}</dd></div>
           </template>
         </dl>
         <p v-if="kind && kind.error" class="n-err" data-test="n-name-unknown">{{ kind.error }} Its kind and expiry are not shown, so check the name on the Names page before you buy.</p>
         <p v-else-if="kind && !kind.held" class="n-err" data-test="n-name-gone">This name is not held any more. Do not buy it.</p>
+        <p v-else-if="kind && kind.buyer && kind.buyer.renewal === 'make-permanent' && kind.status === 'grace'" class="n-err" data-test="n-name-keep">This free name has expired and is in its grace period: only the wallet that registered it can renew it, and nobody else can make it permanent any more. If you buy it, you lose it when the grace period ends on {{ day(kind.graceEnds) }}.</p>
+        <p v-else-if="kind && kind.buyer && kind.buyer.renewal === 'make-permanent'" class="n-err" data-test="n-name-keep">A free name renews free only for the wallet that registered it. If you buy it, keep it by paying {{ keepFee }} once to make it permanent before {{ day(kind.expiry) }}; otherwise it runs out on that date.</p>
         <p v-else-if="kind && kind.buyer && kind.buyer.renewal === 'late'" class="n-err" data-test="n-name-late">Your wallet's free renewal opens only on {{ day(kind.buyer.renewOpensAt) }}, after this name expires on {{ day(kind.expiry) }}. It stops resolving in between, and you can renew it only in its grace period.</p>
         <p v-else-if="kind && kind.buyer && kind.buyer.renewal === 'lost'" class="n-err" data-test="n-name-lost">Your wallet's free renewal opens only on {{ day(kind.buyer.renewOpensAt) }}, after this name's grace period ends on {{ day(kind.graceEnds) }}. You would lose this name.</p>
+        <p v-else-if="kind && kind.kind === 'Free' && !kind.buyer && kind.registrantOnly" class="pg-small" data-test="n-name-keep">A free name renews free only for the wallet that registered it. If you buy it, keep it by paying {{ keepFee }} once to make it permanent before {{ day(kind.expiry) }}; otherwise it runs out on that date.</p>
         <p v-else-if="kind && kind.kind === 'Free' && !kind.buyer" class="pg-small">Connect your wallet to see when you could renew this name for free.</p>
         <p class="pg-small">A bought name does not become your primary name by itself: make it primary on the Names page if you want to.</p>
         <label v-if="risky" class="n-ack"><input v-model="ack" type="checkbox" data-test="n-name-ack"> I understand and still want to buy this name.</label>

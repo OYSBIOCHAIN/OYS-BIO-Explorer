@@ -127,7 +127,7 @@ test('F1: the Safe routes are rate-limited in server.js; a proposal or signature
   assert.match(s, /rateLimit\(req, 'multisig-safes', 30, 60\); return msig\.apiSafes\(params\)/);
   assert.match(s, /rateLimit\(req, 'multisig-safe', 30, 60\); return msig\.apiSafe\(m\[1\]\)/);
   const m = src('lib/multisig.js');
-  assert.match(m, /answers\.delete\(safe\);\n\s+return \{ ok: true, safeTxHash: hash, signer \}/);
+  assert.match(m, /answers\.delete\(safe\);\n\s+return \{ ok: true, safeTxHash: hash, signer\b/);
   assert.match(m, /answers\.delete\(p\.safe\);/);
   assert.doesNotMatch(m, /toBlock: 'latest'/, 'no scan from the creation block to latest on every request');
 });

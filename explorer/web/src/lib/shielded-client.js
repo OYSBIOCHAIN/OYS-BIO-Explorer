@@ -66,7 +66,7 @@ export const listChain = (chain, { number, digest }) => sha(b32(chain), c.num(nu
 export const openChain = (chain, bytes) => sha(b32(chain), bytes);
 export const hex32 = (v) => c.toHex(c.num(v, 32));
 
-// The disclosure keys that OysBio has announced. Two validators together can name another one, and whoever holds its secret could read later transfers,
+// The disclosure keys that OysBio has announced. A quorum of the validators can name another one, and whoever holds its secret could read later transfers,
 // so a page does not seal anything to a key it does not know before the user has said so (audit of 20 December 2026, F1).
 export const KNOWN_KEYS = { 69797: ['0x10798e915dbc11659827d51f98b297f961293ef1a0b4532c569d58c16c0240961b3bf3d15a65755fa5f1a513fe451958ea789e303496c911e6ec7f16b0bdfb9e'], 69798: ['0x24862728483669e197e073079acfc33a74a82b732eb6dbc48589dfc88b1f42c82cc4ef410d108c91fbb6210c445d2298ba43d2fa2f5c708dd72aabe31d71c6a0'] };
 // The chain gives a step at least every 1,000 blocks (about 50 minutes). An older state is not used to send (F4).

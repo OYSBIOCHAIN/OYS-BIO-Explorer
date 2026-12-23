@@ -22,6 +22,7 @@ import { avatarStyle, group, units, utc } from '../lib/format.js';
 import { sym, isTestnet, siteName } from '../lib/store.js';
 import { ensNames, wantEns } from '../lib/ens.js';
 import { oysNames, oysGrace, wantName } from '../lib/oys-names.js';
+import { pqFromApi, pqBadge } from '../lib/pq-core.js';
 
 const TABS = ['txs', 'internal', 'transfers', 'holdings', 'networks', 'messages', 'contract'];
 const tabOf = (route) => (TABS.includes(route.query.tab) ? route.query.tab : 'txs');
@@ -58,6 +59,19 @@ const ensName = computed(() => {
   wantEns(a.value.address);
   return ensNames[String(a.value.address).toLowerCase()] || null;
 });
+// Hybrid signatures (ECDSA + ML-DSA-44, transaction type 0x50), on either network: asked of the explorer's own
+// /api/pq-account/<address> (it reads oys_pqAccount from its node). Shown only when the fork is active and the address
+// is enrolled; a node without the method, an error or a slow answer shows nothing; a late answer for an address left
+// behind is dropped.
+const pq = ref(null);
+let pqFor = '';
+watch(() => (a.value && !a.value.isContract ? String(a.value.address).toLowerCase() : ''), async (addr) => {
+  pqFor = addr;
+  pq.value = null;
+  if (!addr) return;
+  const got = pqBadge(pqFromApi(await api(`/pq-account/${encodeURIComponent(addr)}`).catch(() => null), addr));
+  if (pqFor === addr) pq.value = got;
+}, { immediate: true });
 const kind = computed(() => (!a.value ? '' : a.value.isContract ? (a.value.token ? 'Token contract' : 'Contract') : 'Address'));
 const tabItems = computed(() => {
   if (!a.value) return [];
@@ -84,11 +98,12 @@ const tabItems = computed(() => {
         <span class="av lg" aria-hidden="true" :style="avatarStyle(a.address)" />
         <div style="min-width:0">
           <h1>
-            <template v-if="oysName"><span class="oys-title" data-test="oys-name">{{ oysName }}</span> <span class="lbl" style="font-size:13px" title="A name chosen by the holder of this address, held on this chain">OysBio name</span> <span v-if="oysGraceOn" class="badge b-warn" data-test="oys-grace" title="This name ran out. Its holder can still renew it for a few weeks; until then it no longer works for sending, and afterwards anyone may take it.">Ran out · grace period</span></template>
+            <template v-if="oysName"><span class="oys-title" data-test="oys-name">{{ oysName }}</span> <span class="lbl" style="font-size:13px" title="A name chosen by the holder of this address, held on this chain">OysBio name</span> <span v-if="oysGraceOn" class="badge b-warn" data-test="oys-grace" title="This name ran out. The wallet that registered it can still renew it for a few weeks if it still holds it; until then it no longer works for sending, and afterwards anyone may take it.">Ran out · grace period</span></template>
             <template v-else>{{ kind }}</template>
             <span v-if="a.label" class="lbl" style="font-size:13px">{{ a.label }}</span>
             <span v-else-if="ensName" class="lbl" style="font-size:13px" data-test="ens-name" title="ENS name chosen by the owner of this address on Ethereum">{{ ensName }}</span>
             <span v-if="a.isValidator" class="badge b-ok">Validator</span>
+            <span v-if="pq" class="badge b-brand" data-test="pq-badge" :title="pq.title">{{ pq.text }}</span>
             <MatchBadge v-if="a.verified" :match="a.verified.match" />
           </h1>
           <div class="idline"><span class="mono">{{ a.address }}</span><CopyBtn :text="a.address" label="Copy address" />

@@ -35,7 +35,7 @@ function keystore(dir) {
   return privateKeyToAccount(key).address;
 }
 
-const NAMES = '0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f';
+const NAMES = '0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd';
 const CHAT = '0x19e974916bc8fc45df746afd141d7ebbd6b2a4bc';
 const ROOT = tmp();
 const OLD = { 'names-relay': keystore(path.join(ROOT, 'keys', 'testnet', 'names-relay')), 'chat-relay': keystore(path.join(ROOT, 'keys', 'testnet', 'chat-relay')) };

@@ -408,3 +408,12 @@ export function walletError(e) {
 }
 
 // (no listener on window.ethereum here: watch() listens to the wallet in use only, audit 3 Dec 2026)
+
+// Which wallet answers this page: OysBio Wallet says isOysBio on its provider (and, from a later release, its version).
+// Names on Mainnet uses it to say when the free registration needs another wallet for now (review NR3-01).
+export function walletKind() {
+  let p = null;
+  try { p = eth(); } catch { p = null; }
+  if (!p) return null;
+  return { oysbio: p.isOysBio === true, version: typeof p.version === 'string' ? p.version : '' };
+}

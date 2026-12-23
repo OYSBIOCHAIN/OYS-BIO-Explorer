@@ -123,7 +123,7 @@ export const FUNDS = {
     dexWoys: '0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643',
     nftMarket: '0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc',
     // Multi-Send (OYS-61, 24 Dec 2026): the page approves tokens to this contract only
-    multiSender: '0x7a0df6218244f87cb6abf2ad30a1d061e9afb0c0',
+    multiSender: '0xa45efce96cbd2bba3c5ead5c55f9fcdfbc3a3d4a',
   },
   69798: {
     earn: '0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1',

@@ -20,10 +20,14 @@ export const SAFE_ABI = parseAbi([
   'function removeOwner(address prevOwner, address owner, uint256 _threshold)',
   'function swapOwner(address prevOwner, address oldOwner, address newOwner)',
   'function changeThreshold(uint256 _threshold)',
+  // B3 (hybrid accounts): an owner whose ECDSA signature the Safe cannot check approves on chain instead
+  'function approveHash(bytes32 hashToApprove)',
+  'function approvedHashes(address owner, bytes32 hash) view returns (uint256)',
   'event ExecutionSuccess(bytes32 indexed txHash, uint256 payment)',
   'event ExecutionFailure(bytes32 indexed txHash, uint256 payment)',
   'event SafeMultiSigTransaction(address to, uint256 value, bytes data, uint8 operation, uint256 safeTxGas, uint256 baseGas, uint256 gasPrice, address gasToken, address refundReceiver, bytes signatures, bytes additionalInfo)',
   'event SafeReceived(address indexed sender, uint256 value)',
+  'event ApproveHash(bytes32 indexed approvedHash, address indexed owner)',
 ]);
 export const FACTORY_ABI = parseAbi([
   'function createProxyWithNonce(address _singleton, bytes initializer, uint256 saltNonce) returns (address proxy)',
@@ -215,10 +219,16 @@ export async function signerOf({ chainId, safe, tx, signature }) {
   return getAddress(await recoverTypedDataAddress({ ...safeTxTypedData({ chainId, safe, tx }), signature: normalizeSignature(signature) }));
 }
 
+// The Safe's "approved" signature (v = 1) of an owner: valid when that owner sends execTransaction or approved the hash
+// on chain with approveHash (hybrid accounts, docs/hybrid-pq-accounts.md 8.11).
+export const approvedSignature = (owner) => pad(getAddress(owner), { size: 32 }).toLowerCase() + '0'.repeat(64) + '01';
+
+// sigs: [{ owner, signature, kind?, usable? }]. usable false (an ECDSA signature of an owner who is now a hybrid account)
+// is left out; kind 'approved' (approveHash on chain) is packed as the v = 1 form built here from the owner.
 export function packSignatures(sigs, { executor, threshold } = {}) {
-  const map = new Map(sigs.map((s) => [getAddress(s.owner).toLowerCase(), normalizeSignature(s.signature)]));
+  const map = new Map(sigs.filter((s) => s.usable !== false).map((s) => [getAddress(s.owner).toLowerCase(), s.kind === 'approved' ? approvedSignature(s.owner) : normalizeSignature(s.signature)]));
   if (executor && !map.has(executor.toLowerCase()) && (!threshold || map.size < threshold)) {
-    map.set(executor.toLowerCase(), pad(getAddress(executor), { size: 32 }) + '0'.repeat(64) + '01');
+    map.set(executor.toLowerCase(), approvedSignature(executor));
   }
   const owners = [...map.keys()].sort();
   const used = threshold ? owners.slice(0, Math.max(threshold, 0)) : owners;
@@ -319,7 +329,7 @@ export const QUEUE_FILE_KIND = 'oysbio-safe-queue/1';
 export function queueExport({ chainId, safe, queue }) {
   return {
     kind: QUEUE_FILE_KIND, chainId: Number(chainId), safe: String(safe).toLowerCase(),
-    proposals: (queue || []).map((p) => ({ safeTxHash: p.safeTxHash, nonce: p.nonce, tx: p.tx, note: p.note || '', signatures: (p.signatures || []).map((x) => x.signature) })),
+    proposals: (queue || []).map((p) => ({ safeTxHash: p.safeTxHash, nonce: p.nonce, tx: p.tx, note: p.note || '', signatures: (p.signatures || []).filter((x) => x.kind !== 'approved' && x.usable !== false).map((x) => x.signature) })),
   };
 }
 export function queueImportList(file, { chainId, safe, hashOf }) {

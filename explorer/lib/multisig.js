@@ -11,6 +11,16 @@ const MAX_PENDING_PER_SAFE = 100;
 const NONCE_AHEAD = 50;
 // the code of every Safe 1.4.1 (SafeProxy), the same on every chain: a contract with other code is not one, whatever it says
 const SAFE_PROXY_CODE = '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c';
+// Hybrid accounts (transaction type 0x50, docs/hybrid-pq-accounts.md 3.4 and 8.11; Mainnet blocker B3 of
+// audit/agents-20261224/pq-mainnet-impact.md). From the fork, the ecrecover precompile gives nothing for an enrolled address,
+// so the Safe's checkSignatures refuses an enrolled owner's ECDSA signature (GS026) although viem still recovers it off
+// chain. Such a signature is never stored, a stored one from an owner who enrolled later no longer counts, and an owner
+// approves on chain instead (approveHash, read here from the Safe's ApproveHash events; the signature is then the v = 1 form).
+const PQ_TTL_MS = 15000;
+const hybridOwnerText = (owner, pq) => `${getAddress(owner)} is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44${pq && pq.sinceBlock != null ? `, since block ${pq.sinceBlock}` : ''}). `
+  + 'The Safe checks owner signatures with ecrecover, which gives nothing for a hybrid account, so this signature would fail on chain (GS026). '
+  + 'Approve the transaction on chain instead: "Approve on chain" on the Multisig page sends approveHash from this account.';
+const approvedSignature = (owner) => '0x' + String(owner).toLowerCase().slice(2).padStart(64, '0') + '0'.repeat(64) + '01';
 
 function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, httpError, rateLimit, readJson, log, now = Date.now }) {
   db.exec(`
@@ -44,6 +54,29 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
   };
   let core = null;
   const C = async () => core || (core = await import(CORE));
+
+  // oys_pqAccount of one address, kept 15 s: { known, enrolled, sinceBlock }. A node without the method (-32601: a node
+  // before 1.6.x, or a network without hybrid accounts) has no enrolled account. Any other failure throws.
+  const pqCache = createTtlCache({ ttlMs: PQ_TTL_MS, max: 2000, now });
+  async function pqOf(address) {
+    const k = String(address).toLowerCase();
+    const hit = pqCache.get(k);
+    if (hit) return hit;
+    let r;
+    try {
+      const a = await rpc('oys_pqAccount', [getAddress(k), 'latest']);
+      if (!a || typeof a !== 'object' || String(a.address || '').toLowerCase() !== k) throw new Error('the node answered oys_pqAccount for another address');
+      const since = typeof a.sinceBlock === 'string' && /^0x[0-9a-f]{1,14}$/i.test(a.sinceBlock) ? parseInt(a.sinceBlock, 16) : null;
+      r = { known: true, enrolled: a.enrolled === true, sinceBlock: since };
+    } catch (e) {
+      if (e && e.code === -32601) r = { known: false, enrolled: false, sinceBlock: null };
+      else throw e;
+    }
+    pqCache.set(k, r);
+    return r;
+  }
+  // for the views: an unanswered question counts as "not known", never as enrolled (the signature was checked when kept)
+  const pqQuiet = (a) => pqOf(a).catch(() => ({ known: false, enrolled: false, sinceBlock: null, failed: true }));
 
   function contracts() {
     const r = systemContracts();
@@ -168,15 +201,19 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
   const LOG_SPAN = 20000;
   const REORG_DEPTH = 64;
   const cursors = new Map(); // safe -> { start, to, byTx }
-  const HISTORY_TOPICS = ['ExecutionSuccess(bytes32,uint256)', 'ExecutionFailure(bytes32,uint256)', 'SafeMultiSigTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes,bytes)'].map((s) => toEventSelector(s));
+  // ApproveHash (B3, hybrid accounts): owners who approved a Safe transaction on chain instead of signing it
+  const HISTORY_TOPICS = ['ExecutionSuccess(bytes32,uint256)', 'ExecutionFailure(bytes32,uint256)', 'SafeMultiSigTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes,bytes)', 'ApproveHash(bytes32,address)'].map((s) => toEventSelector(s));
   const logsOf = (address, from, to) => rpc('eth_getLogs', [{ address, topics: [HISTORY_TOPICS], fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16) }]);
 
   async function history(address, fromBlock) {
+    return (await historyFull(address, fromBlock)).list;
+  }
+  async function historyFull(address, fromBlock) {
     const { SAFE_ABI } = await C();
     const start = Math.max(0, Number(fromBlock) || 0);
     const head = Number(BigInt(await rpc('eth_blockNumber')));
     let c = cursors.get(address);
-    if (!c || c.start !== start) c = { start, to: start - 1, byTx: new Map() };
+    if (!c || c.start !== start) c = { start, to: start - 1, byTx: new Map(), approvals: new Map() };
     cursors.delete(address);
     cursors.set(address, c);
     while (cursors.size > HISTORY_SAFES) cursors.delete(cursors.keys().next().value);
@@ -184,18 +221,36 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     while (c.to < settled) {
       const from = c.to + 1;
       const to = Math.min(settled, from + LOG_SPAN - 1);
-      addLogs(SAFE_ABI, c.byTx, await logsOf(address, from, to));
+      addLogs(SAFE_ABI, c.byTx, await logsOf(address, from, to), c.approvals);
       c.to = Math.max(c.to, to);
     }
     // the newest blocks may still change: read on every request, never kept
     const recent = new Map();
-    if (head > c.to) addLogs(SAFE_ABI, recent, await logsOf(address, Math.max(start, c.to + 1), head));
-    return [...c.byTx.values(), ...recent.values()].filter((h) => h.safeTxHash).sort((a, b) => b.block - a.block);
+    const approvals = new Map([...c.approvals].map(([h, m]) => [h, new Map(m)]));
+    if (head > c.to) addLogs(SAFE_ABI, recent, await logsOf(address, Math.max(start, c.to + 1), head), approvals);
+    return { list: [...c.byTx.values(), ...recent.values()].filter((h) => h.safeTxHash).sort((a, b) => b.block - a.block), approvals };
   }
 
-  function addLogs(SAFE_ABI, byTx, logs) {
+  // approvals: safeTxHash -> Map(owner -> block). At most 1,000 hashes per Safe are kept (anyone who once was an owner
+  // could otherwise grow it without end); the oldest go first.
+  function addLogs(SAFE_ABI, byTx, logs, approvals) {
     for (const l of logs || []) {
-      const d = decodeEventLog({ abi: SAFE_ABI, data: l.data, topics: l.topics });
+      let d;
+      try {
+        d = decodeEventLog({ abi: SAFE_ABI, data: l.data, topics: l.topics });
+      } catch {
+        continue;
+      }
+      if (d.eventName === 'ApproveHash') {
+        if (!approvals) continue;
+        const h = String(d.args.approvedHash).toLowerCase();
+        const m = approvals.get(h) || new Map();
+        m.set(String(d.args.owner).toLowerCase(), Number(BigInt(l.blockNumber)));
+        approvals.delete(h);
+        approvals.set(h, m);
+        while (approvals.size > 1000) approvals.delete(approvals.keys().next().value);
+        continue;
+      }
       const h = byTx.get(l.transactionHash) || { txHash: l.transactionHash, block: Number(BigInt(l.blockNumber)) };
       if (d.eventName === 'SafeMultiSigTransaction') {
         const [nonce, sender] = decodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], d.args.additionalInfo);
@@ -208,14 +263,28 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     }
   }
 
-  function proposalView(p, state, done) {
+  // signatures[]: { owner, signature, at, kind: 'signature' | 'approved', usable, note? }. 'approved' = approveHash on chain
+  // (signature is the v = 1 form, block = where it was approved); usable false = an ECDSA signature of an owner who is now a
+  // hybrid account (it would fail on chain): shown, never counted, never packed.
+  function proposalView(p, state, done, approvals = new Map(), pq = new Map()) {
     const owners = new Set(state.owners);
-    const sigs = Q.sigs.all(p.safe_tx_hash).filter((s) => owners.has(s.owner)).map((s) => ({ owner: s.owner, signature: s.signature, at: s.created_at }));
+    const onChain = approvals.get(p.safe_tx_hash) || new Map();
+    const sigs = [];
+    for (const s of Q.sigs.all(p.safe_tx_hash)) {
+      if (!owners.has(s.owner) || onChain.has(s.owner)) continue;
+      const h = pq.get(s.owner);
+      if (h && h.enrolled) sigs.push({ owner: s.owner, signature: s.signature, at: s.created_at, kind: 'signature', usable: false, note: 'hybrid account: this signature would fail on chain; approve on chain instead' });
+      else sigs.push({ owner: s.owner, signature: s.signature, at: s.created_at, kind: 'signature', usable: true });
+    }
+    for (const [owner, block] of onChain) {
+      if (owners.has(owner)) sigs.push({ owner, signature: approvedSignature(owner), at: null, block, kind: 'approved', usable: true });
+    }
+    const counted = sigs.filter((s) => s.usable).length;
     const ex = done.get(p.safe_tx_hash);
-    const status = ex ? (ex.success ? 'executed' : 'failed') : p.nonce < state.nonce ? 'replaced' : sigs.length >= state.threshold ? 'ready' : 'pending';
+    const status = ex ? (ex.success ? 'executed' : 'failed') : p.nonce < state.nonce ? 'replaced' : counted >= state.threshold ? 'ready' : 'pending';
     return {
       safeTxHash: p.safe_tx_hash, nonce: p.nonce, tx: JSON.parse(p.tx), proposer: p.proposer, note: p.note || '', createdAt: p.created_at,
-      signatures: sigs, confirmations: sigs.length, threshold: state.threshold, status, executedTx: ex ? ex.txHash : null,
+      signatures: sigs, confirmations: counted, threshold: state.threshold, status, executedTx: ex ? ex.txHash : null,
     };
   }
 
@@ -239,9 +308,14 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     await scan();
     const row = Q.safe.get(address);
     const { e } = contracts();
-    const hist = await history(address, row ? row.block : e.SafeProxyFactory.block || 0);
+    const { list: hist, approvals } = await historyFull(address, row ? row.block : e.SafeProxyFactory.block || 0);
     const done = new Map(hist.map((h) => [h.safeTxHash, h]));
-    const proposals = Q.proposals.all(address).map((p) => proposalView(p, state, done));
+    const rows = Q.proposals.all(address);
+    // the hybrid state of the owners who signed a waiting proposal (at most the Safe's owners, kept 15 s each)
+    const signers = new Set();
+    for (const p of rows) if (p.nonce >= state.nonce) for (const s of Q.sigs.all(p.safe_tx_hash)) if (state.owners.includes(s.owner)) signers.add(s.owner);
+    const pq = new Map(await Promise.all([...signers].map(async (o) => [o, await pqQuiet(o)])));
+    const proposals = rows.map((p) => proposalView(p, state, done, approvals, pq));
     return {
       ...state, created: row ? { block: row.block, tx: row.tx } : null,
       tokens: Q.tokens.all(address).map((t) => ({ address: t.token, symbol: t.symbol, decimals: t.decimals, balance: t.bal })),
@@ -273,7 +347,41 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
       throw httpError(400, err.message);
     }
     if (!state.owners.includes(signer)) throw httpError(403, `The signature is from ${getAddress(signer)}, which is not an owner of this Safe.`);
+    await refuseHybrid(signer);
     return { t, state, hash: local.toLowerCase(), signer, signature: k.normalizeSignature(signature) };
+  }
+  // B3: an ECDSA signature of an enrolled owner is refused before it is kept; when the node cannot say, nothing is kept
+  async function refuseHybrid(signer) {
+    let pq;
+    try {
+      pq = await pqOf(signer);
+    } catch {
+      throw httpError(503, 'Could not check whether this owner is a hybrid account (the node did not answer). Nothing was kept. Try again in a minute.');
+    }
+    if (pq.enrolled) throw httpError(409, hybridOwnerText(signer, pq));
+  }
+  // A proposal or approval from an owner who approved on chain (approveHash) instead of signing: the Safe itself says so
+  async function checkedApproval(safe, tx, owner) {
+    const k = await C();
+    let t;
+    try {
+      t = k.normalizeTx(tx);
+    } catch (err) {
+      throw httpError(400, err.message);
+    }
+    if (!RE_ADDR.test(String(owner || ''))) throw httpError(400, 'Bad owner address.');
+    const who = String(owner).toLowerCase();
+    const state = await safeState(safe);
+    if (!state.isSafe) throw httpError(400, state.reason);
+    if (t.nonce < BigInt(state.nonce)) throw httpError(409, `Nonce ${t.nonce} is already used: the Safe is at nonce ${state.nonce}.`);
+    if (t.nonce > BigInt(state.nonce + NONCE_AHEAD)) throw httpError(400, `Nonce ${t.nonce} is too far ahead of the Safe (nonce ${state.nonce}).`);
+    if (!state.owners.includes(who)) throw httpError(403, `${getAddress(who)} is not an owner of this Safe.`);
+    const onChain = await call(safe, k.SAFE_ABI, 'getTransactionHash', [t.to, t.value, t.data, t.operation, t.safeTxGas, t.baseGas, t.gasPrice, t.gasToken, t.refundReceiver, t.nonce]);
+    const local = k.safeTxHash({ chainId: network.chainId, safe, tx: t });
+    if (onChain.toLowerCase() !== local.toLowerCase()) throw httpError(500, 'Safe transaction hash mismatch.');
+    const approved = await call(safe, k.SAFE_ABI, 'approvedHashes', [getAddress(who), local]);
+    if (BigInt(approved) === 0n) throw httpError(409, `${getAddress(who)} has not approved this transaction on chain yet (approveHash). Wait until the approval is in a block, then try again.`);
+    return { t, state, hash: local.toLowerCase(), signer: who };
   }
   const txJson = (t) => JSON.stringify({ to: t.to, value: t.value.toString(), data: t.data, operation: 0, nonce: t.nonce.toString() });
 
@@ -283,12 +391,15 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const safe = String(b.safe || '').toLowerCase();
     if (!RE_ADDR.test(safe)) throw httpError(400, 'Bad Safe address.');
     const note = String(b.note || '').slice(0, 200);
-    const { t, state, hash, signer, signature } = await checked(safe, b.tx || {}, b.signature);
+    // an owner who approved on chain (approveHash) proposes without a signature: { safe, tx, approvedBy, note }
+    const byApproval = b.approvedBy != null && b.signature == null;
+    const { t, state, hash, signer, signature } = byApproval ? await checkedApproval(safe, b.tx || {}, b.approvedBy) : await checked(safe, b.tx || {}, b.signature);
     if (!Q.proposal.get(hash)) {
       if (Q.pendingCount.get(safe, state.nonce).n >= MAX_PENDING_PER_SAFE) throw httpError(429, 'This Safe already has 100 transactions waiting. Execute or replace some first.');
       Q.addProposal.run(hash, safe, Number(t.nonce), txJson(t), signer, note, Math.floor(Date.now() / 1000));
       log(`Multisig: transaction ${hash.slice(0, 10)} proposed for Safe ${safe} (nonce ${t.nonce}) by ${signer}`);
     }
+    if (byApproval) { answers.delete(safe); return { ok: true, safeTxHash: hash, signer, approvedOnChain: true }; }
     Q.addSig.run(hash, signer, signature, Math.floor(Date.now() / 1000));
     answers.delete(safe);
     return { ok: true, safeTxHash: hash, signer };
@@ -301,6 +412,12 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     if (!RE_HASH.test(hash)) throw httpError(400, 'Bad transaction hash.');
     const p = Q.proposal.get(hash);
     if (!p) throw httpError(404, 'Unknown proposal.');
+    // { safeTxHash, approvedBy }: the owner's approveHash is in a block; the Safe's answer is read again at once
+    if (b.approvedBy != null && b.signature == null) {
+      const { signer } = await checkedApproval(p.safe, JSON.parse(p.tx), b.approvedBy);
+      answers.delete(p.safe);
+      return { ok: true, safeTxHash: hash, signer, approvedOnChain: true };
+    }
     const { signer, signature } = await checked(p.safe, JSON.parse(p.tx), b.signature);
     Q.addSig.run(hash, signer, signature, Math.floor(Date.now() / 1000));
     answers.delete(p.safe);
