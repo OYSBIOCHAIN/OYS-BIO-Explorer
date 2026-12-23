@@ -17,7 +17,7 @@
   "privateVault": {
     "block": 642000,
     "address": "0x4f797342696f2070726976617465207661756c74",
-    "note": "From this block coins leave this account in batches signed by two of three validator servers. Any one of them can stop the batches for three days. Testnet only. Node release 1.4.0."
+    "note": "From this block coins leave this account in batches signed by a majority of the validator servers. Any one of them can stop the batches for three days. Testnet only. Node release 1.4.0."
   },
   "totalSupply": 100000000,
   "ports": {

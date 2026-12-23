@@ -1,7 +1,7 @@
 // OysBio Names in the explorer after the internal security review of 24 Dec 2026 (contract 1.2.0): the relay offers the
 // two-step registration (commit, then register), short names need more proof of work, /api/names/of is bounded and
 // cached least-recently-used first (NAMES-08), and names in their grace period are marked on the pages (NAMES-11).
-// Contract 1.5.0 (independent review IR-1..IR-5, not live yet): see the last test.
+// Contract 1.5.0 (separate internal review IR-1..IR-5, not live yet): see the last test.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -20,7 +20,7 @@
       "sourceSha256": "a991e399e179bf76cc51bbcc1e2492e57495ca6fd8dfe2ffb26f7a5273d23610",
       "runtimeCodeKeccak": "0x273065c5ab752bee5e90e4213634b4c01e0ccb080e9fc9f473cb83af8f690c05",
       "verified": true,
-      "review": "Internal review (audit report revision 6.2). Independent security review required before Mainnet.",
+      "review": "Internal review (audit report revision 6.2). External security review required before Mainnet.",
       "verifiedAt": "2026-11-22T15:16:42.533Z",
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/address/0x17fbfa385a8a9f0fd2f21c6462a8af070858846e",
@@ -179,7 +179,7 @@
       "runtimeCodeKeccak": "0x4d18c79fb4c34f5a41b71d6d2d7c0305fe5fe31e8197027b2ebc549c23c179c9",
       "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
       "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
-      "review": "Version 1 plus emergency pause (internal review, audit report revision 7.1). Independent security review required before Mainnet.",
+      "review": "Version 1 plus emergency pause (internal review, audit report revision 7.1). External security review required before Mainnet.",
       "verified": true,
       "verifiedAt": "2026-11-22T15:16:44.219Z",
       "verification": {
@@ -211,7 +211,7 @@
         "2026-11-24T15:16:24.000Z",
         "2026-11-25T15:16:24.000Z"
       ],
-      "review": "Testnet demo. Internal review (audit report revision 6.9); independent audit required before TGE.",
+      "review": "Testnet demo. Internal review (audit report revision 6.9); external audit required before TGE.",
       "verified": true,
       "verifiedAt": "2026-11-22T15:16:49.426Z",
       "verification": {
@@ -237,7 +237,7 @@
       "sourceSha256": "4f112df1b2dbace82317e3444c32ce746bf519a6e7ce7c17d2573cfd4d237618",
       "runtimeCodeKeccak": "0x9506c2c8b63aa4f7e1c484439cfa4f654d78dbab7a8949fb5a4c90a003d42eea",
       "verified": true,
-      "review": "Internal review (audit report revision 7.4). Independent security review and owner approval of the pool required before Mainnet. A booster is not an investment and promises no return.",
+      "review": "Internal review (audit report revision 7.4). External security review and owner approval of the pool required before Mainnet. A booster is not an investment and promises no return.",
       "verifiedAt": "2026-11-26T14:00:16.829Z",
       "verification": {
         "explorer": "http://127.0.0.1:4000/testnet/address/0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
@@ -262,7 +262,7 @@
       "sourceSha256": "22321c412f161dc6ee20339daa6e3f06dfc31424b2c4399c0c30cce08e4529e8",
       "runtimeCodeKeccak": "0x28265e667e18889c7ede3870aaaf13ec01c1b1617c5c1e66c17e30738e205d9b",
       "verified": true,
-      "review": "Internal review (audit report revision 7.4). Independent security review and owner approval of the pool required before Mainnet. A booster is not an investment and promises no return.",
+      "review": "Internal review (audit report revision 7.4). External security review and owner approval of the pool required before Mainnet. A booster is not an investment and promises no return.",
       "verifiedAt": "2026-11-26T14:00:20.131Z",
       "verification": {
         "explorer": "http://127.0.0.1:4000/testnet/address/0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
@@ -287,7 +287,7 @@
       "sourceSha256": "526eb8efcef10ecd87b7b9002869917a55bcdbccc8e1ae508d525a3aff9e16f9",
       "runtimeCodeKeccak": "0x4c952f246fdef4a7ac8627bb7bd2deb600efda114a39f080c85196615692d5c0",
       "verified": true,
-      "review": "Internal review (audit report revision 7.5). Independent security review and owner approval of the pool required before Mainnet. Rates are a target from the pool, not a promise.",
+      "review": "Internal review (audit report revision 7.5). External security review and owner approval of the pool required before Mainnet. Rates are a target from the pool, not a promise.",
       "verifiedAt": "2026-12-22T19:36:02.219Z",
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a",
@@ -392,7 +392,7 @@
       "owner": "0x764041203dd122d7236d958f44aa0a89f5464d31",
       "feeVaultBlock": 289000,
       "verified": true,
-      "review": "Internal review only (Foundry 13 tests, 15/15 mutants killed, lab fork test). Independent security review outstanding.",
+      "review": "Internal review only (Foundry 13 tests, 15/15 mutants killed, lab fork test). External security review outstanding.",
       "verifiedAt": "2026-12-02T13:55:32.043Z",
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/address/0xe6063c83766d29dc35956c3389674b00a92c64ea",
@@ -499,7 +499,7 @@
       "source": "contracts/src/OysBioChat.sol",
       "runtimeCodeKeccak": "0x13f92c20385d47437c78e76527a9de88e5931456c5d3e57bf19a22c48670d6fc",
       "verified": true,
-      "review": "Internal review only (Foundry 17 tests with fuzzing, 24/24 mutants killed, anvil tests of the explorer relay). Independent security review outstanding.",
+      "review": "Internal review only (Foundry 17 tests with fuzzing, 24/24 mutants killed, anvil tests of the explorer relay). External security review outstanding.",
       "verifiedAt": "2026-12-20T21:18:57.378Z",
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x19e974916bc8fc45df746afd141d7ebbd6b2a4bc",
@@ -581,7 +581,7 @@
         "blockTime": 1798052454
       },
       "seeds": [],
-      "review": "Internal tests contracts/test/names*.test.mjs (names-v16.test.mjs for 1.6.0). 1.5.0: independent review audit/fixall-20261224/names-15-review.md. The 1.6.0 changes (constructor seeding, renewal by the registrant, make permanent) have no independent review yet.",
+      "review": "Internal tests contracts/test/names*.test.mjs (names-v16.test.mjs for 1.6.0). 1.5.0: separate internal review audit/fixall-20261224/names-15-review.md. The 1.6.0 changes (OYS-1172, OYS-1180, constructor seeding; owner approval 24 Dec 2026) have no separate review yet.",
       "previous": [
         {
           "address": "0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f",
@@ -602,7 +602,7 @@
           "fee": "1000000000000000000000",
           "feeVault": "0xe6063c83766d29dc35956c3389674b00a92c64ea",
           "standard": "ERC-721",
-          "review": "Internal review only (contracts/test/names.test.mjs on a dev chain). Independent security review outstanding.",
+          "review": "Internal review only (contracts/test/names.test.mjs on a dev chain). External security review outstanding.",
           "verifiedAt": "2026-12-23T12:42:15.354Z",
           "verification": {
             "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f",
@@ -896,7 +896,7 @@
       "screenAdmin": "Testnet timelock (48 hours). Clears flags and replaces the guardian.",
       "screenGuardian": "Testnet guardian Safe. Flags a deposit at once."
     },
-    "review": "Testnet preview. Upstream contracts and circuits were audited (Oxorio, Auditware; reports in privacy/vendor/privacy-pools-core/audit). The OysBio build for the London EVM, the deposit screen, the relayer and the approval service have had an internal review only (audit report revision 7.2). Not for Mainnet before an independent audit and the owner's approval.",
+    "review": "Testnet preview. Upstream contracts and circuits were audited (Oxorio, Auditware; reports in privacy/vendor/privacy-pools-core/audit). The OysBio build for the London EVM, the deposit screen, the relayer and the approval service have had an internal review only (audit report revision 7.2). Not for Mainnet before an external audit and the owner's approval.",
     "contracts": {
       "PoseidonT3": {
         "address": "0x5a6957f48eeeffa471d6b0d6cdaeefd1684763b9",
@@ -1621,7 +1621,7 @@
       "minimumDeposit": "10000000000000000"
     },
     "owner": null,
-    "review": "Testnet. Internal review and tests only; not for Mainnet before an independent audit and the owner's approval.",
+    "review": "Testnet. Internal review and tests only; not for Mainnet before an external audit and the owner's approval.",
     "contracts": {
       "OysBioRouterDeposits": {
         "address": "0xa49582aabd5ef4124bc058aa4a7e9d72df6fdd34",

@@ -18,7 +18,7 @@
     "block": 587770,
     "address": "0x1a0f22d8bf6542006d4011925b016489992d2817",
     "contract": "OysBioPrivateVault 1.0.0",
-    "note": "The vault of the optional trial of private transactions, an ordinary contract. Coins leave it only with the signatures of all validator servers; any one of them can stop it for three days. It holds at most 100,000 OYS and has no end of deposits that comes by itself. Not independently audited."
+    "note": "The vault of the optional trial of private transactions, an ordinary contract. Coins leave it only with the signatures of all validator servers; any one of them can stop it for three days. It holds at most 100,000 OYS and has no end of deposits that comes by itself. Not externally audited."
   },
   "totalSupply": 100000000,
   "ports": {

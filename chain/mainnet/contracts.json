@@ -88,7 +88,7 @@
       "sourceSha256": "a991e399e179bf76cc51bbcc1e2492e57495ca6fd8dfe2ffb26f7a5273d23610",
       "runtimeCodeKeccak": "0x273065c5ab752bee5e90e4213634b4c01e0ccb080e9fc9f473cb83af8f690c05",
       "verified": true,
-      "review": "Internal review only (audit report revision 6.2). Independent security review still outstanding.",
+      "review": "Internal review only (audit report revision 6.2). External security review still outstanding.",
       "approval": "Approved by OysBio, 26 November 2026: reset everything, with the contracts as they are now (official genesis v2)",
       "verifiedAt": "2026-11-26T07:18:39.590Z",
       "verification": {
@@ -111,7 +111,7 @@
       "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
       "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
       "verified": true,
-      "review": "Internal review only. Independent security review still outstanding (audit OYS-62).",
+      "review": "Internal review only. External security review still outstanding (audit OYS-62).",
       "approval": "Approved by OysBio, 26 November 2026: reset everything, with the contracts as they are now (official genesis v2)",
       "verifiedAt": "2026-11-26T07:19:36.028Z",
       "verification": {
@@ -256,7 +256,7 @@
       "owner": "0x20577897632de626241f02151f685e9ff420f5ee",
       "feeVaultBlock": 184000,
       "verified": true,
-      "review": "Internal review only (Foundry 13 tests, 15/15 mutants killed, lab fork test). Independent security review outstanding.",
+      "review": "Internal review only (Foundry 13 tests, 15/15 mutants killed, lab fork test). External security review outstanding.",
       "approval": "Approved by OysBio, 2 December 2026: deploy the mainnet fee vault now, with owner 0x8676…F26c",
       "verifiedAt": "2026-12-02T14:33:06.551Z",
       "verification": {
@@ -305,8 +305,8 @@
       "rulesChanged": "Treasury timelock, 23 December 2026, tx 0xa024f2faa02122593aec2f0b878cfad1bf7c44fb95a302dfbda661ae56a60e89: deposits no longer end by themselves (decided 17 December 2026); every other rule unchanged",
       "verified": true,
       "purpose": "Vault of the optional trial of private transactions",
-      "review": "Internal review only (Foundry tests, a model test, mutation tests, tests with the real service). Not independently audited.",
-      "approval": "Owner, 16 December 2026: optional trial without an independent audit, limits 100,000 OYS, deposits end 1 June 2027",
+      "review": "Internal review only (Foundry tests, a model test, mutation tests, tests with the real service). Not externally audited.",
+      "approval": "Owner, 16 December 2026: optional trial without an external audit, limits 100,000 OYS; deposits have no end that comes by itself (the Treasury timelock set 1 January 2100 on 23 December 2026)",
       "verifiedAt": "2026-12-16T17:09:04.731Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x1a0f22d8bf6542006d4011925b016489992d2817",
@@ -326,7 +326,7 @@
       "source": "contracts/src/OysBioChat.sol",
       "runtimeCodeKeccak": "0x13f92c20385d47437c78e76527a9de88e5931456c5d3e57bf19a22c48670d6fc",
       "verified": true,
-      "review": "Internal review only (Foundry 17 tests with fuzzing, 24/24 mutants killed, anvil tests of the explorer relay). Independent security review outstanding.",
+      "review": "Internal review only (Foundry 17 tests with fuzzing, 24/24 mutants killed, anvil tests of the explorer relay). External security review outstanding.",
       "approval": "Approved by OysBio, 21 December 2026: OysBio Chat straight to the Mainnet",
       "verifiedAt": "2026-12-20T21:19:04.484Z",
       "verification": {
@@ -386,7 +386,7 @@
           "primary": true
         }
       ],
-      "review": "Internal tests contracts/test/names*.test.mjs (names-v16.test.mjs for 1.6.0). 1.5.0: independent review audit/fixall-20261224/names-15-review.md. The 1.6.0 changes (constructor seeding, renewal by the registrant, make permanent) have no independent review yet.",
+      "review": "Internal tests contracts/test/names*.test.mjs (names-v16.test.mjs for 1.6.0). 1.5.0: separate internal review audit/fixall-20261224/names-15-review.md. The 1.6.0 changes (OYS-1172, OYS-1180, constructor seeding; owner approval 24 Dec 2026) have no separate review yet.",
       "approval": "Approved by OysBio on 24 December 2026: Names 1.6.0 to Mainnet, carrying over the names of 1.5.0",
       "previous": [
         {
@@ -408,8 +408,8 @@
           "fee": "1000000000000000000000",
           "feeVault": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
           "standard": "ERC-721",
-          "review": "Internal review (contracts/test/names*.test.mjs) and independent review audit/fixall-20261224/names-15-review.md (verdict OK for Mainnet; NR-1 accepted as Low).",
-          "approval": "Approved by OysBio on 23 December 2026: Names 1.5.0 to Mainnet after the independent review (verdict OK)",
+          "review": "Internal review (contracts/test/names*.test.mjs) and a second internal review before the Mainnet deploy (verdict OK for Mainnet; one Low finding accepted). Audited internally; external audit commissioned once funding is available.",
+          "approval": "Owner approval 23 Dec 2026 (Names 1.5.0 to Mainnet)",
           "verifiedAt": "2026-12-23T14:29:54.283Z",
           "verification": {
             "explorer": "https://explorer.oys.bio/address/0xc9f19f884d2c8f37139d2165dff888e6a164c026",
