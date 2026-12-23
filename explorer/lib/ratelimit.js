@@ -1,0 +1,44 @@
+'use strict';
+// Fixed-window rate limits per client key (OYS-994, 23 Dec 2026). The map of counters has a hard size: when it is full,
+// windows that are over are dropped first, then the least recently used counters. A client that rotates many IPv6 /64
+// blocks therefore only pushes out its own oldest counters (each hit moves a counter to the end of the map), and memory
+// stays bounded between the periodic sweeps.
+
+function createRateLimiter({ httpError, maxKeys = 50000, now = () => Date.now() } = {}) {
+  const hits = new Map();
+  const cap = Math.max(1, Math.floor(Number(maxKeys) || 50000));
+
+  function sweep() {
+    const s = now() / 1000;
+    for (const [k, h] of hits) if (Math.floor(s / h.w) !== h.t) hits.delete(k);
+  }
+
+  function makeRoom() {
+    if (hits.size < cap) return;
+    sweep();
+    // still full: drop the least recently used counters (Map keeps insertion order; hits re-insert)
+    for (const k of hits.keys()) {
+      if (hits.size < cap) break;
+      hits.delete(k);
+    }
+  }
+
+  // key: bucket + '|' + client key; max per window of windowSec seconds
+  function hit(key, max, windowSec) {
+    const t = Math.floor(now() / 1000 / windowSec);
+    const h = hits.get(key);
+    if (!h || h.t !== t) {
+      if (h) hits.delete(key);
+      else makeRoom();
+      hits.set(key, { t, n: 1, w: windowSec });
+      return;
+    }
+    hits.delete(key); // move to the end: most recently used
+    hits.set(key, h);
+    if (++h.n > max) throw httpError(429, 'Too many requests. Wait a minute and try again.');
+  }
+
+  return { hit, sweep, size: () => hits.size, cap };
+}
+
+module.exports = { createRateLimiter };

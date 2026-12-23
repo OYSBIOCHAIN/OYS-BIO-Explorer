@@ -183,7 +183,7 @@ function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = n
     try { oys = num(await oysUsd()); } catch {}
     const assets = { ...(state.coins || {}) };
     assets.oys = { usd: oys != null && oys > 0 ? oys : null, change24h: null, change7d: null, source: 'OysBio DeFi' };
-    // the price OysBio sets for OYS while no pool prices it (owner, 5 Dec 2026: $0.30), in its own field: "usd" stays
+    // the price OysBio sets for OYS while no pool prices it (decided 5 Dec 2026: $0.30), in its own field: "usd" stays
     // the market price only, so the wallet and the Portfolio page do not value holdings at it
     if (referenceUsd) assets.oys.referenceUsd = referenceUsd;
     return {

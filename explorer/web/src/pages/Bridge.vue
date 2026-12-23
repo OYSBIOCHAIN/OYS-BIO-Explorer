@@ -74,12 +74,17 @@ const route = computed(() => (open.value ? pinned.value.route : null));
 const R = computed(() => (open.value ? pinned.value.remote : null));
 // BR8: an account with contract code (a smart contract wallet) may not exist at the same address on the other chain
 const walletIsContract = ref(false);
+// OYS-1011: null when the code of the account could not be read (twice); the transfer then asks the visitor to confirm
+const walletCodeRead = ref(true);
 const isContractCode = (code) => typeof code === 'string' && code !== '0x' && code !== '0x0' && !/^0xef0100[0-9a-f]{40}$/i.test(code);
 async function checkWalletCode() {
   const a = wallet.account;
-  if (!a) { walletIsContract.value = false; return; }
-  const code = await rpcCall('eth_getCode', [a, 'latest']).catch(() => null);
-  if (wallet.account === a) walletIsContract.value = isContractCode(code);
+  if (!a) { walletIsContract.value = false; walletCodeRead.value = true; return; }
+  let code = await rpcCall('eth_getCode', [a, 'latest']).catch(() => null);
+  if (typeof code !== 'string') code = await rpcCall('eth_getCode', [a, 'latest']).catch(() => null);
+  if (wallet.account !== a) return;
+  walletCodeRead.value = typeof code === 'string';
+  walletIsContract.value = isContractCode(code);
 }
 const bridged = computed(() => (route.value ? route.value.local : ''));
 const dexOn = computed(() => !!(dex.info && dex.info.enabled));
@@ -639,6 +644,7 @@ async function go() {
     // BR8: the bridge delivers to the same address on the other chain; a smart contract wallet may not exist there
     await checkWalletCode();
     if (walletIsContract.value) throw new Error('Your connected account is a smart contract wallet. The bridge delivers to the same address on the other chain, where that wallet may not exist, so the funds could be lost. Connect a regular account. Nothing was sent.');
+    if (!walletCodeRead.value && !window.confirm('Your wallet did not let us check whether the connected account is a regular account. The bridge delivers to the same address on the other chain; a smart contract wallet may not exist there, and the funds could be lost. Continue only if this is a regular account.')) throw new Error('Nothing was sent.');
     if (dir.value === 'in') {
       busy.value = `Confirm in your wallet (on ${R.value.name})`;
       const data = encodeFunctionData({ abi: ROUTER, functionName: 'transferRemote', args: [info.value.chainId, to, a] });
@@ -1081,7 +1087,7 @@ const steps = computed(() => [
             <ol>
               <li><b>On OysBio Chain</b>The bridge's own contracts (Hyperlane 12.3.0) are live on the mainnet since 30 November 2026: every message needs the signatures of all bridge validators, which OysBio runs.</li>
               <li><b>Testnet</b>The bridge and the private bridge run on the testnet with Sepolia: dex.oys.bio/testnet/bridge and app.oys.bio/testnet/private/pool.</li>
-              <li><b>Still to do</b>The bridge contracts on Base, then the private pool of bridged ETH and the routers. The contracts have had internal review only; an independent audit and independent validators come later.</li>
+              <li><b>Still to do</b>The bridge contracts on Base, then the private pool of bridged ETH and the routers. The contracts are audited internally; an external audit will be commissioned once funding is available, and independent validators come later.</li>
             </ol>
           </div>
           <p v-if="isTestnet()" class="pg-foot">On the testnet, test stand-ins for USDC, USDT, ETH, BNB, SOL and BTC come free from the <RouterLink to="/faucet">faucet</RouterLink>. They have no value and are not bridged; use them to try <RouterLink to="/swap">Swap</RouterLink> and <RouterLink to="/liquidity">Liquidity</RouterLink>.</p>

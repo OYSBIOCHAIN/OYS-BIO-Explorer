@@ -10,6 +10,8 @@ const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, decodeErrorResult, formatEther, getAddress, parseAbi } = require('viem');
 const { privateKeyToAccount } = require('viem/accounts');
 const { decryptKeystore, ipKey } = require('./faucet.js');
+const { createNonceKeeper } = require('./nonce.js');
+const { remoteAccount } = require('./signer-client.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'privacy-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -57,7 +59,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   };
   const DELAY = num('PRIVACY_APPROVAL_DELAY', 600);
   const FEE_BPS = BigInt(Math.floor(num('PRIVACY_RELAY_FEE_BPS', 50)));
-  // Who receives the relay fee: the vault (owner decision 27 November 2026: 5% to the vault), or the relayer
+  // Who receives the relay fee: the vault (decided 27 November 2026: 5% to the vault), or the relayer
   // itself when no vault is set. The relayer pays the gas either way.
   const FEE_TO = (() => {
     const v = String(envFor('PRIVACY_FEE_RECIPIENT', NETWORK) || '').trim();
@@ -68,8 +70,8 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   const DAILY = num('PRIVACY_RELAY_DAILY', 500, 1);
   const ROOT_INTERVAL = num('PRIVACY_ROOT_INTERVAL', 120);
   // the priority fee of the relayer's and postman's transactions (gwei), and the least the relayer must hold (in the
-  // coin) to take a withdrawal: the testnet defaults; the mainnet, at a gas price of a few wei, takes far less of both
-  const TIP = BigInt(Math.round(num('PRIVACY_TIP_GWEI', 1) * 1e9));
+  // coin) to take a withdrawal. The tip never goes below 1 gwei, the minimum of every node since node 1.5.2 (OYS-07)
+  const TIP = BigInt(Math.max(1e9, Math.round(num('PRIVACY_TIP_GWEI', 1) * 1e9)));
   const RELAYER_MIN = BigInt(Math.round(num('PRIVACY_RELAYER_MIN', 0.01) * 1e9)) * 10n ** 9n;
   // The least a relayed withdrawal may take out (in the coin, default 1): below it the fee does not pay for the proof
   // check the relayer pays gas for; the fee must also cover the gas at the price of the moment (continuous audit
@@ -78,8 +80,14 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   const SYNC_MS = num('PRIVACY_SYNC_MS', 4000, 500);
   const CHECK_MS = num('PRIVACY_CHECK_MS', 20000, 500);
   const keyBase = envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
-  const relayer = enabled ? loadKey(path.join(keyBase, 'privacy-relayer'), log, 'relayer') : null;
-  const postman = enabled ? loadKey(path.join(keyBase, 'privacy-postman'), log, 'postman') : null;
+  // OYS-100: with SIGNER_SOCKET set both keys stay in oysbio-keysigner and are never opened here
+  const keyOf = (role, what) => {
+    if (!enabled) return null;
+    const remote = remoteAccount({ envFor, NETWORK, role, chainId: network.chainId, log });
+    return remote !== undefined ? remote : loadKey(path.join(keyBase, role), log, what);
+  };
+  const relayer = keyOf('privacy-relayer', 'relayer');
+  const postman = keyOf('privacy-postman', 'postman');
   const aspDir = path.join(DATA_DIR, 'privacy');
 
   let core = null;
@@ -219,19 +227,39 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   };
   // Sends and returns at once; the receipt is waited for outside the serial queue, so one slow transaction does not
   // hold up the others (continuous audit 22 Dec 2026, M4c). `check(gas, gasPrice)` may refuse before signing.
+  // OYS-1006 (23 Dec 2026): the nonce is kept here per account; the chain's `pending` count is only taken when it is ahead,
+  // so quick sends in a row get different nonces even when RPC_URL is a gateway with several nodes behind it.
+  const nonces = createNonceKeeper({ log: (m) => log(`Privacy: ${m}`) });
   async function sendRaw(account, { to, data }, check) {
-    const [nonce, fee, gas] = await Promise.all([
+    if (account.remote) {
+      // the signer picks gas, fee and nonce itself; the fee check still runs here first, on the same figures
+      if (check) {
+        const [fee, gas] = await Promise.all([rpc('eth_gasPrice'), rpc('eth_estimateGas', [{ from: account.address, to, data }])]);
+        check(BigInt(gas), BigInt(fee));
+      }
+      return account.send({ to, data });
+    }
+    const [pending, fee, gas] = await Promise.all([
       rpc('eth_getTransactionCount', [account.address, 'pending']),
       rpc('eth_gasPrice'),
       rpc('eth_estimateGas', [{ from: account.address, to, data }]),
     ]);
     const tip = TIP > 0n ? TIP : 1n;
     if (check) check(BigInt(gas), BigInt(fee));
+    const nonce = nonces.pick(account.address, numh(pending));
     const raw = await account.signTransaction({
-      type: 'eip1559', chainId: network.chainId, nonce: numh(nonce), to, value: 0n, data,
+      type: 'eip1559', chainId: network.chainId, nonce, to, value: 0n, data,
       gas: (BigInt(gas) * 13n) / 10n, maxFeePerGas: BigInt(fee) * 2n + tip, maxPriorityFeePerGas: tip,
     });
-    return rpc('eth_sendRawTransaction', [raw]);
+    let hash;
+    try {
+      hash = await rpc('eth_sendRawTransaction', [raw]);
+    } catch (e) {
+      nonces.reset(account.address);
+      throw e;
+    }
+    nonces.sent(account.address, nonce);
+    return hash;
   }
   async function waitReceipt(hash) {
     for (let i = 0; i < 60; i++) {
@@ -295,6 +323,9 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     try {
       const st = await sync(0);
       if (st) await postmanStep();
+      // keep the pool, relayer and postman balances fresh for /metrics even when nobody opens /api/privacy, so the
+      // OysbioPrivacyRelayerLow rule has data to read (OYS-100)
+      if (st) { const c = config(); if (c) await chainInfo(st, c, await C()).catch((e) => log(`Privacy: balance read failed: ${e.message}`)); }
     } catch (e) {
       if (state) state.error = e.message;
       log(`Privacy: ${e.message}`);

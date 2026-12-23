@@ -1,0 +1,594 @@
+{
+ "source": "binaries.soliditylang.org/bin/list.json, cross-checked with github.com/ethereum/solc-bin gh-pages",
+ "pinnedAt": "2026-12-22",
+ "builds": [
+  {
+   "path": "soljson-v0.4.11+commit.68ef5810.js",
+   "version": "0.4.11",
+   "longVersion": "0.4.11+commit.68ef5810",
+   "sha256": "0x6cc5b7c2c3c640daeadc8a41ab5cacc085b4fef667c2e119767529ff23075111"
+  },
+  {
+   "path": "soljson-v0.4.12+commit.194ff033.js",
+   "version": "0.4.12",
+   "longVersion": "0.4.12+commit.194ff033",
+   "sha256": "0x304f7b092e9493525867b49dd8a833bec53ca6ee5ccb408daca7e266e17a6cf7"
+  },
+  {
+   "path": "soljson-v0.4.13+commit.0fb4cb1a.js",
+   "version": "0.4.13",
+   "longVersion": "0.4.13+commit.0fb4cb1a",
+   "sha256": "0xf359e1a7d60cd6259caa91a641e29d99faf97a47d7e75318516196248fdbf862"
+  },
+  {
+   "path": "soljson-v0.4.14+commit.c2215d46.js",
+   "version": "0.4.14",
+   "longVersion": "0.4.14+commit.c2215d46",
+   "sha256": "0x83cbe2d5eea94bb7c37ad2f4f9827a67c133852468f8d7c69ea72b9bde0d4b48"
+  },
+  {
+   "path": "soljson-v0.4.15+commit.bbb8e64f.js",
+   "version": "0.4.15",
+   "longVersion": "0.4.15+commit.bbb8e64f",
+   "sha256": "0x6e81a09fdf1c630b51a3d7ede35a828f02be2e3ed53d97d361267bc915d774ff"
+  },
+  {
+   "path": "soljson-v0.4.15+commit.8b45bddb.js",
+   "version": "0.4.15",
+   "longVersion": "0.4.15+commit.8b45bddb",
+   "sha256": "0xe654be6ccdfa6e4a80a25dd1183f9a6c1e8828089f400459117f38831fede0fc"
+  },
+  {
+   "path": "soljson-v0.4.16+commit.d7661dd9.js",
+   "version": "0.4.16",
+   "longVersion": "0.4.16+commit.d7661dd9",
+   "sha256": "0x6ebd370d42785bf3a3523b798d85b53711a0f7766c82a465420f67bf403bdd38"
+  },
+  {
+   "path": "soljson-v0.4.17+commit.bdeb9e52.js",
+   "version": "0.4.17",
+   "longVersion": "0.4.17+commit.bdeb9e52",
+   "sha256": "0xa52d6dddca6c3df5a6364cc11f93a6dd1c58e38e8c740f27e39f98e43cdaafce"
+  },
+  {
+   "path": "soljson-v0.4.18+commit.9cf6e910.js",
+   "version": "0.4.18",
+   "longVersion": "0.4.18+commit.9cf6e910",
+   "sha256": "0x905e3d253406973f545666d79cd64c5c85985992f68fa35935f60249e311d74f"
+  },
+  {
+   "path": "soljson-v0.4.19+commit.c4cbbb05.js",
+   "version": "0.4.19",
+   "longVersion": "0.4.19+commit.c4cbbb05",
+   "sha256": "0x61071ed96228ac7b88ccb9c6eeae9a152daf6c06f19bb15b45b7ed22226a27e8"
+  },
+  {
+   "path": "soljson-v0.4.20+commit.3155dd80.js",
+   "version": "0.4.20",
+   "longVersion": "0.4.20+commit.3155dd80",
+   "sha256": "0x2dbd26d82bae11c5469c5a4cc6c04d96e8fa0d6c3e1a98052133840794ed28f6"
+  },
+  {
+   "path": "soljson-v0.4.21+commit.dfe3193c.js",
+   "version": "0.4.21",
+   "longVersion": "0.4.21+commit.dfe3193c",
+   "sha256": "0xc58b63408782a254767d1513bd20febfcda3e611a76932279d0ed507900cdc67"
+  },
+  {
+   "path": "soljson-v0.4.22+commit.4cb486ee.js",
+   "version": "0.4.22",
+   "longVersion": "0.4.22+commit.4cb486ee",
+   "sha256": "0x770884d5d6ac8daf6a04585436d246fddc26be3e6914c30f6cacd8d7f93e376c"
+  },
+  {
+   "path": "soljson-v0.4.23+commit.124ca40d.js",
+   "version": "0.4.23",
+   "longVersion": "0.4.23+commit.124ca40d",
+   "sha256": "0x7c7011c0fa6838cfe0368b30ed4a61d2b4f77f4ba9cdeff8e8f08c44286bd7dd"
+  },
+  {
+   "path": "soljson-v0.4.24+commit.e67f0147.js",
+   "version": "0.4.24",
+   "longVersion": "0.4.24+commit.e67f0147",
+   "sha256": "0x9d9ec631865882a435fc577126fe068ccdf9c3962aa439acb2cdd0794907fccc"
+  },
+  {
+   "path": "soljson-v0.4.25+commit.59dbf8f1.js",
+   "version": "0.4.25",
+   "longVersion": "0.4.25+commit.59dbf8f1",
+   "sha256": "0x6d666d08307afe4a40aa57140794f835a338d2ac4436154ad1a0f043851ac2cd"
+  },
+  {
+   "path": "soljson-v0.4.26+commit.4563c3fc.js",
+   "version": "0.4.26",
+   "longVersion": "0.4.26+commit.4563c3fc",
+   "sha256": "0x357adb49bb74c9eabaa034db28f96b4105def2b052c7795db8e30ad9a34cc551"
+  },
+  {
+   "path": "soljson-v0.5.0+commit.1d4f565a.js",
+   "version": "0.5.0",
+   "longVersion": "0.5.0+commit.1d4f565a",
+   "sha256": "0x0a6b1175a618d0341da604a672f4735a96de862b4611b79fb02b6424336df3d9"
+  },
+  {
+   "path": "soljson-v0.5.1+commit.c8a2cb62.js",
+   "version": "0.5.1",
+   "longVersion": "0.5.1+commit.c8a2cb62",
+   "sha256": "0xa9856e3ac7ae3c943f457054f95552a9cc128694e196e4774e183fd7fbd6f9ae"
+  },
+  {
+   "path": "soljson-v0.5.2+commit.1df8f40c.js",
+   "version": "0.5.2",
+   "longVersion": "0.5.2+commit.1df8f40c",
+   "sha256": "0xf855a1e0816ac4426b8a9eebf37273b89acbb18b076a519935a05ca212c71f34"
+  },
+  {
+   "path": "soljson-v0.5.3+commit.10d17f24.js",
+   "version": "0.5.3",
+   "longVersion": "0.5.3+commit.10d17f24",
+   "sha256": "0x306e67055dab5a25572a322b6eee5c82018750f97ebd5700ee46913d06d0fc80"
+  },
+  {
+   "path": "soljson-v0.5.4+commit.9549d8ff.js",
+   "version": "0.5.4",
+   "longVersion": "0.5.4+commit.9549d8ff",
+   "sha256": "0xb0ed6d5b9ff105e8169887da4798a4a1421a7317b02f1cacd06bfe6f69e5d389"
+  },
+  {
+   "path": "soljson-v0.5.5+commit.47a71e8f.js",
+   "version": "0.5.5",
+   "longVersion": "0.5.5+commit.47a71e8f",
+   "sha256": "0x4b78ddd0da9d01983e9893dbe6d66152f4049dca09ca97cf26a6b8939bc793e3"
+  },
+  {
+   "path": "soljson-v0.5.6+commit.b259423e.js",
+   "version": "0.5.6",
+   "longVersion": "0.5.6+commit.b259423e",
+   "sha256": "0xef3429cc24ff6d6e89484210d72bbc43ba2541b9d2f00f797b6575270ece69d4"
+  },
+  {
+   "path": "soljson-v0.5.7+commit.6da8b019.js",
+   "version": "0.5.7",
+   "longVersion": "0.5.7+commit.6da8b019",
+   "sha256": "0x704e67e356ad4df45425c03f8852b4ce67152121abe41486a90afe9d65b1c72b"
+  },
+  {
+   "path": "soljson-v0.5.8+commit.23d335f2.js",
+   "version": "0.5.8",
+   "longVersion": "0.5.8+commit.23d335f2",
+   "sha256": "0xdda3f35c4bd4380ae66a3268df92c260d707cea256dfcafa265637b6d8bd63f5"
+  },
+  {
+   "path": "soljson-v0.5.9+commit.e560f70d.js",
+   "version": "0.5.9",
+   "longVersion": "0.5.9+commit.e560f70d",
+   "sha256": "0x9c6970aeed958d8d169857f728cbeb36aaff77bf7b56d1a8b219de4b983f765b"
+  },
+  {
+   "path": "soljson-v0.5.9+commit.c68bc34e.js",
+   "version": "0.5.9",
+   "longVersion": "0.5.9+commit.c68bc34e",
+   "sha256": "0x83e62e6e63fc85c856a0f8eca2a613927f6e749b27f19b7f85aafc762e783034"
+  },
+  {
+   "path": "soljson-v0.5.10+commit.5a6ea5b1.js",
+   "version": "0.5.10",
+   "longVersion": "0.5.10+commit.5a6ea5b1",
+   "sha256": "0x025e26a7c16f1ad2c2afd43b82bcc0ab90e56149c153524a4e7e72365c16c31f"
+  },
+  {
+   "path": "soljson-v0.5.11+commit.c082d0b4.js",
+   "version": "0.5.11",
+   "longVersion": "0.5.11+commit.c082d0b4",
+   "sha256": "0xb6012fb777a7f842a6e7efe8c50cb2eba3b3997c72b761810823e796d4390d44"
+  },
+  {
+   "path": "soljson-v0.5.11+commit.22be8592.js",
+   "version": "0.5.11",
+   "longVersion": "0.5.11+commit.22be8592",
+   "sha256": "0x31dce3fd8f587dec8d7b0bcb0d99ad2f62160fe071d0f64deb5b549fb924c244"
+  },
+  {
+   "path": "soljson-v0.5.12+commit.7709ece9.js",
+   "version": "0.5.12",
+   "longVersion": "0.5.12+commit.7709ece9",
+   "sha256": "0x6fac4f65543e0796886a7e9b01869a2b53e2dcbe898f818220d0bae64e98cd13"
+  },
+  {
+   "path": "soljson-v0.5.13+commit.5b0b510c.js",
+   "version": "0.5.13",
+   "longVersion": "0.5.13+commit.5b0b510c",
+   "sha256": "0x89b634fb1c6010ea3c45fe9fc2365601c3d38289ecc7ae02807a0433bc198ba1"
+  },
+  {
+   "path": "soljson-v0.5.14+commit.01f1aaa4.js",
+   "version": "0.5.14",
+   "longVersion": "0.5.14+commit.01f1aaa4",
+   "sha256": "0xde67a88e4c35bd5da5dc7a8f538ae3116e97bec0df8af6edd26bbe843d41082e"
+  },
+  {
+   "path": "soljson-v0.5.15+commit.6a57276f.js",
+   "version": "0.5.15",
+   "longVersion": "0.5.15+commit.6a57276f",
+   "sha256": "0x5ec673e7ed29b0b23900d95ec926b3c32190831213f0d0b043e9112ef07534cf"
+  },
+  {
+   "path": "soljson-v0.5.16+commit.9c3226ce.js",
+   "version": "0.5.16",
+   "longVersion": "0.5.16+commit.9c3226ce",
+   "sha256": "0x52ad76de0634e875ac3d50e09a0057532ff53c6d851ef61204af1b0d620797b6"
+  },
+  {
+   "path": "soljson-v0.5.17+commit.d19bba13.js",
+   "version": "0.5.17",
+   "longVersion": "0.5.17+commit.d19bba13",
+   "sha256": "0xdac1bc7560247d3e69bce9891f7eb2218a6a8d0106d9cdb4de8e03ede4546153"
+  },
+  {
+   "path": "soljson-v0.6.0+commit.26b70077.js",
+   "version": "0.6.0",
+   "longVersion": "0.6.0+commit.26b70077",
+   "sha256": "0x4a9223dc645e2600d5e250420ed50f77b6f5180b1519711195b9d5bae8e643de"
+  },
+  {
+   "path": "soljson-v0.6.1+commit.e6f7d5a4.js",
+   "version": "0.6.1",
+   "longVersion": "0.6.1+commit.e6f7d5a4",
+   "sha256": "0x599cfe3faf33c09e3792b245d1e5d5c5eba07acc452f29c98e461d3bf060fda9"
+  },
+  {
+   "path": "soljson-v0.6.2+commit.bacdbe57.js",
+   "version": "0.6.2",
+   "longVersion": "0.6.2+commit.bacdbe57",
+   "sha256": "0x25f564cbecc5bfe95d6d358e0e7543c31ece0ab1332c555ff323ca163711bd2b"
+  },
+  {
+   "path": "soljson-v0.6.3+commit.8dda9521.js",
+   "version": "0.6.3",
+   "longVersion": "0.6.3+commit.8dda9521",
+   "sha256": "0xf89514dedd8cfb3c4d351580ff80b8444acde702f8be0e5fad710fe6e906c687"
+  },
+  {
+   "path": "soljson-v0.6.4+commit.1dca32f3.js",
+   "version": "0.6.4",
+   "longVersion": "0.6.4+commit.1dca32f3",
+   "sha256": "0xa4fd5bb021259cdde001b03dac0e66353a3b066b47eb2476acb58b2610a224ca"
+  },
+  {
+   "path": "soljson-v0.6.5+commit.f956cc89.js",
+   "version": "0.6.5",
+   "longVersion": "0.6.5+commit.f956cc89",
+   "sha256": "0xf8f83757e73f33f44389d1fa72d013fb266454a8dd9bb6897c7776f8fc3b0231"
+  },
+  {
+   "path": "soljson-v0.6.6+commit.6c089d02.js",
+   "version": "0.6.6",
+   "longVersion": "0.6.6+commit.6c089d02",
+   "sha256": "0x09f6098026622c5c334c7798c3ad2b8f7c0ebc62f87846c7d5e7e725c3d1cbc2"
+  },
+  {
+   "path": "soljson-v0.6.7+commit.b8d736ae.js",
+   "version": "0.6.7",
+   "longVersion": "0.6.7+commit.b8d736ae",
+   "sha256": "0xb795f1b20f065a0aee492c24071fc1efa1633c3caab77cff20278a9ae822f04e"
+  },
+  {
+   "path": "soljson-v0.6.8+commit.0bbfe453.js",
+   "version": "0.6.8",
+   "longVersion": "0.6.8+commit.0bbfe453",
+   "sha256": "0x3e8b01cbd194e40971b41017ada7c8b2fa941b0458cb701bdfb6a82257ca971b"
+  },
+  {
+   "path": "soljson-v0.6.9+commit.3e3065ac.js",
+   "version": "0.6.9",
+   "longVersion": "0.6.9+commit.3e3065ac",
+   "sha256": "0xf1724fd46b7a353561b3f8d473b0dc8c855b6d84b5af559d7e3326ac79b9d758"
+  },
+  {
+   "path": "soljson-v0.6.10+commit.00c0fcaf.js",
+   "version": "0.6.10",
+   "longVersion": "0.6.10+commit.00c0fcaf",
+   "sha256": "0xfa27ce9d23bddaa76a4aefbafa48e48affde9a1ee7c8a5e8784cf8d4c390f655"
+  },
+  {
+   "path": "soljson-v0.6.11+commit.5ef660b1.js",
+   "version": "0.6.11",
+   "longVersion": "0.6.11+commit.5ef660b1",
+   "sha256": "0x9778e4a7667d5fd7632caf3ef3791d390a7cc217f94f96e919a31e3be332386a"
+  },
+  {
+   "path": "soljson-v0.6.12+commit.27d51765.js",
+   "version": "0.6.12",
+   "longVersion": "0.6.12+commit.27d51765",
+   "sha256": "0x3e1956c550ca48e289044c7c0bd892403081b4b5e17e77ce707c815ce6c4228f"
+  },
+  {
+   "path": "soljson-v0.7.0+commit.9e61f92b.js",
+   "version": "0.7.0",
+   "longVersion": "0.7.0+commit.9e61f92b",
+   "sha256": "0xe7e1be3d0a67469f6a37cd676a22314c4faa8a22ff9d5ebde11302db754453eb"
+  },
+  {
+   "path": "soljson-v0.7.1+commit.f4a555be.js",
+   "version": "0.7.1",
+   "longVersion": "0.7.1+commit.f4a555be",
+   "sha256": "0x7fcc983c5149840a47b946fc51fc14f1c21cda07c01d650e4a1f814319cb1423"
+  },
+  {
+   "path": "soljson-v0.7.2+commit.51b20bc0.js",
+   "version": "0.7.2",
+   "longVersion": "0.7.2+commit.51b20bc0",
+   "sha256": "0xdfa3f2bb4589bdc9c054292173c82ee70e65af8d1971598f6e13b9b79ba94185"
+  },
+  {
+   "path": "soljson-v0.7.3+commit.9bfce1f6.js",
+   "version": "0.7.3",
+   "longVersion": "0.7.3+commit.9bfce1f6",
+   "sha256": "0xcaf4b1f3e01fcf946aad2d22bbe046b9dc4fd50049a05c3458ff239e2c93a785"
+  },
+  {
+   "path": "soljson-v0.7.4+commit.3f05b770.js",
+   "version": "0.7.4",
+   "longVersion": "0.7.4+commit.3f05b770",
+   "sha256": "0x2b55ed5fec4d9625b6c7b3ab1abd2b7fb7dd2a9c68543bf0323db2c7e2d55af2"
+  },
+  {
+   "path": "soljson-v0.7.5+commit.eb77ed08.js",
+   "version": "0.7.5",
+   "longVersion": "0.7.5+commit.eb77ed08",
+   "sha256": "0x2ee1c6434a32a40b137ac28be12ceeba64701bfad5e80239690803d9c139908e"
+  },
+  {
+   "path": "soljson-v0.7.6+commit.7338295f.js",
+   "version": "0.7.6",
+   "longVersion": "0.7.6+commit.7338295f",
+   "sha256": "0xb94e69dfb056b3e26080f805ab43b668afbc0ac70bf124bfb7391ecfc0172ad2"
+  },
+  {
+   "path": "soljson-v0.8.0+commit.c7dfd78e.js",
+   "version": "0.8.0",
+   "longVersion": "0.8.0+commit.c7dfd78e",
+   "sha256": "0xc596765f9b3dce486cf596ea35676f37124d54f3ada0fcbc02f094c392066a59"
+  },
+  {
+   "path": "soljson-v0.8.1+commit.df193b15.js",
+   "version": "0.8.1",
+   "longVersion": "0.8.1+commit.df193b15",
+   "sha256": "0xf77f141e5fed9594b28342e2c630ac6d48f2a724e4383a457881acd7fa62b1cf"
+  },
+  {
+   "path": "soljson-v0.8.2+commit.661d1103.js",
+   "version": "0.8.2",
+   "longVersion": "0.8.2+commit.661d1103",
+   "sha256": "0x015e83fb0b72ccdafb0c217961b21a0321adb2d3f2ad992f5e79635c2086e6dd"
+  },
+  {
+   "path": "soljson-v0.8.3+commit.8d00100c.js",
+   "version": "0.8.3",
+   "longVersion": "0.8.3+commit.8d00100c",
+   "sha256": "0xb5cedfa8de5f9421fbdaccf9fd5038652c2632344b3b68e5278de81e9aeac210"
+  },
+  {
+   "path": "soljson-v0.8.4+commit.c7e474f2.js",
+   "version": "0.8.4",
+   "longVersion": "0.8.4+commit.c7e474f2",
+   "sha256": "0x4a14c7bcaf0d988a829db2174b8f7731898aa8633216490603ad74bff64eca3c"
+  },
+  {
+   "path": "soljson-v0.8.5+commit.a4f2e591.js",
+   "version": "0.8.5",
+   "longVersion": "0.8.5+commit.a4f2e591",
+   "sha256": "0x4af595f976235d33a22ffe223e9e3210b4ca510f6a93f153b3daed60f2b11fbc"
+  },
+  {
+   "path": "soljson-v0.8.6+commit.11564f7e.js",
+   "version": "0.8.6",
+   "longVersion": "0.8.6+commit.11564f7e",
+   "sha256": "0x06a671efd8865a6ecc0ad648076177b35abcd06a7059888ea65111272e33a57f"
+  },
+  {
+   "path": "soljson-v0.8.7+commit.e28d00a7.js",
+   "version": "0.8.7",
+   "longVersion": "0.8.7+commit.e28d00a7",
+   "sha256": "0x663ba99f7c7ee907f0f03227502d48a78256c3c292ace3b79a5d3eb510665306"
+  },
+  {
+   "path": "soljson-v0.8.8+commit.dddeac2f.js",
+   "version": "0.8.8",
+   "longVersion": "0.8.8+commit.dddeac2f",
+   "sha256": "0x534b7d4079d13bb4cd10b7559dc105c2adec625df4105f20ebce47e6da60bfda"
+  },
+  {
+   "path": "soljson-v0.8.9+commit.e5eed63a.js",
+   "version": "0.8.9",
+   "longVersion": "0.8.9+commit.e5eed63a",
+   "sha256": "0x5b25f987aae32a0275fdc6c1be36cc47cf126024a04dafd8e4be39a1d1d1422c"
+  },
+  {
+   "path": "soljson-v0.8.10+commit.fc410830.js",
+   "version": "0.8.10",
+   "longVersion": "0.8.10+commit.fc410830",
+   "sha256": "0x5eaee3240a06891abf5ac70c75caf9a0c33ebe9a2736abdaa22a337f86c22933"
+  },
+  {
+   "path": "soljson-v0.8.11+commit.d7f03943.js",
+   "version": "0.8.11",
+   "longVersion": "0.8.11+commit.d7f03943",
+   "sha256": "0x64117d4b13bfc5bc6e5f80823519b140e753a0c09e99edd756772dc3029bc1f8"
+  },
+  {
+   "path": "soljson-v0.8.12+commit.f00d7308.js",
+   "version": "0.8.12",
+   "longVersion": "0.8.12+commit.f00d7308",
+   "sha256": "0xc2c4738c96ad329cbb9baea615ed50ffb5a53d93fed8e00785e47242581d3c60"
+  },
+  {
+   "path": "soljson-v0.8.13+commit.abaa5c0e.js",
+   "version": "0.8.13",
+   "longVersion": "0.8.13+commit.abaa5c0e",
+   "sha256": "0x387343bcf8f2b77fe4cdcddcaa84361fabf8e1c3508f874fbbcbb9c313542f56"
+  },
+  {
+   "path": "soljson-v0.8.14+commit.80d49f37.js",
+   "version": "0.8.14",
+   "longVersion": "0.8.14+commit.80d49f37",
+   "sha256": "0x7c3b3d0066fd381283b1d8d9a86153b2ddb5c01da14a1ae015c05cfa484e81b6"
+  },
+  {
+   "path": "soljson-v0.8.15+commit.e14f2714.js",
+   "version": "0.8.15",
+   "longVersion": "0.8.15+commit.e14f2714",
+   "sha256": "0x71135e459d691767ce3453bab4564ef4a640dd50182da36517cbc1f96c1d4c7c"
+  },
+  {
+   "path": "soljson-v0.8.16+commit.07a7930e.js",
+   "version": "0.8.16",
+   "longVersion": "0.8.16+commit.07a7930e",
+   "sha256": "0x27b2820ef93805a65c76b7945a49432582d306fd17a28985709a51e6403677c2"
+  },
+  {
+   "path": "soljson-v0.8.17+commit.8df45f5f.js",
+   "version": "0.8.17",
+   "longVersion": "0.8.17+commit.8df45f5f",
+   "sha256": "0x617828e63be485c7cc2dbcbdd5a22b582b40fafaa41016ad595637b83c90656c"
+  },
+  {
+   "path": "soljson-v0.8.18+commit.87f61d96.js",
+   "version": "0.8.18",
+   "longVersion": "0.8.18+commit.87f61d96",
+   "sha256": "0xd82bdcba2c386d60b33aca148a9cfdf097551f68c5e45d8ec01aebbafacf5075"
+  },
+  {
+   "path": "soljson-v0.8.19+commit.7dd6d404.js",
+   "version": "0.8.19",
+   "longVersion": "0.8.19+commit.7dd6d404",
+   "sha256": "0xe0b74e0a16e783a35169f74d1a615ecb48d07c30f97346b83cd587949268681e"
+  },
+  {
+   "path": "soljson-v0.8.20+commit.a1b79de6.js",
+   "version": "0.8.20",
+   "longVersion": "0.8.20+commit.a1b79de6",
+   "sha256": "0x5c509f760dc110a695c8b39bbc21e08c17dee431aa14d606f59e623d7c3cc657"
+  },
+  {
+   "path": "soljson-v0.8.21+commit.d9974bed.js",
+   "version": "0.8.21",
+   "longVersion": "0.8.21+commit.d9974bed",
+   "sha256": "0x45bea352b41d04039e19439962ddef1d3e10cf2bc9526feba39f2cc79e3c5a17"
+  },
+  {
+   "path": "soljson-v0.8.22+commit.4fc1097e.js",
+   "version": "0.8.22",
+   "longVersion": "0.8.22+commit.4fc1097e",
+   "sha256": "0x92d283c545395b91a656fa1ec94d567a464bca55aebcdbb99debf42b43026845"
+  },
+  {
+   "path": "soljson-v0.8.23+commit.f704f362.js",
+   "version": "0.8.23",
+   "longVersion": "0.8.23+commit.f704f362",
+   "sha256": "0x9c681b165c8647867589c0a5ecdc8692637a935928a2b1bbea2ff4a1f4976985"
+  },
+  {
+   "path": "soljson-v0.8.24+commit.e11b9ed9.js",
+   "version": "0.8.24",
+   "longVersion": "0.8.24+commit.e11b9ed9",
+   "sha256": "0x11b054b55273ec55f6ab3f445eb0eb2c83a23fed43d10079d34ac3eabe6ed8b1"
+  },
+  {
+   "path": "soljson-v0.8.25+commit.b61c2a91.js",
+   "version": "0.8.25",
+   "longVersion": "0.8.25+commit.b61c2a91",
+   "sha256": "0xf8c9554471ff2db3843167dffb7a503293b5dc728c8305b044ef9fd37d626ca7"
+  },
+  {
+   "path": "soljson-v0.8.26+commit.8a97fa7a.js",
+   "version": "0.8.26",
+   "longVersion": "0.8.26+commit.8a97fa7a",
+   "sha256": "0xdb85e5396f523cc1a53c4c4d742e204f6dcba1a05842623d73be946809e11cd6"
+  },
+  {
+   "path": "soljson-v0.8.27+commit.40a35a09.js",
+   "version": "0.8.27",
+   "longVersion": "0.8.27+commit.40a35a09",
+   "sha256": "0xd91c08277f801321af4e80958015aea18b41c01d2c6a38310a23014485b0e51c"
+  },
+  {
+   "path": "soljson-v0.8.28+commit.7893614a.js",
+   "version": "0.8.28",
+   "longVersion": "0.8.28+commit.7893614a",
+   "sha256": "0x72ef580a6ec5943130028e5294313f24e9435520acc89f8c9dbfd0139d9ae146"
+  },
+  {
+   "path": "soljson-v0.8.29+commit.ab55807c.js",
+   "version": "0.8.29",
+   "longVersion": "0.8.29+commit.ab55807c",
+   "sha256": "0x87616a5fc7ab3551f4133bbd2c3e1be123eae219facc2a56f8f3a4366520c67b"
+  },
+  {
+   "path": "soljson-v0.8.30+commit.73712a01.js",
+   "version": "0.8.30",
+   "longVersion": "0.8.30+commit.73712a01",
+   "sha256": "0x81475c98b6d2094a821fd9d7b6278556d8095ccc23e0b8a1029b1c08a89cd4b2"
+  },
+  {
+   "path": "soljson-v0.8.31+commit.fd3a2265.js",
+   "version": "0.8.31",
+   "longVersion": "0.8.31+commit.fd3a2265",
+   "sha256": "0x3aff685785055588b03e1c0786ee92cada7f4068a65c7aed3a8a868c43253ee0"
+  },
+  {
+   "path": "soljson-v0.8.32+commit.ebbd65e5.js",
+   "version": "0.8.32",
+   "longVersion": "0.8.32+commit.ebbd65e5",
+   "sha256": "0xd9216e6d578f67e1afd54ecb931b9db6a053ff2522d2e21eca3b61b337a9199c"
+  },
+  {
+   "path": "soljson-v0.8.33+commit.64118f21.js",
+   "version": "0.8.33",
+   "longVersion": "0.8.33+commit.64118f21",
+   "sha256": "0x5dd4eecfc699edb05b004b998cb4de7c70c22e94baa0c75881a2192f10ffa7c0"
+  },
+  {
+   "path": "soljson-v0.8.34+commit.80d5c536.js",
+   "version": "0.8.34",
+   "longVersion": "0.8.34+commit.80d5c536",
+   "sha256": "0xc8649f8d57f81b3244c7d2dd662efc0620d1ae296f623b347a2c616a6cfd11d8"
+  },
+  {
+   "path": "soljson-v0.8.35+commit.47b9dedd.js",
+   "version": "0.8.35",
+   "longVersion": "0.8.35+commit.47b9dedd",
+   "sha256": "0xecabf2b0bf0c3ab0c6bb9cebd309900bd3b5e80c833d2bc68a330fa5508398f5"
+  },
+  {
+   "path": "soljson-v0.8.36+commit.8a079791.js",
+   "version": "0.8.36",
+   "longVersion": "0.8.36+commit.8a079791",
+   "sha256": "0x704877a592467d7de651ec5377ea6e3c676ae71d31f325401957d41bedfaa0d8"
+  },
+  {
+   "path": "soljson-v0.8.37+commit.f401782d.js",
+   "version": "0.8.37",
+   "longVersion": "0.8.37+commit.f401782d",
+   "sha256": "0xd73fead3cbc860438f56f4d1723677499cdef212d0f8890241748d2d5afc1c5f"
+  },
+  {
+   "path": "soljson-v0.8.38+commit.1835d247.js",
+   "version": "0.8.38",
+   "longVersion": "0.8.38+commit.1835d247",
+   "sha256": "0x6c74ffba0ea4cf9521e78b16052a98208770bb7677616de08ced239f4312d390"
+  },
+  {
+   "path": "soljson-v0.8.39+commit.ce47f2c8.js",
+   "version": "0.8.39",
+   "longVersion": "0.8.39+commit.ce47f2c8",
+   "sha256": "0xf0458011dbcd48eb1e8e3311ed92d2c34906e5e55bf516c626b1efaf5d44fa58"
+  },
+  {
+   "path": "soljson-v0.9.0+commit.e1c1dafd.js",
+   "version": "0.9.0",
+   "longVersion": "0.9.0+commit.e1c1dafd",
+   "sha256": "0xfabe7068273d0f13963cddfb438efc5f285c4429b5f602057e7e9c99d2a9b2cb"
+  }
+ ]
+}

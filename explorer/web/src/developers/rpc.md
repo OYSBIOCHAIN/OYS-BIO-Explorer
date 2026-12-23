@@ -24,10 +24,9 @@ curl -s {{RPC_URL}} -H 'content-type: application/json' \
 | Sending | `eth_sendRawTransaction` |
 | Logs and filters | `eth_getLogs`, `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`, `eth_uninstallFilter` |
 | Subscriptions (WebSocket) | `eth_subscribe` (`newHeads`, `logs`, `newPendingTransactions`), `eth_unsubscribe` |
-| Validators (Clique) | `clique_getSigners`, `clique_getSignersAtHash`, `clique_getSnapshot`, `clique_getSnapshotAtHash`, `clique_getSigner` (who sealed a block), `clique_status` |
 | Other | `web3_clientVersion`, `web3_sha3`, `net_listening`, `net_peerCount`, `txpool_status` |
 
-Refused on public RPC: `personal_*`, `admin_*`, `miner_*`, `engine_*`, `eth_sign*`, `eth_sendTransaction`, `eth_signTransaction`, `debug_*`, `txpool_content`. Tracing (`debug_trace*`) and pool contents are on the private RPC for partners with an API key.
+Refused on public RPC: `personal_*`, `admin_*`, `miner_*`, `engine_*`, `clique_*`, `eth_sign*`, `eth_sendTransaction`, `eth_signTransaction`, `debug_*`, `txpool_content`. Tracing (`debug_trace*`) and pool contents are on the private RPC for partners with an API key. The validators are on the explorer's Validators page; every block header names the validator that sealed it.
 
 ### Block tags
 
@@ -69,7 +68,7 @@ API keys are issued by the OysBio team to partners who need more.
 | `-32001`, HTTP 401/403 | Unknown or revoked API key, or a key without the needed scope | Check the key |
 | HTTP 403 `-32005` "temporarily blocked" | This IP sent too many rejected requests | Wait 10 minutes; respect the rate limit |
 | HTTP 503 | No healthy node behind this endpoint | Retry after a few seconds; with your own node, add it as a fallback (below) |
-| `max priority fee per gas higher than max fee per gas`, `transaction underpriced` | Fee fields | Let the library estimate fees, or set a tip of at least 1 wei |
+| `max priority fee per gas higher than max fee per gas`, `transaction underpriced` | Fee fields | Let the library estimate fees, or set a tip of at least 1 gwei |
 
 ## Endpoints and a fallback
 

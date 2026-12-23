@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import App from './App.vue';
 import { makeRouter } from './router.js';
 import { resolveNetwork, appBase, onNftHost, onToolHost } from './lib/net.js';
+import './styles/fonts.css';
 import './styles/app.css';
 import './styles/oysbio.css';
 import './styles/programs.css';
@@ -33,5 +34,7 @@ resolveNetwork().then(async () => {
 // Installable on phones, tablets and computers (21 December 2026). public/sw.js keeps only the built files and an offline
 // page; balances, transactions and every other answer of the API always come from the network.
 if (import.meta.env.PROD && 'serviceWorker' in navigator && location.protocol === 'https:') {
-  addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {}));
+  // OYS-762: the build mark (the hash in the name of this built script) names the worker's store, so a new build has a new store
+  const build = (String(import.meta.url).match(/-([A-Za-z0-9_-]{8,})\.js(?:$|\?)/) || [])[1] || '';
+  addEventListener('load', () => navigator.serviceWorker.register(build ? `/sw.js?v=${build}` : '/sw.js', { scope: '/' }).catch(() => {}));
 }

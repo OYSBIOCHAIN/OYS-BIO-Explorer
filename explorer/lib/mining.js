@@ -9,6 +9,7 @@ const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, decodeErrorResult, decodeEventLog, encodePacked, keccak256, formatEther, parseEther, getAddress, toEventSelector } = require('viem');
 const { privateKeyToAccount } = require('viem/accounts');
 const { decryptKeystore, ipKey } = require('./faucet.js');
+const { remoteAccount } = require('./signer-client.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'mining-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -58,7 +59,15 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   const PER_IP = num('MINING_RELAY_PER_IP', 900, 1);
   const DAILY = num('MINING_RELAY_DAILY', 20000, 1);
   const keyBase = envFor('MINING_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
-  const relayer = enabled ? loadKey(path.join(keyBase, 'mining-relayer'), log) : null;
+  // MINING_RELAY_<NETWORK>=off: this server runs no relayer and does not look for its key (OYS-740: on a server where the
+  // keys folder is hidden from the explorer, the attempt only logged an error at every start).
+  const relayOff = String(envFor('MINING_RELAY', NETWORK) || '').toLowerCase() === 'off';
+  // OYS-112: with SIGNER_SOCKET set the relayer key stays in oysbio-keysigner and is never opened here
+  const relayer = (() => {
+    if (!enabled || relayOff) return null;
+    const remote = remoteAccount({ envFor, NETWORK, role: 'mining-relayer', chainId: network.chainId, log });
+    return remote !== undefined ? remote : loadKey(path.join(keyBase, 'mining-relayer'), log);
+  })();
   const period = Number(network.blockPeriodSeconds || 3) || 3;
   const dayBlocks = Math.round(86400 / period) || DAY_BLOCKS_DEFAULT;
 
@@ -418,11 +427,16 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       const tip = 1_000_000_000n;
       let hash;
       try {
-        const raw = await relayer.signTransaction({
-          type: 'eip1559', chainId: network.chainId, nonce: n, to: c.address, value: 0n, data,
-          gas: (gas * 13n) / 10n, maxFeePerGas: BigInt(gasPrice) * 2n + tip, maxPriorityFeePerGas: tip,
-        });
-        hash = await rpc('eth_sendRawTransaction', [raw]);
+        if (relayer.remote) {
+          // the signer keeps its own nonce, gas and fee (and checks the fee goes to this relayer)
+          hash = await relayer.send({ to: c.address, data });
+        } else {
+          const raw = await relayer.signTransaction({
+            type: 'eip1559', chainId: network.chainId, nonce: n, to: c.address, value: 0n, data,
+            gas: (gas * 13n) / 10n, maxFeePerGas: BigInt(gasPrice) * 2n + tip, maxPriorityFeePerGas: tip,
+          });
+          hash = await rpc('eth_sendRawTransaction', [raw]);
+        }
       } catch (e) {
         recentDigests.delete(digest);
         nextNonce = null;
@@ -443,6 +457,9 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   }
 
   function metrics() {
+    // /metrics refreshes the overview in the background (at most once a minute), so OysbioMiningRelayerLow has data
+    // even when nobody opens the mining page (OYS-112); this scrape still reports the last reading
+    if (config() && (!infoCache || Date.now() - infoCache.at > 60000)) apiInfo().catch((e) => log(`Mining: refresh for metrics failed: ${e.message}`));
     if (!st || !infoCache) return null;
     const b = infoCache.body;
     // Not started yet (mainnet before Network Launch): no work, stats or relayer to report.

@@ -126,6 +126,9 @@ test('AW2: the pinned fund contracts equal the registry of each network', () => 
     assert.equal(f.dexRouter, r.swap ? lc(r.swap.router) : null, `${net} DEX router`);
     assert.equal(f.dexWoys, r.swap ? lc(r.swap.woys) : null, `${net} WOYS`);
     assert.equal(f.nftMarket, r.market ? lc(r.market.address) : null, `${net} NFT market (DN1)`);
+    // OYS-61: the Multi-Send contract the server names (V2 when there is one, else V1) is the pinned one
+    const ms = (r.contracts.OysBioMultiSenderV3 && r.contracts.OysBioMultiSenderV3.address) || (r.contracts.OysBioMultiSenderV2 && r.contracts.OysBioMultiSenderV2.address) || (r.contracts.OysBioMultiSender && r.contracts.OysBioMultiSender.address);
+    assert.equal(f.multiSender, ms ? lc(ms) : null, `${net} Multi-Send (OYS-61)`);
     const b = r.mining && r.mining.boosterShop;
     if (!b) assert.equal(f.miningShop, null, `${net} has no booster shop, so none is pinned`);
     else {

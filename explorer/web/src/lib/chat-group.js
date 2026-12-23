@@ -23,7 +23,7 @@
 // a new key for the winning list less everyone that either change removed (re-review 22 Dec 2026, GC11). A member list
 // names the key it belongs to (x.h).
 //
-// Two sorts of groups (owner, 22 Dec 2026):
+// Two sorts of groups (decided 22 Dec 2026):
 //   private  members only: the group key is random, as above
 //   public   anyone with the group's link can read: the key comes from the group id itself (publicSecret), the link holds the
 //            admin and the salt, so the id is checked against its admin. Only members write: the page shows no message from

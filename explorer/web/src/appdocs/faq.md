@@ -18,7 +18,8 @@ signatures, designed to resist future quantum computers; every transfer uses a n
 elliptic-curve key, so the vault is a small contract of its own, with its own address, that only its one-time keys can
 move. From wallet 0.10.8 the wallet shows one Total {{SYMBOL}} (tap it to see the account and the vault apart), and Send
 takes from the account first, then from the vault, and shows the split before you sign. On the mainnet the vault is a
-trial with real OYS, and its contract has not been audited by an outside firm: keep small amounts in it.
+trial with real OYS, and its contract is audited internally; an external audit will be commissioned once funding
+is available. Keep small amounts in it.
 
 **I connected the wrong account. How do I switch?**
 Switch the account in your wallet; the app follows. Or choose **Disconnect** in the account menu and
@@ -38,12 +39,13 @@ calling `freezeMetadata`, which is final.
 
 **When do mining, Stake & earn and validator staking open on mainnet?**
 Mining starts at the Network Launch block, planned for 1 July 2027. Stake & earn opens with the release contract,
-which is installed before the listing and after its independent audit. Validator staking opens after an
-independent audit; its rewards start in month 19 after the listing. Each page shows the date or the state.
+which is audited internally and installed before the listing; external audit commissioned once funding is available.
+Validator staking opens after its external audit, commissioned once funding is available; its rewards start in month 19 after the listing. Each page shows the date or the state.
 
 **Are private transactions on mainnet?**
-Only as an optional trial, with limits and an end date, and not in every country: see
-[Private transactions](private). It is not independently audited, and nothing on the chain needs it.
+Only as an optional trial, with limits, and not in every country: see
+[Private transactions](private). Deposits have no fixed end date; any end is announced on oys.bio/announcements,
+and withdrawing always goes on. It is not independently audited, and nothing on the chain needs it.
 
 ## Words
 

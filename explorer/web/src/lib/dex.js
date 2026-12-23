@@ -13,7 +13,8 @@ import { trustedPool, routePairs, untrustedHops, storedSlippage, safeBps, remove
 const withSlippage = (amount, bps, up = false) => rawSlippage(amount, safeBps(bps), up);
 
 export { NATIVE };
-export const dex = reactive({ info: null, error: '', balances: {}, positions: [], loadedFor: null });
+// readAt: when the pools were last read; stale: the last read failed, so the prices shown are from readAt (OYS-908)
+export const dex = reactive({ info: null, error: '', balances: {}, positions: [], loadedFor: null, readAt: 0, stale: false });
 
 // Fixed gas limits with room: a pool writes its time-weighted price only when the block second changes, so an
 // estimate taken in one block can fall short in the next. Only the gas used is paid.
@@ -27,8 +28,11 @@ export async function loadDex() {
     if (fresh.enabled) for (const t of imported.values()) if (!fresh.tokens.some((x) => x.address === t.address)) fresh.tokens.push(t);
     dex.info = fresh;
     dex.error = '';
+    dex.readAt = Date.now();
+    dex.stale = false;
   } catch (e) {
     if (!dex.info) dex.error = e.message;
+    else dex.stale = true;
   }
   return dex.info;
 }
@@ -89,7 +93,7 @@ export function money(v, unit = '$') {
 export const feeText = () => {
   const i = dex.info;
   if (!i || i.protocolFee !== 'on') return '0.30% of every swap, all to liquidity providers';
-  return '0.30% of every swap: 0.25% to liquidity providers, 0.05% to the OysBio Treasury';
+  return '0.30% of every swap: 0.25% to liquidity providers, 0.05% to the OysBio FeeVault';
 };
 export const lpFee = () => (dex.info && dex.info.protocolFee === 'on' ? '0.25%' : '0.30%');
 export const isListed = (addr) => { const t = tokenOf(addr); return !!t && !!(t.listed || t.native); };

@@ -11,6 +11,7 @@ import { net } from '../lib/net.js';
 import { wallet, connect, ensureChain, hasWallet, restoreAccount, rpcCall, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
 import { chainName, isTestnet, toast, store } from '../lib/store.js';
 import { group } from '../lib/format.js';
+import { fundsMismatch } from '../lib/pins.js';
 import {
   CSV_TEMPLATE, parseList, checkRows, mergeDuplicates, toCsv, planBatches, callFor, batchIdOf, explainRevert, checkReceipt,
 } from '../lib/multisend-core.js';
@@ -30,7 +31,12 @@ const info = ref(null);
 const infoError = ref('');
 async function loadInfo() {
   try {
-    info.value = await api(`/multisend${wallet.account ? `?address=${wallet.account}` : ''}`);
+    const got = await api(`/multisend${wallet.account ? `?address=${wallet.account}` : ''}`);
+    // OYS-61 (24 Dec 2026): the contract that receives the approval is built into this page; a server that names
+    // another one is refused, so a changed server cannot point approvals elsewhere
+    const bad = got && got.available && got.contract ? fundsMismatch(got.chainId, 'multiSender', got.contract.address) : null;
+    if (bad) throw new Error(bad);
+    info.value = got;
   } catch (e) {
     infoError.value = e.message;
   }

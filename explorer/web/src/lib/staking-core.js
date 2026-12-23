@@ -28,6 +28,8 @@ export const STAKING_ABI = [
   ...['admin', 'registrar', 'guardian', 'treasury'].map((n) => fn(n, [], [{ type: 'address' }])),
   fn('operatorOfSigner', [ad('signer')], [{ type: 'address' }]),
   fn('register', [ad('signer'), { name: 'name', type: 'string' }, { name: 'term', type: 'uint256' }], [], 'payable'),
+  // 1.3.0 (OYS-857, OYS-891): the same with the least yearly rate the caller accepts, checked again at activate
+  fn('register', [ad('signer'), { name: 'name', type: 'string' }, { name: 'term', type: 'uint256' }, { name: 'minAprBps', type: 'uint256' }], [], 'payable'),
   fn('relock', [{ name: 'term', type: 'uint256' }], [], 'nonpayable'),
   fn('addStake', [], [], 'payable'),
   fn('requestExit', [], [], 'nonpayable'),
@@ -36,5 +38,5 @@ export const STAKING_ABI = [
   err('ZeroAddress'), err('BadConfig', 'string'), err('NotAdmin', 'address'), err('NotRegistrar', 'address'), err('NotGuardian', 'address'),
   err('NotOperator', 'address'), err('EnforcedPause'), err('StakeTooLow', 'uint256', 'uint256'), err('BadName'), err('AlreadyRegistered', 'address'),
   err('SignerTaken', 'address', 'address'), err('QueueFull'), err('NoSlot', 'uint256'), err('WrongStatus', 'address', 'uint8'),
-  err('StillLocked', 'uint256'), err('AprTooHigh', 'uint256'), err('AmountTooHigh', 'uint256', 'uint256'), err('PaymentFailed', 'address'), err('NothingToClaim'), err('BadTerm', 'uint256'), err('ShorterLock', 'uint256', 'uint256'),
+  err('StillLocked', 'uint256'), err('AprTooHigh', 'uint256'), err('AmountTooHigh', 'uint256', 'uint256'), err('PaymentFailed', 'address'), err('NothingToClaim'), err('BadTerm', 'uint256'), err('ShorterLock', 'uint256', 'uint256'), err('AprBelowMinimum', 'uint256', 'uint256'), err('SlashTooLarge', 'uint256', 'uint256'),
 ];

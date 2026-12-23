@@ -17,6 +17,11 @@ const MAX_FRESH_PER_MIN = 120;
 // and for one client (an IP, an IPv6 /64), so a few clients cannot use the whole budget (continuous audit 22 Dec 2026, F3)
 const MAX_FRESH_PER_CLIENT = 10;
 const MAX_CLIENTS = 5000;
+// OYS-227: a network (an IPv4 /24, an IPv6 /48) gets at most a quarter of the minute, and the last quarter of the minute
+// is kept for networks that asked fewer than 3 fresh reads in it: a few networks cannot leave everybody else with "busy"
+const PER_NET_SHARE = 4;
+const QUIET_NET = 3;
+const { netOf } = require('./chat.js');
 
 function big(hex) {
   if (typeof hex !== 'string' || !RE_HEX.test(hex)) return null;
@@ -27,6 +32,7 @@ function createPortfolio({ network, own, prices, httpError, rateLimit, log = () 
   const cache = new Map();
   const fresh = { start: 0, n: 0 };
   const freshBy = new Map(); // client -> reads in the current minute (cleared with the minute)
+  const freshNet = new Map(); // network of the client -> reads in the current minute (OYS-227)
 
   // one JSON-RPC batch per chain; a node that refuses batches is asked call by call
   async function rpcAll(url, calls) {
@@ -93,13 +99,17 @@ function createPortfolio({ network, own, prices, httpError, rateLimit, log = () 
     const t = now();
     let hit = cache.get(a);
     if (!hit || t - hit.at > TTL_MS) {
-      if (t - fresh.start >= 60000) { fresh.start = t; fresh.n = 0; freshBy.clear(); }
+      if (t - fresh.start >= 60000) { fresh.start = t; fresh.n = 0; freshBy.clear(); freshNet.clear(); }
       const who = clientKey(req);
       const mine = freshBy.get(who) || 0;
       if (mine >= maxFreshPerClient) throw httpError(429, 'You asked for many portfolios in a short time. Try again in a minute.');
-      if (fresh.n >= maxFreshPerMin) throw httpError(429, 'The portfolio is busy right now. Try again in a minute.');
+      const net = netOf(who);
+      const ours = freshNet.get(net) || 0;
+      const reserve = Math.floor(maxFreshPerMin / 4);
+      if (fresh.n >= maxFreshPerMin || ours >= Math.max(maxFreshPerClient, Math.floor(maxFreshPerMin / PER_NET_SHARE)) || (fresh.n >= maxFreshPerMin - reserve && ours >= QUIET_NET)) throw httpError(429, 'The portfolio is busy right now. Try again in a minute.');
       fresh.n++;
       if (freshBy.size < MAX_CLIENTS || freshBy.has(who)) freshBy.set(who, mine + 1);
+      if (freshNet.size < MAX_CLIENTS || freshNet.has(net)) freshNet.set(net, ours + 1);
       hit = { at: t, chains: await read(a) };
       cache.delete(a);
       cache.set(a, hit);

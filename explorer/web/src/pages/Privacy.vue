@@ -471,12 +471,12 @@ onBeforeUnmount(() => {
       <section v-else-if="!info.available" class="card pg-na">
         <div>
           <h3>{{ isTestnet() ? 'The privacy pool is not running here yet' : 'The privacy pool is on the testnet for now' }}</h3>
-          <p>{{ isTestnet() ? info.reason : 'This feature is being tried out on the testnet first. It reaches Mainnet only after an independent audit and legal review.' }}</p>
+          <p>{{ isTestnet() ? info.reason : 'This feature is being tried out on the testnet first. It reaches Mainnet only after an independent audit.' }}</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/privacy`">Open it on the testnet</a>
         </div>
       </section>
       <template v-else>
-        <div v-if="info.testnet" class="notice warn"><b>Testnet preview.</b> Test coins only. The contracts are the audited Privacy Pools contracts, rebuilt for OysBio; the OysBio deployment itself has not been audited yet.</div>
+        <div v-if="info.testnet" class="notice warn"><b>Testnet preview.</b> Test coins only. The contracts are the audited Privacy Pools contracts, rebuilt for OysBio; the OysBio deployment itself is audited internally; an external audit will be commissioned once funding is available.</div>
         <div v-if="info.dead" class="notice err"><b>Deposits are closed.</b> The pool was wound down. Withdrawals and returns still work.</div>
 
         <div class="pg-deal">

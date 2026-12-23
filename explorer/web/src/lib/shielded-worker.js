@@ -1,6 +1,8 @@
 // Runs in a Web Worker: makes the zero-knowledge proof of an order of private transactions version 2, so the page stays responsive. What it
 // gets (the spending key among it) stays in this tab; the circuit files come from this site and are checked against their SHA-256 first.
+// The SHA-256 values are fixed in this script when it is built (shielded-pins.js, OYS-932), not only taken from the list on the site.
 import * as snarkjs from 'snarkjs';
+import { PINNED_SHA256 } from './shielded-pins.js';
 
 const files = new Map(); // in the memory of the worker only
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
@@ -23,7 +25,9 @@ async function file(f, id, name) {
   const all = new Uint8Array(got);
   let o = 0;
   for (const p of parts) { all.set(p, o); o += p.length; }
-  if (hex(await crypto.subtle.digest('SHA-256', all)) !== f.sha256) throw new Error('A circuit file is not the one this page expects. Nothing was proven.');
+  // OYS-932: the digest must match the value asked for, and that value must be one fixed in this script when it was built
+  const digest = hex(await crypto.subtle.digest('SHA-256', all));
+  if (digest !== f.sha256 || !PINNED_SHA256.has(digest)) throw new Error('A circuit file is not the one this page expects. Nothing was proven.');
   files.set(f.url, all);
   self.postMessage({ id, progress: 'download', name, got, total: got });
   return all;

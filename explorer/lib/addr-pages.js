@@ -7,6 +7,8 @@
 // parameters of the statements they replace and return rows in the same order.
 
 const BIG = Number.MAX_SAFE_INTEGER;
+// one parameter: the service contract
+const NOT_CHILD = "NOT EXISTS (SELECT 1 FROM internal_txs v WHERE v.tx = internal_txs.tx AND v.sender = ? AND v.recipient = internal_txs.sender AND v.type LIKE 'CREATE%')";
 
 function addressQueries(db) {
   const part = (table, where, order) => `SELECT * FROM (SELECT * FROM ${table} WHERE ${where} ORDER BY ${order} LIMIT ?)`;
@@ -21,7 +23,9 @@ function addressQueries(db) {
     LEFT JOIN tokens t ON t.address = x.token ORDER BY x.block DESC, x.log_idx DESC`);
   const IN = 'block DESC, tx, idx';
   const internals = db.prepare(merged('internal_txs', ['sender = ?', 'recipient = ?'], IN));
-  const NOT_SVC2 = 'sender IS NOT ? AND recipient IS NOT ?';
+  // OYS-1101: a payment the vault makes through a child contract it creates and destroys in the same call (CREATE, then
+  // SELFDESTRUCT to the payee) is hidden too: rows sent by an address the vault created in that transaction.
+  const NOT_SVC2 = 'sender IS NOT ? AND recipient IS NOT ? AND ' + NOT_CHILD;
   const plainInternals = db.prepare(merged('internal_txs', ['sender = ? AND ' + NOT_SVC2, 'recipient = ? AND ' + NOT_SVC2], IN));
   const cap = (limit, off) => [Math.max(0, Math.min(BIG, Number(limit) || 0)), Math.max(0, Math.min(BIG, Number(off) || 0))];
 
@@ -42,10 +46,10 @@ function addressQueries(db) {
     plainInternals: {
       all: (a, b, s1, s2, limit, off) => {
         const [l, o] = cap(limit, off);
-        return plainInternals.all(a, s1, s2, l + o, b, s1, s2, l + o, l, o);
+        return plainInternals.all(a, s1, s2, s1, l + o, b, s1, s2, s1, l + o, l, o);
       },
     },
   };
 }
 
-module.exports = { addressQueries };
+module.exports = { addressQueries, NOT_CHILD };

@@ -47,7 +47,8 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
         <section class="card"><div class="card-b"><h3>Profile</h3>
           <div class="row"><span>Contract</span><div><Addr :address="t.address" no-label /> · <RouterLink :to="{ path: `/address/${t.address}`, query: { tab: 'contract' } }">source code</RouterLink></div></div>
           <div class="row"><span>Decimals</span><div>{{ t.decimals ?? '—' }}</div></div>
-          <div class="row"><span>Creator</span>
+          <div v-if="t.studio" class="row" data-test="token-studio"><span>Made with</span><div><span class="badge b-neutral">OysBio Studio</span> <span class="faint" style="font-size:12.5px">The creator below is the issuer. OysBio does not review or endorse tokens made with Studio; check the contract address before you trust the name.</span></div></div>
+          <div class="row"><span>{{ t.studio ? 'Creator (issuer)' : 'Creator' }}</span>
             <div v-if="t.creator" style="display:grid;gap:4px"><Addr :address="t.creator.address" /><span class="faint" style="font-size:12.5px">in txn <TxLink :hash="t.creator.tx" /></span></div>
             <div v-else>—</div>
           </div>

@@ -11,7 +11,6 @@
   },
   "fiats": [
     { "code": "usd", "name": "US dollar", "symbol": "$", "decimals": 2 },
-    { "code": "idr", "name": "Indonesian rupiah", "symbol": "Rp", "decimals": 0 },
     { "code": "eur", "name": "Euro", "symbol": "€", "decimals": 2 },
     { "code": "sgd", "name": "Singapore dollar", "symbol": "S$", "decimals": 2 },
     { "code": "myr", "name": "Malaysian ringgit", "symbol": "RM", "decimals": 2 },

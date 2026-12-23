@@ -1,12 +1,17 @@
 <script setup>
 // Checkout for one NFT: what it is, what you pay, where the money goes; then one transaction from the wallet.
+// An OysBio name (independent review IR-2, contract 1.5.0): its kind (Free or Bought) and expiry are read live from the
+// chain (/api/names/kind, no cache), with the buyer's own free renewal date; a late or lost renewal, or a kind that cannot
+// be read, needs a tick before the purchase; right before the purchase the kind is read again and nothing is sent if the
+// name, its expiry or its holder changed. A bought name never becomes the buyer's primary name by itself.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import NImg from './NImg.vue';
 import NMark from './NMark.vue';
-import { img, buy, marketError, collectionOf, exactPrice, loadCollections } from '../lib.js';
+import { img, buy, marketError, collectionOf, exactPrice, loadCollections, nameOfToken, isNamesContract, loadNamesContract } from '../lib.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
 import { explorerHref } from '../../lib/net.js';
 import { short } from '../../lib/format.js';
+import { api } from '../../lib/api.js';
 
 const props = defineProps({ item: { type: Object, required: true }, market: { type: String, required: true }, coin: { type: String, default: 'OYS' }, feeBps: { type: Number, default: 200 }, colName: { type: String, default: '' } });
 const emit = defineEmits(['close', 'done']);
@@ -19,10 +24,43 @@ const pay = computed(() => (props.item.priceWei != null ? exactPrice(props.item.
 // who made the contract: the verified mark and its address, since anyone can copy a collection's name (DN6)
 const col = computed(() => collectionOf(props.item.collection) || { address: props.item.collection });
 
+const kind = ref(null); // the /names/kind answer, or { error }
+const ack = ref(false);
+// the names contract of this network, from its own /api/names (never a fixed address); the token ID is the name
+const isName = computed(() => isNamesContract(props.item.collection));
+const nameText = computed(() => (isName.value ? nameOfToken(props.item.tokenId) : ''));
+const day = (t) => (t ? new Date(Number(t) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+// a tick is needed when the renewal would come too late, or when the kind could not be read
+const risky = computed(() => isName.value && (!kind.value || !!kind.value.error || !kind.value.held || (kind.value.buyer && ['late', 'lost'].includes(kind.value.buyer.renewal))));
+async function readKind() {
+  const q = `/names/kind?name=${encodeURIComponent(nameText.value)}${wallet.account ? `&buyer=${wallet.account}` : ''}`;
+  return api(q);
+}
+async function loadKind() {
+  if (!nameText.value) return;
+  try { kind.value = await readKind(); } catch (e) { kind.value = { error: e && e.status === 404 ? 'This server cannot read the kind of a name yet.' : 'The kind of this name could not be read right now.' }; }
+}
+
 async function go() {
   err.value = '';
   try {
     if (!wallet.account) await connect();
+    // the checks of a name never fall away because the names contract was not known yet when Buy was pressed
+    await loadNamesContract().catch(() => {});
+    if (isName.value) {
+      if (!kind.value || !kind.value.buyer || kind.value.buyer.address !== String(wallet.account).toLowerCase()) await loadKind();
+      if (risky.value && !ack.value) { err.value = 'Read the note about this name and tick the box first.'; return; }
+      // read again right before the purchase: nothing is sent if the name changed since the page showed it
+      if (kind.value && !kind.value.error) {
+        const now = await readKind();
+        if (now.kind !== kind.value.kind || String(now.expiry) !== String(kind.value.expiry) || now.owner !== kind.value.owner) {
+          kind.value = now;
+          ack.value = false;
+          err.value = 'This name changed since the page showed it (kind, expiry or holder). Check it again; nothing was sent.';
+          return;
+        }
+      }
+    }
     tx.value = await buy(props.market, props.item, (s) => (step.value = s));
     step.value = '';
     emit('done', tx.value);
@@ -35,6 +73,7 @@ const onKey = (e) => { if (e.key === 'Escape' && !step.value) emit('close'); };
 onMounted(() => {
   document.addEventListener('keydown', onKey);
   loadCollections().catch(() => {});
+  loadNamesContract().then(() => { if (isName.value) loadKind(); }).catch(() => {});
   const b = box.value && box.value.querySelector('.pg-cta');
   if (b) b.focus();
 });
@@ -53,13 +92,36 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
         <div><dt>You pay</dt><dd class="mono" data-test="n-co-pay">{{ pay }} {{ coin }}</dd></div>
         <div><dt>Network fee</dt><dd>Shown in your wallet</dd></div>
       </dl>
+      <div v-if="isName && !tx" class="n-name-kind" data-test="n-name-kind">
+        <dl class="pg-rows">
+          <div><dt>Name</dt><dd class="mono">{{ nameText }}</dd></div>
+          <div><dt>Kind</dt><dd data-test="n-name-kind-value">{{ kind && !kind.error ? (kind.kind || 'Not held') : '—' }}</dd></div>
+          <div v-if="kind && kind.kind === 'Bought'"><dt>Expiry</dt><dd data-test="n-name-expiry">Never expires</dd></div>
+          <template v-else-if="kind && kind.kind === 'Free'">
+            <div><dt>Expiry</dt><dd data-test="n-name-expiry">{{ day(kind.expiry) }}<template v-if="kind.status === 'grace'"> (expired: in its grace period until {{ day(kind.graceEnds) }})</template></dd></div>
+            <div v-if="kind.buyer"><dt>Your free renewal</dt><dd data-test="n-name-renewal">{{ kind.buyer.freeRenewalFrom > kind.at ? `from ${day(kind.buyer.freeRenewalFrom)}` : 'open now' }}</dd></div>
+          </template>
+        </dl>
+        <p v-if="kind && kind.error" class="n-err" data-test="n-name-unknown">{{ kind.error }} Its kind and expiry are not shown, so check the name on the Names page before you buy.</p>
+        <p v-else-if="kind && !kind.held" class="n-err" data-test="n-name-gone">This name is not held any more. Do not buy it.</p>
+        <p v-else-if="kind && kind.buyer && kind.buyer.renewal === 'late'" class="n-err" data-test="n-name-late">Your wallet's free renewal opens only on {{ day(kind.buyer.renewOpensAt) }}, after this name expires on {{ day(kind.expiry) }}. It stops resolving in between, and you can renew it only in its grace period.</p>
+        <p v-else-if="kind && kind.buyer && kind.buyer.renewal === 'lost'" class="n-err" data-test="n-name-lost">Your wallet's free renewal opens only on {{ day(kind.buyer.renewOpensAt) }}, after this name's grace period ends on {{ day(kind.graceEnds) }}. You would lose this name.</p>
+        <p v-else-if="kind && kind.kind === 'Free' && !kind.buyer" class="pg-small">Connect your wallet to see when you could renew this name for free.</p>
+        <p class="pg-small">A bought name does not become your primary name by itself: make it primary on the Names page if you want to.</p>
+        <label v-if="risky" class="n-ack"><input v-model="ack" type="checkbox" data-test="n-name-ack"> I understand and still want to buy this name.</label>
+      </div>
       <p v-if="!tx" class="pg-small">{{ feeBps / 100 }}% goes to the market, the creator’s royalty to the creator and the rest to the seller, in the same transaction as the NFT.</p>
       <p v-if="tx" class="n-ok-msg" data-test="n-bought">Bought. The NFT is in your wallet. <a :href="explorerHref(`/tx/${tx}`)" target="_blank" rel="noopener">View the transaction ↗</a></p>
       <p v-if="err" class="n-err" role="alert">{{ err }}</p>
       <footer class="n-modal-f">
         <template v-if="tx"><RouterLink class="btn primary pg-cta" to="/account" @click="emit('close')">See your NFTs</RouterLink></template>
-        <button v-else class="btn primary pg-cta" type="button" :disabled="!!step" data-test="n-confirm-buy" @click="go">{{ step || (wallet.account ? `Buy for ${pay} ${coin}` : 'Connect wallet to buy') }}</button>
+        <button v-else class="btn primary pg-cta" type="button" :disabled="!!step || (wallet.account && risky && !ack)" data-test="n-confirm-buy" @click="go">{{ step || (wallet.account ? `Buy for ${pay} ${coin}` : 'Connect wallet to buy') }}</button>
       </footer>
     </div>
   </div>
 </template>
+
+<style scoped>
+.n-name-kind { margin: 0.5rem 0; }
+.n-ack { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0; font-size: 0.9rem; }
+</style>

@@ -4,7 +4,7 @@
 // chain, what happens in between is not (private-tx/, docs.oys.bio).
 //
 // What this page does not leave to the server (lib/private-tx-core.js, lib/private-tx-client.js):
-//   - the address of the vault and the three validators that sign are built into the page;
+//   - the address of the vault and the validators that sign are built into the page;
 //   - requests are encrypted here to a key that two validators signed;
 //   - the wallet signs exactly what moves, and "sent" is said only with a receipt two validators signed;
 //   - a signed order is kept until its answer arrives and only ever sent again as it is: it cannot be paid twice;

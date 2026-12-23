@@ -33,7 +33,7 @@ async function fetchRetry(url, timeoutMs, tries = 3) {
   throw last;
 }
 
-function createVerifier({ dataDir, log = () => {} }) {
+function createVerifier({ dataDir, log = () => {}, pins = null }) {
   const solcDir = path.join(dataDir, 'solc');
   fs.mkdirSync(solcDir, { recursive: true });
   let listCache = { at: 0, list: null };
@@ -48,7 +48,12 @@ function createVerifier({ dataDir, log = () => {} }) {
   let anonWaiting = 0;
   const byCaller = new Map();
 
+  // OYS-27 (24 Dec 2026): the compiler builds and their SHA-256 come from lib/solc-pins.json in this repository, made by
+  // scripts/solc-pins.sh from the official list cross-checked with the GitHub mirror. The list on the internet is no
+  // longer read: a changed list or a changed file on the download host is refused, only a pinned file is ever run.
+  const PINNED = pins || require('./solc-pins.json');
   async function solcList() {
+    if (PINNED) return PINNED;
     if (listCache.list && Date.now() - listCache.at < 3600e3) return listCache.list;
     const file = path.join(solcDir, 'list.json');
     try {
@@ -82,7 +87,7 @@ function createVerifier({ dataDir, log = () => {} }) {
     if (!RE_VERSION.test(version)) throw verifyError('Compiler version must look like v0.8.24+commit.e11b9ed9.');
     const list = await solcList();
     const build = list.builds.find((b) => 'v' + b.longVersion === (version.startsWith('v') ? version : 'v' + version));
-    if (!build) throw verifyError(`Unknown compiler version ${version}.`);
+    if (!build) throw verifyError(`Unknown compiler version ${version} (this explorer runs only the pinned solc releases; ask OysBio to add a newer one).`);
     const file = path.join(solcDir, path.basename(build.path));
     // A build is used only with the SHA-256 of the official compiler list (OYS-312, 12 Dec 2026): before, a list
     // entry without a checksum was accepted unchecked.
@@ -105,6 +110,9 @@ function createVerifier({ dataDir, log = () => {} }) {
   function compile(soljson, input, timeoutMs = COMPILE_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
       const p = fork(path.join(__dirname, 'compile-worker.js'), [], { env: {}, execArgv: ['--no-warnings', '--max-old-space-size=1024'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'advanced' });
+      // OYS-26 (24 Dec 2026): the compiler runs at the lowest CPU priority, inside the CPU and memory limits of the
+      // explorer service (CPUQuota, MemoryMax), so a compilation only ever uses time nothing else wants
+      try { require('node:os').setPriority(p.pid, 19); } catch { /* not allowed or already ended: the limits above still hold */ }
       let done = false;
       const end = (f, v) => {
         if (done) return;

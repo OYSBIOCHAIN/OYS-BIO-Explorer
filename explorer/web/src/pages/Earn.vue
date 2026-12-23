@@ -104,7 +104,8 @@ async function tx(label, data, value = 0n) {
     busy.value = '';
   }
 }
-const stake = () => valid.value && tx('Stake', encodeFunctionData({ abi: EARN_ABI, functionName: 'stake', args: [BigInt(plan.value)] }), parseEther(String(amount.value)));
+// OYS-857: the rate shown is the least the contract may give; a rate lowered in between makes the stake revert
+const stake = () => valid.value && tx('Stake', encodeFunctionData({ abi: EARN_ABI, functionName: 'stake', args: [BigInt(plan.value), BigInt(chosen.value.aprBps)] }), parseEther(String(amount.value)));
 const claim = (p) => tx('Claim', encodeFunctionData({ abi: EARN_ABI, functionName: 'claim', args: [BigInt(p.id)] }));
 const unstake = (p) => tx('Unstake', encodeFunctionData({ abi: EARN_ABI, functionName: 'unstake', args: [BigInt(p.id)] }));
 async function onConnect() {
@@ -124,7 +125,7 @@ watch(() => wallet.account, () => loadMine());
 
 <template>
 <div>
-    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One rate, 7% a year, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : `From 5% a year with unstake any time, up to 12% for a 2-year lock. Rewards come from the staking rewards pool; the chain creates no new coins.`" />
+    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One target rate, 7% a year from the reward pool, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : `Target rates from the pool: 5% a year with unstake any time, up to 12% for a 2-year lock. Not a promise; the chain creates no new coins.`" />
     <div class="wrap desk pg-wrap">
     <Loading v-if="!info && !error" />
     <ErrorState v-else-if="error" :message="error" />

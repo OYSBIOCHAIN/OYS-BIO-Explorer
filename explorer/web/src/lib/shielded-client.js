@@ -1,9 +1,9 @@
 // Private transactions version 2, on the side of the page: what the page takes from the service only after checking it against
-// what two validators signed, the notes of a wallet read from the public feed, and the plan of an order. The format of everything is in
+// what a quorum of the validators signed, the notes of a wallet read from the public feed, and the plan of an order. The format of everything is in
 // shielded-core.js; the service is shielded/service (DESIGN.md). Nothing here keeps anything outside the memory of the tab (the page itself
 // keeps two things in the browser: the number and time of the last step it has seen, and a new disclosure key the user has accepted).
 //
-//   - the state the page shows is a step that two of the three validators signed (their addresses are built into the page);
+//   - the state the page shows is a step that a quorum of the validators signed (their addresses are built into the page);
 //   - every page of the feed and of the list of private addresses is checked against the chains in that state before it is used;
 //   - the keys come from one signature of a fixed text, asked for twice before anything is registered or added (review F1);
 //   - the private address of a 0x address comes from the list, with the signature of its owner: a server cannot swap it;
@@ -13,7 +13,7 @@ import { NETWORKS, GWEI, formatAmount, keccak, signerOf, useNetwork } from './pr
 
 // The network of this page: the Testnet until useChain names another one, once, before anything is read or signed.
 export let CHAIN = 69798;
-export let NETWORK = NETWORKS[CHAIN]; // the three validators that sign, how many must, and the vault
+export let NETWORK = NETWORKS[CHAIN]; // the validators that sign, how many must, and the vault
 export function useChain(chainId) { NETWORK = useNetwork(chainId); CHAIN = chainId; return NETWORK; }
 export const offered = (chainId) => !!NETWORKS[chainId];
 export const ONE = 10n ** 18n; // wei of one OYS
@@ -33,9 +33,11 @@ export const TEXTS = {
   key: 'Your wallet signs one fixed text that names app.oys.bio. Whoever has that signature can spend your private balance: sign it only on app.oys.bio.',
 };
 // The same on the Mainnet, where it is a trial with real coins. end: the last day for deposits, from the contract of the vault.
+// Since 23 December 2026 the contract holds 1 January 2100 (Treasury, on the owner's decision of 17 December 2026: the trial ends only when the
+// owner orders it), so the page shows `open`. `text` is only for a contract that names an end that comes soon.
 export const trial = {
   title: 'A trial with real coins, optional and limited.',
-  // out: nine days after the end of the deposits. A full vault needs about 15 days to empty (the steady rate is 12.5% of holdings a day, at least 5,000 OYS), and the trial is closed before 1 July 2027.
+  // out: nine days after the end of the deposits. A full vault needs about 15 days to empty (the steady rate is 12.5% of holdings a day, at least 5,000 OYS).
   text: ({ most, end, out }) => `The vault holds at most ${most} OYS of everybody together. Deposits end on ${end}. Withdraw by ${out}: emptying a full vault takes about 15 days, and the trial is closed at the end of that month. Use small amounts.`,
   // the contract names no end that comes soon
   open: ({ most }) => `The vault holds at most ${most} OYS of everybody together. The trial has no fixed end: it is announced on oys.bio/announcements before deposits stop, and withdrawing goes on after that. Use small amounts.`,

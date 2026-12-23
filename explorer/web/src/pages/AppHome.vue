@@ -339,7 +339,7 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- OysBio Chat, the app shown first (owner, 21 December 2026: "tonjolkan jadi fitur andalan kita ini chat"). -->
+    <!-- OysBio Chat, the app shown first (decided 21 December 2026: "tonjolkan jadi fitur andalan kita ini chat"). -->
     <section class="wrap ah-chat-w">
       <button type="button" class="ah-chat" data-test="home-chat" @click="openApp({ to: '/chat', title: 'Chat' })">
         <span class="ah-chat-i" aria-hidden="true"><Icon name="chat" /></span>

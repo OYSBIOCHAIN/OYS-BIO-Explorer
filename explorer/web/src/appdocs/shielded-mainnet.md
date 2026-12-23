@@ -15,16 +15,13 @@ OYS itself stays a transparent coin, and every transaction on the chain is publi
 | --- | --- |
 | All coins in the vault together | 100,000 {{SYMBOL}} at most |
 | Smallest deposit | 1 {{SYMBOL}} |
-| Deposits | until 1 June 2027, 00:00 UTC, then they end by themselves |
+| Deposits | no fixed end: it is announced on oys.bio/announcements before deposits stop |
 | Out of the vault in 24 hours | 25% of what it held, at least 10,000 and at most 50,000 {{SYMBOL}}; half of it at once, the rest over the day |
 | Where | not offered in the United States, the European Union and some other countries |
 
-The trial ends before the release of 1 July 2027. First the deposits stop, on 1 June 2027; nothing else changes on that
-day. Private transfers are switched off later in June, and from then on the page is there for withdrawing only. Balances
-are paid out after that as before, from every country.
-
-**Withdraw by 10 June 2027.** A full vault takes about 15 days to empty, the trial is closed at the end of that month,
-and a withdrawal needs the service of the validators.
+The trial has no fixed end: it is announced on [oys.bio/announcements](https://oys.bio/announcements) before deposits
+stop, and withdrawing goes on after that. Balances are paid out as before, from every country. A full vault takes about
+15 days to empty, and a withdrawal needs the service of the validators.
 
 In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later the same page opens inside the wallet: press **Private** on
 its home. The wallet also tells you when a private transfer comes in, while it is unlocked.
@@ -69,7 +66,7 @@ open until the last one. If it stops in between, the wallets that were not paid 
 | Send to one wallet | 0.01 {{SYMBOL}}; 0.1 {{SYMBOL}} when the amount needs three or four pieces of your balance |
 | Send to 2 to 31 wallets in one go | 0.1 {{SYMBOL}} |
 | Add | the network fee of the transaction |
-| Withdraw | **5% of the amount**, and the price of a send to one wallet |
+| Withdraw | **5% of the amount the receiver gets**, paid on top of it, and the price of a send to one wallet |
 
 The 5% go to the [fee vault of the chain]({{EXPLORER}}/address/0x842f1b0b10b44e374d8a80dd9fac17542908794c). A transfer between
 private balances does not pay them: its price is public, and a price that follows the amount would show the amount.

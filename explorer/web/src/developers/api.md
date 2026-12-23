@@ -101,6 +101,24 @@ The answer is `{ ok, match: "exact" | "partial", name, file }`; HTTP 409 if the 
 
 The multisig endpoints accept only signatures of current owners, only plain calls (no delegatecall) and no gas refunds. The SDK's `@oysbio/sdk/multisig` builds the typed data and the `execTransaction` call.
 
+## OysBio Names
+
+Short names for wallets, such as `arnod07` (5 to 10 characters, `a-z` and `0-9`). Mainnet runs `OysBioNames` 1.5.0 at `0xc9f19f884d2c8f37139d2165dff888e6a164c026`, the testnet 1.4.0 at `0x8a5a55f55ebe65770bafb0364ab3c02dc6ade62f`. The first name of a wallet is free and gasless through the relay below; each extra name costs 1,000 {{SYMBOL}} one time, is paid from the wallet itself and never expires. Rules, signatures and the contract calls: [docs.oys.bio/names](https://docs.oys.bio/names).
+
+| Endpoint | Returns |
+|---|---|
+| `GET /names` | Contract, version, fee, settings (term, grace, proof-of-work bits by length, commit window), and the relay's state and daily limits |
+| `GET /names/resolve?name=` | `{ name, address }`; 404 when not registered or expired |
+| `GET /names/of?addresses=` | Primary name and expiry of up to 20 addresses (`name: ""` when none, `permanent: true` for a bought name) |
+| `GET /names/status?names=` | Status of up to 12 names: `available`, `active`, `grace`, `reserved`, `lookalike` or `invalid` |
+| `GET /names/held?address=` | The names an address holds, its primary name and when its free renewal opens |
+| `GET /names/history?name=` | Registrations, renewals, transfers, primary changes and releases of a name |
+| `GET /names/nonce?owner=` | The signature counter for the next signed request |
+| `POST /names/commit` `{ owner, commitment, deadline?, sig? }` | Sends the hidden commitment through the relay |
+| `POST /names/relay` `{ action, name, owner, deadline, powNonce, secret, sig }` | Sends a signed `register`, `renew` or `release` through the relay |
+
+Always show the address a name resolves to before sending to it; a free name can expire, and any name can move to another holder.
+
 ## Faucet (testnet)
 
 | Endpoint | Returns |
@@ -147,12 +165,12 @@ A miner with gas can also call `submit(epoch, beneficiary, feeRecipient, feeBps,
 | `GET /staking` | `address`, `params` (`terms`: `days` and `aprBps` per term, `aprBps` (highest), `minStake`, `maxValidators`, `unbondingDays`, `registrar`), `pool` (`balance`, `owedNow`, `perYear`, `coverageYears`), `totals` (`staked`, `rewardsPaid`, `active`, `pending`), `validators` (`operator`, `signer`, `name`, `status`: Pending, Active, Jailed, Exiting, Rejected or Withdrawn, `term`, `termDays`, `aprBps`, `lockUntil`, `stake`, `pendingRewards`, `claimed`, `slashed`, `inSignerSet`); `enabled: false` where staking is off |
 | `GET /staking/operator/<address>` | One validator, same fields |
 
-`inSignerSet` compares the signing key with the live Clique signer set (`clique_getSigners`); the contract itself cannot see it.
+`inSignerSet` compares the signing key with the live Clique signer set (read by the explorer from its own node); the contract itself cannot see it.
 
 
 ## OysBio DeFi
 
-The token exchange and the NFT market of app.oys.bio. The exchange is Uniswap V2 with the standard interfaces (`IUniswapV2Router02`, `IUniswapV2Factory`, `IUniswapV2Pair`); the wrapped coin is WOYS. The swap fee is 0.30%, of which 0.05% goes to the Treasury as pool tokens. Compute pool addresses with the init code hash `0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb`, or ask the factory (`getPair`).
+The token exchange and the NFT market of app.oys.bio. The exchange is Uniswap V2 with the standard interfaces (`IUniswapV2Router02`, `IUniswapV2Factory`, `IUniswapV2Pair`); the wrapped coin is WOYS. The swap fee is 0.30%, of which 0.05% goes to the OysBio FeeVault as pool tokens. Compute pool addresses with the init code hash `0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb`, or ask the factory (`getPair`).
 
 | Contract | Mainnet (69797) | Testnet (69798) |
 |---|---|---|
@@ -185,7 +203,7 @@ The testnet bridge moves Sepolia test ETH to the OysBio testnet as sepETH and ba
 |---|---|---|
 | Mailbox | `0x99eb2bc11a8e2fa980a5fb554d07986e4be672a5` | `0x98002096d59d185e63afc08e61abc9cb096251f2` |
 | Route | sepETH `0xa44cce36aa09a9a077709e0b7562807c53d9dfe5` | `0xdbbda1ee70d60d53f715b31505d0e44c7f8a494f` |
-| Swap bridge | `0x1c3c419f5fc071bd6a261e28b1c377fe04ff355b` | |
+| Swap bridge | `0xb3018d69573eab27882c67ba95fe9e5bfc14a8c8` | |
 | Pool sepETH/tOYS | `0xdf05ac99300f1c569537dde6fb91806d9017a4d4` | |
 
 **Smart routing.** `swapAndBridge(address tokenIn, uint256 amountIn, uint256 minBridged, address[] path, uint32 destination, bytes32 recipient, uint256 deadline)` on the swap bridge swaps `amountIn` of `tokenIn` along `path` into sepETH and bridges all of it to `recipient` on `destination`, in one transaction. For tOYS pass the zero address as `tokenIn`, send the amount as value and start the path at WOYS; for a token, approve exactly `amountIn` to the swap bridge first. `msg.value` also pays the bridge fee the route quotes (none at present) and anything above it comes back in the same transaction. The `SwapAndBridge(sender, tokenIn, amountIn, destination, recipient, bridged, messageId)` event gives the amount bridged and the bridge message id. Coming in, swap the sepETH on the router once it has arrived.

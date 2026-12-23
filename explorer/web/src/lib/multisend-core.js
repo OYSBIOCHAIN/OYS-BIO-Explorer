@@ -231,6 +231,7 @@ const ERROR_TEXT = {
   InsufficientAllowance: (a) => `Approval too low: needs ${a[0]}, approved ${a[1]} (base units).`,
   ReentrancyGuardReentrantCall: () => 'A recipient tried to call Multi-Send again during the transfer.',
   SafeERC20FailedOperation: (a) => `The token refused the transfer (${a[0]}).`,
+  ReceivedMismatch: (a) => `Recipient ${Number(a[0]) + 1} would receive ${a[2]} instead of ${a[1]} (base units): this token takes a fee or changes balances on transfer, so nothing was sent.`,
   EnforcedPause: () => 'Multi-Send is paused (emergency). Sending is blocked until governance unpauses it through the 48-hour timelock.',
 };
 

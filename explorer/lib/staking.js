@@ -94,6 +94,9 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
   }
 
   function metrics() {
+    // /metrics refreshes the overview in the background (at most once a minute), so the OysbioStakingSignerMismatch
+    // rule has data even when nobody opens the staking page (OYS-115); this scrape still reports the last reading
+    if (config() && (!cache || Date.now() - cache.at > 60000)) apiInfo().catch((e) => log(`Staking: refresh for metrics failed: ${e.message}`));
     if (!cache) return null;
     const b = cache.body;
     const mismatch = b.validators.filter((v) => b.signerSetChecked && ((v.status === 'Active' && !v.inSignerSet) || ((v.status === 'Exiting' || v.status === 'Withdrawn') && v.inSignerSet))).length;

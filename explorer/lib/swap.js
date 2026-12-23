@@ -330,7 +330,8 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
       const per = stable(symOf(p, p.quote), p.quote) ? 1 : p.quote === c.woys ? oysUsd : null;
       p.liquidityUsd = per == null ? null : p.liquidityQuote * per;
       p.volume24hUsd = per == null ? null : p.volume24h * per;
-      p.priceUsd = per == null ? null : p.price * per;
+      // OYS-159: no dollar price for a token OysBio has not checked: its own pool, however thin, would set it
+      p.priceUsd = per == null || !c.listed.has(p.base) ? null : p.price * per;
       // Nothing left to trade against: only the locked minimum and the protocol's small share remain after everyone
       // withdrew. Such pools are left out of the lists (a deposit fills them again). Measured by what the pool
       // holds: under one cent where a dollar value is known, else under 0.001 of the coin on its coin side.

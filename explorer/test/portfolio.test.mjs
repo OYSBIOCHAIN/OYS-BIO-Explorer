@@ -22,7 +22,7 @@ const MARKETS = [
   { id: 'not-ours', current_price: 5 },
   { id: 'dai', current_price: 'x' },
 ];
-const RATES = { rates: { btc: { value: 1 }, usd: { value: 100000 }, idr: { value: 1600000000 }, eur: { value: 92000 }, xyz: { value: 1 } } };
+const RATES = { rates: { btc: { value: 1 }, usd: { value: 100000 }, myr: { value: 470000 }, eur: { value: 92000 }, xyz: { value: 1 } } };
 
 function gecko() {
   const calls = [];
@@ -49,7 +49,8 @@ test('prices: coins in dollars with their 24-hour and 7-day change, rates to the
   assert.equal(p.assets.dai, undefined, 'a price that is not a number is dropped');
   assert.equal(p.assets.oys.usd, 0.52);
   assert.equal(p.fiat.usd, 1);
-  assert.equal(p.fiat.idr, 16000);
+  assert.equal(p.fiat.myr, 4.7);
+  assert.equal(p.fiat.idr, undefined, 'only US dollars are offered (23 Dec 2026)');
   assert.equal(p.fiat.eur, 0.92);
   assert.equal(p.fiat.xyz, undefined, 'only the offered currencies');
   assert.equal(p.fiats.length, ASSETS.fiats.length);
@@ -101,7 +102,7 @@ test('prices: no OYS price on the Testnet or before a pool exists', async () => 
 });
 
 test('prices: backup sources when CoinGecko rate-limits (429): Coinbase prices and rates, Binance 24-hour change; CoinGecko rests 5 minutes (5 Dec 2026)', async () => {
-  const CB = { data: { currency: 'USD', rates: { BTC: '0.00002', ETH: '0.0004', SOL: '0.005', BNB: '0.002', USDC: '1', USDT: '1.0016', DAI: '1', WBTC: '0.0000201', IDR: '18392.4', EUR: '0.92', XYZ: '5' } } };
+  const CB = { data: { currency: 'USD', rates: { BTC: '0.00002', ETH: '0.0004', SOL: '0.005', BNB: '0.002', USDC: '1', USDT: '1.0016', DAI: '1', WBTC: '0.0000201', MYR: '4.4725', EUR: '0.92', XYZ: '5' } } };
   const BN = [
     { symbol: 'BTCUSDT', lastPrice: '50100.5', priceChangePercent: '-15.266' }, { symbol: 'ETHUSDT', lastPrice: '2501', priceChangePercent: '2.1' },
     { symbol: 'SOLUSDT', lastPrice: '201', priceChangePercent: '-150' }, { symbol: 'BNBUSDT', lastPrice: '499', priceChangePercent: '0.5' },
@@ -128,7 +129,7 @@ test('prices: backup sources when CoinGecko rate-limits (429): Coinbase prices a
   assert.equal(p.assets.sol.change24h, null, 'an impossible change is unknown');
   assert.equal(p.assets.usdc.usd, 1);
   assert.equal(p.assets.wbtc.change24h, null, 'no Binance pair: no change');
-  assert.equal(p.fiat.idr, 18392.4, 'currency rates from Coinbase too');
+  assert.equal(p.fiat.myr, 4.4725, 'currency rates from Coinbase too');
   assert.equal(p.fiat.xyz, undefined);
   const bin = calls.find((u) => u.includes('api.binance.com'));
   assert.deepEqual(JSON.parse(decodeURIComponent(new URL(bin).searchParams.get('symbols'))), ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
@@ -243,7 +244,7 @@ test('market assets: every chain and token is well formed and priced by a listed
 });
 
 // the shared money maths of the Portfolio page and OysBio Wallet (web/src/lib/portfolio-core.js)
-const PR = { fiat: { usd: 1, idr: 16000 }, assets: { eth: { usd: 2000, change24h: 10, change7d: -20 }, usdc: { usd: 1, change24h: 0, change7d: null }, oys: { usd: null } } };
+const PR = { fiat: { usd: 1, myr: 4 }, assets: { eth: { usd: 2000, change24h: 10, change7d: -20 }, usdc: { usd: 1, change24h: 0, change7d: null }, oys: { usd: null } } };
 
 test('portfolio-core: amounts, prices per chain, values and the moves of the total at today\'s balances', () => {
   assert.equal(C.toAmount('1500000000000000000', 18), 1.5);
@@ -253,7 +254,7 @@ test('portfolio-core: amounts, prices per chain, values and the moves of the tot
   assert.equal(C.priceKeyOf(ASSETS, 'bsc', '0x55D398326f99059fF775485246999027B3197955'), 'usdt');
   assert.equal(C.priceKeyOf(ASSETS, 'base', '0x' + '99'.repeat(20)), null);
   assert.equal(C.priceKeyOf(ASSETS, 'mainnet', null), null);
-  assert.deepEqual(C.valueOf(2, 'eth', PR, 'idr'), { price: 32000000, value: 64000000, change24h: 10, change7d: -20 });
+  assert.deepEqual(C.valueOf(2, 'eth', PR, 'myr'), { price: 8000, value: 16000, change24h: 10, change7d: -20 });
   assert.equal(C.valueOf(1, 'oys', PR), null, 'no OYS price yet');
   assert.equal(C.valueOf(1, 'eth', PR, 'eur'), null, 'no rate for the currency');
   const s = C.summarize([{ amount: 1.1, price: 'eth' }, { amount: 100, price: 'usdc' }, { amount: 5, price: 'oys' }, { amount: 0, price: null }], PR);
@@ -269,18 +270,19 @@ test('portfolio-core: amounts, prices per chain, values and the moves of the tot
 
 test('portfolio-core: money in each currency\'s own decimals, signed changes and percentages', () => {
   const usd = C.fiatOf(ASSETS, 'usd');
-  const idr = C.fiatOf(ASSETS, 'idr');
+  const myr = C.fiatOf(ASSETS, 'myr');
   assert.equal(C.money(1234.5, usd), '$1,234.50');
-  assert.equal(C.money(16234567.4, idr), 'Rp 16,234,567');
+  assert.equal(C.money(16234567.4, myr), 'RM 16,234,567.40');
   assert.equal(C.money(0.004, usd), '< $0.01');
   assert.equal(C.money(0, usd), '$0.00');
   assert.equal(C.money(null, usd), '—');
   assert.equal(C.moneyChange(12.345, usd), '+$12.35');
-  assert.equal(C.moneyChange(-5000, idr), '−Rp 5,000');
+  assert.equal(C.moneyChange(-5000, myr), '−RM 5,000.00');
   assert.equal(C.pct(2.5), '+2.50%');
   assert.equal(C.pct(-1.2), '−1.20%');
   assert.equal(C.pct(0), '0.00%');
   assert.equal(C.fiatOf(ASSETS, 'zzz').code, 'usd');
+  assert.equal(C.fiatOf(ASSETS, 'idr').code, 'usd', 'only US dollars are offered (23 Dec 2026)');
 });
 
 test('portfolio: fresh reads for all visitors together are capped per minute; cached answers are not counted', async () => {
@@ -314,7 +316,7 @@ test('prices: a broken source price (1e300 dollars) is dropped, not served (audi
   const fetchImpl = async (url) => {
     const u = String(url);
     if (u.includes('coingecko')) return json({}, 429);
-    if (u.includes('coinbase')) return json({ data: { rates: { BTC: '0.00002', SOL: '1e-300', IDR: '18000' } } });
+    if (u.includes('coinbase')) return json({ data: { rates: { BTC: '0.00002', SOL: '1e-300', MYR: '4.5' } } });
     return json({}, 503);
   };
   const p = await createPrices({ fetchImpl }).apiPrices();

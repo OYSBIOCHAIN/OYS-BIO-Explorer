@@ -21,8 +21,10 @@ const LIST = {
   ],
 };
 let downloads = 0;
+let listReads = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url) => {
+  if (String(url).endsWith('/list.json')) listReads++;
   if (String(url).endsWith('/list.json')) return new Response(JSON.stringify(LIST), { status: 200 });
   downloads++;
   return new Response(BODY, { status: 200 });
@@ -31,7 +33,7 @@ test.after(() => { globalThis.fetch = realFetch; });
 
 function verifier() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oysbio-solc-'));
-  return { v: createVerifier({ dataDir: dir }), dir };
+  return { v: createVerifier({ dataDir: dir, pins: LIST }), dir };
 }
 const req = (compilerVersion) => ({ address: '0x' + '22'.repeat(20), code: '0x6000', creationInput: '0x', request: { compilerVersion, source: 'contract A {}' } });
 
@@ -55,4 +57,31 @@ test('a download that matches is kept (and then handed to the compiler)', async 
   const f = path.join(dir, 'solc', 'soljson-v0.8.22+commit.4fc1097e.js');
   assert.equal(fs.existsSync(f), true);
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'), SHA);
+});
+
+// OYS-27 (24 Dec 2026): the builds come from lib/solc-pins.json; the list on the internet is never read
+test('OYS-27: the pinned list is used, the remote list is never read, an unpinned version is refused before any download', async () => {
+  const { v } = verifier();
+  listReads = 0; downloads = 0;
+  await assert.rejects(v.verify(req('v0.8.19+commit.7dd6d404')), /Unknown compiler version .* pinned solc releases/);
+  assert.equal(listReads, 0);
+  assert.equal(downloads, 0);
+  const vs = await v.versions();
+  assert.deepEqual(vs.map((x) => x.release), ['0.8.22', '0.8.21', '0.8.20']);
+  assert.equal(listReads, 0);
+});
+
+test('OYS-27: every build of lib/solc-pins.json has a file name of its version and a SHA-256, and the default verifier uses it', async () => {
+  const pins = JSON.parse(fs.readFileSync(new URL('../lib/solc-pins.json', import.meta.url), 'utf8'));
+  assert.ok(pins.builds.length >= 90);
+  for (const b of pins.builds) {
+    assert.match(b.sha256, /^0x[0-9a-f]{64}$/, b.longVersion);
+    assert.equal(b.path, `soljson-v${b.longVersion}.js`);
+  }
+  for (const want of ['0.8.24+commit.e11b9ed9', '0.8.28+commit.7893614a', '0.8.38+commit.1835d247', '0.5.16+commit.9c3226ce']) assert.ok(pins.builds.some((b) => b.longVersion === want), want);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'oysbio-solc-'));
+  listReads = 0;
+  const vs = await createVerifier({ dataDir: dir }).versions();
+  assert.equal(vs.length, pins.builds.length);
+  assert.equal(listReads, 0);
 });

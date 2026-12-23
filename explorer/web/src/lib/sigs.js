@@ -29,7 +29,7 @@ export const SIGS = {
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-// an operation of the service contract of this network, which the lists of the explorer leave out (owner, 17 and 20 December 2026)
+// an operation of the service contract of this network, which the lists of the explorer leave out (decided 17 and 20 December 2026)
 export const isVaultTx = (t) => [t.to, t.from, t.contract].some((a) => isService(a));
 const VAULT_NAMES = { '0x4f565331': 'Contract call', '0x4f565031': 'Contract call' };
 

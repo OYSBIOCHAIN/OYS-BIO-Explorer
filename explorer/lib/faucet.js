@@ -4,6 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { keccak256, concat, bytesToHex, encodeFunctionData, parseAbi, parseEther, formatEther, parseUnits, getAddress } = require('viem');
 const { privateKeyToAccount } = require('viem/accounts');
+const { remoteAccount } = require('./signer-client.js');
 
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const DAY = 86400;
@@ -44,12 +45,35 @@ function decryptKeystore(json, password) {
   return '0x' + Buffer.concat([d.update(ct), d.final()]).toString('hex');
 }
 
+// OYS-311 (24 Dec 2026): an optional proof of work instead of a captcha (no third party, no tracking). With FAUCET_POW_BITS
+// above 0 a request carries pow = { ts, nonce }: sha256("oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>") must start
+// with that many zero bits and ts must be within POW_WINDOW seconds of the server clock. The work is bound to the address,
+// so one solution serves one address once (the address limit is 24 hours). 0 (the default) = off, as before.
+const POW_WINDOW = 600;
+function powMessage(chainId, address, ts, nonce) { return `oysbio-faucet:${chainId}:${String(address).toLowerCase()}:${ts}:${nonce}`; }
+function zeroBits(hex) {
+  let n = 0;
+  for (const c of hex) { const v = parseInt(c, 16); if (v === 0) { n += 4; continue; } return n + Math.clz32(v) - 28; }
+  return n;
+}
+function checkPow({ bits, chainId, address, pow, now }) {
+  if (!(bits > 0)) return null;
+  if (!pow || typeof pow !== 'object') return 'This faucet asks your browser for a short proof of work; reload the page and try again.';
+  const ts = Number(pow.ts), nonce = String(pow.nonce ?? '');
+  if (!Number.isInteger(ts) || !/^[0-9]{1,16}$/.test(nonce)) return 'The proof of work is not valid; reload the page and try again.';
+  if (Math.abs(now - ts) > POW_WINDOW) return 'The proof of work is too old; reload the page and try again.';
+  const h = crypto.createHash('sha256').update(powMessage(chainId, address, ts, nonce)).digest('hex');
+  return zeroBits(h) >= bits ? null : 'The proof of work is not valid; reload the page and try again.';
+}
+
 function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, clientIp, log, logos }) {
   const off = { apiInfo: () => ({ available: false, reason: network.testnet ? 'The faucet is not set up on this server.' : 'The faucet is for the testnet only.' }), apiDrip: () => { throw httpError(404, 'The faucet is for the testnet only.'); } };
   if (!network.testnet || String(envFor('FAUCET', NETWORK) || '').toLowerCase() === 'off') return off;
   const keyDir = envFor('FAUCET_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK, 'faucet');
-  let account;
-  try {
+  // OYS-71: with SIGNER_SOCKET set the key stays in oysbio-keysigner and is never opened here
+  let account = remoteAccount({ envFor, NETWORK, role: 'faucet', chainId: network.chainId, log });
+  if (account === null) return off;
+  if (!account) try {
     const file = fs.readdirSync(keyDir).find((f) => f.startsWith('UTC--'));
     if (!file) return off;
     account = privateKeyToAccount(decryptKeystore(fs.readFileSync(path.join(keyDir, file), 'utf8'), fs.readFileSync(path.join(keyDir, 'password.txt'), 'utf8').trim()));
@@ -66,6 +90,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
   const MAX_BALANCE = parseEther(String(num('FAUCET_MAX_BALANCE', 100)));
   const PER_IP = num('FAUCET_PER_IP', 1);
   const DAILY = num('FAUCET_DAILY', 1000);
+  const POW_BITS = Math.min(28, Math.floor(num('FAUCET_POW_BITS', 0)));
   const saltFile = path.join(DATA_DIR, 'faucet-salt');
   if (!fs.existsSync(saltFile)) fs.writeFileSync(saltFile, crypto.randomBytes(32).toString('hex'), { mode: 0o600 });
   const salt = fs.readFileSync(saltFile, 'utf8').trim();
@@ -103,6 +128,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     return p;
   };
   async function send({ to, value = 0n, data }) {
+    if (account.remote) return account.send({ to, value, data });
     const [nonce, fee, gas] = await Promise.all([
       rpc('eth_getTransactionCount', [account.address, 'pending']),
       rpc('eth_gasPrice'),
@@ -129,6 +155,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
       token: t ? { address: t.address, symbol: t.symbol, decimals: t.decimals, amount: t.amount } : null,
       tokens: tokens.map(({ key, ...x }) => x),
       limits: { perAddressHours: 24, perIpPerDay: PER_IP, dailyTotal: DAILY, maxBalance: formatEther(MAX_BALANCE) },
+      ...(POW_BITS > 0 ? { pow: { algorithm: 'sha256', bits: POW_BITS, windowSeconds: POW_WINDOW, chainId: network.chainId, message: 'oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>', serverTime: now() } } : {}),
     };
   }
 
@@ -150,6 +177,8 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     const addr = to.toLowerCase();
     if (addr === account.address.toLowerCase()) throw httpError(400, 'That is the faucet itself.');
     const t0 = now();
+    const powError = checkPow({ bits: POW_BITS, chainId: network.chainId, address: addr, pow: body.pow, now: t0 });
+    if (powError) throw httpError(400, powError);
     const last = Q.byAddr.get(addr, t0 - DAY);
     if (last) {
       throw httpError(429, `This address already received ${network.symbol} in the last 24 hours. Try again in about ${plural(hoursUntil(last.at))}.`);
@@ -185,4 +214,4 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
   return { apiInfo, apiDrip, address: account.address };
 }
 
-module.exports = { createFaucet, decryptKeystore, ipKey };
+module.exports = { createFaucet, decryptKeystore, ipKey, checkPow, powMessage, zeroBits };

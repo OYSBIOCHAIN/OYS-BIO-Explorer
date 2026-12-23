@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import Ago from '../components/Ago.vue';
@@ -11,8 +12,16 @@ import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { group, pct, units, utc, gwei } from '../lib/format.js';
 import { sym, feeVaultAt } from '../lib/store.js';
+import { isVaultTx } from '../lib/sigs.js';
 
 const { data: b, error } = useLoad((route) => api('/block/' + encodeURIComponent(route.params.id)));
+// OYS-1100: operations of the service contract (the private vault) are left out of the list, as on /txs; the count of the
+// block stays the count on chain, and "List every transaction" shows them
+const route = useRoute();
+const all = computed(() => route.query.show === 'all');
+const left = computed(() => (b.value?.transactions || []).filter((t) => isVaultTx(t)).length);
+const rows = computed(() => (b.value ? (all.value ? b.value.transactions : b.value.transactions.filter((t) => !isVaultTx(t))) : []));
+const to = (show) => ({ path: route.path, query: show ? { show } : {} });
 const vault = computed(() => (b.value ? feeVaultAt(b.value.number) : null));
 const burnt = computed(() => (b.value && !vault.value ? (BigInt(b.value.baseFee || 0) * BigInt(b.value.gasUsed)).toString() : '0'));
 // Hybrid validator seal (Mainnet since block 457,750, Testnet since 555,000): an ML-DSA-44 seal of 2,420 bytes sits
@@ -90,8 +99,15 @@ const hybrid = computed(() => {
       </section>
       <section v-if="b.txCount" class="card">
         <div class="card-h"><h2>Transactions</h2><span class="sub">{{ b.txCount }} in block {{ group(b.number) }}</span></div>
-        <TxTable :txs="b.transactions" />
+        <TxTable v-if="rows.length" :txs="rows" />
+        <p v-if="left || all" class="tx-note" data-test="block-vault">{{ all ? 'Every transaction is listed.' : (left === 1 ? '1 operation' : left + ' operations') + ' of service contracts left out of this list.' }} <RouterLink :to="to(all ? '' : 'all')" replace>{{ all ? 'Leave out the operations of service contracts' : 'List every transaction' }}</RouterLink></p>
       </section>
     </div>
   </div>
 </template>
+
+<style scoped>
+.tx-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair); font-size: 13.5px; line-height: 1.5; color: var(--t3); }
+.tx-note a { color: var(--t2); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }
+@media (max-width: 720px) { .tx-note { padding-inline: 18px; } }
+</style>

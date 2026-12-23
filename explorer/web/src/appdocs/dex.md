@@ -9,7 +9,7 @@ A pool keeps the product of its two balances constant (x · y = k). Buying one t
 takes some of the first out, so each buy makes the next one a little dearer and each sell a little cheaper.
 
 - **Pool fee:** 0.30% of every swap. 0.25% stays in the pool for its liquidity providers and 0.05% goes to the
-  OysBio Treasury (the protocol fee, paid as pool tokens).
+  OysBio FeeVault (the protocol fee, paid as pool tokens).
 - **Price impact:** how far your own order moves the price. The ticket shows it before you sign; above 15% the page
   refuses the order.
 - **Slippage tolerance:** how much the price may move between signing and the block that includes your swap. If it
@@ -56,7 +56,7 @@ that match the price elsewhere, or others can buy from you at your price.
   market move that one NFT, then to list it. The NFT stays in your wallet until it sells.
 - **To buy:** press **Buy** on an NFT and pay its price. The NFT arrives in the same transaction; if the
   collection does not really hand it over, the purchase is cancelled and you keep your coins.
-- **Where the price goes:** the market fee (2%) to the OysBio Treasury, the royalty the collection asks for
+- **Where the price goes:** the market fee (2%) to the OysBio FeeVault, the royalty the collection asks for
   (honoured up to 10%), and the rest to the seller. If the fee or the royalty goes up after you listed, your listing
   still pays what applied when you made it.
 - **Cancel** ends a listing at any time. Sending the NFT elsewhere ends it too.

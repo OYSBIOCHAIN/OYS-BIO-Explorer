@@ -214,7 +214,16 @@ function dataUri(s, max) {
 
 const clean = (v, max) => (typeof v === 'string' ? [...v.replace(HIDDEN, '').trim()].slice(0, max).join('') || null : null);
 
-function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get = httpsGet, now = () => Date.now() } = {}) {
+// live(token): true for a contract whose metadata changes with its state (OysBio Names: Kind and Expiry), read anew on
+// every request (only one read at a time per token) instead of cached for six hours (independent review IR-2)
+function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get = httpsGet, now = () => Date.now(), live = () => false } = {}) {
+  const isLive = (token) => {
+    try {
+      return !!live(String(token).toLowerCase());
+    } catch {
+      return false;
+    }
+  };
   const cache = new Map();
   let cacheBytes = 0;
   let active = 0;
@@ -358,10 +367,12 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
   const metaPending = new Map();
   async function meta(token, id, keepRaw = false) {
     const key = `${token}:${id}`;
-    const hit = metaCache.get(key);
+    const fresh = isLive(token);
+    const hit = fresh ? undefined : metaCache.get(key);
     if (hit && now() - hit.at < hit.ttl && (!keepRaw || hit.value.raw !== undefined)) return hit.value;
     if (!metaPending.has(key)) {
       metaPending.set(key, readMeta(token, id).then((v) => {
+        if (fresh) return v;
         const small = v.raw == null || (typeof v.raw === 'string' && v.raw.length <= 2048);
         if (metaCache.size >= META_ENTRIES) metaCache.delete(metaCache.keys().next().value);
         metaCache.set(key, { at: now(), ttl: v.out.error ? BAD_TTL_MS : OK_TTL_MS, value: small ? v : { out: v.out, raw: undefined } });
@@ -466,7 +477,8 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
     const token = getAddress(tokenIn).toLowerCase();
     const id = BigInt(idIn).toString();
     const key = `${token}:${id}`;
-    const hit = cache.get(key);
+    const fresh = isLive(token);
+    const hit = fresh ? undefined : cache.get(key);
     stats.served++;
     if (hit && now() - hit.at < hit.ttl) {
       stats.cached++;
@@ -475,7 +487,7 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
     if (!pending.has(key)) {
       pending.set(key, build(token, id).then((v) => {
         if (v.error && !v.image) (/private|reserved|not public|only https|standard https|user name/.test(v.error) ? stats.refused++ : stats.failed++);
-        remember(key, v);
+        if (!fresh) remember(key, v);
         return v;
       }).finally(() => pending.delete(key)));
     }

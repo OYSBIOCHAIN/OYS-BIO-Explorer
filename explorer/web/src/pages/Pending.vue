@@ -1,5 +1,7 @@
 <script setup>
-import { onBeforeUnmount } from 'vue';
+import { onBeforeUnmount, computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { isVaultTx } from '../lib/sigs.js';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import { TxLink } from '../components/Links.js';
@@ -12,6 +14,12 @@ import { group, gwei, units } from '../lib/format.js';
 
 const { data: d, error, reload } = useLoad(() => api('/pending'));
 onBeforeUnmount(onBlock(() => reload()));
+// OYS-1100: operations of the service contract (the private vault) are left out, as on /txs; "List every transaction" shows them
+const route = useRoute();
+const all = computed(() => route.query.show === 'all');
+const left = computed(() => (d.value?.txs || []).filter((t) => isVaultTx(t)).length);
+const rows = computed(() => (d.value ? (all.value ? d.value.txs : d.value.txs.filter((t) => !isVaultTx(t))) : []));
+const to = (show) => ({ path: route.path, query: show ? { show } : {} });
 </script>
 
 <template>
@@ -21,11 +29,11 @@ onBeforeUnmount(onBlock(() => reload()));
     <PageHead :crumbs="[{ to: '/txs', label: 'Transactions' }, 'Pending']" title="Pending transactions" sub="Transactions waiting in the transaction pool of the public RPC node. Most leave this list within one block." />
     <div class="wrap desk">
       <section class="card">
-        <div v-if="d.txs.length" class="table-wrap">
+        <div v-if="rows.length" class="table-wrap">
           <table>
             <thead><tr><th>Txn hash</th><th>State</th><th>Method</th><th class="r">Nonce</th><th>From</th><th></th><th>To</th><th class="r">Amount</th><th class="r">Gas limit</th><th class="r">Max fee</th></tr></thead>
             <tbody>
-              <tr v-for="t in d.txs" :key="t.hash">
+              <tr v-for="t in rows" :key="t.hash">
                 <td><TxLink :hash="t.hash" /></td>
                 <td><span v-if="t.state === 'pending'" class="badge b-warn">Pending</span><span v-else class="badge b-neutral">Queued</span></td>
                 <td><MethodBadge :tx="t" /></td>
@@ -41,7 +49,14 @@ onBeforeUnmount(onBlock(() => reload()));
           </table>
         </div>
         <EmptyState v-else title="The pool is empty" sub="Every submitted transaction has already been sealed." />
+        <p v-if="left || all" class="tx-note" data-test="pending-vault">{{ all ? 'Every transaction is listed.' : (left === 1 ? '1 operation' : left + ' operations') + ' of service contracts left out of this list.' }} <RouterLink :to="to(all ? '' : 'all')" replace>{{ all ? 'Leave out the operations of service contracts' : 'List every transaction' }}</RouterLink></p>
       </section>
     </div>
   </div>
 </template>
+
+<style scoped>
+.tx-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair); font-size: 13.5px; line-height: 1.5; color: var(--t3); }
+.tx-note a { color: var(--t2); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }
+@media (max-width: 720px) { .tx-note { padding-inline: 18px; } }
+</style>

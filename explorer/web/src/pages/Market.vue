@@ -226,7 +226,7 @@ watch(() => wallet.account, loadHeld);
               </form>
             </li>
           </ul>
-          <p class="dx-foot">Listing asks your wallet twice: first to set the price, then to let the market move this one NFT when it sells. You can cancel at any time. If you send the NFT elsewhere the listing ends by itself, and it does not come back when the NFT returns.</p>
+          <p class="dx-foot">Listing asks your wallet twice: first to set the price, then to let the market move this one NFT when it sells. You can cancel at any time. The NFT stays in your wallet until it sells: the market contract moves it only at the sale, and OysBio never holds NFTs or payments. The 2% market fee goes to the OysBio FeeVault, which only the 48-hour Treasury timelock can move. If you send the NFT elsewhere the listing ends by itself, and it does not come back when the NFT returns.</p>
         </template>
 
         <template v-else>

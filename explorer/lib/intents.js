@@ -590,8 +590,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       rpc('eth_gasPrice'),
       rpc('eth_estimateGas', [{ from: solver.address, to, data, ...(value ? { value: hexn(value) } : {}) }]),
     ]);
-    // the chain takes any tip from 1 wei; a small one keeps what the solver spends on gas per settlement low
-    const tip = 10_000_000n;
+    // every node takes a tip of 1 gwei and no less (node 1.5.2, OYS-07): the solver pays exactly that
+    const tip = 1_000_000_000n;
     const raw = await solver.signTransaction({
       type: 'eip1559', chainId: network.chainId, nonce: Number(BigInt(nonce)), to, value, data,
       gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: BigInt(fee) * 2n + tip, maxPriorityFeePerGas: tip,
@@ -608,12 +608,28 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     return { hash, ok: null, logs: [] };
   }
   // quote id -> { hash, at, done }: a sent transaction whose receipt is read in the next ticks; the quote is not worked
-  // on meanwhile. Past AWAIT_MAX_MS (or after a restart) the quote is worked on again as before.
+  // on meanwhile. Past AWAIT_MAX_MS the quote is worked on again as before.
+  // OYS-1007: the hashes are kept in the database as well, so that after a restart a quote whose transaction is not mined
+  // yet still waits for it (no second transaction that would only fail and cost gas). An entry read back after a restart
+  // has no follow-up of its own: once its transaction is mined, the quote is simply worked on again from the chain state.
   const AWAIT_MAX_MS = 10 * 60_000;
+  db.exec('CREATE TABLE IF NOT EXISTS intents_awaiting (id TEXT PRIMARY KEY, hash TEXT NOT NULL, at INTEGER NOT NULL)');
+  const QA = {
+    put: db.prepare('INSERT OR REPLACE INTO intents_awaiting (id, hash, at) VALUES (?, ?, ?)'),
+    del: db.prepare('DELETE FROM intents_awaiting WHERE id = ?'),
+    all: db.prepare('SELECT id, hash, at FROM intents_awaiting'),
+  };
   const awaiting = new Map();
+  for (const r of QA.all.all()) {
+    if (Date.now() - r.at < AWAIT_MAX_MS) awaiting.set(r.id, { hash: r.hash, at: r.at, done: null });
+    else QA.del.run(r.id);
+  }
+  const unawait = (id) => { awaiting.delete(id); QA.del.run(id); };
   async function afterSend(q, r, now, status, reason, done) {
     if (r.ok !== null) return done(r, now);
-    awaiting.set(q.id, { hash: r.hash, at: Date.now(), done });
+    const at = Date.now();
+    awaiting.set(q.id, { hash: r.hash, at, done });
+    QA.put.run(q.id, r.hash, at);
     Q.set.run(status, `${reason} (${r.hash}).`, now, q.id);
   }
   // true while the quote waits for its transaction (or its outcome was just handled)
@@ -623,10 +639,11 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     const rc = await rpc('eth_getTransactionReceipt', [a.hash]);
     if (!rc) {
       if (Date.now() - a.at < AWAIT_MAX_MS) return true;
-      awaiting.delete(q.id);
+      unawait(q.id);
       return false;
     }
-    awaiting.delete(q.id);
+    unawait(q.id);
+    if (!a.done) return false; // read back after a restart: mined now, the quote is worked on from the chain state
     await a.done({ hash: a.hash, ok: rc.status === '0x1', logs: rc.logs || [] }, now);
     return true;
   }

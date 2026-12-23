@@ -460,9 +460,16 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const it = st && st.byId.get(id);
     return it ? it.name : null;
   }
+  // OysBio Names: Kind and Expiry change with a registration, renewal or release, so the traits of the names collection
+  // are read again after a minute, not six hours (independent review IR-2); the buy page reads them live before a sale
+  function namesCollection(a) {
+    const r = systemContracts();
+    const n = r && r.contracts && r.contracts.OysBioNames;
+    return !!(n && RE_ADDR.test(n.address || '') && lc(n.address) === lc(a));
+  }
   function traitState(a, ids) {
     let st = traits.get(a);
-    if (!st || Date.now() - st.at > 6 * 3600e3) {
+    if (!st || Date.now() - st.at > (namesCollection(a) ? 60e3 : 6 * 3600e3)) {
       st = { at: Date.now(), byId: new Map(), failed: new Set(), running: false };
       traits.set(a, st);
       if (traits.size > 200) traits.delete(traits.keys().next().value);

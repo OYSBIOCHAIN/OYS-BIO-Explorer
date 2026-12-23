@@ -13,7 +13,7 @@ import { chainName, isTestnet, store, toast } from '../lib/store.js';
 import { short } from '../lib/format.js';
 import {
   SAFE_ABI, FACTORY_ABI, ERC20_ABI, checkOwners, createSafeCall, predictSafeAddress, safeTxTypedData, typedDataJson, normalizeTx,
-  packSignatures, execCall, templates, describeTx, explainSafeError,
+  packSignatures, execCall, templates, describeTx, explainSafeError, safeTxHash, queueExport, queueImportList,
 } from '../lib/multisig-core.js';
 import { actions as govActions, scheduleTx, cancelTx, saltOf, decodeTimelockTx, describeAction, GOVERNANCE_DELAY_SECONDS } from '../lib/governance-core.js';
 
@@ -376,6 +376,39 @@ async function reject(p) {
     busy.value = '';
   }
 }
+// OYS-70: the waiting transactions and their signatures as a file the owners keep, and that file loaded again (for
+// example into a restored or another explorer). Each transaction is checked against its own Safe hash here, and the server
+// checks every signature again against the Safe on chain before it keeps it.
+function exportQueue() {
+  const text = JSON.stringify(queueExport({ chainId: info.value.chainId, safe: safeAddr.value, queue: safe.value.queue }), null, 2);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+  a.download = `safe-${safeAddr.value.slice(0, 10)}-queue.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+async function importQueue(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  busy.value = 'import';
+  try {
+    if (file.size > 2_000_000) throw new Error('That file is too large for a Safe queue.');
+    const list = queueImportList(JSON.parse(await file.text()), { chainId: info.value.chainId, safe: safeAddr.value, hashOf: safeTxHash });
+    let kept = 0, refused = 0;
+    for (const p of list) {
+      for (const s of p.signatures) {
+        try { await post('/multisig/propose', { safe: safeAddr.value, tx: p.tx, signature: s, note: p.note }); kept++; } catch { refused++; }
+      }
+    }
+    toast(`${kept} signature${kept === 1 ? '' : 's'} loaded${refused ? `, ${refused} refused (already executed, replaced or not from an owner)` : ''}.`);
+    await loadSafe(true);
+  } catch (e) {
+    toast(e.message || 'That file could not be read.');
+  } finally {
+    busy.value = '';
+  }
+}
 const canExecute = (p) => safe.value && p.nonce === safe.value.nonce && (p.confirmations >= p.threshold || (isOwner.value && p.confirmations >= p.threshold - 1 && !p.signatures.some((s) => s.owner === me.value)));
 async function execute(p) {
   busy.value = p.safeTxHash;
@@ -597,6 +630,10 @@ onBeforeUnmount(() => clearInterval(timer));
 
             <section class="card">
               <div class="card-h"><h2>Waiting for signatures or execution</h2><span class="tag-r">{{ safe.queue.length }}</span></div>
+              <div class="mg-row" style="padding: 0 24px 14px" data-test="ms-backup">
+                <button v-if="safe.queue.length" class="btn sm" type="button" @click="exportQueue">Save the queue as a file</button>
+                <label class="btn sm" :class="{ disabled: !!busy }">Load a saved queue<input type="file" accept="application/json,.json" hidden :disabled="!!busy" @change="importQueue"></label>
+              </div>
               <p v-if="!safe.queue.length" class="pg-empty"><b>Nothing waiting</b>A proposed transaction shows here until enough owners have signed and one of them executes it.</p>
                 <ul v-else class="mg-queue">
                   <li v-for="p in queue" :key="p.safeTxHash" :class="{ ready: p.status === 'ready' }">

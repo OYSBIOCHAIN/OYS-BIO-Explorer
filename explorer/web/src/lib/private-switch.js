@@ -15,6 +15,6 @@ export const SWITCH_NOTICE = 'Version 2 of private transactions starts on {date}
 export const switchNotice = (date = SWITCH_DATE) => (date ? SWITCH_NOTICE.replaceAll('{date}', date) : '');
 export const ENDED = 'Every balance of version 1 was moved to version 2, and only its own address can take it. Open private transfers with the same wallet and take it there: as a private balance, by opening a private address, or back to your own address on the chain, in public.';
 
-// Version 2 is open: its ledger has a first step that is final, so two of the three validators signed it. Before that the explorer answers
+// Version 2 is open: its ledger has a first step that is final, so a quorum of the validators signed it. Before that the explorer answers
 // { available: false, open: false }, or the service { open: false, final: 0 }. The wallet has the same rule (wallet/src/core/private-v2.js).
 export const opened = (info, chainId = 69798) => !!info && info.chainId === chainId && info.open === true && Number.isSafeInteger(info.final) && info.final >= 1;

@@ -97,7 +97,7 @@ async function tx(label, to, data, value = 0n) {
 const validForm = computed(() => isAddress(form.value.signer.trim()) && form.value.name.trim().length > 0 && form.value.name.trim().length <= 64 && Number(form.value.amount) >= minStake.value && form.value.term >= 0);
 function register() {
   if (!validForm.value) return;
-  const data = encodeFunctionData({ abi: STAKING_ABI, functionName: 'register', args: [form.value.signer.trim(), form.value.name.trim(), BigInt(form.value.term)] });
+  const data = encodeFunctionData({ abi: STAKING_ABI, functionName: 'register', args: [form.value.signer.trim(), form.value.name.trim(), BigInt(form.value.term), BigInt(chosenTerm.value ? chosenTerm.value.aprBps : 0)] }); // OYS-857: the rate shown is the least accepted
   tx('Registration', info.value.address, data, parseEther(String(form.value.amount)));
 }
 const call = (label, fn, value = 0n) => tx(label, info.value.address, encodeFunctionData({ abi: STAKING_ABI, functionName: fn, args: [] }), value);
@@ -134,7 +134,7 @@ watch(() => wallet.account, () => loadMine());
 <template>
 <div>
     <PageHead :crumbs="['Staking']" title="Validator staking" quiet="with your own node."
-      :sub="`Bond ${info && info.enabled ? group(minStake) : '1,000,000'} ${S}, choose how long to lock it, pass the OysBio check and the validator vote, and earn ${terms.length ? terms.map((t) => t.aprBps / 100 + '%').join(', ') : 'rewards'} a year on your stake.`" />
+      :sub="`Bond ${info && info.enabled ? group(minStake) : '1,000,000'} ${S}, choose how long to lock it, pass the OysBio check and the validator vote, and earn a target ${terms.length ? terms.map((t) => t.aprBps / 100 + '%').join(', ') : 'reward rate'} a year on your stake, paid from the reward pool, not guaranteed.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
@@ -157,7 +157,7 @@ watch(() => wallet.account, () => loadMine());
               <div><span>Lock ends</span><b>{{ termText(chosenTerm) }} <i>after activation</i></b></div>
               <div><span>Then unbonding</span><b>{{ fmt(info.params.unbondingDays, 0) }} days <i>to withdraw</i></b></div>
             </div>
-            <p class="pg-cap">The longer the lock, the higher the rate. The lock starts when your validator is activated, and the stake cannot leave before it ends.<template v-if="rewardCap !== Infinity"> Rewards count on up to {{ group(rewardCap) }} {{ S }}.</template></p>
+            <p class="pg-cap">The longer the lock, the higher the target rate. The lock starts when your validator is activated, and the stake cannot leave before it ends.<template v-if="rewardCap !== Infinity"> Rewards count on up to {{ group(rewardCap) }} {{ S }}.</template></p>
           </section>
 
           <section class="card iv pg-act sk-mine" aria-label="Your validator">
@@ -175,7 +175,7 @@ watch(() => wallet.account, () => loadMine());
               <dl class="pg-rows">
                 <div><dt>Status</dt><dd><span class="pg-badge" :class="statusClass(mine.status)">{{ STATUS_TEXT[mine.status] || mine.status }}</span></dd></div>
                 <div><dt>Stake</dt><dd>{{ fmt(mine.stake, 0) }} {{ S }}</dd></div>
-                <div><dt>Lock term</dt><dd>{{ mine.termDays ? termText({ days: mine.termDays }) : '—' }}, {{ mine.aprBps / 100 }}% a year</dd></div>
+                <div><dt>Lock term</dt><dd>{{ mine.termDays ? termText({ days: mine.termDays }) : '—' }}, target {{ mine.aprBps / 100 }}% a year</dd></div>
                 <div><dt>Locked until</dt><dd>{{ mine.lockUntil ? dateText(mine.lockUntil) : 'starts at activation' }}</dd></div>
                 <div><dt>Claimed so far</dt><dd>{{ fmt(mine.claimed, 4) }} {{ S }}</dd></div>
               </dl>
@@ -230,7 +230,7 @@ watch(() => wallet.account, () => loadMine());
         <div class="card pg-stats six">
           <div class="pg-stat"><span>Validator slots</span><b>{{ info.totals.active }} <i>/ {{ info.params.maxValidators }}</i></b><small>{{ info.totals.pending }} waiting for approval</small></div>
           <div class="pg-stat"><span>Minimum stake</span><b>{{ group(minStake) }} <i>{{ S }}</i></b><small>locked as bond</small></div>
-          <div class="pg-stat"><span>Reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>by lock term, while active</small></div>
+          <div class="pg-stat"><span>Target reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>from the pool, by lock term; not a promise</small></div>
           <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totals.staked, 0) }} <i>{{ S }}</i></b><small>bonded by validators</small></div>
           <div class="pg-stat"><span>Reward pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.pool.coverageYears == null ? 'no active validators yet' : `covers about ${fmt(info.pool.coverageYears, 1)} years at today's rate` }}</small></div>
           <div class="pg-stat"><span>Rewards paid</span><b>{{ fmt(info.totals.rewardsPaid, 2) }} <i>{{ S }}</i></b><small>since the start</small></div>
@@ -262,7 +262,7 @@ watch(() => wallet.account, () => loadMine());
               <li><b>Register and bond</b>Lock at least {{ group(minStake) }} {{ S }} with the signing key of your validator node.</li>
               <li><b>OysBio checks you</b>Validators seal blocks, so OysBio checks the operator's identity and agreement first. If not accepted, the stake can be withdrawn at once.</li>
               <li><b>Validators vote</b>The existing validators vote your key into the validator set; then OysBio activates your stake.</li>
-              <li><b>Earn</b>While active, your stake earns the rate of your lock term ({{ terms.map((t) => `${termText(t)} ${t.aprBps / 100}%`).join(', ') }}), counted to the second and claimable at any time.</li>
+              <li><b>Earn</b>While active, your stake earns the target rate of your lock term, paid from the reward pool and not guaranteed ({{ terms.map((t) => `${termText(t)} ${t.aprBps / 100}%`).join(', ') }}), counted to the second and claimable at any time.</li>
               <li><b>Leave</b>When your lock term has ended, ask to leave; rewards stop, and the stake can be withdrawn after {{ fmt(info.params.unbondingDays, 0) }} more days. You can relock for a longer term at any time to move to its rate.</li>
             </ol>
           </div>

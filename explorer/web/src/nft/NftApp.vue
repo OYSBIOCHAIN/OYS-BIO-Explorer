@@ -14,7 +14,7 @@ import { store, loadStats, chainName, isTestnet } from '../lib/store.js';
 import { net, explorerHref, appHref } from '../lib/net.js';
 import { gateReady } from '../lib/appgate.js';
 import { short } from '../lib/format.js';
-import { market, loadCollections } from './lib.js';
+import { market, loadCollections, loadNamesContract } from './lib.js';
 import './nft.css';
 
 const route = useRoute();
@@ -48,6 +48,8 @@ onMounted(async () => {
   document.addEventListener('keydown', onKey);
   gateReady();
   loadCollections();
+  // the official names collection of this network (its items show their name, its Expiry as a date, its own mark)
+  loadNamesContract();
   try {
     await loadStats();
   } catch {

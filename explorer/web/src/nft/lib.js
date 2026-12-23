@@ -9,6 +9,8 @@ import { wallet, sendTransaction, waitForReceipt, walletError, network } from '.
 import { fundsMismatch } from '../lib/pins.js';
 import { parseNftPrice, nftPriceWarning, exactPrice, httpsLink } from '../lib/dex-guard.js';
 import { num } from '../lib/dex.js';
+import { nameOfToken, traitText, NAME_DATE_TRAITS } from '../lib/name-token.js';
+import { namesInfo, loadNamesContract, isNamesContract } from '../lib/oys-names.js';
 
 export const MKT = parseAbi([
   'function list(address collection, uint256 tokenId, uint256 price, uint64 expires)',
@@ -27,6 +29,11 @@ export const colImg = (c) => `${apiBase()}/nft-image/${c}/collection`;
 export const avatar = (c) => (c.logo ? colImg(c.address) : c.cover != null ? img(c.address, c.cover) : '');
 export const key = (c, id) => `${c}:${id}`;
 export { num, nftPriceWarning, exactPrice, httpsLink };
+// OysBio Names: the names contract of this network comes from its own /api/names (Mainnet and Testnet each their own)
+export { nameOfToken, namesInfo, loadNamesContract, isNamesContract };
+// a trait as shown; the date traits of the official names collection (Expiry) as a day, also where the list carries no
+// display type
+export const traitShown = (collection, t) => traitText(t, isNamesContract(collection) && NAME_DATE_TRAITS.has(t && t.type));
 
 // what the site has read once and every page may use: the collections (name, verified, floor) and the market
 export const market = reactive({ collections: null, info: null, loading: false, error: '' });
@@ -54,8 +61,12 @@ export const coin = () => (market.info && market.info.coin) || 'OYS';
 export function itemName(x, colName) {
   if (!x) return 'NFT';
   const own = 'itemName' in x ? x.itemName : x.name;
+  if (own) return own;
+  // a name of the official names collection is its token ID, so it shows before the metadata has been read
+  const n = isNamesContract(x.collection) ? nameOfToken(x.tokenId) : '';
+  if (n) return n;
   const col = colName || ('itemName' in x ? x.name : null) || (collectionOf(x.collection) || {}).name || 'NFT';
-  return own || `${col} #${x.tokenId}`;
+  return `${col} #${x.tokenId}`;
 }
 
 // ---- transactions ----

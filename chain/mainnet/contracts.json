@@ -184,7 +184,8 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0xd737984e647a9db5d4d9b302e48b35e63acb75c84d48451aa59e5a61bbe412a8"
     },
     "UniswapV2Factory": {
       "address": "0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d",
@@ -200,7 +201,8 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0x9f3efd01a839ed5f8f8bc9c4f7a66ed0fa208c9ed346e0ba452fb73c1443a1c1"
     },
     "UniswapV2Router02": {
       "address": "0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97",
@@ -216,7 +218,8 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97",
         "match": "exact"
-      }
+      },
+      "runtimeCodeKeccak": "0x8a48a6a026feb89d0780270b8147efbaed6186b65e5f61f611260978ed677c7c"
     },
     "OysBioNFTMarket": {
       "address": "0x00b6ac1eb22d05000a74bb1542fe05434f29f232",
@@ -298,7 +301,8 @@
       ],
       "threshold": 3,
       "maxHeldOys": 100000,
-      "depositsUntil": "2027-06-01T00:00:00.000Z",
+      "depositsUntil": "2100-01-01T00:00:00.000Z",
+      "rulesChanged": "Treasury timelock, 23 December 2026, tx 0xa024f2faa02122593aec2f0b878cfad1bf7c44fb95a302dfbda661ae56a60e89: deposits no longer end by themselves (decided 17 December 2026); every other rule unchanged",
       "verified": true,
       "purpose": "Vault of the optional trial of private transactions",
       "review": "Internal review only (Foundry tests, a model test, mutation tests, tests with the real service). Not independently audited.",
@@ -327,6 +331,42 @@
       "verifiedAt": "2026-12-20T21:19:04.484Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x577560e8de875c80d0cc69f85d147a380377fd68",
+        "match": "exact"
+      }
+    },
+    "OysBioTimelock": {
+      "address": "0x20577897632de626241f02151f685e9ff420f5ee",
+      "placedIn": "genesis (official Mainnet genesis v2, 26 Nov 2026)",
+      "source": "contracts/src/OysBioTimelock.sol (OpenZeppelin TimelockController 5.4.0)",
+      "runtimeCodeKeccak": "0x1e87852471f4f51166df685546807d2fb47e9ec1ce2e6bb6ef6cfef4a89fa484",
+      "delaySeconds": 172800,
+      "review": "Treasury timelock: owner or admin of the fee vault, the DEX and the NFT market. Same runtime code as the Testnet timelock; book entry added by the internal review of 22 Dec 2026 (C3).",
+      "verified": true
+    },
+    "OysBioNames": {
+      "address": "0xc9f19f884d2c8f37139d2165dff888e6a164c026",
+      "version": "1.5.0",
+      "deployTx": "0x48e969f438c6eaf261bc48992ca71fa66974e2f5bc76c97b4951bf74be5b32d2",
+      "block": 786227,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-23T14:29:41.799Z",
+      "gasUsed": 4451823,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioNames.sol",
+      "runtimeCodeKeccak": "0x3bdc6bfa35d9af3f8d70a6d207961209c0d8f6c9a25d0b1ca23ea80b26a340ca",
+      "verified": true,
+      "difficulty": 18,
+      "period": 31536000,
+      "grace": 2592000,
+      "fee": "1000000000000000000000",
+      "feeVault": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
+      "standard": "ERC-721",
+      "review": "Internal review (contracts/test/names*.test.mjs) and independent review audit/fixall-20261224/names-15-review.md (verdict OK for Mainnet; NR-1 accepted as Low).",
+      "approval": "names-15-review.md Verdict OK for Mainnet + coordinator scope 23 Dec 2026 (Names 1.5.0 to Mainnet)",
+      "verifiedAt": "2026-12-23T14:29:54.283Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xc9f19f884d2c8f37139d2165dff888e6a164c026",
         "match": "exact"
       }
     }
@@ -1420,7 +1460,7 @@
       }
     ]
   },
-  "updated": "2026-12-20T21:19:04.487Z",
+  "updated": "2026-12-23T14:29:54.285Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,

@@ -255,3 +255,39 @@ test('under-backed pauses both directions; the swap bridge of a route is passed 
   assert.equal((await s3.bridge.apiInfo()).routes[0].swapBridge, null);
   assert.equal((await setup().bridge.apiInfo()).routes[0].swapBridge, null);
 });
+
+// OYS-1009 (23 Dec 2026): a collateral route reads balanceOf(router) of its token; a route of an unknown kind pauses
+test('OYS-1009: collateral routes read the locked token; unknown kinds pause instead of reading as fine', async () => {
+  const relayer = A('5');
+  const TOKEN = A('8');
+  const col = { symbol: 'tUSDC', remoteSymbol: 'USDC', kind: 'collateral', decimals: 18, local: LOCAL.router, remote: REMOTE.router, remoteToken: TOKEN };
+  const s1 = setup({ routes: [col] });
+  s1.L.balances[relayer] = parseEther('10');
+  s1.R.balances[relayer] = parseEther('10');
+  const seen = [];
+  const inner = s1.R.rpc;
+  s1.R.rpc = async (m, p) => { if (m === 'eth_call') seen.push(p[0].to.toLowerCase()); return inner(m, p); };
+  s1.L.supply = parseEther('2');
+  s1.R.balances[REMOTE.router] = parseEther('1'); // balanceOf(router) on the token
+  let info = await s1.bridge.apiInfo();
+  assert.ok(seen.includes(TOKEN), 'balanceOf is asked of the locked token');
+  assert.equal(info.routes[0].locked, '1');
+  assert.equal(info.routes[0].backed, false);
+  assert.equal(info.health.in.state, 'down');
+  const s2 = setup({ routes: [{ ...col }] });
+  s2.L.balances[relayer] = parseEther('10');
+  s2.R.balances[relayer] = parseEther('10');
+  s2.L.supply = parseEther('1');
+  s2.R.balances[REMOTE.router] = parseEther('3');
+  info = await s2.bridge.apiInfo();
+  assert.equal(info.routes[0].backed, true);
+  assert.equal(info.health.in.state, 'ok');
+  // a kind this server cannot read: paused, with its own note
+  const s3 = setup({ routes: [{ ...col, kind: '', remoteToken: undefined }] });
+  s3.L.balances[relayer] = parseEther('10');
+  s3.R.balances[relayer] = parseEther('10');
+  info = await s3.bridge.apiInfo();
+  assert.equal(info.routes[0].backed, false);
+  assert.equal(info.health.out.state, 'down');
+  assert.match(info.health.out.note, /cannot be read/);
+});

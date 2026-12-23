@@ -86,3 +86,23 @@ test('a token lock made with the earlier template (before renounceOwnership was 
   assert.ok(JSON.parse(b.saved[0][9]).some((x) => x.name === 'RenounceDisabled'));
   assert.deepEqual(studio.info().templates.map((t) => t.key).sort(), ['nft', 'token', 'vesting']);
 });
+
+test('an NFT collection made with the earlier template (before setBaseURI was always logged, OYS-276) is still verified', async () => {
+  const S = require('../lib/studio-sources.json');
+  const old = S.templates['OysBioStudioNFT-1.0.0'];
+  assert.ok(old && old.earlier, 'the earlier NFT template is shipped to the explorer');
+  assert.notEqual(old.bytecode, T.templates.nft.bytecode, 'the page deploys the new template');
+  const args = ['Reef', 'REEF', 100n, OWNER, 500, OWNER, 'ipfs://folder/', ''];
+  const { studio, saved } = harness(encodeDeployData({ abi: old.abi, bytecode: old.bytecode, args }));
+  const r = await studio.apiVerify({});
+  assert.equal(r.name, 'OysBioStudioNFT');
+  assert.equal(r.template, 'nft');
+  assert.equal(saved[0][1], 'OysBioStudioNFT');
+  assert.ok(!JSON.parse(saved[0][9]).some((x) => x.name === 'BaseURIChanged'), 'published with its own ABI');
+  // a collection made from the page now is published with the new ABI (BaseURIChanged), and each kind is listed once
+  const nft = T.templates.nft;
+  const b = harness(encodeDeployData({ abi: nft.abi, bytecode: nft.bytecode, args }));
+  assert.equal((await b.studio.apiVerify({})).template, 'nft');
+  assert.ok(JSON.parse(b.saved[0][9]).some((x) => x.name === 'BaseURIChanged'));
+  assert.deepEqual(studio.info().templates.map((t) => t.key).sort(), ['nft', 'token', 'vesting']);
+});

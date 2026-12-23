@@ -15,7 +15,7 @@ import { explorerHref } from '../../lib/net.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
 import { copy } from '../../lib/store.js';
 import { ago, short, dateText } from '../../lib/format.js';
-import { img, price, isMe, list, cancel, approveOnly, marketError, loadCollections, collectionOf, nftPriceWarning, httpsLink } from '../lib.js';
+import { img, price, isMe, list, cancel, approveOnly, marketError, loadCollections, collectionOf, nftPriceWarning, httpsLink, nameOfToken, isNamesContract, traitShown } from '../lib.js';
 import { parseNftPrice } from '../../lib/dex-guard.js';
 
 const route = useRoute();
@@ -49,7 +49,11 @@ async function loadMeta() {
     meta.value = { attributes: [] };
   }
 }
-const title = computed(() => (meta.value && meta.value.name) || (it.value ? `${it.value.collection.name} #${id.value}` : `#${id.value}`));
+// an OysBio name (the official names collection of this network) is its token ID: shown before the metadata, and in short
+// where the long number would be (the path above the title)
+const nameText = computed(() => (isNamesContract(addr.value) ? nameOfToken(id.value) : ''));
+const idLabel = computed(() => nameText.value || `#${id.value}`);
+const title = computed(() => (meta.value && meta.value.name) || nameText.value || (it.value ? `${it.value.collection.name} #${id.value}` : `#${id.value}`));
 const mine = computed(() => it.value && isMe(it.value.owner));
 const L = computed(() => it.value && it.value.listing);
 const forSale = computed(() => L.value && L.value.live);
@@ -72,7 +76,11 @@ const priceWarn = computed(() => {
 const warnSeen = ref('');
 // the metadata link only when it is https, with its host shown (DN12)
 const metaLink = computed(() => (meta.value && meta.value.metadataUrl ? httpsLink(meta.value.metadataUrl) : null));
-const traitsShown = computed(() => (it.value && it.value.traits) || (meta.value ? meta.value.attributes.map((a) => ({ type: a.type, value: a.value, count: null, of: null })) : []));
+// the display type of each trait comes from the metadata (the market's trait list carries none): a date trait such as
+// the Expiry of a name shows as a day, not as seconds
+const displayOf = computed(() => new Map(((meta.value && meta.value.attributes) || []).filter((a) => a.display).map((a) => [a.type, a.display])));
+const traitsShown = computed(() => ((it.value && it.value.traits) || (meta.value ? meta.value.attributes.map((a) => ({ type: a.type, value: a.value, count: null, of: null })) : []))
+  .map((t) => ({ ...t, display: t.display || displayOf.value.get(t.type) || null })));
 
 async function act(fn, done) {
   fail.value = '';
@@ -132,11 +140,11 @@ onBeforeUnmount(() => clearInterval(t));
     <PageHead v-if="err && !it" title="This NFT is not here" quiet="on this network" :sub="err"><template #after><p class="head-actions"><RouterLink class="btn primary" :to="`/collection/${addr}`">Open the collection</RouterLink></p></template></PageHead>
     <template v-else-if="it">
       <div class="wrap page-head n-trail">
-        <div class="crumbs"><RouterLink to="/collections">Collections</RouterLink><span aria-hidden="true">/</span><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><span aria-hidden="true">/</span><span>#{{ id }}</span></div>
+        <div class="crumbs"><RouterLink to="/collections">Collections</RouterLink><span aria-hidden="true">/</span><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><span aria-hidden="true">/</span><span data-test="n-item-crumb">{{ idLabel }}</span></div>
       </div>
       <div class="wrap desk pg-wrap">
         <div class="pg-deal n-piece">
-          <figure class="card n-wall one"><NImg class="n-frame" :src="img(addr, id)" :label="`#${id}`" :seed="addr" :alt="title" eager /></figure>
+          <figure class="card n-wall one"><NImg class="n-frame" :src="img(addr, id)" :label="idLabel" :seed="addr" :alt="title" eager /></figure>
           <div class="pg-col">
             <article class="card iv pg-act n-label">
               <header class="n-label-h"><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><NMark :c="it.collection" short /></header>
@@ -226,7 +234,7 @@ onBeforeUnmount(() => clearInterval(t));
           <ul class="n-traitgrid">
             <li v-for="t in traitsShown" :key="t.type + t.value">
               <RouterLink :to="{ path: `/collection/${addr}`, query: { t: `${t.type}:${t.value}` } }">
-                <small>{{ t.type }}</small><b>{{ t.value }}</b><em v-if="t.count">{{ Math.round((t.count / t.of) * 1000) / 10 }}% <i>{{ t.count }} of {{ t.of }}</i></em>
+                <small>{{ t.type }}</small><b data-test="n-trait-value">{{ traitShown(addr, t) }}</b><em v-if="t.count">{{ Math.round((t.count / t.of) * 1000) / 10 }}% <i>{{ t.count }} of {{ t.of }}</i></em>
               </RouterLink>
             </li>
           </ul>

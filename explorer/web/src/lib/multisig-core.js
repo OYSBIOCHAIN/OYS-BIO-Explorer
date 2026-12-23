@@ -311,3 +311,29 @@ export function explainSafeError(e) {
 }
 
 export const hex = (n) => toHex(n);
+
+// OYS-70: a file of the waiting transactions of one Safe with their signatures, kept by the owners in case the explorer
+// loses its database. Loading it back keeps only transactions of that Safe and chain whose Safe hash matches their
+// content; the server then checks every signature against the Safe on chain.
+export const QUEUE_FILE_KIND = 'oysbio-safe-queue/1';
+export function queueExport({ chainId, safe, queue }) {
+  return {
+    kind: QUEUE_FILE_KIND, chainId: Number(chainId), safe: String(safe).toLowerCase(),
+    proposals: (queue || []).map((p) => ({ safeTxHash: p.safeTxHash, nonce: p.nonce, tx: p.tx, note: p.note || '', signatures: (p.signatures || []).map((x) => x.signature) })),
+  };
+}
+export function queueImportList(file, { chainId, safe, hashOf }) {
+  if (!file || file.kind !== QUEUE_FILE_KIND) throw new Error('That is not a saved Safe queue.');
+  if (Number(file.chainId) !== Number(chainId)) throw new Error('That file is for another network.');
+  if (String(file.safe || '').toLowerCase() !== String(safe).toLowerCase()) throw new Error('That file is for another Safe.');
+  const out = [];
+  for (const p of (Array.isArray(file.proposals) ? file.proposals : []).slice(0, 100)) {
+    let t;
+    try { t = normalizeTx(p.tx); } catch { continue; }
+    const h = String(hashOf({ chainId: Number(chainId), safe: String(safe).toLowerCase(), tx: t })).toLowerCase();
+    if (h !== String(p.safeTxHash || '').toLowerCase()) continue;
+    const sigs = (Array.isArray(p.signatures) ? p.signatures : []).filter((x) => typeof x === 'string' && /^0x[0-9a-fA-F]{130}$/.test(x)).slice(0, 20);
+    if (sigs.length) out.push({ safeTxHash: h, tx: { to: t.to, value: t.value.toString(), data: t.data, operation: 0, nonce: t.nonce.toString() }, note: String(p.note || '').slice(0, 200), signatures: sigs });
+  }
+  return out;
+}

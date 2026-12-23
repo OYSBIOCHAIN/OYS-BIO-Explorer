@@ -51,7 +51,7 @@ open until the last one. If it stops in between, the wallets that were not paid 
 | Send to one wallet | 0.01 t{{BASE_SYMBOL}}; 0.1 t{{BASE_SYMBOL}} when the amount needs three or four pieces of your balance |
 | Send to 2 to 31 wallets in one go | 0.1 t{{BASE_SYMBOL}} |
 | Add | the network fee of the transaction |
-| Withdraw | **5% of the amount**, and the price of a send to one wallet |
+| Withdraw | **5% of the amount the receiver gets**, paid on top of it, and the price of a send to one wallet |
 
 The 5% go to the [fee vault of the chain]({{EXPLORER}}/address/0xe6063c83766d29dc35956c3389674b00a92c64ea). A transfer between
 private balances does not pay them: its price is public, and a price that follows the amount would show the amount.

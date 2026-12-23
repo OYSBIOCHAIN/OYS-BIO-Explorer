@@ -58,5 +58,6 @@ start.
 - [Stake & earn](earn) and [Validator staking](staking)
 - [Mining](mining)
 - [Chat](chat): messages only the receiver and you can read
+- [Names](/names): a short name for your wallet, such as arnod07; the first one is free and needs no coins
 - [Multisig](multisig) and [Multi-Send](multisend)
 - [Safety](safety): what you sign, and how to spot fakes

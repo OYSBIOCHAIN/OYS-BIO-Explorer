@@ -1,7 +1,7 @@
 // Private transactions on the Testnet: what the page asks the validators' service, and what it does not take from it.
 // The format and every check are in private-tx-core.js, the file the service and the OysBio Wallet use as well.
 //
-//   - a request goes out only encrypted to a service key of today that two of the three validators signed (their addresses
+//   - a request goes out only encrypted to a service key of today that a quorum of the validators signed (their addresses
 //     are built into the page), so no server on the way, and no company in front of it, can read it;
 //   - "sent" is said only with a receipt of exactly this order that two validators signed;
 //   - a signed order is kept until it is clear what happened to it, and only ever sent again as it is: it cannot be paid

@@ -12,7 +12,7 @@ const href = computed(() => (testnet.value ? `${testnet.value.path}/${props.page
 <template>
 <section class="card dc" data-test="dex-closed">
     <h2>{{ what }} is not open on this network yet.</h2>
-    <p>{{ reason || 'Its contracts come to the mainnet after an independent security audit. Until then it runs on the testnet, with test coins that have no value.' }}</p>
+    <p>{{ reason || 'Its contracts are audited internally; external audit commissioned once funding is available. Until then it runs on the testnet, with test coins that have no value.' }}</p>
     <a v-if="href" class="btn primary" :href="href">Open it on the testnet</a>
   </section>
 </template>

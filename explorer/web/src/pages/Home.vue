@@ -22,7 +22,7 @@ const vaultWei = ref(null); // balance of the fee vault; null until read (and on
 const blocks = ref([]);
 const last50 = ref([]); // for the numbers under the rings
 const txs = ref([]);
-// Payments and contract calls between accounts (owner, 17 December 2026). Operations of the private vault are not listed here: they are in their
+// Payments and contract calls between accounts (decided 17 December 2026). Operations of the private vault are not listed here: they are in their
 // blocks, at their addresses and by their hash, and in the full list of the Transactions page.
 const plainTxs = computed(() => txs.value.filter((t) => !isVaultTx(t)).slice(0, ROWS.txs));
 const charts = ref(null);
@@ -143,7 +143,7 @@ const oys = computed(() => {
         <h1>{{ chainName() }} Explorer</h1>
         <p class="hb-net" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }}, chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</p>
       </div>
-      <div class="iv hb-search"><SearchBox id="hero-q" hint="Search by address, transaction hash, block, token or ENS name" short="Address, tx hash or block" /></div>
+      <div class="iv hb-search"><SearchBox id="hero-q" hint="Search by address, OysBio name, transaction hash, block, token or ENS name" short="Address, tx hash or block" /></div>
       <a class="hb-chat" :href="appHref('/chat')" data-test="home-chat"><Icon name="chat" /><span><b>OysBio Chat</b> Messages written into the chain, public or private. Every address page has a Messages tab.</span><em>Open Chat<Icon name="arrowRight" /></em></a>
       <div v-if="error" class="notice err" style="margin-top:20px"><b>{{ error }}</b><p style="margin:6px 0 0">The explorer cannot reach the chain right now. It retries on its own; reload in a moment.</p></div>
     </section>

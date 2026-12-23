@@ -13,7 +13,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SOURCES = [path.join(HERE, '../web/public/sw.js'), path.join(HERE, '../../website/public/sw.js')].filter((f, i) => i === 0 || fs.existsSync(f));
 const ORIGIN = 'https://app.oys.bio';
 
-function world(file) {
+function world(file, { location = ORIGIN, bodyOf = null } = {}) {
   const stores = new Map();
   let failPut = false;
   const store = (name) => {
@@ -44,16 +44,16 @@ function world(file) {
     fetched.push(req.url);
     if (!online) throw new TypeError('Failed to fetch');
     const u = new URL(req.url);
-    const body = u.pathname === '/offline.html' ? '<title>Offline · OysBio</title>You are offline' : `live ${u.pathname} ${fetched.length}`;
+    const body = u.pathname === '/offline.html' ? '<title>Offline · OysBio</title>You are offline' : (bodyOf && bodyOf(u.pathname)) || `live ${u.pathname} ${fetched.length}`;
     const res = Object.defineProperty(new Response(body, { status: 200 }), 'type', { value: u.origin === ORIGIN ? 'basic' : 'cors' });
     return u.pathname === '/offline.html' && redirectOffline ? Object.defineProperty(res, 'redirected', { value: true }) : res;
   };
   const handlers = {};
   const self = {
-    location: new URL(ORIGIN), clients: { claim: async () => {} }, skipWaiting: async () => {},
+    location: new URL(location, ORIGIN), clients: { claim: async () => {} }, skipWaiting: async () => {},
     addEventListener: (t, f) => { handlers[t] = f; },
   };
-  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { self, caches, fetch: net, URL, Response, Request, Promise, console });
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { self, caches, fetch: net, URL, Response, Request, Headers, Blob, Promise, console });
   // one event; -> the answer the worker gave, or null when it let the browser go on by itself
   const fire = async (type, init = {}) => {
     let answer = null;
@@ -156,3 +156,39 @@ for (const file of SOURCES) {
     assert.ok(kept.has(`${ORIGIN}/offline.html`), 'the offline page stays');
   });
 }
+
+// OYS-762 (23 Dec 2026): the explorer's worker names its store after the build and keeps it under a size in bytes
+test('explorer: the store is named after the build of the page, and an older build store is removed (OYS-762)', async () => {
+  const file = SOURCES[0];
+  const w = world(file, { location: '/sw.js?v=AbC123_-xyz' });
+  w.stores.set('oysbio-3-OLDBUILD1', { keys: async () => [], match: async () => undefined });
+  await w.fire('install');
+  await w.fire('activate');
+  assert.deepEqual([...w.stores.keys()], ['oysbio-3-AbC123_-xyz']);
+  const odd = world(file, { location: '/sw.js?v=<script>' });
+  await odd.fire('install');
+  assert.deepEqual([...odd.stores.keys()], ['oysbio-3-script'], 'only safe characters reach the name');
+  const plain = world(file);
+  await plain.fire('install');
+  assert.deepEqual([...plain.stores.keys()], ['oysbio-3']);
+  const main = fs.readFileSync(path.join(HERE, '../web/src/main.js'), 'utf8');
+  assert.match(main, /register\(build \? `\/sw\.js\?v=\$\{build\}` : '\/sw\.js'/);
+});
+
+test('explorer: the store keeps at most MAX_BYTES of built files and never one above MAX_ONE (OYS-762)', async () => {
+  const file = SOURCES[0];
+  const MB = 1024 * 1024;
+  const big = (p) => (/big/.test(p) ? 'x'.repeat(20 * MB) : /mid/.test(p) ? 'y'.repeat(9 * MB) : null);
+  const w = world(file, { bodyOf: big });
+  await w.fire('install');
+  await w.fire('activate');
+  const r = await w.fire('fetch', { request: w.get('/assets/big-ABCDEFGH.wasm') });
+  assert.equal((await r.text()).length, 20 * MB, 'the network answer is served in full');
+  const kept = () => [...[...w.stores.values()][0].m.keys()].filter((u) => /\/assets\//.test(u));
+  assert.deepEqual(kept(), [], 'a file above 16 MB is not stored');
+  for (let i = 0; i < 9; i++) await w.fire('fetch', { request: w.get(`/assets/mid${i}-ABCDEFGH.wasm`) });
+  const left = kept();
+  assert.ok(left.length * 9 <= 60, `kept ${left.length} files of 9 MB`);
+  assert.ok(left.includes(`${ORIGIN}/assets/mid8-ABCDEFGH.wasm`), 'the newest stays');
+  assert.ok(!left.includes(`${ORIGIN}/assets/mid0-ABCDEFGH.wasm`), 'the oldest goes first');
+});

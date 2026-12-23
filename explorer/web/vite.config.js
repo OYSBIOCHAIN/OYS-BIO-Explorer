@@ -1,8 +1,34 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+// OYS-756: after the build, the sha256 of every file under dist/assets is written into dist/sw.js, which serves a stored
+// copy offline only when it has that hash (a script of the page can write the store, not the worker).
+function swManifest() {
+  return {
+    name: 'oysbio-sw-manifest',
+    apply: 'build',
+    closeBundle() {
+      const dist = fileURLToPath(new URL('./dist', import.meta.url));
+      const sw = path.join(dist, 'sw.js');
+      if (!fs.existsSync(sw)) return;
+      const out = {};
+      for (const f of fs.readdirSync(path.join(dist, 'assets')).sort().filter((x) => fs.statSync(path.join(dist, 'assets', x)).isFile())) {
+        out['assets/' + f] = crypto.createHash('sha256').update(fs.readFileSync(path.join(dist, 'assets', f))).digest('hex');
+      }
+      const src = fs.readFileSync(sw, 'utf8');
+      const mark = '/*__OYSBIO_SW_MANIFEST__*/null';
+      if (!src.includes(mark)) throw new Error('sw.js has no manifest mark');
+      fs.writeFileSync(sw, src.replace(mark, JSON.stringify(out)));
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), swManifest()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

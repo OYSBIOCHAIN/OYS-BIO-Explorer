@@ -145,7 +145,7 @@ test('M4: the privacy relay has a minimum, holds nullifiers in flight, reserves 
   assert.match(body, /finally \{\s*inflight\.delete\(nullifier\);/);
   // the fee must cover the gas, checked before signing
   assert.match(body, /if \(fee < gas \* gasPrice\) throw httpError\(400/);
-  assert.match(s, /if \(check\) check\(BigInt\(gas\), BigInt\(fee\)\);\s*const raw = await account\.signTransaction/);
+  assert.match(s, /if \(check\) check\(BigInt\(gas\), BigInt\(fee\)\);\s*(?:const nonce = nonces\.pick\([^;]*\);\s*)?const raw = await account\.signTransaction/); // OYS-1006: the local nonce is picked in between
   // the serial queue only sends; the receipt is waited for after it (relay and postman)
   assert.match(body, /const hash = await serial\([\s\S]*?\}\);\s*\{\s*const r = await waitReceipt\(hash\);/);
   assert.match(s, /const sent = await serial\(\(\) => sendRaw\(postman[\s\S]*?\);\s*const r = await waitReceipt\(sent\);/);

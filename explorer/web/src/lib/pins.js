@@ -122,10 +122,12 @@ export const FUNDS = {
     dexRouter: '0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97',
     dexWoys: '0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643',
     nftMarket: '0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc',
+    // Multi-Send (OYS-61, 24 Dec 2026): the page approves tokens to this contract only
+    multiSender: '0x7a0df6218244f87cb6abf2ad30a1d061e9afb0c0',
   },
   69798: {
-    earn: '0xfec39a67fd2266abe870fb94f03750d898c785af',
-    staking: '0x0fc41568527e9f01ce2ac7ac43c7598453cf1cf6',
+    earn: '0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1',
+    staking: '0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a',
     // the booster shop, the token it takes and each tier's price in that token's smallest unit (tier id = index)
     miningShop: {
       address: '0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646',
@@ -136,9 +138,11 @@ export const FUNDS = {
     dexRouter: '0xe685e20e8565891f4dd34823c32005df10e7b945',
     dexWoys: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68',
     nftMarket: '0x0c42d73560877ea1529703f5f5e4701801f64edd',
+    // version 3 on Testnet since 24 Dec 2026 (OYS-60)
+    multiSender: '0xfaebf9c9955c712dc1e802eb5c07aae04858c616',
   },
 };
-const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market' };
+const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send' };
 
 /**
  * null when `got` (an address) is the pinned contract `key` of `chainId`; otherwise a short reason. An unknown chain,
@@ -186,7 +190,7 @@ export const HYPERLANE = {
       mailbox: '0x98002096d59d185e63afc08e61abc9cb096251f2',
     },
     routes: [
-      { symbol: 'sepETH', local: '0xa44cce36aa09a9a077709e0b7562807c53d9dfe5', remote: '0xdbbda1ee70d60d53f715b31505d0e44c7f8a494f', swapBridge: '0x1c3c419f5fc071bd6a261e28b1c377fe04ff355b' },
+      { symbol: 'sepETH', local: '0xa44cce36aa09a9a077709e0b7562807c53d9dfe5', remote: '0xdbbda1ee70d60d53f715b31505d0e44c7f8a494f', swapBridge: '0xb3018d69573eab27882c67ba95fe9e5bfc14a8c8' },
     ],
     maxFee: { in: '1000000000000000', out: '1000000000000000000' },
   },

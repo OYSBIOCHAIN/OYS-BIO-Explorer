@@ -13,6 +13,7 @@ import { withSlippage } from '../lib/swap-core.js';
 import { nativeShort, slippageFromPercent, NATIVE_RESERVE, WARN_SLIPPAGE_BPS } from '../lib/dex-guard.js';
 import { wallet, hasWallet, connect, walletError } from '../lib/wallet.js';
 import { explorerHref } from '../lib/net.js';
+import { api } from '../lib/api.js';
 
 const props = defineProps({
   from: { type: String, default: NATIVE },
@@ -76,7 +77,18 @@ const spendIn = computed(() => (exact.value === 'out' && route.value && !route.v
 const short = computed(() => wallet.account && (fromT.value === NATIVE ? nativeShort(spendIn.value, balIn.value) : spendIn.value > balIn.value));
 const impact = computed(() => (route.value ? route.value.impact : 0));
 const hops = computed(() => (shown.value && !shown.value.wrap ? shown.value.path.length - 1 : 0));
-const unlisted = computed(() => [fromT.value, toT.value].filter((a) => a && !isListed(a)).map((a) => ({ symbol: (showToken(a) || {}).symbol || 'This token', address: a })));
+// OYS-133: an unlisted token made with OysBio Studio names its creator as the issuer, read from the explorer token API
+const issuers = ref({});
+const unlisted = computed(() => [fromT.value, toT.value].filter((a) => a && !isListed(a)).map((a) => ({ symbol: (showToken(a) || {}).symbol || 'This token', address: a, issuer: issuers.value[String(a).toLowerCase()] || null })));
+watch(() => [fromT.value, toT.value], (list) => {
+  for (const a of list) {
+    if (!a || a === NATIVE || isListed(a) || !/^0x[0-9a-fA-F]{40}$/.test(a)) continue;
+    const k = a.toLowerCase();
+    if (k in issuers.value) continue;
+    issuers.value = { ...issuers.value, [k]: null };
+    api(`/token/${k}`).then((t) => { if (t && t.studio) issuers.value = { ...issuers.value, [k]: { studio: true, creator: (t.creator && t.creator.address) || '' } }; }).catch(() => {});
+  }
+}, { immediate: true });
 // middle tokens of the route that the OysBio list does not name (only used when no listed route exists, DN8)
 const hopsUnlisted = computed(() => ((shown.value && shown.value.unlistedHops) || []).map((a) => ({ symbol: symbolOf(a), address: a })));
 // before an amount is typed the ticket shows what one whole unit would get, and the way it would go
@@ -226,15 +238,16 @@ const typeOut = () => { exact.value = 'out'; };
       <template v-if="!shown.wrap">
         <div><dt>Price impact</dt><dd :class="{ none: !route, warn: impact > 0.03, bad: impact > 0.1 }" data-test="impact">{{ !route ? '—' : impact < 0.0001 ? '< 0.01%' : percent(impact) }}</dd></div>
         <div><dt>{{ exact === 'in' ? 'Minimum received' : 'Maximum paid' }}</dt><dd :class="{ none: !limitText }">{{ limitText || '—' }}</dd></div>
-        <div><dt>Pool fee</dt><dd>{{ percent(0.003 * hops) }} <small>{{ dex.info && dex.info.protocolFee === 'on' ? `${lpFee()} to liquidity providers, 0.05% to the Treasury${hops > 1 ? ', per pool' : ''}` : 'to liquidity providers' }}</small></dd></div>
+        <div><dt>Pool fee</dt><dd>{{ percent(0.003 * hops) }} <small>{{ dex.info && dex.info.protocolFee === 'on' ? `${lpFee()} to liquidity providers, 0.05% to the FeeVault${hops > 1 ? ', per pool' : ''}` : 'to liquidity providers' }}</small></dd></div>
         <div><dt>Route</dt><dd data-test="route">{{ routeText }}</dd></div>
         <div><dt>Slippage tolerance</dt><dd><button type="button" class="st-link" data-test="slippage" @click="slipOpen = !slipOpen">{{ prefs.slippageBps / 100 }}%</button></dd></div>
       </template>
       <div v-else><dt>Route</dt><dd>{{ routeText }}</dd></div>
     </dl>
     <p v-else-if="toT && poolSide(fromT) !== poolSide(toT)" class="st-note">No pool connects these two tokens yet. <RouterLink class="dx-link" to="/liquidity">Add liquidity</RouterLink> for them and they can be swapped.</p>
+    <p v-if="dex.stale" class="st-warn" data-test="stale"><b>The prices may be old.</b> The pools could not be read again; what you see was read at {{ new Date(dex.readAt).toLocaleTimeString() }}. A swap reads the pools again before it is sent.</p>
     <p v-for="t in hopsUnlisted" :key="'hop' + t.address" class="st-warn" data-test="unlisted-hop"><b>This route passes through {{ t.symbol }}, which is not on the OysBio list.</b> No route through listed tokens exists for this pair. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
-    <p v-for="t in unlisted" :key="t.address" class="st-warn" data-test="unlisted"><b>{{ t.symbol }} is not on the OysBio list.</b> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
+    <p v-for="t in unlisted" :key="t.address" class="st-warn" data-test="unlisted"><b>{{ t.symbol }} is not on the OysBio list.</b> <template v-if="t.issuer && t.issuer.studio"> Made with OysBio Studio; the issuer is its creator<template v-if="t.issuer.creator"> <a class="mono" :href="explorerHref(`/address/${t.issuer.creator}`)" target="_blank" rel="noopener">{{ t.issuer.creator.slice(0, 10) }}…</a></template>, not OysBio.</template> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
     <div v-if="slipOpen" class="st-slip">
       <span>Slippage tolerance: the swap stops if the price moves more than this before it is mined.</span>
       <div>

@@ -12,7 +12,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require('node:sqlite');
 const { keccak256, concat, bytesToHex, decodeFunctionData, parseAbi, parseTransaction } = require('viem');
-const { createFaucet } = require('../lib/faucet.js');
+const { createFaucet, checkPow, powMessage, zeroBits } = require('../lib/faucet.js');
 
 const KEY = '0x' + '11'.repeat(32);
 function keystore(dir, password) {
@@ -37,7 +37,7 @@ const REG = { testTokens: {
 } };
 const LOGO = 'data:image/webp;base64,UklGRg==';
 
-function setup() {
+function setup(env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faucet-'));
   keystore(dir, 'pw');
   const db = new DatabaseSync(':memory:');
@@ -55,7 +55,7 @@ function setup() {
   const faucet = createFaucet({
     NETWORK: 'testnet', network: { name: 'testnet', testnet: true, chainId: 69798, symbol: 'tOYS' }, ROOT: dir, DATA_DIR: dir,
     db, rpc, systemContracts: () => REG, httpError,
-    envFor: (k) => ({ FAUCET_KEY_DIR: dir })[k], rateLimit: () => {}, readJson: async (req) => req.body, clientIp: (req) => req.ip,
+    envFor: (k) => ({ FAUCET_KEY_DIR: dir, ...env })[k], rateLimit: () => {}, readJson: async (req) => req.body, clientIp: (req) => req.ip,
     log: () => {}, logos: { get: async (a) => (a === REG.testTokens.TETH.address ? LOGO : null) },
   });
   return { faucet, sent, db };
@@ -89,4 +89,52 @@ test('one request sends the test coin and mints each token in its own decimals; 
   assert.deepEqual(sent.map((t) => t.nonce), [0, 1, 2, 3]);
   await assert.rejects(faucet.apiDrip({ body: { address: to }, ip: '198.51.100.7' }), /already received/);
   assert.equal(db.prepare('SELECT token_tx FROM faucet_drips').get().token_tx.split(',').length, 3);
+});
+
+// OYS-311: the optional proof of work (FAUCET_POW_BITS); off by default
+function solve(chainId, address, ts, bits) {
+  for (let n = 0; ; n++) {
+    const h = crypto.createHash('sha256').update(powMessage(chainId, address, ts, n)).digest('hex');
+    if (zeroBits(h) >= bits) return String(n);
+  }
+}
+
+test('OYS-311: zeroBits counts leading zero bits of a hex hash', () => {
+  assert.equal(zeroBits('ff'), 0);
+  assert.equal(zeroBits('7f'), 1);
+  assert.equal(zeroBits('0f'), 4);
+  assert.equal(zeroBits('001f'), 11);
+  assert.equal(zeroBits('0000'), 16);
+});
+
+test('OYS-311: without FAUCET_POW_BITS nothing changes (no pow in info, no pow needed)', async () => {
+  const { faucet } = setup();
+  assert.equal((await faucet.apiInfo()).pow, undefined);
+  const r = await faucet.apiDrip({ body: { address: '0x00000000000000000000000000000000000c0c0c' }, ip: '203.0.113.20' });
+  assert.equal(r.ok, true);
+});
+
+test('OYS-311: with FAUCET_POW_BITS a drip needs a fresh proof of work bound to the address', async () => {
+  const { faucet, sent } = setup({ FAUCET_POW_BITS: '10' });
+  const info = await faucet.apiInfo();
+  assert.equal(info.pow.bits, 10);
+  assert.equal(info.pow.chainId, 69798);
+  assert.equal(info.pow.windowSeconds, 600);
+  const to = '0x00000000000000000000000000000000000D0d0D';
+  const now = Math.floor(Date.now() / 1000);
+  await assert.rejects(faucet.apiDrip({ body: { address: to }, ip: '203.0.113.30' }), /proof of work/);
+  await assert.rejects(faucet.apiDrip({ body: { address: to, pow: { ts: now, nonce: 'abc' } }, ip: '203.0.113.30' }), /not valid/);
+  const old = now - 700;
+  await assert.rejects(faucet.apiDrip({ body: { address: to, pow: { ts: old, nonce: solve(69798, to, old, 10) } }, ip: '203.0.113.30' }), /too old/);
+  // a solution for another address or another chain does not count
+  const other = '0x00000000000000000000000000000000000e0e0e';
+  for (const n of [solve(69798, other, now, 10), solve(1, to, now, 10)]) {
+    if (zeroBits(crypto.createHash('sha256').update(powMessage(69798, to, now, n)).digest('hex')) >= 10) continue; // 1 in 1024: also valid here
+    await assert.rejects(faucet.apiDrip({ body: { address: to, pow: { ts: now, nonce: n } }, ip: '203.0.113.30' }), /not valid/);
+  }
+  assert.equal(sent.length, 0, 'nothing was sent for a refused request');
+  const r = await faucet.apiDrip({ body: { address: to, pow: { ts: now, nonce: solve(69798, to, now, 10) } }, ip: '203.0.113.30' });
+  assert.equal(r.ok, true);
+  assert.equal(r.address, to.toLowerCase());
+  assert.equal(checkPow({ bits: 0, chainId: 1, address: to, pow: null, now }), null, 'bits 0 = off');
 });

@@ -90,10 +90,11 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
           </section>
         </div>
         <div class="card pg-stats dx-stats">
-          <div class="pg-stat"><span>Pool fee</span><b>0.30%</b><small>{{ lpFee() === '0.25%' ? '0.25% to the liquidity providers, 0.05% to the OysBio Treasury' : 'all of it to the liquidity providers' }}</small></div>
+          <div class="pg-stat"><span>Pool fee</span><b>0.30%</b><small>{{ lpFee() === '0.25%' ? '0.25% to the liquidity providers, 0.05% to the OysBio FeeVault' : 'all of it to the liquidity providers' }}</small></div>
           <div class="pg-stat"><span>Route</span><b>1 to 3 <i>pools</i></b><small>every path is priced, the best one is used</small></div>
           <div class="pg-stat"><span>Price limit</span><b>{{ prefs.slippageBps / 100 }}%</b><small>if the price moves more than this, nothing is swapped</small></div>
           <div class="pg-stat"><span>Contracts</span><b class="sw-c"><a :href="explorerHref(`/address/${dex.info.router}`)">Router</a> <a :href="explorerHref(`/address/${dex.info.factory}`)">Factory</a></b><small>Uniswap V2 code, verified on the explorer</small></div>
+          <div class="pg-stat"><span>Custody</span><b>None</b><small>swaps run from your own wallet straight against the pool contracts; OysBio never holds your coins, and the 0.05% share goes to the FeeVault, which only the 48-hour Treasury timelock can move</small></div>
         </div>
       </template>
     </div>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref, watch, watchEffect } from 'vue';
 import { apiBase } from '../lib/net.js';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
@@ -19,8 +19,9 @@ import { Tabs, Pager, Meter, EmptyState, Loading, ErrorState } from '../componen
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { avatarStyle, group, units, utc } from '../lib/format.js';
-import { sym, isTestnet } from '../lib/store.js';
+import { sym, isTestnet, siteName } from '../lib/store.js';
 import { ensNames, wantEns } from '../lib/ens.js';
+import { oysNames, oysGrace, wantName } from '../lib/oys-names.js';
 
 const TABS = ['txs', 'internal', 'transfers', 'holdings', 'networks', 'messages', 'contract'];
 const tabOf = (route) => (TABS.includes(route.query.tab) ? route.query.tab : 'txs');
@@ -31,9 +32,29 @@ const { data: a, error } = useLoad((route) => {
   return api(`/address/${encodeURIComponent(route.params.addr)}?tab=${tab}&page=${page(route)}&plain=1`);
 });
 const NOTE = 'Operations of service contracts are not listed here. They stay public on the chain, and each one can be opened by its hash. The CSV file leaves them out too.';
-// the primary ENS name of the address (chosen by its owner on Ethereum), when it has no OysBio label
+// the OysBio name of the address (23 December 2026: free, optional, held on this chain), when it has no OysBio label;
+// the name is then the page title
+const oysName = computed(() => {
+  if (!a.value || a.value.label || a.value.isContract) return null;
+  wantName(a.value.address);
+  return oysNames[String(a.value.address).toLowerCase()] || null;
+});
+// past its expiry, in the grace period: shown, but marked (it no longer resolves; NAMES-11)
+const oysGraceOn = computed(() => !!oysName.value && !!oysGrace[String(a.value.address).toLowerCase()]);
+// every OysBio name the address holds (names are NFTs since contract 1.3.0; the primary one is the name above)
+const held = ref(null);
+let heldFor = '';
+watch(() => (a.value && !a.value.isContract ? String(a.value.address).toLowerCase() : ''), async (addr) => {
+  heldFor = addr;
+  held.value = null;
+  if (!addr) return;
+  const r = await api(`/names/held?address=${addr}`).catch(() => null);
+  if (heldFor === addr && r && Array.isArray(r.names)) held.value = r.names;
+}, { immediate: true });
+watchEffect(() => { if (oysName.value) document.title = `${oysName.value} · ${siteName()}`; });
+// the primary ENS name of the address (chosen by its owner on Ethereum), when it has no OysBio label or name
 const ensName = computed(() => {
-  if (!a.value || a.value.label) return null;
+  if (!a.value || a.value.label || oysName.value) return null;
   wantEns(a.value.address);
   return ensNames[String(a.value.address).toLowerCase()] || null;
 });
@@ -63,7 +84,8 @@ const tabItems = computed(() => {
         <span class="av lg" aria-hidden="true" :style="avatarStyle(a.address)" />
         <div style="min-width:0">
           <h1>
-            {{ kind }}
+            <template v-if="oysName"><span class="oys-title" data-test="oys-name">{{ oysName }}</span> <span class="lbl" style="font-size:13px" title="A name chosen by the holder of this address, held on this chain">OysBio name</span> <span v-if="oysGraceOn" class="badge b-warn" data-test="oys-grace" title="This name ran out. Its holder can still renew it for a few weeks; until then it no longer works for sending, and afterwards anyone may take it.">Ran out · grace period</span></template>
+            <template v-else>{{ kind }}</template>
             <span v-if="a.label" class="lbl" style="font-size:13px">{{ a.label }}</span>
             <span v-else-if="ensName" class="lbl" style="font-size:13px" data-test="ens-name" title="ENS name chosen by the owner of this address on Ethereum">{{ ensName }}</span>
             <span v-if="a.isValidator" class="badge b-ok">Validator</span>
@@ -104,6 +126,7 @@ const tabItems = computed(() => {
             <div v-if="a.token" class="row"><span>Token tracker</span><div><TokenLink :token="a.token" /> <span class="badge b-neutral">{{ a.token.kind }}</span></div></div>
           </template>
           <template v-else>
+            <div v-if="held" class="row" data-test="names-held-row"><span>Names held</span><div><template v-if="held.length"><span v-for="(n, i) in held" :key="n.name"><template v-if="i">, </template><RouterLink class="mono" :to="{ path: '/names', query: { name: n.name } }" data-test="names-held">{{ n.name }}</RouterLink><span v-if="n.primary" class="faint"> (primary)</span><span v-if="n.permanent" class="faint" data-test="names-held-forever"> (bought, never expires)</span><span v-else-if="n.grace" class="faint"> (grace period)</span></span></template><span v-else class="faint">None</span></div></div>
             <div class="row"><span>Token holdings</span><div><RouterLink v-if="a.holdings.length" :to="{ query: { tab: 'holdings' } }">{{ a.holdings.length }} token{{ a.holdings.length === 1 ? '' : 's' }}</RouterLink><span v-else class="faint">None</span></div></div>
             <div class="row"><span>Token transfers</span><div>{{ group(a.counts.transfers) }}</div></div>
             <div class="row"><span>Token approvals</span><div><RouterLink :to="{ path: '/revoke', query: { address: a.address } }" data-test="approvals-link">Check and revoke</RouterLink></div></div>
@@ -172,6 +195,7 @@ const tabItems = computed(() => {
 </template>
 
 <style scoped>
+.oys-title { font-weight: 650; letter-spacing: -0.01em; }
 .ad-chat { text-decoration: none; }
 .ad-chat :deep(.icon) { width: 14px; height: 14px; }
 .ad-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair, var(--line)); font-size: 13px; line-height: 1.55; color: var(--t3, var(--muted)); }

@@ -3,15 +3,16 @@
 [Stake & earn](/earn) lets any holder stake {{SYMBOL}} and earn every second. Rewards come from the
 Holder staking rewards pool; the chain creates no new coins for them.
 
-On mainnet everybody earns one rate, **7% a year**, from the listing on. The testnet has a staking page with
+On mainnet everybody has one target rate, **7% a year**, paid from the reward pool from the listing on; it is not guaranteed. The testnet has a staking page with
 plans of its own, to try it with test coins.
 
 ## On mainnet
 
 Nothing can be staked on mainnet yet. Staking opens together with the release contract, which is
-installed after its independent audit and before the listing, planned for 1 July 2027:
+audited internally (external audit commissioned once funding is available) and installed before the listing,
+planned for 1 July 2027:
 
-- **One rate, 7% a year**, for everybody, counted every second.
+- **One target rate, 7% a year**, for everybody, paid from the reward pool and counted every second; not guaranteed.
 - Buyers of the private and the public sale are staked from the first day, also with the parts that
   are still to be released.
 - Other holders can put {{SYMBOL}} in at any time once it is open.
@@ -24,7 +25,7 @@ The rules are in the tokenomics: `https://oys.bio/tokenomics`.
 
 ## Plans on the testnet
 
-| Plan | Rate a year | Unstake |
+| Plan | Target rate a year | Unstake |
 |---|---|---|
 | Flexible | 5% | any time |
 | 3 months | 6% | after 3 months |
@@ -33,7 +34,7 @@ The rules are in the tokenomics: `https://oys.bio/tokenomics`.
 | 2 years | 12% | after 2 years |
 
 - At least 100 {{SYMBOL}} per stake. All stakes together are capped at 8,000,000 {{SYMBOL}}.
-- Your rate is fixed the moment you stake.
+- Your target rate is fixed the moment you stake. Rewards are paid from the test reward pool and are not guaranteed.
 - Rewards count every second and can be claimed at any time, also during a lock.
 - A locked stake cannot be unstaked before its date. A flexible stake comes back right away.
 

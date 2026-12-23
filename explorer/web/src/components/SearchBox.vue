@@ -9,7 +9,7 @@ const props = defineProps({ id: { type: String, default: 'q' }, hint: { type: St
 const router = useRouter();
 const q = ref('');
 const input = ref(null);
-const LONG = props.hint || 'Search by address, ENS name, tx hash, block or token symbol';
+const LONG = props.hint || 'Search by address, OysBio name, ENS name, tx hash, block or token symbol';
 // A shorter hint where the field is narrow (phones), so it is not cut off mid-word.
 const narrow = typeof matchMedia === 'function' ? matchMedia('(max-width: 560px)') : null;
 const shown = ref(props.short && narrow && narrow.matches ? props.short : LONG);

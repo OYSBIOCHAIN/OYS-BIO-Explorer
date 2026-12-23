@@ -44,17 +44,18 @@ function ownHostFor(origins = []) {
 // The relay takes no cookie and carries locked messages that anyone may hand it; the extension reads the answer through its host
 // permission, so no CORS answer is given. Every other POST from the wallet stays refused here (its private orders have their own
 // route, /api/shielded).
-// 23 Dec 2026 (wallet 0.10.8): also /chat/relay-many (group keys and member lists), and the Firefox build of the wallet. Firefox gives
-// every install its own random moz-extension://<uuid> origin, so no single origin can be named: any such origin counts, but only
-// while a Chrome wallet origin is configured (a server without WALLET_ORIGIN still opens nothing). An extension can only send these
-// requests with host permission for this site, which already lets it make them, so this opens nothing a web page could use.
-const WALLET_POSTS = new Set(['/chat/relay', '/chat/relay-many']);
-const FIREFOX_WALLET = /^moz-extension:\/\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// 23 Dec 2026 (wallet 0.10.8): also /chat/relay-many (group keys and member lists). An extension can only send these requests with
+// host permission for this site, which already lets it make them, so this opens nothing a web page could use.
+// 23 Dec 2026 (wallet 0.10.12): also /names/relay, the free gasless relay for wallet names (signed by the wallet, checked by the contract).
+// Security review 23 Dec 2026 (SR-11): also /names/commit, step one of a wallet name registration (same trust as /names/relay; the
+// wallet posts both). The wallet is in the Chrome Web Store only, so
+// only the configured Chrome wallet origin counts (a server without WALLET_ORIGIN opens nothing).
+const WALLET_POSTS = new Set(['/chat/relay', '/chat/relay-many', '/names/relay', '/names/commit']);
 // a request from the wallet's own pages; a configured origin that is not an extension's (null, empty, a web site) matches nothing
 function fromWalletFor(walletOrigin) {
   const w = String(walletOrigin || '');
   const ok = /^chrome-extension:\/\/[a-p]{32}$/.test(w);
-  return (req) => { const o = String(req.headers.origin || ''); return ok && (o === w || FIREFOX_WALLET.test(o)); };
+  return (req) => ok && String(req.headers.origin || '') === w;
 }
 function walletPostFor(walletOrigin) {
   const from = fromWalletFor(walletOrigin);

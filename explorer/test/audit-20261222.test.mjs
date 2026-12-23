@@ -120,11 +120,11 @@ test('EB5: address pages read each index in page order and merge, and give the s
     CREATE INDEX a ON txs (sender, block DESC, idx DESC); CREATE INDEX b ON txs (recipient, block DESC, idx DESC); CREATE INDEX c ON txs (contract, block DESC, idx DESC);
     CREATE TABLE transfers (tx TEXT, log_idx INTEGER, block INTEGER, token TEXT, sender TEXT, recipient TEXT, value TEXT);
     CREATE TABLE tokens (address TEXT, name TEXT, symbol TEXT, decimals INTEGER, kind TEXT);
-    CREATE TABLE internal_txs (tx TEXT, idx INTEGER, block INTEGER, sender TEXT, recipient TEXT, PRIMARY KEY (tx, idx));`);
+    CREATE TABLE internal_txs (tx TEXT, idx INTEGER, block INTEGER, sender TEXT, recipient TEXT, type TEXT, PRIMARY KEY (tx, idx));`);
   const X = '0xaa', Y = '0xbb', S = '0xee';
   const ins = db.prepare('INSERT INTO txs (hash, block, idx, sender, recipient, contract) VALUES (?, ?, ?, ?, ?, ?)');
   const tr = db.prepare('INSERT INTO transfers VALUES (?, ?, ?, ?, ?, ?, ?)');
-  const it = db.prepare('INSERT INTO internal_txs VALUES (?, ?, ?, ?, ?)');
+  const it = db.prepare('INSERT INTO internal_txs (tx, idx, block, sender, recipient) VALUES (?, ?, ?, ?, ?)');
   let n = 0;
   for (let b = 1; b <= 60; b++) for (let i = 0; i < 3; i++) {
     const k = (b * 7 + i * 3) % 5;

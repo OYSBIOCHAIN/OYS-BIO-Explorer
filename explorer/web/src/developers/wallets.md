@@ -108,7 +108,7 @@ const safe = await read.send('eth_getBlockByNumber', ['safe', false]);
 ## Things to know
 
 - Public RPC never signs: use the wallet (`eth_sendTransaction` goes to the wallet, which signs and sends a raw transaction).
-- Fees are EIP-1559; wallets estimate them correctly. A priority fee of 1 wei or more is enough.
+- Fees are EIP-1559; wallets estimate them correctly. A priority fee of 1 gwei or more is enough.
 - Mobile wallets that cannot add networks from a dApp take the values in the table above.
 - Tokens: ask the wallet to show a token with `wallet_watchAsset` (`watchToken` in the SDK).
 - Multisig treasuries: use the explorer's [Multisig](/multisig) page; any owner wallet signs the approvals.

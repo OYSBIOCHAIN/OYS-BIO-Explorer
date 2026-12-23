@@ -71,7 +71,7 @@ the pool fee of 0.3% per pool on the way.
 > what is left of it stays in your private balance.
 
 > **Not on mainnet yet.** The privacy pool comes to mainnet only after an independent security
-> audit, a legal opinion and the owner's approval.
+> audit and the owner's approval.
 
 ## Send privately
 

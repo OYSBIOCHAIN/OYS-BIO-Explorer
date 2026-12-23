@@ -14,7 +14,7 @@ import { api } from '../../lib/api.js';
 import { explorerHref } from '../../lib/net.js';
 import { copy } from '../../lib/store.js';
 import { short, dateText } from '../../lib/format.js';
-import { img, colImg, price, pctOf, loadCollections } from '../lib.js';
+import { img, colImg, price, pctOf, loadCollections, traitShown } from '../lib.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -88,6 +88,8 @@ const toggleTrait = (type, value) => {
   const k = `${type}:${value}`;
   f.traits = f.traits.includes(k) ? f.traits.filter((x) => x !== k) : [...f.traits, k];
 };
+// a chosen trait as a pill: "Expiry: 23 Dec 2027" for a date trait of the names collection
+const pillText = (k) => { const i = k.indexOf(':'); const type = k.slice(0, i); return `${type}: ${traitShown(addr.value, { type, value: k.slice(i + 1) })}`; };
 const clearAll = () => { f.status = 'all'; f.q = ''; f.min = ''; f.max = ''; f.traits = []; loadItems(true); };
 const anyFilter = computed(() => f.status === 'listed' || f.q.trim() || f.min || f.max || f.traits.length);
 
@@ -205,7 +207,7 @@ const descOpen = ref(false);
                 <div v-for="t in (traits ? traits.traits : [])" :key="t.type" class="n-trait">
                   <button type="button" class="n-trait-h" :aria-expanded="!!openType[t.type]" @click="openType[t.type] = !openType[t.type]"><span>{{ t.type }}</span><em>{{ t.values.length }}</em><Icon name="chevD" /></button>
                   <div v-if="openType[t.type]" class="n-trait-vals">
-                    <label v-for="v in t.values" :key="v.value" class="n-check"><input type="checkbox" :checked="f.traits.includes(`${t.type}:${v.value}`)" @change="toggleTrait(t.type, v.value)"><span>{{ v.value }}</span><em>{{ v.count }}</em></label>
+                    <label v-for="v in t.values" :key="v.value" class="n-check"><input type="checkbox" :checked="f.traits.includes(`${t.type}:${v.value}`)" @change="toggleTrait(t.type, v.value)"><span>{{ traitShown(addr, { type: t.type, value: v.value, display: t.display }) }}</span><em>{{ v.count }}</em></label>
                   </div>
                 </div>
               </fieldset>
@@ -214,7 +216,7 @@ const descOpen = ref(false);
               <p v-if="anyFilter" class="n-active">
                 <span class="n-count" aria-live="polite">{{ total }} {{ total === 1 ? 'item' : 'items' }}</span>
                 <span v-if="f.status === 'listed'" class="n-pill">For sale now <button type="button" aria-label="Remove" @click="f.status = 'all'">×</button></span>
-                <span v-for="t in f.traits" :key="t" class="n-pill">{{ t.replace(':', ': ') }} <button type="button" aria-label="Remove" @click="f.traits = f.traits.filter((x) => x !== t)">×</button></span>
+                <span v-for="t in f.traits" :key="t" class="n-pill">{{ pillText(t) }} <button type="button" aria-label="Remove" @click="f.traits = f.traits.filter((x) => x !== t)">×</button></span>
                 <span v-if="f.min || f.max" class="n-pill">{{ f.min || '0' }} to {{ f.max || '∞' }} {{ col.coin }} <button type="button" aria-label="Remove" @click="f.min = ''; f.max = ''; applyPrice()">×</button></span>
                 <button class="pg-link" type="button" @click="clearAll">Clear all</button>
               </p>

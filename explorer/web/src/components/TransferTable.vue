@@ -6,8 +6,13 @@ import TokenLink from './TokenLink.vue';
 import { TxLink } from './Links.js';
 import { EmptyState } from './Ui.js';
 import { group, short, units } from '../lib/format.js';
+import { nameOfToken } from '../lib/name-token.js';
+import { isNamesContract, loadNamesContract } from '../lib/oys-names.js';
 
 defineProps({ rows: { type: Array, required: true }, me: { type: String, default: null } });
+// a transfer of an OysBio name (the official names collection of this network) shows the name: its token ID is the name
+loadNamesContract().catch(() => {});
+const nameOf = (x) => (x.tokenId != null && x.kind !== 'ERC-1155' && isNamesContract(x.token) ? nameOfToken(x.tokenId) : '');
 const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 'out' : 'in');
 </script>
 
@@ -29,6 +34,7 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
           <td><Addr :address="x.to" /></td>
           <td class="r">
             <template v-if="x.kind === 'ERC-1155'">{{ group(x.value) }} × ID <span class="mono">{{ short(x.tokenId, 12, 6) }}</span></template>
+            <template v-else-if="nameOf(x)">Name <RouterLink class="mono" :to="{ path: '/names', query: { name: nameOf(x) } }" :title="`Token ID ${x.tokenId}`" data-test="transfer-name">{{ nameOf(x) }}</RouterLink></template>
             <template v-else-if="x.tokenId != null">Token ID <span class="mono">{{ short(x.tokenId, 12, 6) }}</span></template>
             <template v-else>{{ x.decimals != null ? units(x.value, x.decimals) : group(x.value) }}</template>
           </td>

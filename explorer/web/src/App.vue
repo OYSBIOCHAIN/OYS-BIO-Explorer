@@ -96,7 +96,7 @@ const netEl = ref(null);
 const nets = net.list;
 const netName = (n) => n.key.charAt(0).toUpperCase() + n.key.slice(1);
 const current = computed(() => nets.find((n) => n.key === net.key) || null);
-const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats', 'chat']);
+const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats', 'chat', 'names']);
 const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/');
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
@@ -160,10 +160,11 @@ const menu = app ? appMenu : [
 const appTools = computed(() => [
   ...(app ? [
     ['/chat', 'Chat', 'chat', 'Public or private messages, kept on the chain'],
+    ...(isTestnet() ? [['/names', 'Wallet names', 'names', 'A free name for your wallet, easy to remember']] : []),
     ['/portfolio', 'Portfolio', 'portfolio', 'Your assets on every chain, in your currency'],
     ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],
-    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: 5% flexible up to 12% locked' : 'Stake OYS at 7% a year, from the listing'],
+    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
@@ -185,7 +186,7 @@ const tools = computed(() => {
     ['/multisend', 'Multi-Send', 'multisend', 'Send to many addresses at once'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
-    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: 5% flexible up to 12% locked' : 'Stake OYS at 7% a year, from the listing'],
+    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ...appTools.value,
     ...explorerTools,

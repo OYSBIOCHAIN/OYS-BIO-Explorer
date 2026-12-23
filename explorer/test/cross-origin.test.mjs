@@ -55,15 +55,26 @@ test('OysBio Wallet may hand locked messages to the chat relay, and nothing else
   assert.equal(walletPostFor('https://evil.example')(req('https://evil.example'), '/chat/relay'), false); // only an extension origin
 });
 
-test('wallet 0.10.8: group sends (relay-many) and the Firefox build of the wallet', () => {
+test('wallet 0.10.8: group sends (relay-many); only the Chrome wallet origin counts (SR-11)', () => {
   const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
   const F = 'moz-extension://3f2a9c1e-7b4d-4e8a-9c21-0a1b2c3d4e5f';
   const req = (origin) => ({ headers: origin ? { origin } : {} });
   assert.equal(walletPostFor(W)(req(W), '/chat/relay-many'), true);
-  assert.equal(walletPostFor(W)(req(F), '/chat/relay'), true);
-  assert.equal(walletPostFor(W)(req(F), '/faucet'), false);
-  for (const o of ['moz-extension://not-a-uuid', F + '/', F.toUpperCase(), 'moz-extension://3f2a9c1e7b4d4e8a9c210a1b2c3d4e5f']) assert.equal(fromWalletFor(W)(req(o)), false, o);
-  assert.equal(fromWalletFor('')(req(F)), false); // no wallet configured: Firefox opens nothing either
+  for (const p of ['/chat/relay', '/chat/relay-many', '/names/relay', '/names/commit', '/faucet']) assert.equal(walletPostFor(W)(req(F), p), false, p);
+  for (const o of [F, 'moz-extension://not-a-uuid', F + '/', F.toUpperCase()]) assert.equal(fromWalletFor(W)(req(o)), false, o);
+  assert.equal(fromWalletFor('')(req(F)), false);
+});
+
+// security review 23 Dec 2026 (SR-11): the wallet posts step one of a name registration to /names/commit; from its own origin
+// that is accepted like /names/relay (before, it fell through to the same-site check and got 403)
+test('wallet names: /names/commit and /names/relay from the wallet origin, nothing else new (SR-11)', () => {
+  const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
+  const req = (origin) => ({ headers: origin ? { origin } : {} });
+  const ok = walletPostFor(W);
+  assert.equal(ok(req(W), '/names/commit'), true);
+  assert.equal(ok(req(W), '/names/relay'), true);
+  for (const p of ['/names/commit/', '/names', '/names/history', '/names/commitx']) assert.equal(ok(req(W), p), false, p);
+  for (const o of ['https://evil.example', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', '']) assert.equal(ok(req(o), '/names/commit'), false, o);
 });
 
 // internal review 21 Dec 2026: the private orders of the wallet (/api/shielded) use the same check, so a wrong WALLET_ORIGIN opens nothing

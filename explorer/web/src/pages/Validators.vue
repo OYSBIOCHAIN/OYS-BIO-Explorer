@@ -55,8 +55,8 @@ const tabItems = computed(() => [
   { key: 'voting', label: 'Voting', count: d.value ? d.value.pending.length : null },
   { key: 'lifecycle', label: 'Onboarding & removal', count: d.value && d.value.pipeline ? d.value.pipeline.length : null },
 ]);
-// All validators together: this page does not count or number them (owner, 20 December 2026). Every value is the sum, or the
-// worst one, so a validator that is offline shows. The addresses are in the chain (clique_getSigners).
+// All validators together: this page does not count or number them (decided 20 December 2026). Every value is the sum, or the
+// worst one, so a validator that is offline shows. The explorer reads the set from its own node (the public RPC has no clique_*, OYS-1043).
 const all = computed(() => {
   const p = perf.value;
   if (!p || !p.validators.length) return null;
@@ -163,13 +163,13 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
             <i v-for="(x, i) in all.cells" :key="i" :class="cellClass(x)" :title="cellTitle(i, x)" />
           </div>
           </article>
-          <EmptyState v-else-if="!d.validators.length" title="No validators reported" sub="The RPC node does not expose the clique API." />
+          <EmptyState v-else-if="!d.validators.length" title="No validators reported" sub="The node behind the explorer did not report the validator set." />
           <p class="faint vnote">
             <b>Lowest uptime</b>: of all validators the one with the lowest share of the window online; a validator counts as offline after
             {{ Math.max(60, (d.validators.length || 3) * (c.period || 3) * 4) }} s without a block of its own while the others kept sealing.
             <b>Own turns filled</b>: blocks sealed by the validator whose turn it was, leaving out turns it had to skip because it sealed one of the blocks just before.
             <b>Fallback blocks</b>: sealed after the {{ fb ?? '—' }} s fallback pause. <b>Time offline</b>: of all validators together.
-            The set of validators is part of the chain: any node gives their addresses with <code>clique_getSigners</code>.
+            The set of validators is part of the chain: every block header names the validator that sealed it.
           </p>
         </div>
 

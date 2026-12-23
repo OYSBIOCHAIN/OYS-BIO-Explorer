@@ -28,6 +28,8 @@ const ROUTER = parseAbi([
 ]);
 // The native coin a transfer needs on top of the amount: the quotes in the native coin, minus the amount itself where the
 // route's token is the native coin (a lock route quotes the amount as a native quote too).
+// a Hyperlane collateral router (HypERC20Collateral) names the token it locks
+const COLLATERAL = parseAbi(['function wrappedToken() view returns (address)']);
 const nativeFee = (quotes, amount, nativeRoute) => {
   let sum = 0n;
   for (const q of quotes) if (/^0x0{40}$/i.test(q.token)) sum += q.amount;
@@ -93,6 +95,8 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     const routes = c.routes.filter((r) => RE_ADDR.test(r.local || '') && RE_ADDR.test(r.remote || '')).map((r) => ({
       symbol: String(r.symbol || ''), remoteSymbol: String(r.remoteSymbol || ''), name: String(r.name || ''), decimals: Number(r.decimals || 18),
       kind: String(r.kind || ''), local: lc(r.local), remote: lc(r.remote),
+      // OYS-1009: the token a collateral route locks on the remote chain (else read from the router: wrappedToken())
+      remoteToken: RE_ADDR.test(r.remoteToken || '') ? lc(r.remoteToken) : null,
       // smart routing: the contract that swaps any OysBio DeFi token into this route's token and bridges it in one transaction
       swapBridge: r.swapBridge && RE_ADDR.test(r.swapBridge.address || '') ? lc(r.swapBridge.address) : null,
     }));
@@ -236,10 +240,17 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
         let supply = null;
         let locked = null;
         try { supply = await call('local', r.local, ROUTER, 'totalSupply'); } catch {}
-        // BR9 (22 Dec 2026): the backing is the coin the router holds only for a native route (HypNative). A route that
-        // locks a token (collateral) would need balanceOf(router) of that token: until that is built, its backing
-        // reads as unknown (null), never as the router's coin balance.
+        // BR9 (22 Dec 2026): the backing of a native route (HypNative) is the coin the router holds, never used for other kinds.
+        // OYS-1009 (23 Dec 2026): a collateral route reads balanceOf(router) of the token it locks; a route of any other
+        // kind (or none) has a backing this server cannot read, and it is paused (backed: false), never shown as fine.
+        let unknownKind = false;
         if (r.kind === 'native') { try { locked = await balance('remote', r.remote); } catch {} }
+        else if (r.kind === 'collateral') {
+          try {
+            const token = r.remoteToken || lc(await call('remote', r.remote, COLLATERAL, 'wrappedToken'));
+            locked = await call('remote', token, ROUTER, 'balanceOf', [r.remote]);
+          } catch {}
+        } else unknownKind = true;
         // fee in the native coin of the sending chain, quoted by each router for a sample amount
         const fee = { in: null, out: null };
         const who = b32('0x000000000000000000000000000000000000dead');
@@ -250,7 +261,8 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
           ...r, supply: supply == null ? null : formatEther(supply), supplyWei: supply == null ? null : supply.toString(),
           locked: locked == null ? null : formatEther(locked), lockedWei: locked == null ? null : locked.toString(),
           // every token here must be covered by coins locked there (more locked than issued while transfers are in flight)
-          backed: supply == null || locked == null ? null : locked >= supply,
+          backed: unknownKind ? false : supply == null || locked == null ? null : locked >= supply,
+          backing: unknownKind ? 'unknown' : undefined,
         });
       }
       const gas = {};
@@ -264,6 +276,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
       try { price.remote = BigInt(await remote('eth_gasPrice')); } catch {}
       const pending = Object.fromEntries(Q.pending.all().map((p) => [p.direction, p]));
       const backed = routes.every((r) => r.backed !== false);
+      const unreadable = routes.some((r) => r.backed === false && r.backing === 'unknown');
       const now = Math.floor(Date.now() / 1000);
       // "in" arrives here (the relayer pays on this chain), "out" arrives on the remote chain
       const health = (dir) => {
@@ -277,7 +290,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
           left = Number(gasWei[side] / per > 9999n ? 9999n : gasWei[side] / per);
         }
         const h = { state: 'ok', deliveriesLeft: left, pending: p.n || 0, oldestPendingSec, note: '' };
-        if (!backed) return { ...h, state: 'down', note: 'Paused: the bridge reads more issued here than locked on the other chain.' };
+        if (!backed) return { ...h, state: 'down', note: unreadable ? 'Paused: the backing of a route cannot be read by this server.' : 'Paused: the bridge reads more issued here than locked on the other chain.' };
         if (!c.relayer) return { ...h, state: 'unknown', note: 'No relayer is listed for this bridge.' };
         if (left == null) return { ...h, state: 'unknown', note: `The relayer gas on ${where} cannot be read right now.` };
         if (left < 1) return { ...h, state: 'down', note: `Deliveries to ${where} are paused: the relayer is out of gas there. A transfer sent now waits until it is refilled; nothing is lost.` };
