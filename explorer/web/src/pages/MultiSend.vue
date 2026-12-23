@@ -505,7 +505,7 @@ onMounted(async () => {
       <section v-else-if="!info.available" class="card pg-na">
         <div>
           <h3>Multi-Send is not available on {{ chainName() }} yet</h3>
-          <p v-if="!isTestnet()">The contract is being tested on the Testnet. It goes live on Mainnet only after an independent security review and written approval.</p>
+          <p v-if="!isTestnet()">The contract is being tested on the Testnet. It is audited internally and goes live on Mainnet only after an external audit, which will be commissioned once funding is available, and written approval.</p>
           <p v-else>No Multi-Send contract is registered for this network.</p>
           <a v-if="!isTestnet()" class="btn" href="/testnet/multisend">Try it on the Testnet</a>
         </div>

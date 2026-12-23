@@ -134,7 +134,7 @@ watch(() => wallet.account, () => loadMine());
       <section class="card ea-soon" aria-label="Stake and earn on Mainnet" data-test="earn-soon">
         <div class="ea-rate"><b>7%</b><span>a year, one rate for everybody</span></div>
         <div>
-          <div class="notice warn"><b>Not open yet.</b> Nothing can be staked on Mainnet today. Staking opens with the release contract, which is installed before the listing and after its independent audit.</div>
+          <div class="notice warn"><b>Not open yet.</b> Nothing can be staked on Mainnet today. Staking opens with the release contract, which is installed before the listing and after an external audit. The contract is audited internally; the external audit will be commissioned once funding is available.</div>
           <dl class="pg-rows">
             <div><dt>Buyers of both sales</dt><dd>Staked from the first day, the parts still to be released included</dd></div>
             <div><dt>Other holders</dt><dd>Can put {{ S }} in at any time once it is open</dd></div>
@@ -179,7 +179,7 @@ watch(() => wallet.account, () => loadMine());
         </section>
       </div>
 
-      <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The independent audit of the staking contract is still to come.</div>
+      <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available.</div>
       <div v-if="info.paused" class="notice warn"><b>New stakes are paused.</b> Unstaking and claiming still work.</div>
 
       <div class="card pg-stats">

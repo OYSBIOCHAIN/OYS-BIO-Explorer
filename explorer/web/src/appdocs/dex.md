@@ -98,7 +98,8 @@ than 3% below the amount shown. With a smart contract wallet, type an address yo
 
 Into and out of OysBio Chain on the mainnet is not open yet. It opens only when its conditions are met: bridge validators run
 by independent operators, each reading its own nodes, ownership by the OysBio Treasury timelock, a pause and a rate
-limit, and an independent audit.
+limit, and an external audit. The contracts are audited internally; an external audit will be commissioned once funding
+is available.
 
 ## The contracts
 

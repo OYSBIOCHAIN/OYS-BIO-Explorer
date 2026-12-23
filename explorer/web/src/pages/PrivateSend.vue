@@ -506,7 +506,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 
       <template v-else>
         <template v-if="!v2.open">
-        <p class="notice warn" data-test="ps-notice"><b>Testnet, test coins without value.</b> The validators check a transfer at the moment it is sent and do not keep a readable copy. They are all run by OysBio today. No independent audit yet.</p>
+        <p class="notice warn" data-test="ps-notice"><b>Testnet, test coins without value.</b> The validators check a transfer at the moment it is sent and do not keep a readable copy. They are all run by OysBio today. Audited internally; an external audit will be commissioned once funding is available.</p>
         <p v-if="info.state === 'stopped'" class="notice err" data-test="ps-stopped"><b>Stopped.</b> The validators have seen something that does not fit, and nothing moves until an operator has looked at it. Your balance and history can be read. Do not add coins.</p>
         <p v-else-if="info.state === 'paused'" class="notice err" data-test="ps-paused"><b>Paused.</b> Balances are kept and can be read. Sending and withdrawing go on when the validators have finished their check.</p>
         <p v-else-if="info.state === 'waiting'" class="notice warn" data-test="ps-waiting"><b>Waiting for a second validator.</b> Two have to sign everything, and at the moment that does not work. Balances are kept. Sending and withdrawing go on as soon as it does.</p>

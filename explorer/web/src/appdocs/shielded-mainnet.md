@@ -7,7 +7,8 @@ nobody uses it unless they open the page.
 OYS itself stays a transparent coin, and every transaction on the chain is public.
 
 > **Private from the public, the explorer and the validators. Not anonymous:** an offline disclosure key can open a
-> single transfer when the law requires it. Not independently audited. Add only what you can do without.
+> single transfer when the law requires it. Audited internally; an external audit will be commissioned once funding is
+> available. Add only what you can do without.
 
 ## What a trial means here
 
@@ -105,4 +106,5 @@ deposit and every withdrawal stays public on the chain, can be opened by its has
   You trust OysBio not to have kept its secret parts.
 - The disclosure key is made of two halves. OysBio keeps both, apart from each other and never on a server.
 - This page comes from OysBio's web server, and the checks run in it.
-- OysBio reviewed the circuits, the contract and the service itself. Nobody independent has.
+- The circuits, the contract and the service are audited internally; an external audit will be commissioned once
+  funding is available.

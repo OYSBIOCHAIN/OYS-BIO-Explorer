@@ -45,7 +45,8 @@ Validator staking opens after its external audit, commissioned once funding is a
 **Are private transactions on mainnet?**
 Only as an optional trial, with limits, and not in every country: see
 [Private transactions](private). Deposits have no fixed end date; any end is announced on oys.bio/announcements,
-and withdrawing always goes on. It is not independently audited, and nothing on the chain needs it.
+and withdrawing always goes on. It is audited internally; an external audit will be commissioned once funding is
+available. Nothing on the chain needs it.
 
 ## Words
 

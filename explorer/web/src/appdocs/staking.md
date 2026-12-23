@@ -30,6 +30,6 @@ A candidate that is not accepted gets its whole bond back with **Withdraw stake*
 
 ## On mainnet
 
-The validator staking contract is deployed on mainnet but closed. It opens only after an independent
-audit. Its rewards start in month 19 after the listing, when both sales are fully released: planned for
+The validator staking contract is deployed on mainnet but closed. It is audited internally and opens only after an
+external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released: planned for
 December 2028. Running a validator needs a node set up as described in the validator guide; contact the OysBio team before you bond.

@@ -8,7 +8,7 @@
 // bought name never expires and is never renewed.
 // Look up any name or address without a wallet, with the history of a name (registrations, renewals, transfers). The page
 // always shows the address a name points to: the name is a help, the address is what counts.
-// Contract 1.5.0 and later (independent review IR-1..IR-5): a name is free while the wallet has no primary name; a
+// Contract 1.5.0 and later (internal review IR-1..IR-5): a name is free while the wallet has no primary name; a
 // received name never becomes the primary name by itself ("Make primary" does that); the reservation carries the
 // wallet's off-chain Commit signature (the relay counts it against the wallet only then); the Register signature binds
 // the reservation secret (only when the server says registerSignsSecret, so a 1.4.0 contract still gets its own

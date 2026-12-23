@@ -471,7 +471,7 @@ onBeforeUnmount(() => {
       <section v-else-if="!info.available" class="card pg-na">
         <div>
           <h3>{{ isTestnet() ? 'The privacy pool is not running here yet' : 'The privacy pool is on the testnet for now' }}</h3>
-          <p>{{ isTestnet() ? info.reason : 'This feature is being tried out on the testnet first. It reaches Mainnet only after an independent audit.' }}</p>
+          <p>{{ isTestnet() ? info.reason : 'This feature is being tried out on the testnet first. It is audited internally and reaches Mainnet only after an external audit, which will be commissioned once funding is available.' }}</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/privacy`">Open it on the testnet</a>
         </div>
       </section>

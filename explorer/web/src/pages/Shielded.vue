@@ -1042,7 +1042,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
                 <div class="sh-in"><input v-model="addAmount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${S}`" :disabled="!!busy || !me" data-test="sh-add-amount"><b>{{ S }}</b></div>
               </div>
               <small v-if="me && tab === 'add'" class="sh-hint" data-test="sh-add-first">From {{ v1.formatAmount(MIN_ADD) }} {{ S }}, without a fee. Taking coins out again costs 5% of the amount and {{ fmt(PRICE.S) }} {{ S }}.<template v-if="room !== null && !ended"> Room in the vault: {{ fmt(room) }} {{ S }}.</template></small>
-              <label v-if="me && tab === 'add' && main" class="sh-agree" data-test="sh-agree"><input v-model="agreed" type="checkbox" :disabled="!!busy"><span>I know that this is an optional trial that nobody independent has audited, <template v-if="openEnd">that OysBio can end it and I then have to withdraw,</template><template v-else>that deposits end on {{ endText }}, that I have to withdraw by {{ outText }},</template> that a withdrawal costs 5% of its amount, and that I add only what I can do without.</span></label>
+              <label v-if="me && tab === 'add' && main" class="sh-agree" data-test="sh-agree"><input v-model="agreed" type="checkbox" :disabled="!!busy"><span>I know that this is an optional trial, audited internally only (an external audit will be commissioned once funding is available), <template v-if="openEnd">that OysBio can end it and I then have to withdraw,</template><template v-else>that deposits end on {{ endText }}, that I have to withdraw by {{ outText }},</template> that a withdrawal costs 5% of its amount, and that I add only what I can do without.</span></label>
               <div v-if="adding" class="sh-way" role="status" data-test="sh-adding">
                 <b>{{ fmt(adding.amount / v1.GWEI) }} {{ S }} on its way in</b>
                 <span>{{ adding.block ? `block ${addSteps} of ${info.confirmations}` : 'waiting for the block' }}</span>
@@ -1176,7 +1176,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
             <section class="card">
               <div class="card-h"><h2>What to trust</h2></div>
               <dl class="sh-rules">
-                <div><dt>Review</dt><dd>{{ sc.TEXTS.audit }} An internal review of the circuits and the code was made; it is no replacement for an outside one.</dd></div>
+                <div><dt>Review</dt><dd>{{ sc.TEXTS.audit }} The internal audit covers the circuits and the code.</dd></div>
                 <div><dt>Setup</dt><dd><span data-test="sh-setup">{{ sc.TEXTS.setup }}</span> {{ sc.TEXTS.setupHow }} <a :href="sc.SETUP_TRANSCRIPT" target="_blank" rel="noopener" data-test="sh-transcript">Transcript of the setup</a></dd></div>
                 <div><dt>Validators</dt><dd>Every transfer needs the signatures of most validators, and each checks every proof itself. All validators are run by OysBio{{ main ? '' : ' on the testnet' }}. They cannot see your transfers or spend your private coins with a key of yours, but together they could stop the service or refuse a transfer{{ main ? ', and together they control the vault' : '' }}.</dd></div>
                 <div v-if="main"><dt>The vault</dt><dd data-test="sh-vault">{{ sc.trial.vault }} <a :href="explorerHref(`/address/${c.VAULT}`)" target="_blank" rel="noopener">The vault in the explorer</a></dd></div>

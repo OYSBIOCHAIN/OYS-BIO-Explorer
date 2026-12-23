@@ -278,7 +278,7 @@ onBeforeUnmount(() => {
         <Icon name="zap" />
         <div>
           <h3>{{ isTestnet() ? 'Mining is not running on this server' : 'Mining runs on the testnet for now' }}</h3>
-          <p>{{ isTestnet() ? info.reason : 'Mainnet mining opens at Network Launch, planned for 1 July 2027, after the independent audit of the mining contract. Try it now on the testnet: the rules are the same, the coins are test coins.' }}</p>
+          <p>{{ isTestnet() ? info.reason : 'Mainnet mining opens at Network Launch, planned for 1 July 2027, after an external audit of the mining contract. The contract is audited internally; the external audit will be commissioned once funding is available. Try it now on the testnet: the rules are the same, the coins are test coins.' }}</p>
           <a v-if="!isTestnet()" class="btn primary" :href="`${testnetPath}/mining`">Open testnet mining</a>
         </div>
       </section>
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
           </section>
         </div>
 
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Rewards are test coins with no value. The mining contract has passed internal tests and review; the independent audit is still to come.</div>
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Rewards are test coins with no value. The mining contract is audited internally; an external audit will be commissioned once funding is available.</div>
 
         <section v-if="found.length" class="card">
           <div class="pg-h"><h2>This session</h2><span class="sub">{{ group(session.solutions) }} paid · {{ group(session.refused) }} refused</span></div>

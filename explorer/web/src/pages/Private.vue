@@ -930,7 +930,7 @@ onBeforeUnmount(() => {
 
       <template v-else-if="avail">
         <p v-if="isTestnet()" class="notice warn" data-test="pr-testnet"><b>Testnet.</b> Test coins only, no value. The pool contracts are the audited Privacy Pools contracts rebuilt for OysBio; this deployment, OysBio Intents and its solver have had internal review only.</p>
-        <p v-else class="notice warn" data-test="pr-mainnet"><b>Real funds, limits apply.</b> The pool contracts are the audited Privacy Pools contracts rebuilt for OysBio; this deployment, the deposit addresses, the bridge to {{ R ? R.name : 'Base' }} and the route on through Across have had internal review only, no independent audit yet. The bridge is secured by OysBio's own validators.</p>
+        <p v-else class="notice warn" data-test="pr-mainnet"><b>Real funds, limits apply.</b> The pool contracts are the audited Privacy Pools contracts rebuilt for OysBio; this deployment, the deposit addresses, the bridge to {{ R ? R.name : 'Base' }} and the route on through Across are audited internally; an external audit will be commissioned once funding is available. The bridge is secured by OysBio's own validators.</p>
         <div class="pg-deal pr-open">
           <div class="pg-col">
             <section class="card pr-bal" :class="{ sealed: !keys }" aria-label="Private balance">

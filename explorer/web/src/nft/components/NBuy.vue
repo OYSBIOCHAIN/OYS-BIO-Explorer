@@ -1,6 +1,6 @@
 <script setup>
 // Checkout for one NFT: what it is, what you pay, where the money goes; then one transaction from the wallet.
-// An OysBio name (independent review IR-2, contract 1.5.0): its kind (Free or Bought) and expiry are read live from the
+// An OysBio name (internal review IR-2, contract 1.5.0): its kind (Free or Bought) and expiry are read live from the
 // chain (/api/names/kind, no cache), with the buyer's own free renewal date; a late or lost renewal, or a kind that cannot
 // be read, needs a tick before the purchase; right before the purchase the kind is read again and nothing is sent if the
 // name, its expiry or its holder changed. A bought name never becomes the buyer's primary name by itself.

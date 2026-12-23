@@ -70,8 +70,8 @@ the pool fee of 0.3% per pool on the way.
 > **One payment spends one deposit.** The most you can send in one go is your largest approved deposit;
 > what is left of it stays in your private balance.
 
-> **Not on mainnet yet.** The privacy pool comes to mainnet only after an independent security
-> audit and the owner's approval.
+> **Not on mainnet yet.** The privacy pool is audited internally. It comes to mainnet only after an external audit,
+> which will be commissioned once funding is available, and the owner's approval.
 
 ## Send privately
 

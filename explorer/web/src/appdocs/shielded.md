@@ -7,7 +7,8 @@ This is an optional service next to the chain. OYS itself stays a transparent co
 chain is public.
 
 > **Private from the public, the explorer and the validators. Not anonymous:** an offline disclosure key can open a
-> single transfer when the law requires it. Not independently audited.
+> single transfer when the law requires it. Audited internally; an external audit will be commissioned once funding is
+> available.
 
 In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later the same page opens inside the wallet: press **Private** on
 its home. The wallet also tells you when a private transfer comes in, while it is unlocked.

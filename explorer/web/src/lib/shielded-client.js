@@ -25,7 +25,7 @@ const fault = (code, message, more = {}) => Object.assign(new Error(message), { 
 // ---- the words the page uses for what this is and what it is not (SPEC section 14, review-crypto.md F3) ----
 export const TEXTS = {
   privacy: 'Private from the public, the explorer and the validators. Not anonymous: an offline disclosure key can open a single transfer when the law requires it.',
-  audit: 'Not independently audited.',
+  audit: 'Audited internally; an external audit will be commissioned once funding is available.',
   setup: 'The second phase of the trusted setup of the circuits was made by OysBio alone, without a contribution from outside, so you trust OysBio not to have kept its secret parts.',
   setupHow: 'It had three contributions, made on different servers of OysBio, and after them a public beacon: the hash of an Ethereum Mainnet block that was announced before the last contribution.',
   holders: 'Its secret is made of two halves. On the Testnet OysBio keeps both, apart from each other and never on a server. Opening one transfer needs both, and each opening is written into a log that can be shown to an auditor. No validator and no web server holds it.',
