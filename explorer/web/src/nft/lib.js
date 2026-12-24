@@ -11,6 +11,7 @@ import { parseNftPrice, nftPriceWarning, exactPrice, httpsLink } from '../lib/de
 import { num } from '../lib/dex.js';
 import { nameOfToken, traitText, NAME_DATE_TRAITS } from '../lib/name-token.js';
 import { namesInfo, loadNamesContract, isNamesContract } from '../lib/oys-names.js';
+import { nameBuyPlan } from './name-guard.js';
 
 export const MKT = parseAbi([
   'function list(address collection, uint256 tokenId, uint256 price, uint64 expires)',
@@ -95,30 +96,24 @@ export function marketError(e) {
   if (/insufficient funds/i.test(m)) return 'Your wallet does not hold enough to pay the price and the network fee.';
   return walletError(e);
 }
-// The name buy guard the server names for this network's names and market, if it is the pinned one; null when the network
-// has none yet (the name is then bought from the market directly, as before). Any other guard is refused.
-export async function pinnedNameGuard(marketAddr) {
-  await loadNamesContract();
-  const g = namesInfo.buyGuard;
-  if (!g) return null;
-  const bad = fundsMismatch((await network()).chainId, 'nameBuyGuard', g);
-  if (bad) throw new Error(bad);
-  if (namesInfo.buyGuardMarket !== String(marketAddr || '').toLowerCase()) throw new Error('The server named a name buy guard for another market. Nothing was sent.');
-  return g;
+// The name buy guard for buying `collection` on this network (name-guard.js): the pinned guard when it is an OysBio name (the pinned
+// Names contract, or the one /api/names names) and the server names exactly that guard for this market; null when it is not a name,
+// or the network has no guard. A name on a network with a pinned guard is never bought without it: when /api/names did not answer
+// or left the guard out, nothing is sent (internal review round 6, NEW-services-01). Any other guard is refused.
+export async function pinnedNameGuard(marketAddr, collection) {
+  await loadNamesContract().catch(() => {});
+  const plan = nameBuyPlan((await network()).chainId, collection, namesInfo, marketAddr);
+  if (plan.refuse) throw new Error(plan.refuse);
+  return plan.guard;
 }
-// expect: { mintBlock, permanent } of the name as the buyer was shown it (/api/names/kind); read here when not given
+// expect: { mintBlock, permanent } of the name as the buyer was shown it (/api/names/kind). A name is never bought without
+// it: no reading at the click stands in for what the page showed (internal review round 6, NEW-contracts-01).
 export async function buy(marketAddr, item, onStep = () => {}, expect = null) {
   await pinnedMarket(marketAddr);
-  await loadNamesContract().catch(() => {});
-  const guard = isNamesContract(item.collection) ? await pinnedNameGuard(marketAddr) : null;
+  const guard = await pinnedNameGuard(marketAddr, item.collection);
   if (guard) {
-    let e = expect;
-    if (!e || e.mintBlock == null) {
-      const name = nameOfToken(item.tokenId);
-      const k = name ? await api(`/names/kind?name=${encodeURIComponent(name)}`).catch(() => null) : null;
-      if (!k || !k.held || k.mintBlock == null) throw new Error('This name could not be checked right now, or it is not held any more. Nothing was sent.');
-      e = { mintBlock: k.mintBlock, permanent: !!k.permanent };
-    }
+    const e = expect;
+    if (!e || e.mintBlock == null) throw new Error('Open this name again: its kind was not shown, so nothing was sent.');
     onStep('Confirm the purchase in your wallet…');
     const data = encodeFunctionData({ abi: GUARD, functionName: 'buy', args: [BigInt(item.tokenId), BigInt(e.mintBlock), !!e.permanent] });
     return send(guard, data, BigInt(item.priceWei), GAS.guardBuy);

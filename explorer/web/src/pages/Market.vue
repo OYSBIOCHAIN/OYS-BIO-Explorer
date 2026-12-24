@@ -11,7 +11,8 @@ import { isTestnet, sym } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
 import { num } from '../lib/dex.js';
-import { pinnedMarket, buy as buyItem } from '../nft/lib.js';
+import { pinnedMarket, buy as buyItem, isNamesContract, loadNamesContract, nameOfToken } from '../nft/lib.js';
+import { nameShown, nameReady, nameStill } from '../nft/name-shown.js';
 import { parseNftPrice } from '../lib/dex-guard.js';
 
 const MKT = parseAbi([
@@ -33,6 +34,8 @@ const busy = ref('');
 const msg = ref('');
 const txHash = ref('');
 const prices = reactive({});
+const kinds = reactive({}); // per listed OysBio name: the /names/kind answer read for this buyer, { loading } or { error }
+const acks = reactive({}); // per listed OysBio name: the buyer ticked the note
 const S = computed(() => (info.value && info.value.symbol) || sym());
 const key = (x) => `${x.collection}:${x.tokenId}`;
 
@@ -44,6 +47,42 @@ async function load() {
     if (!info.value) error.value = e.message;
   }
   for (const l of info.value?.listings || []) loadMedia(l);
+  loadKinds().catch(() => {});
+}
+// OysBio names for sale (internal review round 6, NEW-contracts-01): the kind, expiry and renewal note of each, read for
+// this buyer when the list loads, a tick for a risky one, and the name buy guard gets exactly the registration shown here
+const isName = (l) => isNamesContract(l.collection) && !!nameOfToken(l.tokenId);
+const me = () => String(wallet.account || '').toLowerCase();
+const shown = (l) => nameShown(kinds[key(l)], S.value);
+const readKind = (l) => api(`/names/kind?name=${encodeURIComponent(nameOfToken(l.tokenId))}${wallet.account ? `&buyer=${me()}` : ''}`);
+async function loadKind(l) {
+  const k = key(l);
+  kinds[k] = { loading: true };
+  acks[k] = false;
+  try { kinds[k] = await readKind(l); } catch (e) { kinds[k] = { error: e && e.status === 404 ? 'This server cannot read the kind of a name yet.' : 'The kind of this name could not be read right now.' }; }
+}
+async function loadKinds() {
+  await loadNamesContract().catch(() => {});
+  const stale = (k) => !k || !!k.error || (!k.loading && !!wallet.account && (!k.buyer || k.buyer.address !== me()));
+  const todo = (info.value?.listings || []).filter((l) => isName(l) && stale(kinds[key(l)])).slice(0, 40);
+  for (let i = 0; i < todo.length; i += 4) await Promise.all(todo.slice(i, i + 4).map(loadKind));
+}
+// what the page showed for this buyer, read again right before the purchase; nothing is sent when it is missing, needs the
+// tick, or changed in between
+async function nameExpect(l) {
+  await loadNamesContract().catch(() => {});
+  if (!isName(l)) return null;
+  const k = key(l);
+  const ready = nameReady(kinds[k], !!acks[k], me());
+  if (ready.reload) await loadKind(l);
+  if (ready.refuse) throw new Error(ready.refuse);
+  const now = await readKind(l).catch(() => null);
+  const why = nameStill(kinds[k], now);
+  if (why) {
+    if (now && !now.error) { kinds[k] = now; acks[k] = false; }
+    throw new Error(why);
+  }
+  return ready.expect;
 }
 async function loadHeld() {
   if (!wallet.account || !info.value || !info.value.enabled) { held.value = null; return; }
@@ -89,16 +128,18 @@ async function run(label, fn) {
     await load();
     await loadHeld();
   } catch (e) {
-    msg.value = /NameChanged/.test(String(e.message)) ? 'This name was released and registered again, or is no longer permanent, since the list was read. Nothing was bought.' : /Stale|NotListed|WrongPayment/.test(String(e.message)) ? 'This NFT is no longer for sale at that price. The list has been refreshed.' : walletError(e);
+    msg.value = /NameChanged/.test(String(e.message)) ? 'This name was released and registered again, or is no longer permanent, since this page showed it. Nothing was bought.' : /Stale|NotListed|WrongPayment/.test(String(e.message)) ? 'This NFT is no longer for sale at that price. The list has been refreshed.' : walletError(e);
     await load();
   } finally {
     busy.value = '';
   }
 }
 // through the NFT pages' purchase: an OysBio name goes through the pinned name buy guard where the network has one, with
-// the mintBlock read right before (OYS-1172, round 5); any other NFT straight from the market, as before
+// the mintBlock and kind this page showed (OYS-1172, round 5; NEW-contracts-01, round 6); any other NFT straight from the
+// market, as before
 const buy = (l) => run(key(l), async () => {
-  txHash.value = await buyItem(info.value.address, l);
+  const expect = await nameExpect(l);
+  txHash.value = await buyItem(info.value.address, l, () => {}, expect);
   msg.value = `You bought ${title(l)} for ${num(l.price)} ${S.value}.`;
 });
 const cancel = (x) => run(key(x), async () => {
@@ -145,7 +186,7 @@ onMounted(async () => {
   t = setInterval(load, 20000);
 });
 onBeforeUnmount(() => clearInterval(t));
-watch(() => wallet.account, loadHeld);
+watch(() => wallet.account, () => { loadHeld(); loadKinds().catch(() => {}); });
 </script>
 
 <template>
@@ -196,10 +237,15 @@ watch(() => wallet.account, loadHeld);
                 <small>{{ l.name }} · by <span class="mono">{{ short(l.seller, 6, 4) }}</span></small>
                 <small :class="l.verified ? 'mk-ok' : 'mk-unv'">{{ l.studio ? 'Made with OysBio Studio' : l.verified ? 'Contract verified' : 'Unverified contract: check the collection first' }}</small>
               </div>
+              <div v-if="isName(l)" class="mk-name" data-test="mk-name-kind">
+                <small :class="{ 'mk-unv': !shown(l).ok && kinds[key(l)] && !kinds[key(l)].loading }" data-test="mk-name-line">{{ shown(l).line }}</small>
+                <small v-if="shown(l).note" :class="{ 'mk-unv': shown(l).tick }" data-test="mk-name-note">{{ shown(l).note }}</small>
+                <label v-if="shown(l).tick && !mine(l)" class="mk-ack"><input v-model="acks[key(l)]" type="checkbox" data-test="mk-name-ack"> I understand and still want to buy this name.</label>
+              </div>
               <div class="mk-buy">
                 <span class="mk-price"><b class="mono">{{ num(l.price) }}</b> {{ S }}</span>
                 <button v-if="mine(l)" class="btn sm" type="button" :disabled="!!busy" @click="cancel(l)">{{ busyLabel(key(l), 'Cancel') }}</button>
-                <button v-else class="btn primary sm" type="button" :disabled="!!busy || (!wallet.account && !hasWallet())" data-test="buy" @click="buy(l)">{{ wallet.account ? busyLabel(key(l), 'Buy') : 'Connect' }}</button>
+                <button v-else class="btn primary sm" type="button" :disabled="!!busy || (!wallet.account && !hasWallet()) || (isName(l) && shown(l).tick && !acks[key(l)])" data-test="buy" @click="buy(l)">{{ wallet.account ? busyLabel(key(l), 'Buy') : 'Connect' }}</button>
               </div>
             </li>
           </ul>
@@ -280,6 +326,11 @@ watch(() => wallet.account, loadHeld);
 .mk-meta small { color: var(--text-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mk-meta small.mk-ok { color: var(--ok); }
 .mk-meta small.mk-unv { color: var(--warn); white-space: normal; }
+.mk-name { display: grid; gap: 3px; min-width: 0; }
+.mk-name small { color: var(--text-3); font-size: 12px; line-height: 1.45; }
+.mk-name small.mk-unv { color: var(--warn); }
+.mk-ack { display: flex; align-items: flex-start; gap: 6px; color: var(--text-2); font-size: 12px; line-height: 1.4; cursor: pointer; }
+.mk-ack input { margin-top: 2px; }
 .mk-buy { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
 .mk-price { font-size: 13px; color: var(--text-3); }
 .mk-price b { font-size: 15px; color: var(--text); font-weight: 600; }

@@ -60,14 +60,23 @@ test('the names contract comes from the network (its /api/names), never a fixed 
   assert.match(testnet.address, /^0x[0-9a-f]{40}$/);
   assert.notEqual(main.address, testnet.address);
   assert.equal(main.standard, 'ERC-721');
-  // no page carries either address: the market site and the explorer read it from the network they are on
+  // no page carries either address: the market site and the explorer read it from the network they are on. The one exception is
+  // nft/name-guard.js (internal review round 6, NEW-services-01): it pins the Names contract next to the name buy guard of
+  // lib/pins.js, which is bound to that very contract for good, so that a name is never bought without the guard when /api/names
+  // does not answer (explorer/test/services-r6-20261224.test.mjs compares the pins with the registry)
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|vue|mjs)$/.test(e.name)) files.push(p); } };
   walk(path.join(HERE, '..', 'web', 'src'));
+  const guardPins = path.join(HERE, '..', 'web', 'src', 'nft', 'name-guard.js');
+  assert.ok(files.includes(guardPins));
   for (const f of files) {
+    if (f === guardPins) continue;
     const s = fs.readFileSync(f, 'utf8').toLowerCase();
     for (const a of [main.address, testnet.address]) assert.ok(!s.includes(a.slice(2)), `${path.relative(ROOT, f)} names ${a}`);
   }
+  const g = fs.readFileSync(guardPins, 'utf8');
+  assert.match(g, new RegExp(`69797: '${main.address}',\\n  69798: '${testnet.address}',`));
+  assert.equal((g.match(/0x[0-9a-fA-F]{40}/g) || []).length, 2, 'the two Names pins and nothing else');
   // one loader, keyed by the API base of the page's network (the NFT host serves the Testnet under /testnet with its own API)
   const n = src('web/src/lib/oys-names.js');
   assert.match(n, /export function loadNamesContract\(\) \{\n  const base = apiBase\(\);/);

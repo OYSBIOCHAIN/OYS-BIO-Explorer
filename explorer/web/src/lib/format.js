@@ -56,6 +56,10 @@ export const lockText = (d) => {
   return `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`;
 };
 export const short = (h, a = 10, b = 8) => (h && h.length > a + b + 1 ? h.slice(0, a) + '…' + h.slice(-b) : h || '');
+// A staked validator's name as the pages show it: without a validator number (the pages do not number validators, decided
+// 20 December 2026; the API keeps the name as it stands on the chain, as /api/validators does) and without the company form
+// in brackets. The Company's own Testnet validator was registered with both, and the staking contract cannot rename it.
+export const validatorName = (s) => String(s ?? '').replace(/\bValidator\s+\d+\b/g, 'Validator').replace(/\(PT,\s*/g, '(').replace(/\s*\(PT\)/g, '').trim();
 export const dayLabel = (ts, long) =>
   new Date(ts * 1000).toLocaleDateString('en-US', long ? { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' } : { month: 'short', day: 'numeric', timeZone: 'UTC' });
 

@@ -91,14 +91,43 @@ export function chatName(s) {
 }
 export const NAME_UNKNOWN = (name) => `The name ${name} is not registered or has expired. Check the spelling, or enter the address (0x…).`;
 const NAME_DOWN = 'OysBio names cannot be checked right now. Try again in a moment, or enter the address (0x…).';
-const nameCache = new Map(); // name -> { at, address }
-/** -> { name, address } with the address in lower case, read on the chain; throws a plain-language error with code 'name'. */
+// The warnings of the send screens (OYS-1158, 1159; internal review round 6, NEW-services-02): other held names that look almost
+// the same and point elsewhere, and a holder that changed in the last 90 days. They come from the explorer's /api/names/resolve
+// (lookalikes, holder) and only count for the very name and address read above; they never change the address, which comes from
+// the chain (in OysBio Wallet from its own node). No answer, or another name or address in it, gives no warning, never an error.
+const shortAddr = (a) => `${a.slice(0, 8)}…${a.slice(-6)}`;
+// at most 5 s for the warnings, so an explorer that does not answer never holds up a name the node already resolved
+const within = (p, ms) => {
+  let id;
+  return Promise.race([p, new Promise((r) => { id = setTimeout(() => r(null), ms); })]).finally(() => clearTimeout(id));
+};
+export function nameWarnings(name, address, r) {
+  const out = [];
+  if (!r || typeof r !== 'object' || r.name !== name || String(r.address || '').toLowerCase() !== address) return out;
+  const looks = (Array.isArray(r.lookalikes) ? r.lookalikes : [])
+    .map((l) => ({ name: chatName(l && l.name), address: String((l && l.address) || '').toLowerCase() }))
+    .filter((l) => l.name && l.name !== name && ADDR.test(l.address) && l.address !== address)
+    .slice(0, 5);
+  if (looks.length) out.push(`Careful: ${looks.map((l) => `${l.name} (${shortAddr(l.address)})`).join(', ')} ${looks.length > 1 ? 'look' : 'looks'} almost the same as ${name} and ${looks.length > 1 ? 'point' : 'points'} to another address. Check that ${name} (${shortAddr(address)}) is the one you mean.`);
+  const h = r.holder;
+  if (h && typeof h === 'object' && h.recent === true) {
+    const since = Number(h.since);
+    const day = Number.isFinite(since) && since > 0 ? new Date(since * 1000).toISOString().slice(0, 10) : '';
+    const prev = ADDR.test(String(h.previous || '').toLowerCase()) ? String(h.previous).toLowerCase() : '';
+    out.push(`${name} changed hands${day ? ` on ${day}` : ' recently'}${prev ? `; before that it pointed to ${shortAddr(prev)}` : ''}. Messages and payments now go to ${shortAddr(address)}: compare the full address with the person.`);
+  }
+  return out;
+}
+const nameCache = new Map(); // name -> { at, address, warn }
+/** -> { name, address, warn } with the address in lower case, read on the chain, and warn: the warnings to show (nameWarnings);
+ * throws a plain-language error with code 'name'. */
 export async function resolveChatName(text) {
   const name = chatName(text);
   if (!name) throw fault('name', 'An OysBio name has 5 to 10 characters: a-z and 0-9 only.');
   const hit = nameCache.get(name);
-  if (hit && Date.now() - hit.at < 60_000) return { name, address: hit.address };
+  if (hit && Date.now() - hit.at < 60_000) return { name, address: hit.address, warn: hit.warn };
   let address = null;
+  let extra = null;
   if (namesPinned) {
     const data = encodeFunctionData({ abi: NAMES_READ, functionName: 'addressOf', args: [name] });
     const out = await rpcCall('eth_call', [{ to: namesPinned, data }, 'latest']).catch(() => null);
@@ -106,6 +135,8 @@ export async function resolveChatName(text) {
     try { a = out ? String(decodeFunctionResult({ abi: NAMES_READ, functionName: 'addressOf', data: out })).toLowerCase() : null; } catch { a = null; }
     if (!a || !ADDR.test(a)) throw fault('name', NAME_DOWN);
     address = ZERO.test(a) ? null : a;
+    // the warnings only: the address above stays the one the node gave
+    if (address) extra = await within(api(`/names/resolve?name=${name}`).catch(() => null), 5000);
   } else {
     let r;
     try {
@@ -116,11 +147,13 @@ export async function resolveChatName(text) {
     }
     const a = r && r.name === name ? String(r.address || '').toLowerCase() : '';
     address = ADDR.test(a) && !ZERO.test(a) ? a : null;
+    extra = r;
   }
   if (!address) throw fault('name', NAME_UNKNOWN(name));
+  const warn = nameWarnings(name, address, extra);
   if (nameCache.size > 200) nameCache.clear();
-  nameCache.set(name, { at: Date.now(), address });
-  return { name, address };
+  nameCache.set(name, { at: Date.now(), address, warn });
+  return { name, address, warn };
 }
 async function chainOf() {
   if (chainId == null) await info().catch(() => null);

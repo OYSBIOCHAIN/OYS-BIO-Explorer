@@ -68,6 +68,24 @@ const nameOf = (a) => (a ? contacts.value[String(a).toLowerCase()] || '' : '');
 // there is no saved contact name, never stored
 const typedNames = ref({});
 const oysOf = (a) => (a ? typedNames.value[String(a).toLowerCase()] || '' : '');
+// OYS-1158, 1159 (internal review round 6, NEW-services-02): the warnings of a typed name (another held name that looks almost the
+// same and points elsewhere, or a holder that changed in the last 90 days; chat.resolveChatName -> warn). Shown in the conversation
+// header; a public message or a group change to such a name goes out only on a second press, after the warning was shown.
+const nameWarn = ref({});
+const warnOf = (a) => (a ? nameWarn.value[String(a).toLowerCase()] || [] : []);
+function noteName(r) {
+  typedNames.value = { ...typedNames.value, [r.address]: r.name };
+  nameWarn.value = { ...nameWarn.value, [r.address]: Array.isArray(r.warn) ? r.warn : [] };
+}
+const nameSure = ref('');
+function warnedOnce(list) {
+  const warned = [...new Set(list)].filter((a) => warnOf(a).length).sort();
+  if (!warned.length) return '';
+  const k = warned.join(',');
+  if (nameSure.value === k) { nameSure.value = ''; return ''; }
+  nameSure.value = k;
+  return `${warned.flatMap(warnOf).join(' ')} Press again to go on.`;
+}
 const whoOf = (a) => nameOf(a) || oysOf(a);
 const TO_HELP = 'Enter a wallet address (0x…), an OysBio name (5 to 10 letters or digits) or the name of a saved contact.';
 // A recipient as typed: an address, the name of a saved contact (the user's own name for an address comes first), or an OysBio
@@ -79,7 +97,7 @@ async function resolveTo(typed) {
   if (named) return named.address;
   if (!chat.chatName(t)) throw new Error(TO_HELP);
   const r = await chat.resolveChatName(t);
-  typedNames.value = { ...typedNames.value, [r.address]: r.name };
+  noteName(r);
   return r.address;
 }
 const contactList = computed(() => Object.entries(contacts.value).map(([address, name]) => ({ address, name })).sort((x, y) => x.name.localeCompare(y.name)));
@@ -160,7 +178,7 @@ async function typedAddresses(s, onCheck = () => {}) {
       if (!chat.chatName(p)) throw new Error(`Not an address, an OysBio name or a saved name: ${p.slice(0, 50)}`);
       onCheck(p);
       const r = await chat.resolveChatName(p);
-      typedNames.value = { ...typedNames.value, [r.address]: r.name };
+      noteName(r);
       out.push(r.address);
     }
   }
@@ -189,6 +207,8 @@ async function createGroup() {
   if (!relayReady.value) { gErr.value = 'Groups go through the relay, and it is not available right now. Try again later.'; return; }
   try {
     const members = await typedAddresses(gForm.value.members, checkingName);
+    const careful = warnedOnce(members);
+    if (careful) { gErr.value = careful; return; }
     const r = await chat.createGroup({ keys: keys.value, me: me.value, name: gForm.value.name, members, pub: gForm.value.pub, onStep: gStep });
     gForm.value = { name: '', members: '', pub: false };
     bumpGroups();
@@ -260,7 +280,10 @@ async function changeMembers(kind, list) {
   gConfirm.value = '';
   try {
     if (kind === 'add') {
-      const r = await chat.addMembers({ keys: keys.value, me: me.value, g: G.g, add: await typedAddresses(gAdd.value, checkingName), onStep: gStep });
+      const add = await typedAddresses(gAdd.value, checkingName);
+      const careful = warnedOnce(add);
+      if (careful) { gErr.value = careful; return; }
+      const r = await chat.addMembers({ keys: keys.value, me: me.value, g: G.g, add, onStep: gStep });
       gAdd.value = '';
       gOk.value = r.waiting.length ? `Added. ${r.waiting.length} of them ha${r.waiting.length > 1 ? 've' : 's'} not opened OysBio Chat yet.` : 'Added.';
     } else if (kind === 'remove') {
@@ -433,6 +456,8 @@ async function sendQuick() {
     return;
   }
   quickBusy.value = '';
+  const careful = warnedOnce([to]);
+  if (careful) { quickErr.value = careful; return; }
   // an OysBio name: the address it stands for is shown while the wallet asks, so it can be compared with the wallet's screen
   const via = oysOf(to) && oysOf(to) === typed.toLowerCase() ? ` to ${oysOf(to)} (${short(to, 6, 4)})` : '';
   if (!wallet.account) {
@@ -573,7 +598,7 @@ async function linkedTo() {
   if (!chat.chatName(to)) return null;
   try {
     const r = await chat.resolveChatName(to);
-    typedNames.value = { ...typedNames.value, [r.address]: r.name };
+    noteName(r);
     return r.address;
   } catch (e) {
     toErr.value = e.message;
@@ -911,6 +936,7 @@ watch(() => wallet.account, () => {
                   <span v-else-if="peer.key" class="ct-state ok"><i></i>Chat key published</span>
                   <span v-else class="ct-state wait"><i></i>No chat key yet</span>
                 </span>
+                <p v-for="w in warnOf(sel)" :key="w" class="ct-warn" role="note" data-test="chat-name-warn">{{ w }}</p>
               </div>
               <button v-if="!naming" class="btn sm ct-save" type="button" :title="'Kept in this browser only'" data-test="chat-name-edit" @click="editName"><Icon name="pen" /> <span class="ct-lbl">{{ nameOf(sel) ? 'Rename' : 'Save contact' }}</span></button>
             </header>

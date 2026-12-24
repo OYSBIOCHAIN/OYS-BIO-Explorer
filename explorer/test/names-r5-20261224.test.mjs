@@ -120,12 +120,16 @@ test('OYS-1172: the pages buy a name through the pinned guard with the mintBlock
   const lib = src('web/src/nft/lib.js');
   const buy = lib.slice(lib.indexOf('export async function buy(')).split('\nexport ')[0];
   assert.match(buy, /await pinnedMarket\(marketAddr\);/);
-  assert.match(buy, /const guard = isNamesContract\(item\.collection\) \? await pinnedNameGuard\(marketAddr\) : null;/);
+  // round 6 (NEW-services-01): the guard is decided from the pinned Names contract and guard as well (nft/name-guard.js)
+  assert.match(buy, /const guard = await pinnedNameGuard\(marketAddr, item\.collection\);/);
   assert.match(buy, /functionName: 'buy', args: \[BigInt\(item\.tokenId\), BigInt\(e\.mintBlock\), !!e\.permanent\]/);
   assert.ok(buy.indexOf('pinnedNameGuard') < buy.indexOf('send(guard'), 'the guard is checked before anything is sent');
   const pin = lib.slice(lib.indexOf('export async function pinnedNameGuard(')).split('\nexport ')[0];
-  assert.match(pin, /fundsMismatch\(\(await network\(\)\)\.chainId, 'nameBuyGuard', g\)/);
-  assert.match(pin, /namesInfo\.buyGuardMarket !== String\(marketAddr \|\| ''\)\.toLowerCase\(\)/);
+  assert.match(pin, /nameBuyPlan\(\(await network\(\)\)\.chainId, collection, namesInfo, marketAddr\)/);
+  assert.match(pin, /if \(plan\.refuse\) throw new Error\(plan\.refuse\);/);
+  const ng = src('web/src/nft/name-guard.js');
+  assert.match(ng, /fundsMismatch\(chainId, 'nameBuyGuard', s\.buyGuard, funds\)/);
+  assert.match(ng, /if \(lc\(s\.buyGuardMarket\) !== lc\(market\)\)/);
   assert.match(lib, /if \(\/NameChanged\/\.test\(m\)\)/);
   const nb = src('web/src/nft/components/NBuy.vue');
   assert.match(nb, /String\(now\.mintBlock\) !== String\(kind\.value\.mintBlock\)/);
@@ -133,8 +137,8 @@ test('OYS-1172: the pages buy a name through the pinned guard with the mintBlock
   assert.match(nb, /await buy\(props\.market, props\.item, \(s\) => \(step\.value = s\), expect\)/);
   assert.match(nb, /data-test="n-name-guard"/);
   const mk = src('web/src/pages/Market.vue');
-  assert.match(mk, /import \{ pinnedMarket, buy as buyItem \} from '\.\.\/nft\/lib\.js';/);
-  assert.match(mk, /txHash\.value = await buyItem\(info\.value\.address, l\);/);
+  assert.match(mk, /import \{ pinnedMarket, buy as buyItem, isNamesContract, loadNamesContract, nameOfToken \} from '\.\.\/nft\/lib\.js';/);
+  assert.match(mk, /txHash\.value = await buyItem\(info\.value\.address, l, \(\) => \{\}, expect\);/);
   assert.doesNotMatch(mk, /functionName: 'buy'/);
   const on = src('web/src/lib/oys-names.js');
   assert.match(on, /namesInfo\.buyGuard = \(c && guard && guard\.address\) \|\| ''/);

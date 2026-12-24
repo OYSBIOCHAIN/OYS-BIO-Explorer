@@ -10,7 +10,7 @@ import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError, network } from '../lib/wallet.js';
 import { fundsMismatch } from '../lib/pins.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
-import { group, short, utc, dateText } from '../lib/format.js';
+import { group, short, utc, dateText, validatorName } from '../lib/format.js';
 import { STAKING_ABI } from '../lib/staking-core.js';
 
 const info = ref(null);
@@ -243,7 +243,7 @@ watch(() => wallet.account, () => loadMine());
             <thead><tr><th>Validator</th><th>Operator, signing key</th><th>Status</th><th>Lock</th><th class="r">Stake</th><th class="r">Earned</th><th>In the set</th></tr></thead>
             <tbody>
               <tr v-for="v in info.validators" :key="v.operator">
-                <td><b>{{ v.name }}</b></td>
+                <td><b>{{ validatorName(v.name) }}</b></td>
                 <td class="sk-keys"><Addr :address="v.operator" /><Addr :address="v.signer" /></td>
                 <td><span class="pg-badge" :class="statusClass(v.status)">{{ STATUS_TEXT[v.status] || v.status }}</span></td>
                 <td>{{ v.termDays ? termText({ days: v.termDays }) : '—' }} · {{ v.aprBps / 100 }}%<br><small class="faint" v-if="v.lockUntil">until {{ dateText(v.lockUntil) }}</small></td>

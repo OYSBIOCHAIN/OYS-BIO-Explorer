@@ -52,7 +52,8 @@ test('on a web page the explorer resolves the name; 404 and a zero or mismatched
     if (name === 'downname') throw httpError(502, 'Bad gateway');
     throw httpError(404, `The name ${name} is not registered or has expired.`);
   };
-  assert.deepEqual(await chat.resolveChatName('ArNod07'), { name: 'arnod07', address: A });
+  // round 6 (NEW-services-02): the answer carries the warnings of the send screens too (none here)
+  assert.deepEqual(await chat.resolveChatName('ArNod07'), { name: 'arnod07', address: A, warn: [] });
   assert.equal(asked[0], '/names/resolve?name=arnod07');
   await assert.rejects(chat.resolveChatName('nobody1'), (e) => e.code === 'name' && /nobody1 is not registered or has expired/.test(e.message));
   await assert.rejects(chat.resolveChatName('zeroname'), (e) => e.code === 'name' && /not registered/.test(e.message));
@@ -70,6 +71,7 @@ test('on a web page the explorer resolves the name; 404 and a zero or mismatched
 test('OysBio Wallet (pinNames) reads addressOf() of the pinned Names contract through its own node, never the explorer', async () => {
   chat.pinNames(NAMES.toUpperCase().replace('0X', '0x'));
   const calls = [];
+  // round 6 (NEW-services-02): the wallet may ask the explorer for the warnings only; the address is the node's
   globalThis.__chatApi = async () => { throw new Error('the wallet does not take the address from the explorer'); };
   globalThis.__chatRpc = async (method, params) => {
     calls.push({ method, params });
@@ -82,7 +84,7 @@ test('OysBio Wallet (pinNames) reads addressOf() of the pinned Names contract th
     if (args[0] === 'failing') throw new Error('node down');
     return encodeFunctionResult({ abi: ABI, functionName: 'addressOf', result: '0x' + '0'.repeat(40) });
   };
-  assert.deepEqual(await chat.resolveChatName('Pinned1'), { name: 'pinned1', address: B });
+  assert.deepEqual(await chat.resolveChatName('Pinned1'), { name: 'pinned1', address: B, warn: [] });
   await assert.rejects(chat.resolveChatName('unknown1'), (e) => e.code === 'name' && /unknown1 is not registered or has expired/.test(e.message));
   await assert.rejects(chat.resolveChatName('garbled'), (e) => e.code === 'name' && /cannot be checked right now/.test(e.message));
   await assert.rejects(chat.resolveChatName('failing'), (e) => e.code === 'name' && /cannot be checked right now/.test(e.message));
@@ -103,7 +105,7 @@ test('the chat page resolves names everywhere a recipient is typed, and shows th
   // group members, when made and when added, wait for every name first
   assert.match(v, /async function typedAddresses\(s, onCheck/);
   assert.match(v, /const members = await typedAddresses\(gForm\.value\.members, checkingName\)/);
-  assert.match(v, /add: await typedAddresses\(gAdd\.value, checkingName\)/);
+  assert.match(v, /const add = await typedAddresses\(gAdd\.value, checkingName\);/);
   assert.doesNotMatch(v, /[^t] typedAddresses\(g/, 'no caller left without await');
   // ?to= takes an address or a name the chain resolves; never a saved contact name from a link
   const lt = v.slice(v.indexOf('async function linkedTo('), v.indexOf('async function linkedTo(') + 600);
@@ -121,10 +123,14 @@ test('the chat page resolves names everywhere a recipient is typed, and shows th
 test('names typed by this user are the only OysBio names the page shows; nothing else labels a sender', () => {
   const v = src('web/src/pages/Chat.vue');
   assert.match(v, /const typedNames = ref\(\{\}\);/);
-  // filled only after resolveChatName answered
+  // filled only after resolveChatName answered (round 6: through noteName, which keeps the name's warnings as well)
   const fills = v.match(/typedNames\.value = \{ \.\.\.typedNames\.value, \[r\.address\]: r\.name \};/g) || [];
-  assert.equal(fills.length, 3);
-  for (const m of v.matchAll(/typedNames\.value = /g)) {
+  assert.equal(fills.length, 1);
+  assert.equal([...v.matchAll(/typedNames\.value = /g)].length, 1);
+  assert.match(v, /function noteName\(r\) \{\n\s*typedNames\.value = \{ \.\.\.typedNames\.value, \[r\.address\]: r\.name \};/);
+  const notes = [...v.matchAll(/\bnoteName\(r\);/g)];
+  assert.equal(notes.length, 3);
+  for (const m of notes) {
     const before = v.slice(Math.max(0, m.index - 160), m.index);
     assert.match(before, /await chat\.resolveChatName\((t|p|to)\);\s*$/, before);
   }

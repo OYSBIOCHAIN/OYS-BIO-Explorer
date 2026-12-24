@@ -769,7 +769,7 @@ const txLink = (side, h) => (side === 'remote' ? remoteTx(h) : explorerHref(`/tx
 const fmtNum = (v) => (v == null ? '—' : num(v));
 
 // closed state (no live route on this network)
-// the mainnet plan (30 November 2026): ETH from Base over the OysBio bridge, OysBio's two validators, every
+// the mainnet plan (30 November 2026): ETH from Base over the OysBio bridge, OysBio's bridge validators, every
 // transfer through the private bridge, and beyond Base a router (Across or Intents, whichever delivers more)
 const routesPlanned = [
   ['ETH', 'Base', 'First', 'ETH locked on Base, the same amount issued on OysBio Chain by the OysBio bridge'],
