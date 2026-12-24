@@ -130,11 +130,29 @@ export const bundleHash = (input) => toHex(keccak_256(typeof input === 'string' 
 const equalBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
 // Can a message be locked for this key? Its X25519 part must give a shared secret (a zero or small-order point gives none;
 // final audit 21 Dec 2026, L6). -> true | false; input: a bundle, its hex, or parseBundle() of it
+// Its ML-KEM-768 part must pass the FIPS 203 modulus check (every 12-bit number below 3329; encapsulate refuses any other
+// key) and its Ed25519 part must be a full-order point (a small-order key would let anyone sign as it; audit 24 Dec 2026).
 export function usableBundle(input) {
   try {
     const P = input && input.X ? input : parseBundle(input);
     x25519.getSharedSecret(randomBytes(32), P.X);
-    return true;
+    return kemKeyOk(P.K) && edKeyOk(P.E);
+  } catch {
+    return false;
+  }
+}
+function kemKeyOk(K) {
+  if (!(K instanceof Uint8Array) || K.length !== 1184) return false;
+  for (let i = 0; i < 1152; i += 3) {
+    const c0 = K[i] | ((K[i + 1] & 0x0f) << 8);
+    const c1 = (K[i + 1] >> 4) | (K[i + 2] << 4);
+    if (c0 >= 3329 || c1 >= 3329) return false;
+  }
+  return true;
+}
+function edKeyOk(E) {
+  try {
+    return !ed25519.ExtendedPoint.fromHex(E).isSmallOrder();
   } catch {
     return false;
   }
@@ -266,6 +284,7 @@ export function open(envelope, me) {
 export function signedBy(opened, senderBundle) {
   try {
     const P = parseBundle(senderBundle);
+    if (!edKeyOk(P.E)) return false;
     return ed25519.verify(opened.sig, concatBytes(DOMAIN_SIGN, opened.json), P.E);
   } catch {
     return false;

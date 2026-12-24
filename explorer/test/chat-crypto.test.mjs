@@ -212,6 +212,31 @@ test('L6: a chat key whose X25519 part gives no shared secret is not usable, and
   assert.throws(() => c.seal({ me: A, from: ADDR.alice, to: ADDR.bob, toBundle: bad, text: 'x' }), /cannot be used/);
 });
 
+test('audit 24 Dec: a chat key with a bad ML-KEM part or a small-order Ed25519 part is not usable', () => {
+  const badKem = new Uint8Array(B.bundle);
+  badKem[65] = 0xff;
+  badKem[66] |= 0x0f; // first 12-bit number 4095 >= 3329
+  assert.equal(c.usableBundle(badKem), false);
+  assert.throws(() => c.seal({ me: A, from: ADDR.alice, to: ADDR.bob, toBundle: badKem, text: 'x' }), /cannot be used/);
+  const lastKem = new Uint8Array(B.bundle);
+  lastKem[65 + 1151] = 0xff;
+  lastKem[65 + 1150] |= 0xf0; // last 12-bit number of the vector
+  assert.equal(c.usableBundle(lastKem), false);
+  const smallEd = new Uint8Array(B.bundle);
+  smallEd.fill(0, 33, 65);
+  smallEd[33] = 1; // the identity point
+  assert.equal(c.usableBundle(smallEd), false);
+  assert.equal(c.usableBundle(c.toHex(smallEd)), false);
+  const env = c.seal({ me: A, from: ADDR.alice, to: ADDR.bob, toBundle: B.bundle, text: 'signed' });
+  const opened = c.open(env, B);
+  assert.equal(c.signedBy(opened, A.bundle), true);
+  const smallA = new Uint8Array(A.bundle);
+  smallA.fill(0, 33, 65);
+  smallA[33] = 1;
+  assert.equal(c.signedBy(opened, smallA), false);
+  for (const k of [A, B, C]) assert.equal(c.usableBundle(k.bundle), true);
+});
+
 test('I3: the limit counts the text as it stands in the JSON, so a text under the counter always fits', () => {
   assert.equal(c.textBytes('ab'), 2);
   assert.equal(c.textBytes('a"b\n'), 6);
