@@ -63,7 +63,7 @@ function safeChain(over = {}) {
       const s = ch.pq[lc(p[0])];
       if (s === 'missing' || s === undefined) throw notFound();
       if (s === 'down') throw new Error('node down');
-      return { address: p[0], active: true, enrolled: s === true, sinceBlock: s === true ? '0xd9490' : null, forkBlock: '0xd9490' };
+      return { address: p[0], active: true, enrolled: s === true, sinceBlock: s === true ? '0xcd140' : null, forkBlock: '0xcd140' };
     }
     if (m === 'eth_call') {
       const { functionName, args } = decodeFunctionData({ abi: SAFE_ABI, data: p[0].data });

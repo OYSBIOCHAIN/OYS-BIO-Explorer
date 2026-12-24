@@ -617,9 +617,83 @@
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd",
         "match": "exact"
       }
+    },
+    "OysBioNameBuyGuard": {
+      "address": "0xbb864d2f6571658a4877560e0d2c4ac27d32d968",
+      "version": "1.0.0",
+      "names": "0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd",
+      "market": "0x0c42d73560877ea1529703f5f5e4701801f64edd",
+      "deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+      "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "tx": "0x65515ddb7ab3f0bda1681c5981375bb4345ed008cb7e2215cbc58d6a6e3e0040",
+      "block": 905966,
+      "sourceSha256": "ddc966f7fdbe4af0139e4ec967a04f675cbdd31d4a2937618f438b36618e6f21",
+      "verified": true,
+      "verifiedAt": "2026-12-24T01:57:09.566Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0xbB864d2F6571658A4877560E0D2C4aC27d32d968",
+        "match": "exact"
+      }
+    },
+    "OysBioGasTopUp": {
+      "address": "0xf266e0807a3ef3db35b252654b274ad2b692af76",
+      "version": "1.0.0",
+      "deployTx": "0x455f80aaf1a7038d7645b56f7b39ee062358b393cec3e683b613891a98d813bc",
+      "block": 906353,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-24T02:16:31.877Z",
+      "gasUsed": 1267656,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioGasTopUp.sol",
+      "runtimeCodeKeccak": "0x55926d21b82c8ac60627c89110e17bb39c19ddf2ec18121ac6bd696b58daa7ba",
+      "owner": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+      "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
+      "relayers": [
+        "0x306f92ce45fbbff26ebadea97fca1634a7972e0e"
+      ],
+      "minBalance": "500000000000000000",
+      "targetBalance": "2000000000000000000",
+      "dailyCap": "5000000000000000000",
+      "cooldown": 3600,
+      "fundTx": "0x6fa1a97fabd4b28b58a98075029b56f2aea9d7fa178a192309d5fe0a9d2f0d09",
+      "verified": false,
+      "review": "Internal review only (Foundry 23 tests incl. fuzz, audit round 5 OYS-112). External security audit outstanding."
+    },
+    "OysBioShieldedAnchor": {
+      "address": "0x0635133c12fbfe215da53fdc37afa4e1c8616aee",
+      "version": "1.0.0",
+      "mode": "list",
+      "deployTx": "0xc3fa0a5f72c078777c99787a36ee35fc5357c18cc7e2b7ba9a7eda5bf2393724",
+      "block": 907124,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-24T02:54:59.931Z",
+      "gasUsed": 1569317,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioShieldedAnchor.sol",
+      "runtimeCodeKeccak": "0xa9184b35022098b3fa0cc62a78b6be8e22d37ee0e500548878e223db289daff4",
+      "headVault": "0x4f797342696f2070726976617465207661756c74",
+      "rulesVault": "0x0000000000000000000000000000000000000000",
+      "owner": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+      "signers": [
+        "0x8aeae45474eeaf762eba0e8c2b05cd2f7db41fdf",
+        "0xe3576956a049b5b24bc5458a7477e51c662026af",
+        "0xe5b69fbc46078769dd267170e64d175866bf7f73"
+      ],
+      "need": 2,
+      "startSeq": 414,
+      "startHead": "0xd6ccbef7a2f768ea666ce64d1bcbfb8ab0611ead36385b6a299c398870452f87",
+      "verified": true,
+      "verifiedAt": "2026-12-24T03:08:41.852Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0x0635133c12fbfe215da53fdc37afa4e1c8616aee",
+        "match": "exact"
+      },
+      "review": "Internal review only (Foundry tests, service tests, anvil test); external audit outstanding."
     }
   },
-  "updated": "2026-12-23T19:02:01.114Z",
+  "updated": "2026-12-24T02:54:59.933Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",

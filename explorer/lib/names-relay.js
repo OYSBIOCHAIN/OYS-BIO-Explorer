@@ -37,8 +37,9 @@
 //   - reservations use at most NAMES_RELAY_COMMIT_DAILY of the daily budget (default half), so register, renew and
 //     release always keep their share; where NAMES_RELAY_COMMIT_BITS is above 0 (Mainnet default 18) a reservation needs
 //     the relay's own proof of work keccak256(commitment, owner, chainId, contract, utcDay, nonce) (contracts/lib/names.mjs
-//     commitPowHash; the contract does not check it); the same commitment is relayed once a day (SR-10); a connection
-//     that leaves 3 reservations unrevealed in a week gets one a day; an IPv6 connection counts per /56 here (SR-01);
+//     commitPowHash; the contract does not check it); the same commitment is relayed once in 72 hours (SR-10, 1213); a
+//     connection that leaves 3 reservations unrevealed in a week gets one a day; an IPv6 connection counts per /56 here
+//     (SR-01);
 //   - a daily cap on the OYS the relay spends (receipts), a lower gas price cap on Mainnet (SR-03);
 //   - a renewal of a name the owner received by transfer within the current period is not relayed (SR-04);
 //   - every node and signer call of the send queue has a timeout, a job has a deadline, the queue a size (SR-05);
@@ -66,6 +67,18 @@
 // The constructor copied the names of the earlier registry: each copy logs Registered (indexed here) and Seeded (not
 // indexed: the Registered log of the same copy already carries the name) in the deploy block, so the index backfills from
 // the block in contracts.json minus one.
+//
+// Round 4 of 24 Dec 2026 (OYS-1204, 1205, 1212, 1213), relay and read side only:
+//   - a relayed transaction that reverts because what it asked for is already on the chain (somebody copied it from the
+//     pool and sent it first, or the wallet did it itself) is no failure of the wallet or the connection: after a revert
+//     the relay looks for the Committed (same commitment), Registered, Renewed or Released log (same name and owner)
+//     between the block it sent in and the block of the revert; found: status 2, not counted as a revert (1204);
+//   - GET /api/names/held keeps each address's answer 30 seconds (at most 5,000 addresses). An answer is used only while
+//     no names log since the block it was read at names that address (one shared eth_getLogs of the new blocks for all
+//     requests; a gap of more than 500 blocks or a failed read empties the cache); a request that has to be read anew
+//     counts against 30 a minute per connection on top of the 240 of all name look-ups (1205);
+//   - "had a name before" matches the exact topic positions in SQL, with no row limit before the match (1212);
+//   - the same reservation is relayed once in 72 hours, the whole time its proof of work is accepted (1213).
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -112,6 +125,7 @@ const ABI = parseAbi([
   'event Registered(bytes32 indexed key, string name, address indexed owner, uint64 expiry, uint256 paid)',
   'event Renewed(bytes32 indexed key, string name, address indexed owner, uint64 expiry, uint256 paid)',
   'event Released(bytes32 indexed key, string name, address indexed owner)',
+  'event Committed(bytes32 indexed commitment, address indexed sender)',
   'event Freed(bytes32 indexed key, string name, address indexed previousOwner)',
   'event PrimarySet(address indexed owner, bytes32 indexed key, string name)',
   'event NonceUsed(address indexed owner, uint256 nonce)',
@@ -275,33 +289,38 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
              CREATE INDEX IF NOT EXISTS names_relay_owner ON names_relay(owner, at);`);
     // SR-01/03/10/12: what each relayed transaction cost (wei, the estimate until its receipt), how it ended (1 ok, 0
     // reverted, -1 never mined), the commitment of a reservation, and whether that was revealed (1) or left (0)
+    // Round 4 (OYS-1204): status 2 = reverted, but what it asked for is on the chain (another transaction did it); the
+    // name of a register, renew or release and the head block when it was sent, to look for that transaction
     const cols = new Set(db.prepare('PRAGMA table_info(names_relay)').all().map((r) => r.name));
-    for (const [col, type] of [['cost', 'TEXT'], ['status', 'INTEGER'], ['ref', 'TEXT'], ['revealed', 'INTEGER'], ['checked', 'INTEGER']]) {
+    for (const [col, type] of [['cost', 'TEXT'], ['status', 'INTEGER'], ['ref', 'TEXT'], ['revealed', 'INTEGER'], ['checked', 'INTEGER'], ['name', 'TEXT'], ['block', 'INTEGER']]) {
       if (!cols.has(col)) db.exec(`ALTER TABLE names_relay ADD COLUMN ${col} ${type}`);
     }
     db.exec('CREATE INDEX IF NOT EXISTS names_relay_ref ON names_relay(ref, at)');
+    db.exec('CREATE INDEX IF NOT EXISTS names_relay_tx ON names_relay(tx)');
     Q = {
       byIp: db.prepare('SELECT COUNT(*) AS n, MIN(at) AS first FROM names_relay WHERE ip = ? AND at > ?'),
       day: db.prepare('SELECT COUNT(*) AS n FROM names_relay WHERE at > ?'),
       byOwner: db.prepare('SELECT COUNT(*) AS n FROM names_relay WHERE owner = ? AND at > ?'),
       add: db.prepare('INSERT INTO names_relay (ip, owner, action, at, tx) VALUES (?, ?, ?, ?, ?)'),
-      meta: db.prepare('UPDATE names_relay SET cost = ?, ref = ? WHERE id = ?'),
+      meta: db.prepare('UPDATE names_relay SET cost = ?, ref = ?, name = ?, block = ? WHERE id = ?'),
       commits: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE action = 'commit' AND at > ?"),
       ipCommits: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE ip = ? AND action = 'commit' AND at > ?"),
       unrevealed: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE ip = ? AND action = 'commit' AND revealed = 0 AND at > ?"),
       reverted: db.prepare('SELECT COUNT(*) AS n FROM names_relay WHERE ip = ? AND status = 0 AND at > ?'),
       byRef: db.prepare('SELECT COUNT(*) AS n FROM names_relay WHERE ref = ? AND at > ?'),
       costs: db.prepare('SELECT cost FROM names_relay WHERE at > ? AND cost IS NOT NULL'),
-      open: db.prepare('SELECT id, tx, at FROM names_relay WHERE status IS NULL AND tx IS NOT NULL AND at < ? AND at > ? ORDER BY at LIMIT 50'),
-      settle: db.prepare('UPDATE names_relay SET status = ?, cost = ? WHERE id = ?'),
-      toCheck: db.prepare("SELECT id, ref FROM names_relay WHERE action = 'commit' AND status = 1 AND ref IS NOT NULL AND (revealed IS NULL OR revealed = 0) AND at < ? AND at > ? AND (checked IS NULL OR checked < ?) ORDER BY at LIMIT 50"),
+      open: db.prepare('SELECT id, tx, at, action, owner, ref, name, block FROM names_relay WHERE status IS NULL AND tx IS NOT NULL AND at < ? AND at > ? ORDER BY at LIMIT 50'),
+      settle: db.prepare('UPDATE names_relay SET status = ?, cost = ? WHERE id = ? AND status IS NULL'),
+      toCheck: db.prepare("SELECT id, ref FROM names_relay WHERE action = 'commit' AND status IN (1, 2) AND ref IS NOT NULL AND (revealed IS NULL OR revealed = 0) AND at < ? AND at > ? AND (checked IS NULL OR checked < ?) ORDER BY at LIMIT 50"),
       reveal: db.prepare('UPDATE names_relay SET revealed = ?, checked = ? WHERE id = ?'),
       // round 3 (OYS-1188, 1161, 1171)
       ownerReverted: db.prepare('SELECT COUNT(*) AS n FROM names_relay WHERE owner = ? AND status = 0 AND at > ?'),
-      settleTx: db.prepare('UPDATE names_relay SET status = ?, cost = ? WHERE tx = ? AND status IS NULL'),
-      ipRegs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE ip = ? AND action = 'register' AND (status IS NULL OR status = 1) AND at > ?"),
-      regs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE action = 'register' AND (status IS NULL OR status = 1) AND at > ?"),
-      ownerRegs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE owner = ? AND action = 'register' AND (status IS NULL OR status = 1)"),
+      // round 4 (OYS-1204): the open record of a transaction, to settle it from its receipt; a registration done by a
+      // copy of the relayed transaction (status 2) counts like one the relay put on the chain itself
+      byTx: db.prepare('SELECT id, tx, at, action, owner, ref, name, block FROM names_relay WHERE tx = ? AND status IS NULL ORDER BY id DESC LIMIT 1'),
+      ipRegs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE ip = ? AND action = 'register' AND (status IS NULL OR status IN (1, 2)) AND at > ?"),
+      regs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE action = 'register' AND (status IS NULL OR status IN (1, 2)) AND at > ?"),
+      ownerRegs: db.prepare("SELECT COUNT(*) AS n FROM names_relay WHERE owner = ? AND action = 'register' AND (status IS NULL OR status IN (1, 2))"),
     };
   }
   const now = () => Math.floor(Date.now() / 1000);
@@ -360,6 +379,18 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     settings = { contract: c, difficulty: Number(difficulty), period: Number(period), grace: Number(grace), fee, feeVault: feeVault ? feeVault.toLowerCase() : null, version };
     return settings;
   }
+  // OYS-1172 (round 5): the name buy guard of this network (contracts.OysBioNameBuyGuard), only when it is bound to this
+  // Names contract and to the market of the registry. The market pages buy a name through it: in the purchase itself the
+  // guard compares the name's mintBlock with the one the buyer was shown (and that a name sold as permanent still is), so a
+  // seller cannot release the listed name and register it again in its place before the purchase.
+  function buyGuard(c) {
+    const r = systemContracts();
+    const g = r && r.contracts && r.contracts.OysBioNameBuyGuard;
+    const m = r && r.market && r.market.address;
+    if (!g || ![g.address, g.names, g.market, m].every((x) => RE_ADDR.test(x || ''))) return null;
+    if (g.names.toLowerCase() !== c.toLowerCase() || g.market.toLowerCase() !== m.toLowerCase()) return null;
+    return { address: g.address.toLowerCase(), market: g.market.toLowerCase(), version: g.version || null };
+  }
   function deployBlock() {
     const r = systemContracts();
     const b = Number(r && r.contracts && r.contracts.OysBioNames && r.contracts.OysBioNames.block);
@@ -405,6 +436,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       paidNamesPermanent: atLeast(s.version, 1, 4),
       // 1.6.0: free renewals only for the registrant; makePermanent(name) with exactly the fee, from the holder itself
       renewByRegistrant: atLeast(s.version, 1, 6), makePermanent: atLeast(s.version, 1, 6),
+      buyGuard: atLeast(s.version, 1, 6) ? buyGuard(c) : null,
       relay: relay ? {
         on: bal >= MIN_BALANCE, address: relay.address.toLowerCase(), balance: formatEther(bal), low: bal < MIN_BALANCE * 5n, perIpPerDay: PER_IP, perWalletPerDay: PER_OWNER, dailyTotal: DAILY, commitsPerDay: COMMIT_DAILY, unsignedCommitsPerDay: UNSIGNED_DAILY, commitSignature: 'Commit(bytes32 commitment,address owner,uint256 deadline)',
         // SR-01: the relay's proof of work on a reservation (bits 0: none); the body carries workDay and workNonce
@@ -557,13 +589,81 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     return ZERO.test(r) ? null : r.toLowerCase();
   }
 
+  // Round 4 (OYS-1205): the answer of GET /api/names/held per address, 30 seconds, at most 5,000 addresses. An answer read
+  // at block B stays good while no log of the names contract after B names the address in a topic (Transfer, Registered,
+  // Renewed, Released, Freed, PrimarySet, NonceUsed, Committed: everything that changes what /held says, except the
+  // clock, which the 30 seconds cover). The new blocks are read once for all requests (one eth_getLogs, one at a time);
+  // a gap of more than HELD_GAP blocks, a failed read or too many marked addresses empties the cache (floor: answers
+  // read before that block are not used).
+  const HELD_TTL = 30_000;
+  const HELD_GAP = 500;
+  const HELD_TOUCHED_MAX = 50_000;
+  const heldCache = createTtlCache({ ttlMs: HELD_TTL, max: 5_000, lru: true });
+  // address -> the last block in which a names log named it; kept 10 minutes (an answer is cached only when it was read
+  // within a minute, so every log after its block is still here while the answer lives)
+  const heldTouched = createTtlCache({ ttlMs: 10 * 60_000, max: HELD_TOUCHED_MAX + 1 });
+  const ADDR_TOPIC = /^0x0{24}([0-9a-f]{40})$/;
+  const held = { contract: null, scanned: 0, floor: 0, scanning: null };
+  function heldReset(c, head) {
+    heldCache.clear();
+    heldTouched.clear();
+    Object.assign(held, { contract: c, scanned: head, floor: head });
+  }
+  async function heldScan(c, head) {
+    if (held.contract !== c || !held.scanned || head - held.scanned > HELD_GAP) return heldReset(c, head);
+    if (head <= held.scanned) return;
+    let logs;
+    try {
+      logs = await within(rpc('eth_getLogs', [{ address: c, fromBlock: toHex(held.scanned + 1), toBlock: toHex(head) }], { timeoutMs: RPC_MS }), RPC_MS + 1000, SLOW);
+    } catch {
+      return heldReset(c, head);
+    }
+    for (const l of Array.isArray(logs) ? logs : []) {
+      const b = Number(BigInt(l.blockNumber));
+      for (const t of (l.topics || []).slice(1)) {
+        const m = ADDR_TOPIC.exec(String(t || '').toLowerCase());
+        if (!m) continue;
+        if (heldTouched.size >= HELD_TOUCHED_MAX) return heldReset(c, head);
+        const k = c + '0x' + m[1];
+        heldTouched.set(k, Math.max(b, heldTouched.get(k) || 0));
+      }
+    }
+    held.scanned = head;
+  }
+  // whether every names log up to `head` is marked (then a cached answer can be checked)
+  async function heldUpTo(c, head) {
+    for (let i = 0; i < 3 && !(held.contract === c && held.scanned >= head); i++) {
+      if (!held.scanning) held.scanning = heldScan(c, head).finally(() => { held.scanning = null; });
+      await held.scanning;
+    }
+    return held.contract === c && held.scanned >= head;
+  }
+
   // the names an address holds: at most 50 shown, with its primary name, what a further name costs and from when a free
   // name renews free (1.4.0: bought names are permanent and never renewed)
-  async function apiHeld(params) {
+  async function apiHeld(params, req = null) {
     const c = need();
-    const s = await config(c);
     const a = String(params.get('address') || '').trim();
     if (!RE_ADDR.test(a)) throw httpError(400, 'Give the address (0x and 40 hex characters).');
+    const key = c + a.toLowerCase();
+    // round 4 (OYS-1205): a cached answer when nothing has named this address since it was read
+    let head = null;
+    try {
+      head = Number(BigInt(await within(rpc('eth_blockNumber', [], { timeoutMs: RPC_MS }), RPC_MS + 1000, SLOW)));
+    } catch { head = null; }
+    if (head !== null && Number.isSafeInteger(head) && await heldUpTo(c, head).catch(() => false)) {
+      const hit = heldCache.get(key);
+      if (hit && hit.block >= held.floor && !((heldTouched.get(key) || 0) > hit.block)) return hit.out;
+    } else head = null;
+    // read anew: about as many node calls as names, so it has its own, smaller limit
+    if (req) rateLimit(req, 'names-held', 30, 60);
+    const started = Date.now();
+    const out = await heldRead(c, a);
+    if (head !== null && Date.now() - started < 60_000) heldCache.set(key, { block: head, out });
+    return out;
+  }
+  async function heldRead(c, a) {
+    const s = await config(c);
     const o = getAddress(a);
     const [first, [primary], regFee, freeFrom] = await Promise.all([
       call(c, 'namesOf', [o, 0n, 50n]), call(c, 'heldBy', [o]), call(c, 'registrationFee', [o]), call(c, 'freeRenewalFrom', [o]),
@@ -634,8 +734,18 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       byKey: db.prepare('SELECT block, idx, tx, topics, data FROM names_log WHERE contract = ? AND key = ? ORDER BY block DESC, idx DESC LIMIT 1000'),
       // round 3: every name seen (look-alike warnings) and the logs that name an address in a topic (one gasless name)
       keys: db.prepare('SELECT DISTINCT key FROM names_log WHERE contract = ?'),
-      byTopic: db.prepare('SELECT topics FROM names_log WHERE contract = ? AND topics LIKE ? LIMIT 500'),
+      // round 4 (OYS-1212): every row that mentions the address, never a limit before the match (an address in 500 other
+      // logs, as receiver or renewer, hid the one that counts)
+      byTopic: db.prepare('SELECT topics FROM names_log WHERE contract = ? AND topics LIKE ?'),
+      byAddress: null,
     };
+    // the exact topic positions in SQL: Registered and Released name the owner in topic 2, Transfer (from) and PrimarySet
+    // in topic 1 (a SQLite without JSON functions falls back to byTopic, matched here row by row)
+    try {
+      L.byAddress = db.prepare(`SELECT 1 AS n FROM names_log WHERE contract = ? AND topics LIKE ? AND json_valid(topics) AND (
+        (lower(json_extract(topics, '$[0]')) IN (?, ?) AND lower(json_extract(topics, '$[2]')) = ?)
+        OR (lower(json_extract(topics, '$[0]')) IN (?, ?) AND lower(json_extract(topics, '$[1]')) = ?)) LIMIT 1`);
+    } catch { L.byAddress = null; }
   }
   const getLogs = (c, from, to) => rpc('eth_getLogs', [{ address: c, fromBlock: toHex(from), toBlock: toHex(to), topics: TOPICS }], { timeoutMs: 30_000 });
   // brings the index up to `latest` - CONFIRM (one run at a time); -> the last indexed block
@@ -773,10 +883,14 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     }
     if (latest - cur > HIST_STEP) throw httpError(503, 'The free name relay cannot check this wallet right now. Try again later.');
     const pad = '0x' + '0'.repeat(24) + o.slice(2);
-    for (const r of L.byTopic.all(c.toLowerCase(), `%${pad}%`)) {
-      let t;
-      try { t = JSON.parse(r.topics); } catch { continue; }
-      if (namesAddress(t, pad)) return true;
+    if (L.byAddress) {
+      if (L.byAddress.get(c.toLowerCase(), `%${pad}%`, T_REG, T_REL, pad, T_TRANSFER, T_PRIMARY, pad)) return true;
+    } else {
+      for (const r of L.byTopic.all(c.toLowerCase(), `%${pad}%`)) {
+        let t;
+        try { t = JSON.parse(r.topics); } catch { continue; }
+        if (namesAddress(t, pad)) return true;
+      }
     }
     if (cur < latest) for (const l of (await getLogs(c, cur + 1, latest)) || []) if (namesAddress(l.topics, pad)) return true;
     return false;
@@ -809,9 +923,67 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     const rc = await rr('eth_getTransactionReceipt', [f.tx]).catch(() => null);
     if (rc) {
       inFlight.delete(key);
-      if (Q) Q.settleTx.run(rc.status === '0x1' ? 1 : 0, (BigInt(rc.gasUsed || 0) * BigInt(rc.effectiveGasPrice || 0)).toString(), f.tx);
+      const row = Q && Q.byTx.get(f.tx);
+      if (row) await settleFrom(row, rc);
       return false;
     }
+    return true;
+  }
+
+  // Round 4 (OYS-1204): the relay's transactions wait in the public pool (the explorer's node is an upstream of
+  // rpc.oys.bio, which offers pending-transaction filters), so anybody can send a copy first: the copy does what the
+  // wallet asked (the contract checks the wallet's signature, not who sends it) and the relay's own transaction reverts.
+  // Such a revert is not the wallet's failure: after a revert the relay looks for the log of what was asked, from the
+  // block it sent in (two before, at most 2,000 blocks) to the block of the revert: Committed with the same commitment
+  // (anybody may store a commitment), Registered, Renewed or Released of the same name for the same owner. Found: status
+  // 2 (not counted as a revert; a registration still counts as one). A node that cannot say leaves the record open (the
+  // reconcile asks again; after an hour it counts as a revert, as before).
+  const T_COMMITTED = topicOf('Committed');
+  const T_RENEWED = topicOf('Renewed');
+  const padAddr = (a) => '0x' + '0'.repeat(24) + String(a).toLowerCase().slice(2);
+  const gasCost = (rc) => (BigInt(rc.gasUsed || 0) * BigInt(rc.effectiveGasPrice || 0)).toString();
+  async function doneElsewhere(row, rc) {
+    const c = contract();
+    if (!c || !row) return false;
+    let want;
+    if (row.action === 'commit') {
+      if (!/^0x[0-9a-f]{64}$/i.test(row.ref || '')) return false;
+      want = [T_COMMITTED, row.ref.toLowerCase()];
+    } else {
+      const t = { register: T_REG, renew: T_RENEWED, release: T_REL }[row.action];
+      if (!t || !RE_NAME.test(row.name || '') || !RE_ADDR.test(row.owner || '')) return false;
+      want = [t, nameKey(row.name), padAddr(row.owner)];
+    }
+    let to = rc && rc.blockNumber ? Number(BigInt(rc.blockNumber)) : NaN;
+    if (!Number.isSafeInteger(to)) to = Number(BigInt(await rr('eth_blockNumber')));
+    const sent = Number(row.block);
+    const from = Math.max(0, Number.isSafeInteger(sent) && sent > 0 ? Math.max(sent - 2, to - 2000) : to - 1200);
+    if (from > to) return false;
+    const logs = await rr('eth_getLogs', [{ address: c, fromBlock: toHex(from), toBlock: toHex(to), topics: want }]);
+    const own = String((rc && rc.transactionHash) || row.tx || '').toLowerCase();
+    return (Array.isArray(logs) ? logs : []).some((l) => l && !l.removed
+      && (!l.address || String(l.address).toLowerCase() === c.toLowerCase())
+      && want.every((w, i) => String((l.topics || [])[i] || '').toLowerCase() === w)
+      && String(l.transactionHash || '').toLowerCase() !== own);
+  }
+  // the end of a relayed transaction from its receipt: 1 ok, 2 reverted but done by another transaction, 0 reverted;
+  // undefined: cannot say right now
+  async function outcome(row, rc) {
+    if (rc.status === '0x1') return 1;
+    try {
+      return (await doneElsewhere(row, rc)) ? 2 : 0;
+    } catch {
+      return undefined;
+    }
+  }
+  async function settleFrom(row, rc, giveUp = false) {
+    let st = await outcome(row, rc);
+    if (st === undefined) {
+      if (!giveUp) return false;
+      st = 0;
+    }
+    Q.settle.run(st, gasCost(rc), row.id);
+    if (st === 2) log(`Names relay: ${row.action}${row.name ? ' ' + row.name : ''} (${row.tx}) reverted, but the chain already has what it asked for (another transaction did it first): not counted as a failure`);
     return true;
   }
 
@@ -859,7 +1031,8 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
         // reservations never take the share of registrations, renewals and releases (SR-01)
         if (Q.commits.get(day).n >= COMMIT_DAILY) throw httpError(503, 'The free name relay takes no more reservations today; names already reserved can still be registered. Try again tomorrow.');
         if (Q.unrevealed.get(ip, now() - 7 * DAY).n >= 3 && Q.ipCommits.get(ip, day).n >= 1) throw httpError(429, 'This connection left several reservations unused this week, so it gets one reservation a day. Try again tomorrow.');
-        if (ref && Q.byRef.get(ref, day).n > 0) throw httpError(409, 'This reservation was already sent in the last 24 hours. Start again.');
+        // round 4 (OYS-1213): 72 hours, the whole time the reservation's proof of work is accepted (UTC day -1 .. +1)
+        if (ref && Q.byRef.get(ref, now() - 3 * DAY).n > 0) throw httpError(409, 'This reservation was already sent in the last 3 days. Start again.');
       }
       if (spent(day) >= DAILY_OYS) throw httpError(503, 'The free name relay used its gas budget for today. Try again tomorrow.');
     };
@@ -890,11 +1063,14 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
           throw pe || httpError(400, 'The chain refused this request. Check the name and try again.');
         }
         if (gas > MAX_GAS) throw httpError(400, 'This request needs more gas than the relay pays.');
-        const [nonce, price, bal] = await Promise.all([
+        // round 4 (OYS-1204): the head when it is sent, where a copy that got in first would be looked for after a revert
+        const [nonce, price, bal, sentAt] = await Promise.all([
           rr('eth_getTransactionCount', [relay.address, 'pending']),
           rr('eth_gasPrice'),
           rr('eth_getBalance', [relay.address, 'pending']),
+          rr('eth_blockNumber').then((b) => Number(BigInt(b)), () => null),
         ]);
+        const sentBlock = Number.isSafeInteger(sentAt) && sentAt > 0 ? sentAt : null;
         const tip = 1_000_000_000n;
         const cap = MAX_GWEI * 1_000_000_000n;
         // SR-03: the price itself above the cap waits; the fee offered is twice the price and the tip, never above the cap
@@ -915,17 +1091,18 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
             })], { timeoutMs: SEND_MS }), SEND_MS + 1000, LATE, { late: true });
         } catch (e) {
           // no answer in time: it may still reach the chain, so it counts (without a hash)
-          if (e && e.late) Q.meta.run(cost.toString(), ref, Q.add.run(ip, who, action, now(), null).lastInsertRowid);
+          if (e && e.late) Q.meta.run(cost.toString(), ref, name, sentBlock, Q.add.run(ip, who, action, now(), null).lastInsertRowid);
           throw e;
         }
         const ins = Q.add.run(ip, who, action, now(), txHash);
-        Q.meta.run(cost.toString(), ref, ins.lastInsertRowid);
+        Q.meta.run(cost.toString(), ref, name, sentBlock, ins.lastInsertRowid);
         if (name) inFlight.set(`name:${name}`, { tx: txHash, at: now() });
         if (signed) {
           inFlight.set(who, { tx: txHash, at: now() });
           if (inFlight.size > 5000) for (const [k, v] of inFlight) if (v.at < now() - IN_FLIGHT_SEC) inFlight.delete(k);
         }
         ofCache.delete(c + o);
+        heldCache.delete(c + o.toLowerCase());
         log(`Names relay: ${label}${signed ? '' : ' (unsigned)'} for ${owner.toLowerCase()} (${txHash})`);
         return txHash;
       } finally {
@@ -948,7 +1125,9 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     for (const r of Q.open.all(now() - 15, now() - 2 * DAY)) {
       const rc = await rr('eth_getTransactionReceipt', [r.tx]).catch(() => undefined);
       if (rc === undefined) return;
-      if (rc) Q.settle.run(rc.status === '0x1' ? 1 : 0, (BigInt(rc.gasUsed || 0) * BigInt(rc.effectiveGasPrice || 0)).toString(), r.id);
+      // a revert: done by another transaction (2) or not (0); when the node cannot say, asked again next time, and
+      // after an hour counted as a revert (round 4, OYS-1204)
+      if (rc) await settleFrom(r, rc, r.at < now() - 3600);
       else if (r.at < now() - 3600) Q.settle.run(-1, '0', r.id); // never mined: it cost nothing
     }
     const c = contract();
@@ -1041,6 +1220,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
       out.registrant = reg && !ZERO.test(reg) ? reg.toLowerCase() : null;
       out.mintBlock = held ? Number(mb) : null;
       out.keepFee = out.kind === 'Free' ? formatEther(s.fee) : null;
+      out.buyGuard = buyGuard(c);
     }
     if (buyerIn) {
       const from = Number(await call(c, 'freeRenewalFrom', [getAddress(buyerIn)]));
@@ -1142,7 +1322,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     if (p === '/status') return apiStatus(params);
     if (p === '/resolve') return apiResolve(params);
     if (p === '/nonce') return apiNonce(params);
-    if (p === '/held') return apiHeld(params);
+    if (p === '/held') return apiHeld(params, req);
     if (p === '/history') return apiHistory(params);
     if (p === '/kind') return apiKind(params);
     throw httpError(404, 'Unknown endpoint');

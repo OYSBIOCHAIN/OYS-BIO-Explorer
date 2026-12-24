@@ -1,6 +1,6 @@
 // OysBio Chat in the browser: the explorer API (lib/chat.js on the server), the wallet, and chat-crypto.js together.
 // The keys of a wallet live in this tab only; nothing is stored, and the server never sees a key or a text.
-import { encodeFunctionData, parseAbi, stringToHex } from 'viem';
+import { decodeFunctionResult, encodeFunctionData, parseAbi, stringToHex } from 'viem';
 import { api, post } from './api.js';
 import { rpcCall, sendTransaction, waitForReceipt } from './wallet.js';
 import * as cc from './chat-crypto.js';
@@ -69,6 +69,58 @@ export async function lockKeyOf(address) {
     throw fault('keycheck', 'The chat key of this address does not match the one on the chain. Nothing was sent: try again in a minute.');
   }
   return k;
+}
+
+// OysBio Names as recipients (24 Dec 2026): a chat, a public message or a group member may be typed as a name ("arnod07",
+// 5 to 10 characters, a-z and 0-9; docs/oysbio-names.md). The name is turned into its address only by addressOf() of the
+// network's Names contract: a name that is not registered, or has expired, gives no address, so nothing is sent to it.
+// OysBio Wallet pins the Names contract of each network (pinNames) and reads addressOf() through its own node, like the chat
+// key above; a web page asks the explorer that serves it (GET /api/names/resolve, itself a read of addressOf on the chain).
+// An answer is kept for a minute; a name that does not resolve is never kept.
+const NAMES_READ = parseAbi(['function addressOf(string name) view returns (address)']);
+const ADDR = /^0x[0-9a-f]{40}$/;
+const ZERO = /^0x0{40}$/;
+let namesPinned = null;
+export function pinNames(address) {
+  namesPinned = /^0x[0-9a-fA-F]{40}$/.test(String(address || '')) ? String(address).toLowerCase() : null;
+}
+/** What a person typed, read as an OysBio name ("ArNod07 " -> "arnod07"); null when it cannot be one. */
+export function chatName(s) {
+  const t = String(s || '').trim().toLowerCase();
+  return /^[a-z0-9]{5,10}$/.test(t) ? t : null;
+}
+export const NAME_UNKNOWN = (name) => `The name ${name} is not registered or has expired. Check the spelling, or enter the address (0x…).`;
+const NAME_DOWN = 'OysBio names cannot be checked right now. Try again in a moment, or enter the address (0x…).';
+const nameCache = new Map(); // name -> { at, address }
+/** -> { name, address } with the address in lower case, read on the chain; throws a plain-language error with code 'name'. */
+export async function resolveChatName(text) {
+  const name = chatName(text);
+  if (!name) throw fault('name', 'An OysBio name has 5 to 10 characters: a-z and 0-9 only.');
+  const hit = nameCache.get(name);
+  if (hit && Date.now() - hit.at < 60_000) return { name, address: hit.address };
+  let address = null;
+  if (namesPinned) {
+    const data = encodeFunctionData({ abi: NAMES_READ, functionName: 'addressOf', args: [name] });
+    const out = await rpcCall('eth_call', [{ to: namesPinned, data }, 'latest']).catch(() => null);
+    let a = null;
+    try { a = out ? String(decodeFunctionResult({ abi: NAMES_READ, functionName: 'addressOf', data: out })).toLowerCase() : null; } catch { a = null; }
+    if (!a || !ADDR.test(a)) throw fault('name', NAME_DOWN);
+    address = ZERO.test(a) ? null : a;
+  } else {
+    let r;
+    try {
+      r = await api(`/names/resolve?name=${name}`);
+    } catch (e) {
+      if (e && e.status === 404) r = null;
+      else throw fault('name', NAME_DOWN);
+    }
+    const a = r && r.name === name ? String(r.address || '').toLowerCase() : '';
+    address = ADDR.test(a) && !ZERO.test(a) ? a : null;
+  }
+  if (!address) throw fault('name', NAME_UNKNOWN(name));
+  if (nameCache.size > 200) nameCache.clear();
+  nameCache.set(name, { at: Date.now(), address });
+  return { name, address };
 }
 async function chainOf() {
   if (chainId == null) await info().catch(() => null);

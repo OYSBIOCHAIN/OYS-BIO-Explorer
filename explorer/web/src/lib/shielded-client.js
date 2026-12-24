@@ -87,6 +87,39 @@ export function checkStatement(answer, { chainId = CHAIN, network = NETWORK } = 
   return { ...s, head: step.head, signers };
 }
 
+// ---- the anchor contract (contracts/src/OysBioShieldedAnchor.sol, round 5 of the audit) ----
+// One line of the finished steps on the chain, with one head for each place, for good. The page takes a state only when the chain has the same
+// head at its place in a final block: a service that shows two books can have one of them there at most (OYS-573), and a step there never goes
+// away again (OYS-587). null: no contract on that network yet; the page goes by the signatures alone then, as before.
+export const ANCHORS = { 69798: '0x0635133c12fbfe215da53fdc37afa4e1c8616aee', 69797: '0x5be375ec24c660085100de723fda465ece66bbdc' }; // chain/testnet/contracts.json and chain/mainnet/contracts.json OysBioShieldedAnchor
+const SELECT = { headAt: keccak('headAt(uint256)').slice(2, 10), last: keccak('last()').slice(2, 10) };
+const ZERO32 = '0x' + '00'.repeat(32);
+const NOT_ON_CHAIN = 'The private service shows a state that is not the one on the chain. Nothing was read from it, and nothing can be sent. Please tell OysBio.';
+const OLDER = 'The private service shows an older state than the one on the chain. Nothing can be sent from here. Load the page again in a few minutes.';
+// a JSON-RPC call to a node: the public one of the network, built into the page (private-tx-core.js NETWORKS), never one the service names
+export async function rpcAt(url, method, params, { fetch = globalThis.fetch.bind(globalThis) } = {}) {
+  const r = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(10_000) });
+  const j = await r.json();
+  if (!r.ok || j.error) throw new Error('rpc');
+  return j.result;
+}
+// state: what checkStatement returned. 'ok', or 'pending' while its step is on its way to the chain (seconds); a fault 'statement' when the chain
+// has another head at that place, or the place lies before the start of the line; 'busy' when the chain cannot be read.
+export async function checkAnchor(state, { chainId = CHAIN, anchor = ANCHORS[chainId], call = (m, p) => rpcAt(NETWORKS[chainId].rpc, m, p) } = {}) {
+  if (!anchor) return 'ok';
+  const read = async (data) => {
+    let r = null;
+    try { r = await call('eth_call', [{ to: anchor, data: '0x' + data }, 'finalized']); } catch { /* below */ }
+    if (typeof r !== 'string' || !/^0x([0-9a-fA-F]{64})+$/.test(r)) throw fault('busy', 'The chain cannot be read right now, so the state of the private service cannot be checked. Try again in a moment.');
+    return r.toLowerCase();
+  };
+  const there = (await read(SELECT.headAt + BigInt(state.seq).toString(16).padStart(64, '0'))).slice(0, 66);
+  if (there === state.head) return 'ok';
+  if (there !== ZERO32) throw fault('statement', NOT_ON_CHAIN);
+  if (BigInt((await read(SELECT.last)).slice(0, 66)) >= BigInt(state.seq)) throw fault('statement', OLDER); // before the first place of the line
+  return 'pending';
+}
+
 // ---- the feed: every entry of the book, page by page; a full page never changes ----
 const SIZE = { 1: c.ENTRY_BYTES.S, 2: c.ENTRY_BYTES.L, 3: c.ENTRY_BYTES.note, 4: c.ENTRY_BYTES.claim };
 const HEAD = 11;

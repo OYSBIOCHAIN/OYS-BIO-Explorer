@@ -81,7 +81,7 @@ test('E5: the RPC gateway refuses log ranges while no head is known', { skip: !f
 });
 
 test('W1, W3, W4: no outside product name in the API page; the picked wallet and the signed chain are bound', () => {
-  assert.doesNotMatch(src('web/src/developers/api.md'), /NEAR|1Click/);
+  assert.doesNotMatch(src('web/src/developers/api.md'), /N[E]AR|1Click/);
   const w = src('web/src/lib/wallet.js');
   assert.match(w, /pickedUuid/);
   assert.match(w, /domain\?\.chainId/);

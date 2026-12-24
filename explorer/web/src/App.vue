@@ -363,6 +363,7 @@ const activeFor = (name) =>
     </div>
     <div class="wrap foot-base">
       <span>© {{ new Date().getFullYear() }} OysBio Chain</span>
+      <span class="foot-contact" data-test="foot-contact">Contact <a :href="'mailto:' + CODE.contact">{{ CODE.contact }}</a> · Security <a :href="'mailto:' + CODE.security">{{ CODE.security }}</a></span>
       <span>Chain ID {{ store.stats ? store.stats.network.chainId : '…' }} · {{ isTestnet() ? 'Test network, coins have no value' : 'Mainnet' }}</span>
     </div>
   </footer>

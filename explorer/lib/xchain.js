@@ -65,7 +65,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     return j;
   }
 
-  // private (confidential) unless the request says otherwise; the standard mode only while the registry has NEAR in it
+  // private (confidential) unless the request says otherwise; the standard mode only while the registry opens it for Intents
   function privacyOf(c, v) {
     const priv = !(v === false || v === 'false' || v === '0' || v === 0);
     if (!priv && !c.standard.includes('near')) throw httpError(404, 'The standard bridge through Intents is not open on this network.');

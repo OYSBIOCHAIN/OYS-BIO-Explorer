@@ -139,6 +139,9 @@ export function addressHex(a) {
   return null;
 }
 const carries = (data, a) => { const h = addressHex(a); return !!h && lc(data).includes(h); };
+// An EVM address held in a bytes32 (Across): the 12 bytes above it must be zero, or the word is not that address
+// (round 5 tool review: a word with other upper bytes passed while only its last 20 bytes were compared).
+const word = (b) => { const h = lc(b); return /^0x0{24}[0-9a-f]{40}$/.test(h) ? '0x' + h.slice(26) : null; };
 
 function refuse(router, what) {
   throw new Error(`${ROUTER_NAMES[router]} answered with ${what}. Nothing was sent; choose another route.`);
@@ -256,15 +259,17 @@ export async function acrossQuote({ sp, from, to, amount, sender, recipient, usd
     const mid = middleOf(fc, d.inputToken);
     worthIt('across', { sp, from, to, amount, minOut: out.minOut, mid, midAmount: w.minExpectedInputTokenAmount, usd });
     // Across carries one asset: what the swap gives at least has to cover what the deposit promises on the other side
-    const end = middleOf(tc, '0x' + lc(d.outputToken).slice(-40));
+    const endToken = word(d.outputToken);
+    if (!endToken) refuse('across', 'a deposit that delivers another asset');
+    const end = middleOf(tc, endToken);
     if (!end || end[0] !== mid[0] || units(w.minExpectedInputTokenAmount, mid[1]) < units(d.outputAmount, end[1])) refuse('across', 'a swap that gives less than the deposit promises');
     d = { payer: lc(d.depositor), recipient: d.recipient, outputToken: d.outputToken, outputAmount: d.outputAmount, chain: d.destinationChainId, message: d.message, into: big(amount) };
   } else if (dep.functionName === 'depositNative') {
     if (!allowed.includes(lc(a[0]))) refuse('across', 'a deposit into a pool this page does not know');
     d = { payer: lc(a[1]), recipient: a[2], outputToken: a[5], outputAmount: a[6], chain: a[7], message: a[12], into: a[4] };
   } else {
-    if (!lc(a[2]).endsWith(lc(fcur).slice(2))) refuse('across', 'a deposit of another asset');
-    d = { payer: '0x' + lc(a[0]).slice(-40), recipient: a[1], outputToken: a[3], outputAmount: a[5], chain: a[6], message: a[11], into: a[4] };
+    if (word(a[2]) !== lc(fcur)) refuse('across', 'a deposit of another asset');
+    d = { payer: word(a[0]), recipient: a[1], outputToken: a[3], outputAmount: a[5], chain: a[6], message: a[11], into: a[4] };
   }
   if (d.payer !== lc(sender) || d.into !== big(amount) || d.chain !== BigInt(tc)) refuse('across', 'a deposit for another chain, payer or amount');
   acrossDelivery({ d, tc, tcur, rcpt, minOut: out.minOut, feeRecipient: sp.feeRecipient, feeBps: sp.feeBps });
@@ -282,13 +287,14 @@ export async function acrossQuote({ sp, from, to, amount, sender, recipient, usd
 // recipient. A swap on the destination chain (which hands the asset to a router first) is refused: another route can
 // carry that pair.
 function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
-  const outTok = '0x' + lc(d.outputToken).slice(-40);
+  const outTok = word(d.outputToken);
   const want = tcur === Z ? WRAPPED_NATIVE[tc] : lc(tcur);
   if (!want || outTok !== want) refuse('across', 'a deposit that delivers another asset');
   if (d.outputAmount < big(minOut)) refuse('across', 'less than the amount shown');
-  const to = '0x' + lc(d.recipient).slice(-40);
+  const to = word(d.recipient);
+  if (!to) refuse('across', 'a deposit to another recipient');
   if (!d.message || d.message === '0x') {
-    if (to !== lc(rcpt) || lc(d.recipient).slice(2, 26) !== '0'.repeat(24)) refuse('across', 'a deposit to another recipient');
+    if (to !== lc(rcpt)) refuse('across', 'a deposit to another recipient');
     return;
   }
   const handler = ACROSS_HANDLERS[tc] || ACROSS_HANDLERS.default;

@@ -8,10 +8,14 @@
 // the fee once (makePermanent) before it expires, or it runs out on its expiry date (/api/names/kind says
 // buyer.renewal 'make-permanent', which needs a tick like a late or lost renewal; the wallet that registered the name gets
 // the old in-time, late or lost answer).
+// OYS-1172 (round 5): where the network has the name buy guard (/api/names buyGuard, pinned per chain) the name is bought
+// through it with the mintBlock and kind shown here, so a name released and registered again after the page read it is
+// never delivered in its place: the guard reverts and nothing is bought. The read right before the purchase compares the
+// mintBlock too.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import NImg from './NImg.vue';
 import NMark from './NMark.vue';
-import { img, buy, marketError, collectionOf, exactPrice, loadCollections, nameOfToken, isNamesContract, loadNamesContract } from '../lib.js';
+import { img, buy, marketError, collectionOf, exactPrice, loadCollections, nameOfToken, isNamesContract, loadNamesContract, namesInfo } from '../lib.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
 import { explorerHref } from '../../lib/net.js';
 import { short } from '../../lib/format.js';
@@ -59,15 +63,17 @@ async function go() {
       // read again right before the purchase: nothing is sent if the name changed since the page showed it
       if (kind.value && !kind.value.error) {
         const now = await readKind();
-        if (now.kind !== kind.value.kind || String(now.expiry) !== String(kind.value.expiry) || now.owner !== kind.value.owner) {
+        if (now.kind !== kind.value.kind || String(now.expiry) !== String(kind.value.expiry) || now.owner !== kind.value.owner || String(now.mintBlock) !== String(kind.value.mintBlock)) {
           kind.value = now;
           ack.value = false;
-          err.value = 'This name changed since the page showed it (kind, expiry or holder). Check it again; nothing was sent.';
+          err.value = 'This name changed since the page showed it (kind, expiry, holder or registration). Check it again; nothing was sent.';
           return;
         }
       }
     }
-    tx.value = await buy(props.market, props.item, (s) => (step.value = s));
+    // the mintBlock and kind the page showed: the name buy guard delivers exactly that registration or nothing
+    const expect = isName.value && kind.value && !kind.value.error && kind.value.held && kind.value.mintBlock != null ? { mintBlock: kind.value.mintBlock, permanent: !!kind.value.permanent } : null;
+    tx.value = await buy(props.market, props.item, (s) => (step.value = s), expect);
     step.value = '';
     emit('done', tx.value);
   } catch (e) {
@@ -117,6 +123,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
         <p v-else-if="kind && kind.buyer && kind.buyer.renewal === 'lost'" class="n-err" data-test="n-name-lost">Your wallet's free renewal opens only on {{ day(kind.buyer.renewOpensAt) }}, after this name's grace period ends on {{ day(kind.graceEnds) }}. You would lose this name.</p>
         <p v-else-if="kind && kind.kind === 'Free' && !kind.buyer && kind.registrantOnly" class="pg-small" data-test="n-name-keep">A free name renews free only for the wallet that registered it. If you buy it, keep it by paying {{ keepFee }} once to make it permanent before {{ day(kind.expiry) }}; otherwise it runs out on that date.</p>
         <p v-else-if="kind && kind.kind === 'Free' && !kind.buyer" class="pg-small">Connect your wallet to see when you could renew this name for free.</p>
+        <p v-if="namesInfo.buyGuard && kind && !kind.error && kind.held" class="pg-small" data-test="n-name-guard">Bought through the name buy guard: if this name is released and registered again before your purchase goes through, nothing is bought.</p>
         <p class="pg-small">A bought name does not become your primary name by itself: make it primary on the Names page if you want to.</p>
         <label v-if="risky" class="n-ack"><input v-model="ack" type="checkbox" data-test="n-name-ack"> I understand and still want to buy this name.</label>
       </div>

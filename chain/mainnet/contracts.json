@@ -473,6 +473,52 @@
         "explorer": "https://explorer.oys.bio/address/0xa6c89086c77fa8039b15b77e4b435950c0eb7d54",
         "match": "exact"
       }
+    },
+    "OysBioNameBuyGuard": {
+      "address": "0x20b2028f335ff0bd0d87d297c00a3e6950396a28",
+      "version": "1.0.0",
+      "names": "0xa459cb73a9b8d8d8201b989647585eea740c9245",
+      "market": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
+      "deployer": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+      "salt": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "tx": "0xe9e5b7b4dc50963fe765cf531d15d224a30bfe9b0d1a3f4acaba153953afef68",
+      "block": 801115,
+      "sourceSha256": "ddc966f7fdbe4af0139e4ec967a04f675cbdd31d4a2937618f438b36618e6f21",
+      "verified": true,
+      "verifiedAt": "2026-12-24T02:54:05.008Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x20B2028f335fF0BD0d87D297c00a3e6950396A28",
+        "match": "exact"
+      }
+    },
+    "OysBioShieldedAnchor": {
+      "address": "0x5be375ec24c660085100de723fda465ece66bbdc",
+      "version": "1.0.0",
+      "mode": "vault",
+      "deployTx": "0xe2ec6bc6eb839fc56c3ae14bb3c40427adfbff63539a74ae39179cec3dede4ea",
+      "block": 801988,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-24T03:37:40.638Z",
+      "gasUsed": 1451197,
+      "compiler": "v0.8.38+commit.1835d247",
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioShieldedAnchor.sol",
+      "runtimeCodeKeccak": "0xcebccaf8064c69c3902872417f4b9a23b24fdf5a6c0725a1e96f298fa05f513b",
+      "headVault": "0x1a0f22d8bf6542006d4011925b016489992d2817",
+      "rulesVault": "0x1a0f22d8bf6542006d4011925b016489992d2817",
+      "owner": "0x0000000000000000000000000000000000000000",
+      "signers": "the attestors of the vault",
+      "need": 2,
+      "startSeq": 244,
+      "startHead": "0x7777ebd71f9cc60e4186e343f5c7d38939f109b9efd17c1e7a41ff12375a188f",
+      "verified": true,
+      "review": "Internal review only (Foundry tests, service tests, anvil test); external audit outstanding.",
+      "approval": "Approved by OysBio, 24 December 2026: internal audit round 5 (OYS-573, OYS-587)",
+      "verifiedAt": "2026-12-24T03:52:50.889Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x5be375ec24c660085100de723fda465ece66bbdc",
+        "match": "exact"
+      }
     }
   },
   "genesisSafes": [
@@ -1564,7 +1610,7 @@
       }
     ]
   },
-  "updated": "2026-12-23T19:04:58.256Z",
+  "updated": "2026-12-24T03:37:40.640Z",
   "mining": {
     "address": "0x352639ee4b9bc70aeac594c921c35b6d3bb09157",
     "deployBlock": 8102,

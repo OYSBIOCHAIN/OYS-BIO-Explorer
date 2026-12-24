@@ -124,6 +124,10 @@ export const FUNDS = {
     nftMarket: '0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc',
     // Multi-Send (OYS-61, 24 Dec 2026): the page approves tokens to this contract only
     multiSender: '0xa45efce96cbd2bba3c5ead5c55f9fcdfbc3a3d4a',
+    // the name buy guard (OYS-1172, round 5): names are bought through it once /api/names names it. Its address follows from
+    // its code and the Names and market addresses (deterministic deployer, salt 0), so it is pinned before it is deployed;
+    // explorer/test/pins.test.mjs recomputes it and compares it with contracts.OysBioNameBuyGuard once that exists
+    nameBuyGuard: '0x20b2028f335ff0bd0d87d297c00a3e6950396a28',
   },
   69798: {
     earn: '0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1',
@@ -140,9 +144,11 @@ export const FUNDS = {
     nftMarket: '0x0c42d73560877ea1529703f5f5e4701801f64edd',
     // version 3 on Testnet since 24 Dec 2026 (OYS-60)
     multiSender: '0xfaebf9c9955c712dc1e802eb5c07aae04858c616',
+    // the name buy guard (OYS-1172), on Testnet since 24 Dec 2026
+    nameBuyGuard: '0xbb864d2f6571658a4877560e0d2c4ac27d32d968',
   },
 };
-const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send' };
+const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send', nameBuyGuard: 'name buy guard' };
 
 /**
  * null when `got` (an address) is the pinned contract `key` of `chainId`; otherwise a short reason. An unknown chain,

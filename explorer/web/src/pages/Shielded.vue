@@ -16,6 +16,7 @@ import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransactio
 import { store, loadStats, isTestnet, sym, copy } from '../lib/store.js';
 import { short } from '../lib/format.js';
 import { net, apiBase, explorerHref } from '../lib/net.js';
+import { post } from '../lib/api.js';
 import * as c from '../lib/shielded-core.js';
 import * as v1 from '../lib/private-tx-core.js';
 import * as sc from '../lib/shielded-client.js';
@@ -143,7 +144,26 @@ function newer(n) {
   if (!top || n.seq > top.seq) { top = n; keep(seenKey(), `${n.seq}/${n.at}`); }
   return (s.value = top);
 }
-async function fresh() { return newer(sc.checkStatement(await svc.get('/statement'))); }
+// A state is taken only when the anchor contract on the chain has the same step at its place (sc.checkAnchor; round 5 of the audit, OYS-573
+// and OYS-587). The chain is read through the explorer of the network (POST /call, at the newest block), the host this page comes from or its
+// sister host; where the explorer does not take the call (the wallet's own page), from the public node of the network at a final block.
+// While the step is on its way to the chain (seconds), the page keeps the state it already shows.
+const chainCall = async (method, params) => {
+  try {
+    const r = await post('/call', { to: params[0].to, data: params[0].data });
+    if (r && typeof r.result === 'string') return r.result;
+  } catch { /* below */ }
+  return sc.rpcAt(sc.NETWORK.rpc, method, params);
+};
+async function fresh() {
+  const n = sc.checkStatement(await svc.get('/statement'));
+  for (let i = 0; ; i++) {
+    if ((await sc.checkAnchor(n, { call: chainCall })) === 'ok') return newer(n);
+    if (top) return top;
+    if (i >= 4) throw Object.assign(new Error('The newest state of the private service is on its way to the chain. Try again in a moment.'), { code: 'busy' });
+    await new Promise((r) => setTimeout(r, 2500));
+  }
+}
 // The key that opens the record of a transfer. The page knows the ones OysBio has announced; with another one nothing is sealed before the user has
 // read about it and said so, once in this browser.
 const keyTaken = ref(''), keyKept = () => `oysbio-private-key-${sc.CHAIN}`;

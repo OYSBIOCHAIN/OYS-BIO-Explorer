@@ -180,8 +180,11 @@ test('OYS-1161/1171/1175 a: one gasless registration per wallet on Mainnet; a wa
   await r.n.apiRelay(await registerReq(r, '203.0.113.9', 'freshname', fresh));
   assert.equal(st.sent.length, 2);
   await refused(r.n.apiCommit(await commitReq(r, '203.0.113.10', fresh)), 409, /had a name before/);
-  // a wallet with a primary name: /held does not ask (the price is the fee anyway)
+  // a wallet with a primary name: /held does not ask (the price is the fee anyway). Round 4 (OYS-1205): /held answers are
+  // cached until a names log names the address, so the stand-in logs the change the way the chain does
   st.fee[had.address.toLowerCase()] = 10n ** 21n;
+  st.logs.push(transfer('extraone', ZERO, had.address, 3001));
+  st.latest = 3001;
   assert.equal((await r.n.get('/held', new URLSearchParams({ address: had.address }))).relayFree, true);
   // the index far behind and the node's logs down: refused, never a guess
   const st3 = node({ latest: 900_000, logsDown: true });

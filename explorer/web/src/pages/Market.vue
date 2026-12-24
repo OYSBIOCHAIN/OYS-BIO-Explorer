@@ -11,7 +11,7 @@ import { isTestnet, sym } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
 import { num } from '../lib/dex.js';
-import { pinnedMarket } from '../nft/lib.js';
+import { pinnedMarket, buy as buyItem } from '../nft/lib.js';
 import { parseNftPrice } from '../lib/dex-guard.js';
 
 const MKT = parseAbi([
@@ -89,14 +89,16 @@ async function run(label, fn) {
     await load();
     await loadHeld();
   } catch (e) {
-    msg.value = /Stale|NotListed|WrongPayment/.test(String(e.message)) ? 'This NFT is no longer for sale at that price. The list has been refreshed.' : walletError(e);
+    msg.value = /NameChanged/.test(String(e.message)) ? 'This name was released and registered again, or is no longer permanent, since the list was read. Nothing was bought.' : /Stale|NotListed|WrongPayment/.test(String(e.message)) ? 'This NFT is no longer for sale at that price. The list has been refreshed.' : walletError(e);
     await load();
   } finally {
     busy.value = '';
   }
 }
+// through the NFT pages' purchase: an OysBio name goes through the pinned name buy guard where the network has one, with
+// the mintBlock read right before (OYS-1172, round 5); any other NFT straight from the market, as before
 const buy = (l) => run(key(l), async () => {
-  await send(info.value.address, encodeFunctionData({ abi: MKT, functionName: 'buy', args: [l.collection, BigInt(l.tokenId)] }), BigInt(l.priceWei), GAS.buy);
+  txHash.value = await buyItem(info.value.address, l);
   msg.value = `You bought ${title(l)} for ${num(l.price)} ${S.value}.`;
 });
 const cancel = (x) => run(key(x), async () => {

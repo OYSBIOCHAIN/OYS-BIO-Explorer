@@ -64,6 +64,24 @@ function readContacts() {
 const contacts = ref(readContacts());
 watch(() => wallet.account, () => { contacts.value = readContacts(); });
 const nameOf = (a) => (a ? contacts.value[String(a).toLowerCase()] || '' : '');
+// OysBio names typed as a recipient during this visit and read on the chain (lib/chat-client.js resolveChatName): shown where
+// there is no saved contact name, never stored
+const typedNames = ref({});
+const oysOf = (a) => (a ? typedNames.value[String(a).toLowerCase()] || '' : '');
+const whoOf = (a) => nameOf(a) || oysOf(a);
+const TO_HELP = 'Enter a wallet address (0x…), an OysBio name (5 to 10 letters or digits) or the name of a saved contact.';
+// A recipient as typed: an address, the name of a saved contact (the user's own name for an address comes first), or an OysBio
+// name ("arnod07"), which only counts when the chain gives its address. -> the address in lower case, or a plain-language error.
+async function resolveTo(typed) {
+  const t = String(typed || '').trim();
+  if (isAddress(t)) return t.toLowerCase();
+  const named = t && contactList.value.find((c) => c.name.toLowerCase() === t.toLowerCase());
+  if (named) return named.address;
+  if (!chat.chatName(t)) throw new Error(TO_HELP);
+  const r = await chat.resolveChatName(t);
+  typedNames.value = { ...typedNames.value, [r.address]: r.name };
+  return r.address;
+}
 const contactList = computed(() => Object.entries(contacts.value).map(([address, name]) => ({ address, name })).sort((x, y) => x.name.localeCompare(y.name)));
 const naming = ref(false);
 const nameDraft = ref('');
@@ -83,7 +101,7 @@ function saveContact(a, n) {
 }
 function editName() {
   nameErr.value = '';
-  nameDraft.value = nameOf(sel.value);
+  nameDraft.value = whoOf(sel.value);
   naming.value = true;
   nextTick(() => { const el = document.getElementById('ct-name'); if (el) el.focus(); });
 }
@@ -128,19 +146,27 @@ function readFollows() {
 function saveFollows(list) {
   try { localStorage.setItem(followKey(), JSON.stringify(list)); } catch { /* kept for this visit only */ }
 }
-// addresses as typed: one per line or separated by commas or spaces; a saved name stands for its address
-function typedAddresses(s) {
+// addresses as typed: one per line or separated by commas or spaces; a saved name stands for its address, and an OysBio name
+// for the address the chain gives it (checked one by one, so the list waits for every name first)
+async function typedAddresses(s, onCheck = () => {}) {
   const out = [];
   for (const w of String(s || '').split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean)) {
     const named = contactList.value.find((c) => c.name.toLowerCase() === w.toLowerCase());
     if (named) { out.push(named.address); continue; }
     for (const p of w.split(/\s+/)) {
-      if (!isAddress(p)) throw new Error(`Not an address or a saved name: ${p.slice(0, 50)}`);
-      out.push(p.toLowerCase());
+      if (isAddress(p)) { out.push(p.toLowerCase()); continue; }
+      const one = contactList.value.find((c) => c.name.toLowerCase() === p.toLowerCase());
+      if (one) { out.push(one.address); continue; }
+      if (!chat.chatName(p)) throw new Error(`Not an address, an OysBio name or a saved name: ${p.slice(0, 50)}`);
+      onCheck(p);
+      const r = await chat.resolveChatName(p);
+      typedNames.value = { ...typedNames.value, [r.address]: r.name };
+      out.push(r.address);
     }
   }
   return out;
 }
+const checkingName = (p) => { gBusy.value = `Checking the name ${String(p).trim().toLowerCase()} on the chain…`; };
 const gStep = (s, p) => {
   gBusy.value = s === 'relay' ? (p && p.of > 1 ? `Handing ${p.of} sealed messages to the relay…` : 'Handing the sealed message to the relay…') : 'Waiting for the block…';
 };
@@ -162,7 +188,7 @@ async function createGroup() {
   gOk.value = '';
   if (!relayReady.value) { gErr.value = 'Groups go through the relay, and it is not available right now. Try again later.'; return; }
   try {
-    const members = typedAddresses(gForm.value.members);
+    const members = await typedAddresses(gForm.value.members, checkingName);
     const r = await chat.createGroup({ keys: keys.value, me: me.value, name: gForm.value.name, members, pub: gForm.value.pub, onStep: gStep });
     gForm.value = { name: '', members: '', pub: false };
     bumpGroups();
@@ -234,7 +260,7 @@ async function changeMembers(kind, list) {
   gConfirm.value = '';
   try {
     if (kind === 'add') {
-      const r = await chat.addMembers({ keys: keys.value, me: me.value, g: G.g, add: typedAddresses(gAdd.value), onStep: gStep });
+      const r = await chat.addMembers({ keys: keys.value, me: me.value, g: G.g, add: await typedAddresses(gAdd.value, checkingName), onStep: gStep });
       gAdd.value = '';
       gOk.value = r.waiting.length ? `Added. ${r.waiting.length} of them ha${r.waiting.length > 1 ? 've' : 's'} not opened OysBio Chat yet.` : 'Added.';
     } else if (kind === 'remove') {
@@ -265,7 +291,7 @@ async function copyLink() {
     setTimeout(() => { copied.value = false; }, 2000);
   } catch { /* the link is on the page to copy by hand */ }
 }
-const senderOf = (m) => (m.from === me.value ? 'You' : nameOf(m.from) || short(m.from, 6, 4));
+const senderOf = (m) => (m.from === me.value ? 'You' : whoOf(m.from) || short(m.from, 6, 4));
 const gPreview = (G) => (G.conflict ? 'The members were changed twice at once' : G.unfinished ? 'The last change of members did not finish' : G.last ? `${senderOf(G.last)}: ${G.last.text.length > 60 ? G.last.text.slice(0, 60) + '…' : G.last.text}` : G.out ? 'You are no longer a member' : 'No messages yet');
 const threadEl = ref(null);
 const symbol = computed(() => (isTestnet() ? 'tOYS' : 'OYS'));
@@ -393,18 +419,28 @@ async function sendQuick() {
   quickErr.value = '';
   quickOk.value = null;
   const typed = quickTo.value.trim();
-  const named = contactList.value.find((c) => c.name.toLowerCase() === typed.toLowerCase());
-  const to = named ? named.address : typed;
-  if (!isAddress(to)) { quickErr.value = 'Enter a wallet address (0x and 40 characters) or the name of a saved contact.'; return; }
   const n = new TextEncoder().encode(quickText.value).length;
+  if (!typed) { quickErr.value = TO_HELP; return; }
   if (!quickText.value.trim()) { quickErr.value = 'Write the message first.'; return; }
   if (n > MAX_TEXT) { quickErr.value = `The message is ${n.toLocaleString('en-US')} bytes; the most is ${MAX_TEXT.toLocaleString('en-US')}.`; return; }
+  let to;
+  try {
+    if (!isAddress(typed) && chat.chatName(typed) && !contactList.value.some((c) => c.name.toLowerCase() === typed.toLowerCase())) quickBusy.value = 'Checking the name on the chain…';
+    to = await resolveTo(typed);
+  } catch (e) {
+    quickBusy.value = '';
+    quickErr.value = e.message;
+    return;
+  }
+  quickBusy.value = '';
+  // an OysBio name: the address it stands for is shown while the wallet asks, so it can be compared with the wallet's screen
+  const via = oysOf(to) && oysOf(to) === typed.toLowerCase() ? ` to ${oysOf(to)} (${short(to, 6, 4)})` : '';
   if (!wallet.account) {
     try { await connect(); } catch (e) { quickErr.value = walletError(e); return; }
   }
   try {
-    quickOk.value = await chat.sendPublic({ chat: meta.value.address, to: to.toLowerCase(), text: quickText.value,
-      onStep: (s) => { quickBusy.value = s === 'wallet' ? 'Confirm the transaction in your wallet…' : 'Waiting for the block…'; } });
+    quickOk.value = await chat.sendPublic({ chat: meta.value.address, to, text: quickText.value,
+      onStep: (s) => { quickBusy.value = s === 'wallet' ? `Confirm the transaction in your wallet${via}…` : 'Waiting for the block…'; } });
     quickText.value = '';
   } catch (e) {
     quickErr.value = e.code === 'tx' ? e.message : walletError(e);
@@ -440,8 +476,9 @@ async function ready() {
   bumpGroups();
   await loadMore(true);
   loaded.value = true;
-  const to = String(route.query.to || '');
-  if (isAddress(to)) pick(to.toLowerCase());
+  const to = await linkedTo();
+  if (g !== gen) return;
+  if (to) pick(to);
   else if (!sel.value && convs.value.length && window.matchMedia('(min-width: 860px)').matches) pick(convs.value[0].address);
   // the rest of the history in the background, every page to the first one: however many messages others put on the chain,
   // nothing older is skipped and every waiting message is seen (final audit 21 Dec 2026, M3)
@@ -513,15 +550,35 @@ async function pick(address) {
     if (sel.value === address) peer.value = { address, key: null };
   }
 }
-function startNew() {
+// a new chat: an address, a saved contact or an OysBio name (read on the chain first)
+const toBusy = ref(false);
+async function startNew() {
+  if (toBusy.value) return;
   toErr.value = '';
-  const typed = draftTo.value.trim();
-  // a saved name stands for its address
-  const named = contactList.value.find((c) => c.name.toLowerCase() === typed.toLowerCase());
-  const a = named ? named.address : typed;
-  if (!isAddress(a)) { toErr.value = 'Enter a wallet address (0x and 40 characters) or the name of a saved contact.'; return; }
-  draftTo.value = '';
-  pick(a.toLowerCase());
+  toBusy.value = true;
+  try {
+    const a = await resolveTo(draftTo.value);
+    draftTo.value = '';
+    pick(a);
+  } catch (e) {
+    toErr.value = e.message;
+  } finally {
+    toBusy.value = false;
+  }
+}
+// ?to= in the page's address: an address, or an OysBio name that the chain resolves (a saved contact name is not taken from a link)
+async function linkedTo() {
+  const to = String(route.query.to || '').trim();
+  if (isAddress(to)) return to.toLowerCase();
+  if (!chat.chatName(to)) return null;
+  try {
+    const r = await chat.resolveChatName(to);
+    typedNames.value = { ...typedNames.value, [r.address]: r.name };
+    return r.address;
+  } catch (e) {
+    toErr.value = e.message;
+    return null;
+  }
 }
 watch(sel, () => { naming.value = false; nameErr.value = ''; });
 function scrollDown() {
@@ -565,8 +622,8 @@ let timer;
 onMounted(async () => {
   await restoreAccount().catch(() => {});
   await loadMeta();
-  const to = String(route.query.to || '');
-  if (isAddress(to)) { draftTo.value = to; quickTo.value = to; }
+  const to = String(route.query.to || '').trim();
+  if (isAddress(to) || chat.chatName(to)) { draftTo.value = to; quickTo.value = to; }
   if (route.query.group) tab.value = 'groups';
   timer = setInterval(refresh, 15000);
 });
@@ -614,7 +671,7 @@ watch(() => wallet.account, () => {
           <form v-if="stage === 'closed' || stage === 'publish'" class="ct-quick" data-test="chat-quick" @submit.prevent="sendQuick">
             <h3>Or send a public message now</h3>
             <p>No chat key and no signature: your wallet sends it as plain text that anyone can read on the chain, for good. You pay the network fee.</p>
-            <input v-model="quickTo" list="ct-contacts" placeholder="0x… address" autocomplete="off" spellcheck="false" aria-label="To" :disabled="!!quickBusy" data-test="chat-quick-to" />
+            <input v-model="quickTo" list="ct-contacts" placeholder="0x… address or OysBio name" autocomplete="off" spellcheck="false" aria-label="To" :disabled="!!quickBusy" data-test="chat-quick-to" />
             <datalist id="ct-contacts"><option v-for="c in contactList" :key="c.address" :value="c.name">{{ short(c.address, 8, 6) }}</option></datalist>
             <textarea v-model="quickText" rows="3" placeholder="Anyone can read it" aria-label="Public message" :disabled="!!quickBusy" data-test="chat-quick-text"></textarea>
             <div class="ct-act">
@@ -663,7 +720,7 @@ watch(() => wallet.account, () => {
                 <button type="button" role="radio" :aria-checked="gForm.pub" :class="{ on: gForm.pub }" data-test="group-public" @click="gForm.pub = true"><Icon name="globe" /> Public</button>
               </div>
               <p class="ct-how">{{ gForm.pub ? 'Anyone with the group link can read it. Only the members you add can write.' : 'Only the members can read it. Every change of members gives it a new key: new members read from then on, removed ones no more.' }}</p>
-              <textarea v-model="gForm.members" rows="3" class="mono" :placeholder="gForm.pub ? 'Members who may write: 0x… or saved names, one per line (you may add them later)' : 'Members: 0x… or saved names, one per line (up to 99)'" spellcheck="false" :disabled="!!gBusy" aria-label="Members" data-test="group-members"></textarea>
+              <textarea v-model="gForm.members" rows="3" class="mono" :placeholder="gForm.pub ? 'Members who may write: 0x…, OysBio names or saved names, one per line (you may add them later)' : 'Members: 0x…, OysBio names or saved names, one per line (up to 99)'" spellcheck="false" :disabled="!!gBusy" aria-label="Members" data-test="group-members"></textarea>
               <button class="btn primary" type="submit" :disabled="!!gBusy || !gForm.name.trim() || (!gForm.pub && !gForm.members.trim())" data-test="group-create">Create group</button>
             </form>
             <form v-if="gFollowOpen" class="ct-new ct-follow" data-test="group-follow" @submit.prevent="followGroup">
@@ -705,9 +762,9 @@ watch(() => wallet.account, () => {
             <form class="ct-new" @submit.prevent="startNew">
               <label for="ct-to" class="ct-sr">New message</label>
               <div class="ct-row ct-search">
-                <input id="ct-to" v-model="draftTo" class="mono" placeholder="New chat: address or name" list="ct-contacts" autocomplete="off" spellcheck="false" data-test="chat-to" />
+                <input id="ct-to" v-model="draftTo" class="mono" placeholder="New chat: address, OysBio name or contact" list="ct-contacts" autocomplete="off" spellcheck="false" data-test="chat-to" />
                 <datalist id="ct-contacts"><option v-for="c in contactList" :key="c.address" :value="c.name">{{ short(c.address, 8, 6) }}</option></datalist>
-                <button class="btn" type="submit" data-test="chat-start"><Icon name="pen" /> Write</button>
+                <button class="btn" type="submit" :disabled="toBusy" data-test="chat-start"><Icon name="pen" /> {{ toBusy ? 'Checking…' : 'Write' }}</button>
               </div>
               <p v-if="toErr" class="ct-err" role="alert">{{ toErr }}</p>
               <div v-if="contactList.length" class="ct-contacts" aria-label="Saved contacts" data-test="chat-contacts">
@@ -719,10 +776,10 @@ watch(() => wallet.account, () => {
             <ul v-else class="ct-list" data-test="chat-list">
               <li v-for="c in convs" :key="c.address">
                 <button type="button" :class="{ on: c.address === sel }" @click="pick(c.address)">
-                  <span class="ct-av" :class="avatarTone(c.address)" aria-hidden="true">{{ initials(nameOf(c.address), c.address) }}</span>
+                  <span class="ct-av" :class="avatarTone(c.address)" aria-hidden="true">{{ initials(whoOf(c.address), c.address) }}</span>
                   <span class="ct-li">
                     <span class="ct-li-top">
-                      <span class="ct-who" :class="{ mono: !nameOf(c.address) }">{{ nameOf(c.address) || short(c.address, 6, 4) }}</span>
+                      <span class="ct-who" :class="{ mono: !whoOf(c.address) }">{{ whoOf(c.address) || short(c.address, 6, 4) }}</span>
                       <time class="ct-time" :title="'Block ' + c.last.block.toLocaleString('en-US')">{{ shortTime(c.last.at) }}</time>
                     </span>
                     <span class="ct-prev"><Icon v-if="c.last.sealed" name="lock" class="ct-prev-lock" />{{ preview(c.last) }}</span>
@@ -758,8 +815,8 @@ watch(() => wallet.account, () => {
               <p v-if="group.isAdmin && group.left.length" class="ct-how" data-test="group-left-note">{{ group.left.length === 1 ? 'A member has' : 'Members have' }} left: remove them{{ group.pub ? ' to take them from the list.' : ' to change the key. Until then they still hold it and could read the group.' }}</p>
               <ul v-if="group.roster" class="ct-gmem">
                 <li v-for="a in group.roster" :key="a">
-                  <span class="ct-av xs" :class="avatarTone(a)" aria-hidden="true">{{ initials(a === me ? 'You' : nameOf(a), a) }}</span>
-                  <span class="ct-gmem-n" :class="{ mono: !nameOf(a) && a !== me }">{{ a === me ? 'You' : nameOf(a) || short(a, 8, 6) }}</span>
+                  <span class="ct-av xs" :class="avatarTone(a)" aria-hidden="true">{{ initials(a === me ? 'You' : whoOf(a), a) }}</span>
+                  <span class="ct-gmem-n" :class="{ mono: !whoOf(a) && a !== me }">{{ a === me ? 'You' : whoOf(a) || short(a, 8, 6) }}</span>
                   <small v-if="a === group.admin">admin</small>
                   <small v-if="group.waiting.includes(a)" title="Gets the key when they open OysBio Chat">waiting</small>
                   <small v-if="group.left.includes(a)" class="bad" :title="group.isAdmin ? 'Has left: remove them to change the key' : 'Has left'">{{ group.isAdmin ? 'left: remove them' : 'left' }}</small>
@@ -770,7 +827,7 @@ watch(() => wallet.account, () => {
                 </li>
               </ul>
               <form v-if="group.isAdmin && group.roster" class="ct-gadd" @submit.prevent="changeMembers('add')">
-                <textarea v-model="gAdd" rows="2" class="mono" placeholder="Add: 0x… or saved names, one per line" spellcheck="false" :disabled="!!gBusy" aria-label="Add members" data-test="group-add"></textarea>
+                <textarea v-model="gAdd" rows="2" class="mono" placeholder="Add: 0x…, OysBio names or saved names, one per line" spellcheck="false" :disabled="!!gBusy" aria-label="Add members" data-test="group-add"></textarea>
                 <button class="btn sm" type="submit" :disabled="!gAdd.trim() || !!gBusy">Add</button>
               </form>
               <p v-if="group.isAdmin && !group.pub" class="ct-how">Every change of members gives the group a new key: new members read from the moment they are added, not before; removed members do not get it.</p>
@@ -787,9 +844,9 @@ watch(() => wallet.account, () => {
               <template v-for="(m, i) in group.messages" :key="m.id">
                 <p v-if="newDay(group.messages, i)" class="ct-day"><span>{{ dayLabel(m.at) }}</span></p>
                 <div class="ct-line" :class="{ mine: m.from === me }">
-                  <span v-if="m.from !== me" class="ct-av xs" :class="avatarTone(m.from)" aria-hidden="true">{{ initials(nameOf(m.from), m.from) }}</span>
+                  <span v-if="m.from !== me" class="ct-av xs" :class="avatarTone(m.from)" aria-hidden="true">{{ initials(whoOf(m.from), m.from) }}</span>
                   <article class="ct-msg" :class="{ mine: m.from === me, warn: m.check !== 'ok' || m.stranger }" data-test="group-msg">
-                    <p v-if="m.from !== me" class="ct-from" :class="{ mono: !nameOf(m.from) }">{{ senderOf(m) }}</p>
+                    <p v-if="m.from !== me" class="ct-from" :class="{ mono: !whoOf(m.from) }">{{ senderOf(m) }}</p>
                     <p class="ct-text">{{ m.text }}</p>
                     <p v-if="m.check !== 'ok'" class="ct-warn" role="note">{{ WARN[m.check] || WARN.unsigned }}</p>
                     <p v-else-if="m.stranger" class="ct-warn" role="note">Not on the member list.</p>
@@ -838,7 +895,7 @@ watch(() => wallet.account, () => {
           <template v-else>
             <header class="ct-head">
               <button class="btn sm icon-only ct-back" type="button" aria-label="Back to conversations" @click="sel = null"><Icon name="chevL" /></button>
-              <span class="ct-av md" :class="avatarTone(sel)" aria-hidden="true">{{ initials(nameOf(sel), sel) }}</span>
+              <span class="ct-av md" :class="avatarTone(sel)" aria-hidden="true">{{ initials(whoOf(sel), sel) }}</span>
               <div class="ct-head-t">
                 <form v-if="naming" class="ct-namef" @submit.prevent="doneName(true)">
                   <input id="ct-name" v-model="nameDraft" maxlength="40" placeholder="A name for this address (empty: remove)" autocomplete="off" aria-label="Contact name" data-test="chat-name-input" @keydown.esc="doneName(false)" />
@@ -847,6 +904,7 @@ watch(() => wallet.account, () => {
                 </form>
                 <p v-if="nameErr" class="ct-err" role="alert">{{ nameErr }}</p>
                 <b v-if="!naming && nameOf(sel)" class="ct-name" data-test="chat-name">{{ nameOf(sel) }}</b>
+                <b v-else-if="!naming && oysOf(sel)" class="ct-name" title="OysBio name, checked on the chain" data-test="chat-oysname">{{ oysOf(sel) }}</b>
                 <span class="ct-head-sub">
                   <a class="mono" :href="explorerHref('/address/' + sel)" target="_blank" rel="noopener">{{ short(sel, 8, 6) }}</a>
                   <span v-if="peer.key === undefined" class="ct-state">Looking for their chat key…</span>

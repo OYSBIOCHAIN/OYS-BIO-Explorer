@@ -48,17 +48,25 @@ export function forgetName(address) {
 
 // The names contract of this page's network, read once from /api/names of that network (never a fixed address, so the
 // Mainnet and the Testnet each use their own). '' while unknown or when the network has no names contract.
-export const namesInfo = reactive({ contract: '', base: '' });
+// buyGuard and buyGuardMarket (OYS-1172, round 5): the name buy guard the server names for this Names contract and the market
+// it buys on ('' when the network has none yet); the market pages compare it with the pinned one before they use it.
+export const namesInfo = reactive({ contract: '', base: '', buyGuard: '', buyGuardMarket: '' });
 let namesAsk = null;
 export function loadNamesContract() {
   const base = apiBase();
   if (namesInfo.base === base) return Promise.resolve(namesInfo.contract);
   if (!namesAsk || namesAsk.base !== base) {
+    let guard = null;
     const p = api('/names')
-      .then((n) => (n && n.available && typeof n.contract === 'string' && RE.test(n.contract.toLowerCase()) ? n.contract.toLowerCase() : ''))
+      .then((n) => {
+        const g = n && n.buyGuard;
+        guard = g && RE.test(String(g.address || '').toLowerCase()) && RE.test(String(g.market || '').toLowerCase()) ? { address: g.address.toLowerCase(), market: g.market.toLowerCase() } : null;
+        return n && n.available && typeof n.contract === 'string' && RE.test(n.contract.toLowerCase()) ? n.contract.toLowerCase() : '';
+      })
       .catch((e) => (e && e.status === 404 ? '' : null))
       .then((c) => {
         if (apiBase() === base && c != null) { namesInfo.contract = c; namesInfo.base = base; }
+        if (apiBase() === base && c != null) { namesInfo.buyGuard = (c && guard && guard.address) || ''; namesInfo.buyGuardMarket = (c && guard && guard.market) || ''; }
         if (namesAsk && namesAsk.p === p) namesAsk = null;
         return c || '';
       });

@@ -42,13 +42,13 @@ curl -s -H "X-API-Key: <your key>" {{API}}/stats
 ```json
 {
   "hash": "0x41f9…c388", "status": 1, "block": 38474, "confirmations": 5,
-  "finality": { "safe": true, "safeHead": 38477, "required": 2, "validators": 3, "mode": "normal" },
+  "finality": { "safe": true, "safeHead": 38477, "mode": "normal" },
   "from": "0x7640…4d31", "to": "0x342d…6c79", "value": "10000000000000000000000",
   "fee": "168000", "burned": "147000", "gasUsed": "21000", "type": 2, "transfers": [], "logs": [], "internals": []
 }
 ```
 
-Credit a deposit only when `finality.safe` is `true`.
+`finality` also carries `required` (the safe quorum) and `validators` (the size of the validator set) for the block. Credit a deposit only when `finality.safe` is `true`.
 
 ## Addresses and tokens
 

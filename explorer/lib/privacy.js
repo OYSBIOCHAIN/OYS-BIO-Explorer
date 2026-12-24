@@ -59,6 +59,10 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   };
   const DELAY = num('PRIVACY_APPROVAL_DELAY', 600);
   const FEE_BPS = BigInt(Math.floor(num('PRIVACY_RELAY_FEE_BPS', 50)));
+  // OYS-134: the relay fee asked is never above the highest relay fee the pool allows (maxRelayFeeBPS). With the 5% deposit
+  // fee the pool allows 0, so the relayer asks nothing from that block on, whatever PRIVACY_RELAY_FEE_BPS still says, and
+  // pays the gas itself (the per-IP, daily and minimum-amount limits stay)
+  const feeNow = (ch) => (ch && ch.maxRelayFeeBPS != null && BigInt(ch.maxRelayFeeBPS) < FEE_BPS ? BigInt(ch.maxRelayFeeBPS) : FEE_BPS);
   // Who receives the relay fee: the vault (decided 27 November 2026: 5% to the vault), or the relayer
   // itself when no vault is set. The relayer pays the gas either way.
   const FEE_TO = (() => {
@@ -388,7 +392,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
         updatedAt: st.asp ? st.asp.updatedAt : null, size: st.asp && st.asp.labels ? (st.asp.empty ? 0 : st.asp.labels.length) : null, listAvailable: !!(st.asp && st.asp.body),
       },
       relayer: relayer
-        ? { available: ch.relayerBalance >= RELAYER_MIN && day.n < DAILY, address: relayer.address.toLowerCase(), feeRecipient: feeRecipient(), feeToVault: !!FEE_TO, feeBPS: Number(FEE_BPS), minAmount: formatEther(RELAY_MIN_AMOUNT), balance: formatEther(ch.relayerBalance), low: ch.relayerBalance < RELAYER_MIN * 100n }
+        ? { available: ch.relayerBalance >= RELAYER_MIN && day.n < DAILY, address: relayer.address.toLowerCase(), feeRecipient: feeRecipient(), feeToVault: !!FEE_TO, feeBPS: Number(feeNow(ch)), minAmount: formatEther(RELAY_MIN_AMOUNT), balance: formatEther(ch.relayerBalance), low: ch.relayerBalance < RELAYER_MIN * 100n }
         : { available: false },
       roles: { owner: c.registry.owner || null, postman: c.registry.postman || null, screenAdmin: c.registry.screenAdmin || null, screenGuardian: c.registry.screenGuardian || null },
       review: c.registry.review || null, source: c.registry.source || null,
@@ -457,7 +461,8 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     }
     if (scope !== st.scope) throw httpError(400, 'This proof is for another pool.');
     if (relay.feeRecipient.toLowerCase() !== feeRecipient()) throw httpError(400, `The fee recipient must be ${FEE_TO ? 'the OysBio vault' : 'this relayer'} (${feeRecipient()}).`);
-    if (relay.relayFeeBPS < FEE_BPS) throw httpError(400, `The relay fee is ${Number(FEE_BPS) / 100}% (${FEE_BPS} basis points).`);
+    const want = feeNow(await chainInfo(st, c, K).catch(() => null));
+    if (relay.relayFeeBPS < want) throw httpError(400, `The relay fee is ${Number(want) / 100}% (${want} basis points).`);
     if (/^0x0{40}$/.test(relay.recipient)) throw httpError(400, 'Enter a receiving address.');
     if (proof.pubSignals[2] === 0n) throw httpError(400, 'The amount must be above zero.');
     if (proof.pubSignals[2] < RELAY_MIN_AMOUNT) throw httpError(400, `The relayer takes withdrawals of at least ${formatEther(RELAY_MIN_AMOUNT)} ${network.symbol || 'OYS'}. Withdraw this amount from your own address instead.`);
@@ -507,7 +512,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     }
     const fee = (proof.pubSignals[2] * BigInt(relay.relayFeeBPS)) / 10000n;
     const coverGas = (gas, gasPrice) => {
-      if (fee < gas * gasPrice) throw httpError(400, `The fee on this amount (${formatEther(fee)}) does not cover the gas of the withdrawal (${formatEther(gas * gasPrice)}). Withdraw more, or from your own address.`);
+      if (want > 0n && fee < gas * gasPrice) throw httpError(400, `The fee on this amount (${formatEther(fee)}) does not cover the gas of the withdrawal (${formatEther(gas * gasPrice)}). Withdraw more, or from your own address.`);
     };
     const hash = await serial(async () => {
       const bal = BigInt(await rpc('eth_getBalance', [relayer.address, 'pending']));

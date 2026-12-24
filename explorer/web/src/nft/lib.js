@@ -19,8 +19,10 @@ export const MKT = parseAbi([
   'function withdraw()',
 ]);
 const NFT = parseAbi(['function approve(address to, uint256 tokenId)']);
-// listing reads the royalty of the collection as well (version 2)
-const GAS = { approve: 90_000n, list: 220_000n, cancel: 80_000n, buy: 320_000n, withdraw: 60_000n };
+// OYS-1172 (round 5): the name buy guard buys a listed name and hands it on only if its mintBlock is the one the buyer saw
+export const GUARD = parseAbi(['function buy(uint256 tokenId, uint64 expectMintBlock, bool expectPermanent) payable']);
+// listing reads the royalty of the collection as well (version 2); a guarded purchase adds the checks and a second transfer
+const GAS = { approve: 90_000n, list: 220_000n, cancel: 80_000n, buy: 320_000n, guardBuy: 480_000n, withdraw: 60_000n };
 
 // pictures as files (cached by the browser); the collection's own picture is "collection"
 export const img = (c, id) => `${apiBase()}/nft-image/${c}/${id}`;
@@ -86,14 +88,41 @@ async function send(to, data, value, gas) {
 }
 export function marketError(e) {
   const m = String((e && (e.shortMessage || e.message)) || e);
+  if (/NameChanged/.test(m)) return 'This name was released and registered again, or is no longer permanent, since the page showed it. Nothing was bought.';
   if (/Stale|NotListed|WrongPayment|Expired|NotApproved/.test(m)) return 'This NFT is no longer for sale at that price. The page has been refreshed.';
   if (/IsPaused/.test(m)) return 'The market is paused. Buying and listing are stopped for now; cancelling and withdrawing still work.';
   if (/NotOwner/.test(m)) return 'Only the wallet that holds this NFT can do that.';
   if (/insufficient funds/i.test(m)) return 'Your wallet does not hold enough to pay the price and the network fee.';
   return walletError(e);
 }
-export async function buy(marketAddr, item, onStep = () => {}) {
+// The name buy guard the server names for this network's names and market, if it is the pinned one; null when the network
+// has none yet (the name is then bought from the market directly, as before). Any other guard is refused.
+export async function pinnedNameGuard(marketAddr) {
+  await loadNamesContract();
+  const g = namesInfo.buyGuard;
+  if (!g) return null;
+  const bad = fundsMismatch((await network()).chainId, 'nameBuyGuard', g);
+  if (bad) throw new Error(bad);
+  if (namesInfo.buyGuardMarket !== String(marketAddr || '').toLowerCase()) throw new Error('The server named a name buy guard for another market. Nothing was sent.');
+  return g;
+}
+// expect: { mintBlock, permanent } of the name as the buyer was shown it (/api/names/kind); read here when not given
+export async function buy(marketAddr, item, onStep = () => {}, expect = null) {
   await pinnedMarket(marketAddr);
+  await loadNamesContract().catch(() => {});
+  const guard = isNamesContract(item.collection) ? await pinnedNameGuard(marketAddr) : null;
+  if (guard) {
+    let e = expect;
+    if (!e || e.mintBlock == null) {
+      const name = nameOfToken(item.tokenId);
+      const k = name ? await api(`/names/kind?name=${encodeURIComponent(name)}`).catch(() => null) : null;
+      if (!k || !k.held || k.mintBlock == null) throw new Error('This name could not be checked right now, or it is not held any more. Nothing was sent.');
+      e = { mintBlock: k.mintBlock, permanent: !!k.permanent };
+    }
+    onStep('Confirm the purchase in your wallet…');
+    const data = encodeFunctionData({ abi: GUARD, functionName: 'buy', args: [BigInt(item.tokenId), BigInt(e.mintBlock), !!e.permanent] });
+    return send(guard, data, BigInt(item.priceWei), GAS.guardBuy);
+  }
   onStep('Confirm the purchase in your wallet…');
   const data = encodeFunctionData({ abi: MKT, functionName: 'buy', args: [item.collection, BigInt(item.tokenId)] });
   const h = await send(marketAddr, data, BigInt(item.priceWei), GAS.buy);

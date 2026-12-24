@@ -6,4 +6,8 @@ export const CODE = {
   docs: 'https://docs.oys.bio',
   medium: 'https://medium.com/@oysbiochain',
   site: 'https://oys.bio',
+  // official addresses (decided 24 Dec 2026): general contact and vulnerability reports. Rendered by the page script, so
+  // Cloudflare's email obfuscation (HTML only) never rewrites them.
+  contact: 'admin@oys.bio',
+  security: 'security@oys.bio',
 };

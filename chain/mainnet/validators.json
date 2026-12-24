@@ -1,6 +1,6 @@
 {
   "network": "mainnet",
-  "updated": "2026-11-30T05:40:00.000Z",
+  "updated": "2026-12-24T00:21:54.018Z",
   "validators": [
     {
       "address": "0x95cd077b4534b8cc2a296db84da1be826086cedf",
@@ -8,7 +8,8 @@
       "operator": "OysBio",
       "location": "",
       "status": "active",
-      "added": null
+      "added": null,
+      "party": "OysBio"
     },
     {
       "address": "0xee64579b15e243267ebc7da186762375c4018726",
@@ -16,7 +17,8 @@
       "operator": "OysBio",
       "location": "",
       "status": "active",
-      "added": null
+      "added": null,
+      "party": "OysBio"
     },
     {
       "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
@@ -28,7 +30,21 @@
       "removed": null,
       "reason": "",
       "proposed": "2026-11-28T07:31:26.633Z",
-      "addedBlock": 57885
+      "addedBlock": 57885,
+      "party": "OysBio"
+    },
+    {
+      "address": "0x52aba86b167a0fa61e24e1d237f4ee891bd54409",
+      "name": "Validator 4",
+      "operator": "",
+      "party": "OysBio",
+      "location": "",
+      "status": "active",
+      "added": "2026-12-24T00:21:54.017Z",
+      "removed": null,
+      "reason": "",
+      "proposed": "2026-12-24T00:21:47.345Z",
+      "addedBlock": 798073
     }
   ],
   "history": [
@@ -61,6 +77,24 @@
       "address": "0x7b2714f5d88bf3f9a0879be4375baef0b0b8642f",
       "change": "added=2026-11-28T07:32:08.260Z",
       "note": "security review of 30 November 2026: the join date is the time of vote block 57885"
+    },
+    {
+      "at": "2026-12-24T00:18:56.395Z",
+      "address": "0x52aba86b167a0fa61e24e1d237f4ee891bd54409",
+      "change": "name=Validator 4 party=OysBio proposed=2026-12-24T00:18:56.395Z",
+      "note": "set"
+    },
+    {
+      "at": "2026-12-24T00:21:47.345Z",
+      "address": "0x52aba86b167a0fa61e24e1d237f4ee891bd54409",
+      "change": "proposed=2026-12-24T00:21:47.345Z",
+      "note": "onboard: candidate recorded"
+    },
+    {
+      "at": "2026-12-24T00:21:54.018Z",
+      "address": "0x52aba86b167a0fa61e24e1d237f4ee891bd54409",
+      "change": "status=active added=2026-12-24T00:21:54.017Z addedBlock=798073",
+      "note": "onboard: voted in around block 798073"
     }
   ]
 }

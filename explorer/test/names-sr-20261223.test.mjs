@@ -147,7 +147,7 @@ test('SR-01: Mainnet reservations need the proof of work; their share of the day
   await u.n.apiCommit(await commitReq(u, '198.51.100.31'));
 });
 
-test('SR-10: one reservation is relayed once in 24 hours, signed or not', async () => {
+test('SR-10: one reservation is relayed once in 72 hours (round 4, OYS-1213), signed or not', async () => {
   const r = relay({ testnet: true, env: { NAMES_RELAY_RPC_MS: '300' } });
   const one = await commitReq(r, '198.51.100.40');
   await r.n.apiCommit(one);

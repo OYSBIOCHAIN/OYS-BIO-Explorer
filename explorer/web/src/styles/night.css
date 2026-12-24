@@ -730,6 +730,8 @@ html.night .foot-cols a:hover { color: var(--t1); }
 html.night .foot-cols .foot-rpc { font: 500 12.5px var(--mono); color: var(--t3); }
 html.night .foot-base { padding-block: 24px 40px; border-top: 1px solid var(--hair); font: 500 12px var(--mono); color: var(--t3); }
 html.night .foot-base.wrap { width: calc(100% - 2 * var(--g)); max-width: 1200px; padding-inline: 0; }
+html.night .foot-base .foot-contact a { color: var(--t2); }
+html.night .foot-base .foot-contact a:hover { color: var(--t1); }
 
 /* ---------- the app host (app.oys.bio, and dex.oys.bio when it joins) ---------- */
 html.night.apphost[data-theme] {
