@@ -63,6 +63,8 @@ let t;
 let auto;
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hold = ref(false);
+const stage = ref(null);
+const onScreen = () => { const r = stage.value && stage.value.getBoundingClientRect(); return !!r && r.bottom > 0 && r.top < window.innerHeight; };
 function go(i) {
   if (!featured.value.length) return;
   slide.value = (i + featured.value.length) % featured.value.length;
@@ -70,7 +72,8 @@ function go(i) {
 onMounted(async () => {
   await Promise.all([loadCollections(true), load()]);
   t = setInterval(() => { load(); loadCollections(true); }, 30000);
-  if (!reduce) auto = setInterval(() => { if (!hold.value && !document.hidden) go(slide.value + 1); }, 8000);
+  // the next collection comes only while the stage is on the screen: a change of picture out of sight would move the page under the reader
+  if (!reduce) auto = setInterval(() => { if (!hold.value && !document.hidden && onScreen()) go(slide.value + 1); }, 8000);
 });
 onBeforeUnmount(() => { clearInterval(t); clearInterval(auto); });
 const bought = async () => { await Promise.all([load(), loadCollections(true)]); };
@@ -83,7 +86,7 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
       <p>The seller is paid and the NFT is yours in the same transaction. Prices are in {{ coin() }}.</p>
     </div>
     <div class="wrap desk pg-wrap">
-      <section v-if="cur" class="pg-deal n-show" data-test="n-hero" @mouseenter="hold = true" @mouseleave="hold = false" @focusin="hold = true" @focusout="hold = false">
+      <section v-if="cur" ref="stage" class="pg-deal n-show" data-test="n-hero" @mouseenter="hold = true" @mouseleave="hold = false" @focusin="hold = true" @focusout="hold = false">
         <RouterLink class="card n-wall" :to="`/collection/${cur.address}`" :aria-label="cur.name">
           <span class="n-hang" :class="`c${tiles.length}`">
             <NImg v-for="(id, i) in tiles" :key="cur.address + id + i" :class="`t${i}`" :src="id != null ? img(cur.address, id) : ''" :label="id != null ? `#${id}` : ''" :seed="cur.address" eager />

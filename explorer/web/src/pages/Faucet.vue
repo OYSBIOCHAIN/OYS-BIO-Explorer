@@ -39,9 +39,28 @@ async function addToWallet(t) {
   }
 }
 
+// OYS-311: when the faucet asks for a proof of work (info.pow), find a nonce so that
+// sha256("oysbio-faucet:<chainId>:<address>:<ts>:<nonce>") starts with info.pow.bits zero bits. No third party, no tracking.
+let clockSkew = 0;
+const zeroBits = (b) => { let n = 0; for (const x of b) { if (x === 0) { n += 8; continue; } return n + Math.clz32(x) - 24; } return n; };
+async function proofOfWork(addr) {
+  const p = info.value && info.value.pow;
+  if (!p || !(p.bits > 0)) return null;
+  const ts = Math.floor(Date.now() / 1000) + clockSkew;
+  const head = `oysbio-faucet:${p.chainId}:${addr.toLowerCase()}:${ts}:`;
+  const enc = new TextEncoder();
+  for (let n = 0; n < 2 ** 32; n++) {
+    const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(head + n)));
+    if (zeroBits(h) >= p.bits) return { ts, nonce: String(n) };
+    if (n % 5000 === 4999) await new Promise((r) => setTimeout(r));
+  }
+  throw new Error('The proof of work could not be finished. Reload the page and try again.');
+}
+
 async function load() {
   try {
     info.value = await api('/faucet');
+    if (info.value && info.value.pow && Number.isInteger(info.value.pow.serverTime)) clockSkew = info.value.pow.serverTime - Math.floor(Date.now() / 1000);
   } catch (e) {
     error.value = e.message;
   }
@@ -58,7 +77,8 @@ async function drip() {
   result.value = null;
   busy.value = true;
   try {
-    result.value = await post('/faucet', { address: address.value.trim() });
+    const to = address.value.trim();
+    result.value = await post('/faucet', { address: to, ...(info.value && info.value.pow ? { pow: await proofOfWork(to) } : {}) });
     load();
   } catch (e) {
     failure.value = e.message;

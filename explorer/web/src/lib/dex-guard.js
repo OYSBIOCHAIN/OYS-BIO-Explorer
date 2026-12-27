@@ -1,5 +1,6 @@
 // Plain checks for the DEX (Swap, Trade, Liquidity, Bridge) and NFT market pages, from the review of 22 December 2026
-// (DN2-DN12). No Vue and no network here, so explorer/test/dex-nft-guard.test.mjs can test every rule on its own.
+// (DN2-DN12) and of 26 December 2026 (AK-1 to AK-3). No Vue and no network here, so explorer/test/dex-nft-guard.test.mjs
+// and explorer/test/continuous-20261226-ak.test.mjs can test every rule on their own.
 import { parseEther, formatEther } from 'viem';
 
 // What a native-coin payment leaves in the wallet for the network fee (0.05 OYS), the same as "Max" on the Swap ticket.
@@ -47,6 +48,32 @@ export function pickPool(pools, q, { label, tokenOf, woys, quoteSymbol }) {
 /** A trusted token by symbol (?token=, ?to=): a symbol alone never selects a token the OysBio list does not name. */
 export const trustedBySymbol = (tokens, symbol, woys) =>
   (tokens || []).find((t) => trustedToken(t, woys) && String(t.symbol || '').toLowerCase() === lc(symbol)) || null;
+
+/**
+ * Whether a swap may ask for an exact output (AK-3). A token that keeps part of every transfer delivers less than the
+ * router computed, and the router's exact-output functions cannot see that, so the page builds an exact output only
+ * when every token of the path is trusted. Other routes are swapped with an exact input, whose minimum the router
+ * checks against what really reaches the wallet.
+ */
+export const exactOutAllowed = (path, tokenOf, woys) => (path || []).length > 0 && path.every((x) => trustedAddr(x, tokenOf, woys));
+
+// ---- a token pasted by address (AK-1) ----
+// Control, bidirectional and zero-width characters, the same set the server removes (explorer/lib/tokenmeta.js): the
+// name of a pasted token can neither reorder nor hide the text next to it on the ticket.
+export const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]/g;
+// Like the server, more than 36 decimals is not a token the page can show amounts of.
+export const MAX_TOKEN_DECIMALS = 36;
+/** Text read from a token contract: hidden characters removed, trimmed, at most `max` characters. */
+export function cleanTokenText(v, max) {
+  const s = String(v ?? '').replace(HIDDEN_CHARS, '').trim();
+  return s ? [...s].slice(0, max).join('') : '';
+}
+/** Symbol, name and decimals of a pasted token as the page keeps them; refuses decimals it cannot show. */
+export function importedTokenFacts({ symbol, name, decimals }) {
+  const d = Number(decimals);
+  if (!Number.isInteger(d) || d < 0 || d > MAX_TOKEN_DECIMALS) throw new Error(`This contract reports ${String(decimals)} decimals; the page only trades tokens with 0 to ${MAX_TOKEN_DECIMALS}.`);
+  return { symbol: cleanTokenText(symbol, 16) || '???', name: cleanTokenText(name, 64) || 'Unknown token', decimals: d };
+}
 
 // ---- slippage (DN9) ----
 /** A stored tolerance (basis points) or null when it is not a whole number between 1 and the maximum. */

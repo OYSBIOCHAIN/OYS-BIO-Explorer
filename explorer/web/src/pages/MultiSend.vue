@@ -607,9 +607,9 @@ onMounted(async () => {
                   </table>
                 </div>
                 <div v-if="shown.pages > 1" class="ms-row ms-pager">
-                  <button class="btn sm" type="button" :disabled="page <= 1" @click="page--"><Icon name="chevL" /></button>
+                  <button class="btn sm" type="button" aria-label="Previous page" :disabled="page <= 1" @click="page--"><Icon name="chevL" /></button>
                   <span class="faint">Page {{ page }} of {{ shown.pages }} · {{ group(shown.total) }} rows</span>
-                  <button class="btn sm" type="button" :disabled="page >= shown.pages" @click="page++"><Icon name="chevR" /></button>
+                  <button class="btn sm" type="button" aria-label="Next page" :disabled="page >= shown.pages" @click="page++"><Icon name="chevR" /></button>
                 </div>
               </template>
               </div>

@@ -29,6 +29,12 @@ export function rateOf(prices, code) {
   return typeof r === 'number' && Number.isFinite(r) && r > 0 ? r : null;
 }
 
+// a value in another currency rests on exchange rates the server could not refresh for an hour (prices.fiatStale, with
+// fiatUpdatedAt): the page says they may be out of date; values in US dollars do not use them (continuous audit 25 Dec 2026)
+export function ratesOld(prices, code) {
+  return code !== 'usd' && !!prices && prices.fiatStale === true && rateOf(prices, code) != null;
+}
+
 // value of an amount in the currency, with the 24-hour and 7-day change in percent; null without a price
 export function valueOf(amount, key, prices, code = 'usd') {
   const p = key && prices && prices.assets ? prices.assets[key] : null;

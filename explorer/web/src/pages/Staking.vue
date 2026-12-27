@@ -152,7 +152,7 @@ watch(() => wallet.account, () => loadMine());
             <div class="card-h"><h2>Lock terms</h2><span class="tag-r">Minimum {{ group(minStake) }} <i class="sy">{{ S }}</i></span></div>
             <TermPicker v-model="form.term" :options="termOptions" label="Lock term" />
             <div v-if="chosenTerm" class="sk-sum">
-              <div><span>Reward a year</span><b>{{ group(Math.round(perYearAt(stakeBase, chosenTerm))) }} <i>{{ S }}</i></b></div>
+              <div><span>Target reward a year</span><b>{{ group(Math.round(perYearAt(stakeBase, chosenTerm))) }} <i>{{ S }}</i></b></div>
               <div><span>Over the whole lock</span><b>{{ group(Math.round((perYearAt(stakeBase, chosenTerm) * chosenTerm.days) / 365)) }} <i>{{ S }}</i></b></div>
               <div><span>Lock ends</span><b>{{ termText(chosenTerm) }} <i>after activation</i></b></div>
               <div><span>Then unbonding</span><b>{{ fmt(info.params.unbondingDays, 0) }} days <i>to withdraw</i></b></div>
@@ -213,7 +213,7 @@ watch(() => wallet.account, () => loadMine());
               </div>
               <dl class="pg-rows">
                 <div><dt>Lock term</dt><dd>{{ chosenTerm ? `${termText(chosenTerm)}, ${chosenTerm.aprBps / 100}%` : '—' }}</dd></div>
-                <div><dt>Reward a year, once active</dt><dd>{{ chosenTerm ? `${group(Math.round(perYearAt(stakeBase, chosenTerm)))} ${S}` : '—' }}</dd></div>
+                <div><dt>Target reward a year, once active</dt><dd>{{ chosenTerm ? `${group(Math.round(perYearAt(stakeBase, chosenTerm)))} ${S}` : '—' }}</dd></div>
               </dl>
               <div class="pg-do">
                 <button class="btn primary pg-cta" type="button" :disabled="!!busy || !validForm || info.paused" @click="register">{{ info.paused ? (isTestnet() ? 'Registration is paused' : 'Not open yet') : `Register and bond ${form.amount ? group(form.amount) : ''} ${S}` }}</button>
@@ -230,7 +230,7 @@ watch(() => wallet.account, () => loadMine());
         <div class="card pg-stats six">
           <div class="pg-stat"><span>Validator slots</span><b>{{ info.totals.active }} <i>/ {{ info.params.maxValidators }}</i></b><small>{{ info.totals.pending }} waiting for approval</small></div>
           <div class="pg-stat"><span>Minimum stake</span><b>{{ group(minStake) }} <i>{{ S }}</i></b><small>locked as bond</small></div>
-          <div class="pg-stat"><span>Target reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>from the pool, by lock term; not a promise</small></div>
+          <div class="pg-stat"><span>Target reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>from the reward pool, by lock term; not guaranteed</small></div>
           <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totals.staked, 0) }} <i>{{ S }}</i></b><small>bonded by validators</small></div>
           <div class="pg-stat"><span>Reward pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.pool.coverageYears == null ? 'no active validators yet' : `covers about ${fmt(info.pool.coverageYears, 1)} years at today's rate` }}</small></div>
           <div class="pg-stat"><span>Rewards paid</span><b>{{ fmt(info.totals.rewardsPaid, 2) }} <i>{{ S }}</i></b><small>since the start</small></div>
@@ -273,7 +273,7 @@ watch(() => wallet.account, () => loadMine());
               <li>A validator that is down is jailed and earns nothing until it is back.</li>
               <li>Misconduct, such as sealing two different blocks, can cost part of the stake (slashing). A slash goes through the public 48-hour timelock and the stake goes to the treasury.</li>
               <li v-if="rewardCap !== Infinity">Rewards count at most {{ group(rewardCap) }} {{ S }} of a stake, so the reward budget covers every slot; a larger bond earns no more.</li>
-              <li>Rewards are paid from a reward pool funded from the Validator staking rewards allocation; the chain pays no block rewards. The rate is a target, not a promise: what the pool cannot pay stays owed until it is funded, and the rate can be changed for the future through the timelock. Stakes are never used to pay rewards.</li>
+              <li>Rewards are paid from a reward pool funded from the Validator staking rewards allocation; the chain pays no block rewards. The rate is a target from the reward pool, not guaranteed: what the pool cannot pay stays owed until it is funded, and the rate can be changed for the future through the timelock. Stakes are never used to pay rewards.</li>
             </ul>
           </div>
           <p class="pg-foot">Contract <RouterLink class="mono" :to="`/address/${info.address}`">{{ short(info.address, 8, 6) }}</RouterLink> · API <code>GET /api/staking</code>, <code>GET /api/staking/operator/&lt;address&gt;</code>.</p>

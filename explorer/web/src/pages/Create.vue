@@ -74,6 +74,11 @@ const num = (v) => {
   const s = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t;
   return /^\d+(\.\d+)?$/.test(s) ? s : '';
 };
+// more digits after the dot than the token has would be rounded when the amount goes into the transaction, so a lock
+// or a supply would differ from what was typed (audit AD-2, 26 December 2026): such an amount is refused instead
+const tooFine = (v, d) => (num(v).split('.')[1] || '').length > d;
+const unitsOf = (v, d) => parseUnits(num(v) || '0', d);
+const digitsText = (d) => (d ? `at most ${d} digits after the dot` : 'no digits after the dot');
 const fmt = (v, d = 4) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d });
 const utcSeconds = (d) => Math.floor(Date.parse(d + 'T00:00:00Z') / 1000);
 const dateOf = (s) => new Date(s * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -260,11 +265,20 @@ const problems = computed(() => {
   };
   if (kind.value === 'token') {
     nameSymbol(tk, 'token');
+    const d = tk.decimals;
+    const dOk = Number.isInteger(d) && d >= 0 && d <= 18;
+    if (!dOk) p.push('Decimals are a whole number from 0 to 18.');
     if (!num(tk.supply)) p.push('Enter the starting supply as a number.');
-    if (tk.mode === 'capped' && (!num(tk.max) || Number(num(tk.max)) <= 0 || Number(num(tk.max)) < Number(num(tk.supply) || 0))) p.push('The maximum supply must be at least the starting supply.');
+    else if (dOk && tooFine(tk.supply, d)) p.push(`With ${d} decimals the starting supply has ${digitsText(d)}.`);
+    if (tk.mode === 'capped') {
+      if (!num(tk.max) || Number(num(tk.max)) <= 0) p.push('The maximum supply must be at least the starting supply.');
+      else if (dOk && tooFine(tk.max, d)) p.push(`With ${d} decimals the maximum supply has ${digitsText(d)}.`);
+      else if (dOk && num(tk.supply) && !tooFine(tk.supply, d) && unitsOf(tk.max, d) < unitsOf(tk.supply, d)) p.push('The maximum supply must be at least the starting supply.');
+    }
   } else if (kind.value === 'meme') {
     nameSymbol(mm, 'coin');
     if (!num(mm.supply) || Number(num(mm.supply)) <= 0) p.push('Enter the supply as a number.');
+    else if (tooFine(mm.supply, 18)) p.push(`The supply has ${digitsText(18)}.`);
   } else if (kind.value === 'nft') {
     nameSymbol(nf, 'collection');
     if (nf.limited && (!/^\d+$/.test(String(nf.max)) || Number(nf.max) < 1)) p.push('Enter how many NFTs the collection may hold.');
@@ -289,11 +303,17 @@ const problems = computed(() => {
     }
   } else {
     if (lk.asset === 'token' && !lk.tokenInfo) p.push('Paste the address of the token to lock.');
+    const ld = lk.asset === 'token' && lk.tokenInfo ? lk.tokenInfo.decimals : 18;
     if (!num(lk.amount) || Number(num(lk.amount)) <= 0) p.push('Enter how much to lock.');
+    else if (tooFine(lk.amount, ld)) p.push(`${lockSymbol.value} has ${ld} decimals: the amount has ${digitsText(ld)}.`);
+    // the lock is made first and the tokens are sent after it: more than the wallet holds would leave an empty lock
+    else if (lk.asset === 'token' && lk.tokenInfo && lk.tokenInfo.balance != null && unitsOf(lk.amount, ld) > lk.tokenInfo.balance) p.push(`You hold less ${lockSymbol.value} than this amount.`);
     if (lk.beneficiary && !isAddress(lk.beneficiary)) p.push('The receiver is not a valid address.');
     if (lk.mode === 'date' && !(utcSeconds(lk.unlock) > Date.now() / 1000)) p.push('The unlock date must be in the future.');
     if (lk.mode === 'linear') {
       if (!(utcSeconds(lk.end) > utcSeconds(lk.start))) p.push('The end must come after the start.');
+      // an end already past is a lock that is unlocked in full the moment it is made (audit AD-3, 26 December 2026)
+      else if (!(utcSeconds(lk.end) > Date.now() / 1000)) p.push('The end must be in the future: a lock that has already ended is unlocked at once.');
       if (lk.cliff && !(utcSeconds(lk.cliff) >= utcSeconds(lk.start) && utcSeconds(lk.cliff) <= utcSeconds(lk.end))) p.push('The first unlock must be between the start and the end.');
     }
   }
@@ -507,12 +527,15 @@ const KIND_LABEL = { token: 'Token', nft: 'NFT collection', vesting: 'Token lock
 function mintInto(c) {
   kind.value = 'mint';
   mt.collection = c.address;
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 // a lock holds the coin, tokens, or both: each has its own release, and only what is unlocked now can go
 async function release(c) {
   const abi = T.templates.vesting.abi;
   try {
+    // a lock made with the first template could give up its owner, and a release then pays the zero address: the coin
+    // is burned (audit AD-1, 26 December 2026), so nothing is sent from here
+    if (/^0x0{40}$/i.test(String(await call(c.address, abi, 'owner', [])))) return toast('This lock has no receiver any more (its owner was given up), so a release would burn what it holds. Nothing was sent.');
     const held = ((await api(`/address/${c.address}`)).holdings || []).filter((h) => h.kind === 'ERC-20').slice(0, 20);
     const out = [];
     if ((await call(c.address, abi, 'releasable', [])) > 0n) out.push({ args: [], what: S.value });
@@ -671,8 +694,8 @@ onMounted(() => {
               <label class="field"><span>Description</span><textarea v-model="mt.description" rows="3" maxlength="400" class="cr-text" placeholder="What makes this one special" data-test="mint-description"></textarea></label>
               <div class="field"><span>Traits (optional)</span>
                 <div v-for="(t, i) in mt.traits" :key="i" class="cr-trait">
-                  <input v-model="t.type" placeholder="Trait, e.g. Color" :data-test="`trait-type-${i}`">
-                  <input v-model="t.value" placeholder="Value, e.g. Teal" :data-test="`trait-value-${i}`">
+                  <input v-model="t.type" :aria-label="`Trait ${i + 1}`" placeholder="Trait, e.g. Color" :data-test="`trait-type-${i}`">
+                  <input v-model="t.value" :aria-label="`Value of trait ${i + 1}`" placeholder="Value, e.g. Teal" :data-test="`trait-value-${i}`">
                   <button type="button" class="btn sm icon-only" aria-label="Remove trait" @click="mt.traits.length > 1 ? mt.traits.splice(i, 1) : Object.assign(t, { type: '', value: '' })"><Icon name="x" /></button>
                 </div>
                 <button type="button" class="pg-link cr-add" @click="mt.traits.push({ type: '', value: '' })">Add a trait</button>

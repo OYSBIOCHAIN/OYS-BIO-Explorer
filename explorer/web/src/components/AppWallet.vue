@@ -32,7 +32,7 @@ async function onConnect(uuid) {
     if (door) {
       if (route.name !== 'home') await router.push('/');
       const p = document.querySelector('[data-test=gate]');
-      if (p) p.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (p) p.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
     }
     return;
   }

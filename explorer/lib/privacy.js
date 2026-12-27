@@ -19,6 +19,7 @@ const ERC20_BALANCE = parseAbi(['function balanceOf(address) view returns (uint2
 const REORG_WINDOW = 64;
 const CHUNK = 100000;
 const EMPTY_MARKER = 1n;
+const PUBLIC_SYNC_ERROR = 'The last refresh of the pool data failed; this answer may be a little behind. It retries on its own.';
 const hexn = (n) => '0x' + n.toString(16);
 const numh = (h) => Number(BigInt(h));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -83,6 +84,10 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   const RELAY_MIN_AMOUNT = BigInt(Math.round(num('PRIVACY_RELAY_MIN', 1) * 1e9)) * 10n ** 9n;
   const SYNC_MS = num('PRIVACY_SYNC_MS', 4000, 500);
   const CHECK_MS = num('PRIVACY_CHECK_MS', 20000, 500);
+  // continuous audit 25 Dec 2026 (W-7): above this price of gas (gwei) the relayer and the postman sign nothing, and the fee
+  // they offer never goes above it
+  const MAX_FEE = BigInt(Math.round(num('PRIVACY_MAX_GWEI', 50, 1) * 1e9));
+  const PRICEY = 'Gas costs more than the relayer pays right now. Try again later, or withdraw from your own address.';
   const keyBase = envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
   // OYS-100: with SIGNER_SOCKET set both keys stay in oysbio-keysigner and are never opened here
   const keyOf = (role, what) => {
@@ -103,7 +108,24 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     times: new Map(), scope: null, asp: null, flags: new Map(), flagsAt: 0, checkedSeq: -1, chain: null, chainAt: 0, lastRootTx: 0, error: null,
   });
   const counters = { relayed: 0, refused: 0, failed: 0, roots: 0 };
-  const day = { start: Date.now(), n: 0 };
+  // W-7: the relayer's day count is kept in a file beside the association sets, so a restart does not start it again
+  const dayFile = path.join(aspDir, 'relay-day.json');
+  const day = (() => {
+    try {
+      const d = JSON.parse(fs.readFileSync(dayFile, 'utf8'));
+      if (Number.isFinite(d.start) && d.start <= Date.now() && Number.isInteger(d.n) && d.n >= 0) return { start: d.start, n: d.n };
+    } catch { /* none yet, or unreadable: a new day */ }
+    return { start: Date.now(), n: 0 };
+  })();
+  const saveDay = () => {
+    try {
+      fs.mkdirSync(aspDir, { recursive: true });
+      fs.writeFileSync(dayFile + '.tmp', JSON.stringify(day));
+      fs.renameSync(dayFile + '.tmp', dayFile);
+    } catch (e) {
+      log(`Privacy: the day count could not be saved (${e.message})`);
+    }
+  };
 
   function config() {
     if (!enabled) return null;
@@ -239,6 +261,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
       // the signer picks gas, fee and nonce itself; the fee check still runs here first, on the same figures
       if (check) {
         const [fee, gas] = await Promise.all([rpc('eth_gasPrice'), rpc('eth_estimateGas', [{ from: account.address, to, data }])]);
+        if (BigInt(fee) > MAX_FEE) throw httpError(503, PRICEY); // W-7
         check(BigInt(gas), BigInt(fee));
       }
       return account.send({ to, data });
@@ -249,11 +272,14 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
       rpc('eth_estimateGas', [{ from: account.address, to, data }]),
     ]);
     const tip = TIP > 0n ? TIP : 1n;
+    if (BigInt(fee) > MAX_FEE) throw httpError(503, PRICEY); // W-7
+    const most = BigInt(fee) * 2n + tip;
+    const ceil = MAX_FEE > BigInt(fee) + tip ? MAX_FEE : BigInt(fee) + tip;
     if (check) check(BigInt(gas), BigInt(fee));
     const nonce = nonces.pick(account.address, numh(pending));
     const raw = await account.signTransaction({
       type: 'eip1559', chainId: network.chainId, nonce, to, value: 0n, data,
-      gas: (BigInt(gas) * 13n) / 10n, maxFeePerGas: BigInt(fee) * 2n + tip, maxPriorityFeePerGas: tip,
+      gas: (BigInt(gas) * 13n) / 10n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
     });
     let hash;
     try {
@@ -396,7 +422,9 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
         : { available: false },
       roles: { owner: c.registry.owner || null, postman: c.registry.postman || null, screenAdmin: c.registry.screenAdmin || null, screenGuardian: c.registry.screenGuardian || null },
       review: c.registry.review || null, source: c.registry.source || null,
-      error: st.error,
+      // the raw text (file paths, node answers) stays in the server log; the public answer only says
+      // that the last refresh failed (continuous audit 25 Dec 2026, M2)
+      error: st.error ? PUBLIC_SYNC_ERROR : null,
     };
   }
 
@@ -467,7 +495,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     if (proof.pubSignals[2] === 0n) throw httpError(400, 'The amount must be above zero.');
     if (proof.pubSignals[2] < RELAY_MIN_AMOUNT) throw httpError(400, `The relayer takes withdrawals of at least ${formatEther(RELAY_MIN_AMOUNT)} ${network.symbol || 'OYS'}. Withdraw this amount from your own address instead.`);
     if (!st.asp || BigInt(st.asp.root) !== proof.pubSignals[5]) throw httpError(409, REVERTS.IncorrectASPRoot[1]);
-    if (Date.now() - day.start > 86400e3) Object.assign(day, { start: Date.now(), n: 0 });
+    if (Date.now() - day.start > 86400e3) { Object.assign(day, { start: Date.now(), n: 0 }); saveDay(); }
     if (day.n >= DAILY) throw httpError(503, 'The relayer reached its daily limit. Try again tomorrow, or withdraw from your own address.');
     const ip = ipKey(clientIp(req));
     const hour = Math.floor(Date.now() / 3600e3);
@@ -483,6 +511,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     ipHits.set(ip, hit);
     if (ipHits.size > 5000) for (const [k, v] of ipHits) if (v.hour !== hour) ipHits.delete(k);
     day.n++;
+    saveDay();
     const dayStart = day.start;
     let sent = false;
     try {
@@ -490,7 +519,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     } catch (e) {
       if (!sent) {
         if (hit.n > 0) hit.n--;
-        if (day.start === dayStart && day.n > 0) day.n--;
+        if (day.start === dayStart && day.n > 0) { day.n--; saveDay(); }
       }
       throw e;
     } finally {

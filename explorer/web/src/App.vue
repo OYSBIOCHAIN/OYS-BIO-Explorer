@@ -160,11 +160,12 @@ const menu = app ? appMenu : [
 const appTools = computed(() => [
   ...(app ? [
     ['/chat', 'Chat', 'chat', 'Public or private messages, kept on the chain'],
+    ['/pay', 'Payments', 'pay', 'Ask for an amount with a link or a QR code'],
     ['/names', 'Wallet names', 'names', 'A free name for your wallet, easy to remember'],
     ['/portfolio', 'Portfolio', 'portfolio', 'Your assets on every chain, in your currency'],
     ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],
-    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
+    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked, from the reward pool, not guaranteed' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
@@ -186,7 +187,7 @@ const tools = computed(() => {
     ['/multisend', 'Multi-Send', 'multisend', 'Send to many addresses at once'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
-    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
+    ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked, from the reward pool, not guaranteed' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ...appTools.value,
     ...explorerTools,
@@ -328,7 +329,7 @@ const activeFor = (name) =>
     <div class="wrap foot-row">
       <div>
         <RouterLink v-if="night" class="foot-logo" to="/" :aria-label="`${dex ? 'OysBio DEX' : app ? 'OysBio App' : 'OysBio Explorer'} home`"><BrandLogo :height="28" /></RouterLink>
-        <p class="foot-tag">{{ dex ? 'The OysBio DEX: trade, swap, bridge and add liquidity from your own wallet' : app ? (net.dexUrl ? 'The OysBio App: Chat, Studio, staking, mining, multisig and Multi-Send, next to the DEX and the NFT market' : 'The OysBio DeFi app: trade, swap, bridge, NFT market and liquidity, plus Studio, staking, mining, multisig and Multi-Send') : 'Block explorer for OysBio Chain' }}</p>
+        <p class="foot-tag">{{ dex ? 'The OysBio DEX: trade, swap, bridge and add liquidity from your own wallet' : app ? (net.dexUrl ? 'The OysBio App: Chat, Mail, payments, Studio, staking, mining, multisig and Multi-Send, next to the DEX and the NFT market' : 'The OysBio DeFi app: trade, swap, bridge, NFT market and liquidity, plus Studio, staking, mining, multisig and Multi-Send') : 'Block explorer for OysBio Chain' }}</p>
         <p v-if="isTestnet()">{{ chainName() }} is the public test network of OysBio Chain. Its coin, {{ store.stats ? store.stats.network.symbol : 'tOYS' }}, has no value and the network may be reset.</p>
         <p v-else>OysBio Chain is an EVM-compatible Proof of Authority network. $OYS is its native coin, used for network fees and OysBio services.</p>
       </div>
@@ -352,7 +353,7 @@ const activeFor = (name) =>
         </div>
         <div>
           <h4>OysBio</h4>
-          <RouterLink v-if="app" to="/chat" data-test="foot-chat">OysBio Chat</RouterLink><a v-else :href="appHref ? appHref + 'chat' : '/chat'" data-test="foot-chat">OysBio Chat</a>
+          <RouterLink v-if="app" to="/chat" data-test="foot-chat">OysBio Chat</RouterLink><a v-else :href="appHref ? appHref + 'chat' : '/chat'" data-test="foot-chat">OysBio Chat</a><a :href="CODE.mail" data-test="foot-mail">OysBio Mail</a>
           <a :href="CODE.site">oys.bio</a><a :href="CODE.docs">docs.oys.bio</a><a :href="CODE.medium" rel="noopener" data-test="foot-medium">Medium</a><a :href="CODE.site + '/announcements'">Announcements</a>
         </div>
       </div>

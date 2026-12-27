@@ -7,10 +7,10 @@ import TokenPicker from './TokenPicker.vue';
 import Icon from './Icon.vue';
 import {
   dex, NATIVE, showToken, symbolOf, decimalsOf, balanceOf, toUnits, fromUnits, num, percent, quoteRoute, executeSwap,
-  allowance, loadDex, loadAccount, prefs, setSlippage, poolSide, isListed, lpFee,
+  allowance, loadDex, loadAccount, prefs, setSlippage, poolSide, isListed, lpFee, tokenOf,
 } from '../lib/dex.js';
 import { withSlippage } from '../lib/swap-core.js';
-import { nativeShort, slippageFromPercent, NATIVE_RESERVE, WARN_SLIPPAGE_BPS } from '../lib/dex-guard.js';
+import { nativeShort, slippageFromPercent, NATIVE_RESERVE, WARN_SLIPPAGE_BPS, exactOutAllowed } from '../lib/dex-guard.js';
 import { wallet, hasWallet, connect, walletError } from '../lib/wallet.js';
 import { explorerHref } from '../lib/net.js';
 import { api } from '../lib/api.js';
@@ -76,6 +76,10 @@ const balOut = computed(() => balanceOf(toT.value));
 const spendIn = computed(() => (exact.value === 'out' && route.value && !route.value.wrap ? withSlippage(inWei.value, prefs.slippageBps, true) : inWei.value));
 const short = computed(() => wallet.account && (fromT.value === NATIVE ? nativeShort(spendIn.value, balIn.value) : spendIn.value > balIn.value));
 const impact = computed(() => (route.value ? route.value.impact : 0));
+// AK-2: the price impact is said in words from 3%, not only by the colour of the number
+const impactWarn = computed(() => !!route.value && !route.value.wrap && impact.value > 0.03);
+// AK-3: an exact amount to receive only on a route of trusted tokens; otherwise the visitor types the amount paid
+const exactOutBlocked = computed(() => exact.value === 'out' && !!route.value && !route.value.wrap && !exactOutAllowed(route.value.path, tokenOf, dex.info && dex.info.woys));
 const hops = computed(() => (shown.value && !shown.value.wrap ? shown.value.path.length - 1 : 0));
 // OYS-133: an unlisted token made with OysBio Studio names its creator as the issuer, read from the explorer token API
 const issuers = ref({});
@@ -139,6 +143,7 @@ const action = computed(() => {
   if (!route.value) return { label: poolSide(fromT.value) === poolSide(toT.value) ? 'Choose another token' : 'No pool for this pair yet', ok: false };
   if (short.value) return { label: fromT.value === NATIVE ? `Not enough ${T(fromT.value).symbol} (keep 0.05 for fees)` : `Not enough ${T(fromT.value).symbol}`, ok: false };
   if (impact.value > 0.15) return { label: 'Price impact above 15%', ok: false };
+  if (exactOutBlocked.value) return { label: 'Type the amount you pay', ok: false };
   const verb = route.value.wrap ? (route.value.wrap === 'wrap' ? 'Wrap' : 'Unwrap') : props.mode === 'trade' ? (side.value === 'buy' ? `Buy ${T(toT.value).symbol}` : `Sell ${T(fromT.value).symbol}`) : 'Swap';
   return { label: needsApproval.value ? `Approve ${T(fromT.value).symbol}, then ${verb[0].toLowerCase()}${verb.slice(1)}` : verb, ok: true };
 });
@@ -245,6 +250,8 @@ const typeOut = () => { exact.value = 'out'; };
       <div v-else><dt>Route</dt><dd>{{ routeText }}</dd></div>
     </dl>
     <p v-else-if="toT && poolSide(fromT) !== poolSide(toT)" class="st-note">No pool connects these two tokens yet. <RouterLink class="dx-link" to="/liquidity">Add liquidity</RouterLink> for them and they can be swapped.</p>
+    <p v-if="impactWarn" class="st-warn" :class="{ bad: impact > 0.1 }" role="status" data-test="impact-warn"><b>{{ impact > 0.1 ? 'High price impact' : 'Price impact' }}: {{ percent(impact) }}.</b> This swap moves the pool's price against you: you get about {{ percent(impact) }} less than the current rate. {{ impact > 0.15 ? 'Above 15% the page does not send a swap; ' : '' }}A smaller amount costs less.</p>
+    <p v-if="exactOutBlocked" class="st-warn" data-test="exact-out-blocked"><b>Type the amount you pay instead.</b> A token on this route is not on the OysBio list and may keep part of every transfer, so an exact amount to receive cannot be guaranteed. A swap from the amount you pay stops on its own when less than "Minimum received" would arrive.</p>
     <p v-if="dex.stale" class="st-warn" data-test="stale"><b>The prices may be old.</b> The pools could not be read again; what you see was read at {{ new Date(dex.readAt).toLocaleTimeString() }}. A swap reads the pools again before it is sent.</p>
     <p v-for="t in hopsUnlisted" :key="'hop' + t.address" class="st-warn" data-test="unlisted-hop"><b>This route passes through {{ t.symbol }}, which is not on the OysBio list.</b> No route through listed tokens exists for this pair. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
     <p v-for="t in unlisted" :key="t.address" class="st-warn" data-test="unlisted"><b>{{ t.symbol }} is not on the OysBio list.</b> <template v-if="t.issuer && t.issuer.studio"> Made with OysBio Studio; the issuer is its creator<template v-if="t.issuer.creator"> <a class="mono" :href="explorerHref(`/address/${t.issuer.creator}`)" target="_blank" rel="noopener">{{ t.issuer.creator.slice(0, 10) }}…</a></template>, not OysBio.</template> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>

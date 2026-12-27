@@ -602,7 +602,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     else if (sort === 'recent') list.sort((x, y) => ((y.listing && y.listing.listedAt) || 0) - ((x.listing && x.listing.listedAt) || 0) || cmpId(x.tokenId, y.tokenId));
     else if (sort === 'id_desc') list.sort((x, y) => cmpId(y.tokenId, x.tokenId));
     else if (sort === 'rarity') list.sort((x, y) => (x.rank == null) - (y.rank == null) || (x.rank || 0) - (y.rank || 0) || cmpId(x.tokenId, y.tokenId));
-    const page = Math.max(1, Math.min(10000, Number(params.get('page')) || 1));
+    const page = Math.floor(Math.max(1, Math.min(10000, Number(params.get('page')) || 1)));
     const off = (page - 1) * PAGE_ITEMS;
     return { collection: a, status, sort, total: list.length, page, pageSize: PAGE_ITEMS, traitsReady: tv.ready, items: list.slice(off, off + PAGE_ITEMS) };
   }
@@ -689,7 +689,8 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const kinds = { sale: 'sold', list: 'listed', cancel: 'cancelled' };
     const kind = Object.hasOwn(kinds, String(params.get('kind'))) ? kinds[params.get('kind')] : null;
     const col = params.get('collection') ? needAddr(params.get('collection')) : null;
-    const page = Math.max(1, Math.min(200, Number(params.get('page')) || 1));
+    // a whole page number: SQLite refuses an OFFSET such as 25.5 (continuous audit 25 Dec 2026, F1)
+    const page = Math.floor(Math.max(1, Math.min(200, Number(params.get('page')) || 1)));
     const size = 50;
     const off = (page - 1) * size;
     const rows = col ? (kind ? N.activity.colKind.all(col, kind, size + 1, off) : N.activity.col.all(col, size + 1, off)) : kind ? N.activity.kind.all(kind, size + 1, off) : N.activity.all.all(size + 1, off);

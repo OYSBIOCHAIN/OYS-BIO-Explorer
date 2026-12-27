@@ -300,6 +300,6 @@ test('NR3-01/04/06/07: the Names page notes Mainnet wallets, asks before paying 
   assert.match(vue, /const deadline = nowSec\(\) \+ 3600;/);
   assert.doesNotMatch(vue, /Math\.floor\(Date\.now\(\) \/ 1000\) \+ 3600/);
   const md = fs.readFileSync(path.join(HERE, '..', 'web', 'src', 'appdocs', 'names.md'), 'utf8');
-  assert.match(md, /On Mainnet, the OysBio Wallet does not sign Names requests yet/);
+  assert.match(md, /On Mainnet, OysBio Wallet releases before 0\.10\.15 do not sign Names requests/);
   assert.match(md, /1,000 \{\{SYMBOL\}\} once\*\* to make it permanent/);
 });

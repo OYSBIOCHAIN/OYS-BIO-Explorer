@@ -48,7 +48,7 @@ watch(() => [props.token, route.query.id], () => {
     <div class="card-h"><h2>Look at one item</h2><span class="sub">picture and details from the token's metadata</span></div>
     <div class="card-b nv-b">
       <form class="nv-form" @submit.prevent="go">
-        <input v-model="id" :inputmode="isNames() ? 'text' : 'numeric'" :placeholder="isNames() ? 'Name or token ID, e.g. arnod07' : 'Token ID, e.g. 1'" autocomplete="off" :aria-label="isNames() ? 'Name or token ID' : 'Token ID'" data-test="nv-id">
+        <input v-model="id" :inputmode="isNames() ? 'text' : 'numeric'" :placeholder="isNames() ? 'Name or ID, e.g. yourname' : 'Token ID, e.g. 1'" autocomplete="off" :aria-label="isNames() ? 'Name or token ID' : 'Token ID'" data-test="nv-id">
         <button class="btn" type="submit" :disabled="busy">{{ busy ? 'Loading…' : 'Show' }}</button>
       </form>
       <p v-if="error" class="err-text nv-p">{{ error }}</p>

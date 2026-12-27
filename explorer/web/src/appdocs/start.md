@@ -9,7 +9,7 @@ The exchange (Trade, Swap, Bridge, Liquidity) has its own site, `dex.oys.bio`, a
 
 ## 1. Get a wallet
 
-Any EVM browser wallet works: the OysBio Wallet, MetaMask, Rabby and others. On a phone, open
+Any EVM browser wallet works: the OysBio Wallet (from the Chrome Web Store, through `wallet.oys.bio`), MetaMask, Rabby and others. On a phone, open
 `app.oys.bio` inside your wallet app's own browser.
 
 > **Keep your recovery phrase offline.** Write it on paper. Nobody from OysBio will ever ask for it,
@@ -58,6 +58,7 @@ start.
 - [Stake & earn](earn) and [Validator staking](staking)
 - [Mining](mining)
 - [Chat](chat): messages only the receiver and you can read
-- [Names](/names): a short name for your wallet, such as arnod07; the first one is free and needs no coins
+- [Names](/names): a short name for your wallet, such as yourname; the first one is free and needs no coins
+- Mail at `email.oys.bio`, on mainnet: an email address for your wallet, such as yourname@oys.bio, made from one of your names. Letters between OysBio mailboxes are locked for your wallet
 - [Multisig](multisig) and [Multi-Send](multisend)
 - [Safety](safety): what you sign, and how to spot fakes

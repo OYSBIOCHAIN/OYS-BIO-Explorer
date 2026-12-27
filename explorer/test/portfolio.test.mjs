@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import fs from 'node:fs';
 import * as C from '../web/src/lib/portfolio-core.js';
 
 const require = createRequire(import.meta.url);
@@ -155,6 +156,58 @@ test('prices: backup sources when CoinGecko rate-limits (429): Coinbase prices a
   assert.ok(logs.some((m) => /source now CoinGecko/.test(m)));
 });
 
+test('prices: exchange rates have their own age; an hour without new rates is "fiatStale" while dollar prices stay fresh (continuous audit 25 Dec 2026, F2)', async () => {
+  let fxDown = false;
+  let t = 9_000_000;
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes('/coins/markets')) return json(MARKETS);
+    if (u.includes('/exchange_rates')) return fxDown ? json({}, 503) : json(RATES);
+    if (u.includes('coinbase')) return json({}, 503);
+    return json({}, 404);
+  };
+  const P = createPrices({ fetchImpl, now: () => t });
+  const a = await P.apiPrices();
+  assert.equal(a.fiatStale, false);
+  assert.equal(a.fiatUpdatedAt, 9000);
+  assert.equal(a.fiat.myr, 4.7);
+  // the rate sources fail from now on; the coin prices keep coming
+  fxDown = true;
+  t += 30 * 60_000;
+  const b = await P.apiPrices();
+  assert.equal(b.stale, false);
+  assert.equal(b.fiatStale, false, 'half an hour: the last rates are still good enough');
+  assert.equal(b.fiat.myr, 4.7);
+  t += 31 * 60_000;
+  const c = await P.apiPrices();
+  assert.equal(c.stale, false, 'the dollar prices are fresh');
+  assert.equal(c.updatedAt, Math.floor(t / 1000));
+  assert.equal(c.fiatStale, true, 'rates older than an hour are marked, not served as live');
+  assert.equal(c.fiatUpdatedAt, 9000, 'and say when they were read');
+  assert.equal(c.fiat.myr, 4.7, 'the last rates are still given');
+  // the rates come back
+  fxDown = false;
+  t += 61_000;
+  const d = await P.apiPrices();
+  assert.equal(d.fiatStale, false);
+  assert.equal(d.fiatUpdatedAt, Math.floor(t / 1000));
+});
+
+test('prices: a CoinGecko rates answer without any offered currency does not replace them with nothing; Coinbase is asked (F2)', async () => {
+  const CB = { data: { currency: 'USD', rates: { MYR: '4.4725', EUR: '0.92' } } };
+  const fetchImpl = async (url) => {
+    const u = String(url);
+    if (u.includes('/coins/markets')) return json(MARKETS);
+    if (u.includes('/exchange_rates')) return json({ rates: { btc: { value: 1 }, usd: { value: 100000 } } });
+    if (u.includes('coinbase')) return json(CB);
+    return json({}, 404);
+  };
+  const p = await createPrices({ fetchImpl }).apiPrices();
+  assert.equal(p.fiat.myr, 4.4725, 'the rates from Coinbase');
+  assert.equal(p.fiat.eur, 0.92);
+  assert.equal(p.fiatStale, false);
+});
+
 // a stand-in for the chains' RPCs: balances per chain and per token, and some nodes that refuse batches or are down
 const A = '0x' + 'ab'.repeat(20);
 function chainsRpc({ refuseBatch = [], down = [] } = {}) {
@@ -283,6 +336,20 @@ test('portfolio-core: money in each currency\'s own decimals, signed changes and
   assert.equal(C.pct(0), '0.00%');
   assert.equal(C.fiatOf(ASSETS, 'zzz').code, 'usd');
   assert.equal(C.fiatOf(ASSETS, 'idr').code, 'usd', 'only US dollars are offered (23 Dec 2026)');
+});
+
+test('portfolio-core: exchange rates not refreshed for an hour are called possibly out of date in other currencies, never in US dollars (continuous audit 25 Dec 2026)', () => {
+  const old = { ...PR, fiatStale: true, fiatUpdatedAt: 1_766_620_800 };
+  assert.equal(C.ratesOld(old, 'myr'), true);
+  assert.equal(C.ratesOld(old, 'usd'), false, 'values in dollars use no rate');
+  assert.equal(C.ratesOld(old, 'eur'), false, 'no rate at all: the page says that instead');
+  assert.equal(C.ratesOld({ ...PR, fiatStale: false }, 'myr'), false);
+  assert.equal(C.ratesOld(PR, 'myr'), false, 'a server without the field');
+  assert.equal(C.ratesOld(null, 'myr'), false);
+  const vue = fs.readFileSync(new URL('../web/src/pages/Portfolio.vue', import.meta.url), 'utf8');
+  assert.match(vue, /const oldRates = computed\(\(\) => ratesOld\(prices\.value, code\.value\)\);/);
+  assert.match(vue, /<div v-if="noRate" [^\n]*<\/div>\n\s*<div v-else-if="oldRates" class="notice warn" data-test="pf-rates-old">Exchange rates for \{\{ fiat\.name \}\} may be out of date/);
+  assert.match(vue, /prices\.value\.fiatUpdatedAt \* 1000/);
 });
 
 test('portfolio: fresh reads for all visitors together are capped per minute; cached answers are not counted', async () => {

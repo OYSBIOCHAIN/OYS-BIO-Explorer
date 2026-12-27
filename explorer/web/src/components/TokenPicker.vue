@@ -50,7 +50,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
         <h3>Choose a token</h3>
         <button class="tp-x" type="button" aria-label="Close" @click="emit('close')">✕</button>
       </div>
-      <input ref="input" v-model="q" class="tp-q" type="text" spellcheck="false" autocomplete="off" placeholder="Search by name, symbol or paste an address" data-test="token-search">
+      <input ref="input" v-model="q" class="tp-q" type="text" aria-label="Search tokens by name, symbol or address" spellcheck="false" autocomplete="off" placeholder="Search by name, symbol or paste an address" data-test="token-search">
       <ul class="tp-list">
         <li v-for="t in list" :key="t.address">
           <button type="button" :data-token="t.symbol" :title="t.address === exclude ? 'Chosen on the other side: picking it swaps the two' : undefined" @click="emit('pick', t.address)">

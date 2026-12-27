@@ -24,7 +24,7 @@ curl -s {{RPC_URL}} -H 'content-type: application/json' \
 | Sending | `eth_sendRawTransaction` |
 | Logs and filters | `eth_getLogs`, `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`, `eth_uninstallFilter` |
 | Subscriptions (WebSocket) | `eth_subscribe` (`newHeads`, `logs`, `newPendingTransactions`), `eth_unsubscribe` |
-| Other | `web3_clientVersion`, `web3_sha3`, `net_listening`, `net_peerCount`, `txpool_status` |
+| Other | `web3_clientVersion` (the public RPC answers `Geth/OysBio`, without the build), `web3_sha3`, `net_listening`, `txpool_status`; `net_peerCount` is on the private RPC |
 
 Refused on public RPC: `personal_*`, `admin_*`, `miner_*`, `engine_*`, `clique_*`, `eth_sign*`, `eth_sendTransaction`, `eth_signTransaction`, `debug_*`, `txpool_content`. Tracing (`debug_trace*`) and pool contents are on the private RPC for partners with an API key. The validators are on the explorer's Validators page; every block header names the validator that sealed it.
 
@@ -72,7 +72,7 @@ API keys are issued by the OysBio team to partners who need more.
 
 ## Endpoints and a fallback
 
-Each network has one public endpoint (`rpc.oys.bio`, `testnet-rpc.oys.bio`); wallets added from the explorer get it, and the SDK chains carry it (`rpcUrls.default.http`). If you run your own node, put it first and keep the public endpoint as a fallback:
+Mainnet has two public endpoints (`rpc.oys.bio`, `rpc2.oys.bio`) and Testnet has one (`testnet-rpc.oys.bio`); wallets added from the explorer get them, and the SDK chains carry them (`rpcUrls.default.http`). If you run your own node, put it first and keep the public endpoints as fallbacks:
 
 ```js
 import { createPublicClient, fallback, http } from 'viem';

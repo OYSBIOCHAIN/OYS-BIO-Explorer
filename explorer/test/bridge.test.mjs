@@ -26,6 +26,8 @@ const ZERO = '0x0000000000000000000000000000000000000000';
 function chain(side) {
   const c = { side, head: 1000, logs: [], txs: {}, supply: 0n, balances: {}, delivered: new Set(), quote: [], gasPrice: 1000000000n };
   c.rpc = async (method, params) => {
+    // continuous audit 25 Dec 2026 (L2): the remote RPC is asked for its chain ID before it is used
+    if (method === 'eth_chainId') return '0x' + (side === 'local' ? LOCAL.chainId : REMOTE.chainId).toString(16);
     if (method === 'eth_blockNumber') return '0x' + c.head.toString(16);
     if (method === 'eth_gasPrice') return '0x' + c.gasPrice.toString(16);
     if (method === 'eth_getBlockByNumber') return { timestamp: '0x' + (1795000000 + parseInt(params[0], 16) * 3).toString(16) };

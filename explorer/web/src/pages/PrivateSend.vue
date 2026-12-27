@@ -267,7 +267,7 @@ const action = computed(() => {
   if (held.value) return { ok: true, label: 'Ask again', run: deliver };
   if (info.value.state === 'stopped') return no('Stopped: nothing can be sent or added');
   if (info.value.state === 'paused' && tab.value !== 'add') return no('Paused at the moment');
-  if (info.value.state === 'waiting' && tab.value !== 'add') return no('Waiting for a second validator');
+  if (info.value.state === 'waiting' && tab.value !== 'add') return no('Waiting for another validator');
   if (tab.value === 'add') {
     const a = c.parseAmount(addAmount.value);
     if (adding.value) return no('Waiting for your last one first');
@@ -509,7 +509,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
         <p class="notice warn" data-test="ps-notice"><b>Testnet, test coins without value.</b> The validators check a transfer at the moment it is sent and do not keep a readable copy. They are all run by OysBio today. Audited internally; an external audit will be commissioned once funding is available.</p>
         <p v-if="info.state === 'stopped'" class="notice err" data-test="ps-stopped"><b>Stopped.</b> The validators have seen something that does not fit, and nothing moves until an operator has looked at it. Your balance and history can be read. Do not add coins.</p>
         <p v-else-if="info.state === 'paused'" class="notice err" data-test="ps-paused"><b>Paused.</b> Balances are kept and can be read. Sending and withdrawing go on when the validators have finished their check.</p>
-        <p v-else-if="info.state === 'waiting'" class="notice warn" data-test="ps-waiting"><b>Waiting for a second validator.</b> Two have to sign everything, and at the moment that does not work. Balances are kept. Sending and withdrawing go on as soon as it does.</p>
+        <p v-else-if="info.state === 'waiting'" class="notice warn" data-test="ps-waiting"><b>Waiting for another validator.</b> Two have to sign everything, and at the moment that does not work. Balances are kept. Sending and withdrawing go on as soon as it does.</p>
         <p v-if="info.limited && info.state === 'open'" class="notice warn" data-test="ps-limited"><b>Withdrawals are slower at the moment.</b> One of the validators is away. Until it is back, at most 100 {{ S }} a day leave the vault for everybody together, {{ fmt(info.limited.left) }} {{ S }} more until {{ clock(info.limited.until) }}. A large withdrawal is paid in parts. Private sends are not touched by it.</p>
         <p v-if="info.pause" class="notice warn" data-test="ps-vault-paused"><b>The vault is paused on the chain.</b> Nothing can leave it until about {{ clock(info.pause.until) }}. Withdrawals wait and are paid after that. Private sends are not touched by it.</p>
         <p v-if="info.problem" class="notice err"><b>The last signed sum is not right.</b> {{ info.problem }} Do not add coins.</p>
@@ -523,7 +523,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                   <b class="ps-num" data-test="ps-balance">{{ fmt(me.balance) }} <i>{{ S }}</i></b>
                   <p class="ps-sub">Of <span class="mono">{{ who(me.owner) }}</span>, read with a key that only your wallet can make.</p>
                   <p v-if="renewed" class="ps-sub" data-test="ps-renewed">Your wallet signs differently each time, so this key works until you leave this page. Entries sealed to an older key cannot be opened any more.</p>
-                  <p v-if="me.final !== me.balance" class="ps-sub" data-test="ps-not-final">{{ me.balance > me.final ? `${fmt(me.balance - me.final)} ${S} of it is not final yet` : 'The last change is not final yet' }}: a second validator has not signed it.</p>
+                  <p v-if="me.final !== me.balance" class="ps-sub" data-test="ps-not-final">{{ me.balance > me.final ? `${fmt(me.balance - me.final)} ${S} of it is not final yet` : 'The last change is not final yet' }}: another validator has not signed it yet.</p>
                 </template>
                 <template v-else>
                   <b class="ps-num ps-hidden" aria-label="Hidden until you open it"><span aria-hidden="true">0,000.00 {{ S }}</span></b>

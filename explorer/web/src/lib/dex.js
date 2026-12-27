@@ -6,8 +6,8 @@ import { encodeFunctionData, decodeFunctionResult, parseUnits, formatUnits } fro
 import { api, post } from './api.js';
 import { wallet, sendTransaction, waitForReceipt, network } from './wallet.js';
 import { fundsMismatch } from './pins.js';
-import { ROUTER_ABI, ERC20_ABI, PAIR_ABI, WOYS_ABI, NATIVE, bestExactIn, bestExactOut, priceImpact, withSlippage as rawSlippage } from './swap-core.js';
-import { trustedPool, routePairs, untrustedHops, storedSlippage, safeBps, removeOutputs } from './dex-guard.js';
+import { ROUTER_ABI, ERC20_ABI, PAIR_ABI, WOYS_ABI, NATIVE, bestExactIn, bestExactOut, priceImpact, withSlippage as rawSlippage, swapCall } from './swap-core.js';
+import { trustedPool, routePairs, untrustedHops, storedSlippage, safeBps, removeOutputs, exactOutAllowed, importedTokenFacts } from './dex-guard.js';
 
 // the tolerance always reaches BigInt as a whole number in range (DN9)
 const withSlippage = (amount, bps, up = false) => rawSlippage(amount, safeBps(bps), up);
@@ -181,6 +181,8 @@ export async function executeSwap({ from, to, route, exactOut, slippageBps, onSt
     onStep && onStep('swap');
     return send(dex.info.woys, encodeFunctionData({ abi: WOYS_ABI, functionName: 'withdraw', args: [route.amounts[0]] }), 0n, GAS.wrap);
   }
+  // An exact output only on a route of trusted tokens: the router cannot see a token keeping part of a transfer (AK-3).
+  if (exactOut && !exactOutAllowed(route.path, tokenOf, dex.info.woys)) throw new Error(EXACT_OUT_REFUSED);
   // The limits are the ones the visitor reviewed on the ticket (route.amounts): "Minimum received" or "Maximum paid".
   // The router's fresh numbers only stop a swap that could no longer meet them, before anything is signed.
   const shownIn = route.amounts[0], shownOut = route.amounts[route.amounts.length - 1];
@@ -195,20 +197,10 @@ export async function executeSwap({ from, to, route, exactOut, slippageBps, onSt
   const path = route.path;
   if (from !== NATIVE) await approveIfNeeded(from, R, exactOut ? maxIn : amtIn, onStep);
   onStep && onStep('swap');
-  const d = deadline();
-  let fnName, args, value = 0n;
-  if (!exactOut) {
-    if (from === NATIVE) { fnName = 'swapExactETHForTokens'; args = [minOut, path, me, d]; value = amtIn; }
-    else if (to === NATIVE) { fnName = 'swapExactTokensForETH'; args = [amtIn, minOut, path, me, d]; }
-    else { fnName = 'swapExactTokensForTokens'; args = [amtIn, minOut, path, me, d]; }
-  } else {
-    // the router refunds the coin it does not need (swapETHForExactTokens)
-    if (from === NATIVE) { fnName = 'swapETHForExactTokens'; args = [amtOut, path, me, d]; value = maxIn; }
-    else if (to === NATIVE) { fnName = 'swapTokensForExactETH'; args = [amtOut, maxIn, path, me, d]; }
-    else { fnName = 'swapTokensForExactTokens'; args = [amtOut, maxIn, path, me, d]; }
-  }
-  return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: fnName, args }), value, gas);
+  const c = swapCall({ from, to, exactOut, amountIn: amtIn, amountOut: amtOut, minOut, maxIn, path, recipient: me, deadline: deadline() });
+  return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: c.functionName, args: c.args }), c.value, gas);
 }
+export const EXACT_OUT_REFUSED = 'A token on this route is not on the OysBio list, so an exact amount to receive cannot be guaranteed. Type the amount you pay instead.';
 
 // The pool for two tokens (either may be the native coin), or null.
 export function poolFor(a, b) {
@@ -252,7 +244,9 @@ export async function removeLiquidity({ p, lp, slippageBps, onStep }) {
   const w = dex.info.woys;
   if (p.token0 === w || p.token1 === w) {
     const [token, outT, outN] = p.token0 === w ? [p.token1, out1, out0] : [p.token0, out0, out1];
-    return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'removeLiquidityETH', args: [token, lp, withSlippage(outT, slippageBps), withSlippage(outN, slippageBps), me, deadline()] }), 0n, GAS.remove);
+    // the "supporting fee-on-transfer" form passes on the tokens the router really received, so the pool tokens of a
+    // token that keeps part of every transfer can still be taken out (removeLiquidityETH stops for it, AK-3)
+    return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'removeLiquidityETHSupportingFeeOnTransferTokens', args: [token, lp, withSlippage(outT, slippageBps), withSlippage(outN, slippageBps), me, deadline()] }), 0n, GAS.remove);
   }
   return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'removeLiquidity', args: [p.token0, p.token1, lp, withSlippage(out0, slippageBps), withSlippage(out1, slippageBps), me, deadline()] }), 0n, GAS.remove);
 }
@@ -263,7 +257,8 @@ export async function importToken(address) {
   if (!/^0x[0-9a-f]{40}$/.test(a)) throw new Error('Paste a token contract address (0x followed by 40 characters).');
   if (tokenOf(a)) return tokenOf(a);
   const [symbol, decimals, name] = await Promise.all([call(a, ERC20_ABI, 'symbol'), call(a, ERC20_ABI, 'decimals'), call(a, ERC20_ABI, 'name').catch(() => '')]);
-  const t = { address: a, symbol: String(symbol).slice(0, 16), decimals: Number(decimals), name: String(name).slice(0, 64), imported: true, logo: null };
+  // hidden characters removed and decimals checked, as the server does for the tokens it lists (AK-1)
+  const t = { address: a, ...importedTokenFacts({ symbol, decimals, name }), imported: true, logo: null };
   imported.set(a, t);
   dex.info.tokens.push(t);
   if (wallet.account) dex.balances[a] = String(await call(a, ERC20_ABI, 'balanceOf', [wallet.account]).catch(() => 0n));

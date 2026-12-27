@@ -75,10 +75,22 @@ export function onReorg(fn) {
   return () => reorgListeners.delete(fn);
 }
 
+// AC-3 (26 Dec 2026): after a dropped connection the browser reconnects by itself (readyState 0), but after a refusal
+// (429, any non-200 answer) it closes the EventSource for good (readyState 2). Then connect again after 30 seconds, with at
+// most one pending timer and one open connection, so a refusal never turns into a tight loop.
+export const LIVE_RETRY_MS = 30000;
+let liveSource = null;
+let liveRetry = null;
 export function connectLive() {
+  if (liveRetry) { clearTimeout(liveRetry); liveRetry = null; }
+  if (liveSource && liveSource.readyState !== 2) return liveSource;
   const es = new EventSource(apiBase() + '/live');
+  liveSource = es;
   es.addEventListener('open', () => (store.connected = true));
-  es.addEventListener('error', () => (store.connected = false));
+  es.addEventListener('error', () => {
+    store.connected = false;
+    if (es.readyState === 2 && liveSource === es && !liveRetry) liveRetry = setTimeout(() => { liveRetry = null; connectLive(); }, LIVE_RETRY_MS);
+  });
   es.addEventListener('block', (ev) => {
     const b = JSON.parse(ev.data);
     store.liveBlock = b.number;
@@ -88,4 +100,5 @@ export function connectLive() {
     const r = JSON.parse(ev.data);
     for (const fn of reorgListeners) fn(r);
   });
+  return es;
 }

@@ -23,12 +23,14 @@ let loops = 0, last = 0, moved = 0, base = null, arrived = 0, rate = 1, frame = 
 const now = () => performance.now() / 1000;
 const place = (n) => base + n - moved; // where the ring of block n stands at the moment
 
+let width = 0, drawn = null; // the width of the strip (kept by size(), so no frame reads the layout) and where the film stood at the last drawing
 function draw() {
   if (!row.value || base == null) return;
-  const a = Math.max(0, view.left + 60), z = Math.min(host.value.clientWidth, view.left + FILM.w * view.scale - 60);
-  for (const el of row.value.children) { // a number fades before the edge of the page cuts it
+  drawn = moved; const a = Math.max(0, view.left + 60), z = Math.min(width, view.left + FILM.w * view.scale - 60);
+  for (const el of row.value.children) { // a number fades before the edge of the page cuts it; a style is written only when it changes
     const k = place(Number(el.dataset.n)), p = at(k), x = view.left + p.x * view.scale, seen = Math.min(1, Math.max(0, Math.min(x - 36 - a, z - 30 - x) / 46));
-    el.style.transform = `translate(${x.toFixed(1)}px, ${(p.y * view.scale).toFixed(1)}px) translate(-50%, 0)`; el.style.visibility = seen === 0 || k < -5 || k > 8 ? 'hidden' : ''; el.style.opacity = (seen * (el.classList.contains('next') ? 0.62 : 1)).toFixed(2);
+    const tr = `translate(${x.toFixed(1)}px, ${(p.y * view.scale).toFixed(1)}px) translate(-50%, 0)`, vis = seen === 0 || k < -5 || k > 8 ? 'hidden' : '', op = (seen * (el.classList.contains('next') ? 0.62 : 1)).toFixed(2);
+    if (el._tr !== tr) { el._tr = tr; el.style.transform = tr; } if (el._vis !== vis) { el._vis = vis; el.style.visibility = vis; } if (el._op !== op) { el._op = op; el.style.opacity = op; }
   }
 }
 function steer() { // the film a little faster or slower, until the newest block is where it belongs
@@ -39,7 +41,7 @@ function steer() { // the film a little faster or slower, until the newest block
 }
 function tick() {
   const v = video.value; if (!v) return; const t = v.currentTime;
-  if (t < last - 1) loops += 1; last = t; moved = (loops + t / (v.duration || 6)) * FILM.perLoop; draw();
+  if (t < last - 1) loops += 1; last = t; moved = (loops + t / (v.duration || 6)) * FILM.perLoop; if (moved !== drawn) draw(); // a waiting film costs nothing
 }
 function loop() { tick(); frame = requestAnimationFrame(loop); }
 
@@ -50,7 +52,7 @@ function set(list) {
   nextTick(draw);
 }
 function size() {
-  const w = host.value ? host.value.clientWidth : 0; if (!w) return;
+  const w = host.value ? host.value.clientWidth : 0; if (!w) return; width = w;
   view.scale = Math.min(430, Math.max(250, (w / FILM.w) * FILM.h)) / FILM.h; const f = FILM.w * view.scale, x = at(HEAD - 0.5).x * view.scale;
   view.left = f <= w ? (w - f) / 2 : Math.min(0, Math.max(w - f, w * (w < 700 ? 0.66 : 0.72) - x)); nextTick(draw);
 }

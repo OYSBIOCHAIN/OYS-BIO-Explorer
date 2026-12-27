@@ -47,4 +47,25 @@ function createPQAccountProxy({ rpc, httpError, ttlMs = 15000, max = 5000, timeo
   return { read, size: () => cache.size };
 }
 
-module.exports = { createPQAccountProxy };
+// S-3 (continuous audit 25 Dec 2026): the hybrid part of a transaction for /api/tx, read from the node's transaction JSON
+// (eth_getTransactionByHash: pqPublicKey only on the enrolment, pqNewPublicKey + pqNewSignature only on a key change,
+// pqSignature on every type 0x50 transaction). Only what it did and the sizes, never the bytes. null for any other type.
+const HEX_BYTES = /^0x(?:[0-9a-f]{2})+$/i;
+const bytesOf = (v) => (typeof v === 'string' && HEX_BYTES.test(v) ? (v.length - 2) / 2 : null);
+function pqTxDetails(tx) {
+  if (!tx || typeof tx !== 'object') return null;
+  const t = typeof tx.type === 'string' && /^0x[0-9a-f]{1,4}$/i.test(tx.type) ? parseInt(tx.type, 16) : tx.type;
+  if (t !== 0x50) return null;
+  const publicKeyBytes = bytesOf(tx.pqPublicKey), newPublicKeyBytes = bytesOf(tx.pqNewPublicKey);
+  return {
+    scheme: 'ML-DSA-44',
+    enrolment: publicKeyBytes != null,
+    rotation: newPublicKeyBytes != null,
+    signatureBytes: bytesOf(tx.pqSignature),
+    publicKeyBytes,
+    newPublicKeyBytes,
+    newSignatureBytes: bytesOf(tx.pqNewSignature),
+  };
+}
+
+module.exports = { createPQAccountProxy, pqTxDetails };

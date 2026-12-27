@@ -51,6 +51,20 @@ test('OYS-932: a list changed on the server together with the file is refused', 
   assert.equal(pinned('X', 'wasm', SHIELDED_PINS.S.wasm), false);
 });
 
+test('audit 25 Dec 2026: a list with a missing or broken entry is refused with the plain message, not a TypeError', async () => {
+  for (const change of [
+    (m) => { delete m.circuits.S.wasm; },
+    (m) => { m.circuits.L.zkey = null; },
+    (m) => { m.circuits.L.wasm = 'L.wasm'; },
+    (m) => { delete m.circuits.S.zkey.file; },
+    (m) => { m.circuits.S.zkey.file = 123; },
+  ]) {
+    const bad = clone(GOOD);
+    change(bad);
+    await assert.rejects((await loadProver(bad)).circuits(), /cannot be read\. Nothing was proven/);
+  }
+});
+
 test('OYS-932: the worker refuses a file whose SHA-256 is not pinned, even when the request names that SHA-256', async () => {
   const sent = [];
   globalThis.self = { postMessage: (m) => sent.push(m) };

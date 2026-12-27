@@ -58,6 +58,9 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   const FEE_BPS = Math.floor(num('MINING_RELAY_FEE_BPS', 200));
   const PER_IP = num('MINING_RELAY_PER_IP', 900, 1);
   const DAILY = num('MINING_RELAY_DAILY', 20000, 1);
+  // continuous audit 25 Dec 2026 (W-7): above this price of gas (gwei) the relayer signs nothing, and the fee it offers never
+  // goes above it
+  const MAX_FEE = BigInt(Math.round(num('MINING_RELAY_MAX_GWEI', 50, 1) * 1e9));
   const keyBase = envFor('MINING_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
   // MINING_RELAY_<NETWORK>=off: this server runs no relayer and does not look for its key (OYS-740: on a server where the
   // keys folder is hidden from the explorer, the attempt only logged an error at every start).
@@ -416,6 +419,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
         recentDigests.delete(digest);
         throw httpError(503, 'The relayer is out of gas money. Submit from your own address or try again later.');
       }
+      if (BigInt(gasPrice) > MAX_FEE) throw httpError(503, 'Gas costs more than the relayer pays right now. Submit from your own address, or try again later.'); // W-7
       const who = getAddress(beneficiary);
       const rewardWei = parseEther(String(info.work.reward));
       if (boostBps === 10000 && !(await freeRoom(c, MINING_ABI, who, rewardWei))) {
@@ -425,6 +429,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       }
       const n = pickNonce(numh(pendingNonce));
       const tip = 1_000_000_000n;
+      const most = BigInt(gasPrice) * 2n + tip;
+      const ceil = MAX_FEE > BigInt(gasPrice) + tip ? MAX_FEE : BigInt(gasPrice) + tip;
       let hash;
       try {
         if (relayer.remote) {
@@ -433,7 +439,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
         } else {
           const raw = await relayer.signTransaction({
             type: 'eip1559', chainId: network.chainId, nonce: n, to: c.address, value: 0n, data,
-            gas: (gas * 13n) / 10n, maxFeePerGas: BigInt(gasPrice) * 2n + tip, maxPriorityFeePerGas: tip,
+            gas: (gas * 13n) / 10n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
           });
           hash = await rpc('eth_sendRawTransaction', [raw]);
         }

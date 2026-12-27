@@ -336,7 +336,19 @@ export function mergeCopies(map, found) {
 }
 
 // The text of a message, safe to show as text (never as HTML). Line breaks stay; other control characters go.
-export const cleanText = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '');
+// Audit AH-4 (26 Dec 2026): invisible characters that no script needs go as well (C1 controls, soft hyphen, Mongolian vowel
+// separator, zero-width space, word joiner and the invisible operators, byte order mark), so a text cannot hide characters
+// inside an address or a word. Joiners (U+200C, U+200D: emoji and many scripts) and direction marks (U+200E, U+200F, U+061C:
+// Arabic and Hebrew) stay; the direction overrides and isolates go, as before.
+export const cleanText = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u180e\u200b\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
+// The time a message names (its sender's word only, never checked) as the pages show it. Audit AH-3 (26 Dec 2026): never more
+// than five minutes after now, so a sender cannot date a message in the future (a time far ahead was "Invalid Date", and the
+// day breaks of a thread follow the time); not below 0. Older times stay: a message handed over later keeps when it was written.
+export const FUTURE_SKEW = 300;
+export const boundAt = (a, now = Date.now() / 1000) => {
+  const t = Math.floor(Number(a));
+  return Number.isFinite(t) ? Math.max(0, Math.min(t, Math.floor(now) + FUTURE_SKEW)) : 0;
+};
 
 // ---- public messages ----
 // A public message is not locked: plain text on the chain that anyone can read, for good. It is for an address that has

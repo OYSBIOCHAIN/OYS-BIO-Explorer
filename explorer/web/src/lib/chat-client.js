@@ -71,7 +71,7 @@ export async function lockKeyOf(address) {
   return k;
 }
 
-// OysBio Names as recipients (24 Dec 2026): a chat, a public message or a group member may be typed as a name ("arnod07",
+// OysBio Names as recipients (24 Dec 2026): a chat, a public message or a group member may be typed as a name ("yourname",
 // 5 to 10 characters, a-z and 0-9; docs/oysbio-names.md). The name is turned into its address only by addressOf() of the
 // network's Names contract: a name that is not registered, or has expired, gives no address, so nothing is sent to it.
 // OysBio Wallet pins the Names contract of each network (pinNames) and reads addressOf() through its own node, like the chat
@@ -84,7 +84,7 @@ let namesPinned = null;
 export function pinNames(address) {
   namesPinned = /^0x[0-9a-fA-F]{40}$/.test(String(address || '')) ? String(address).toLowerCase() : null;
 }
-/** What a person typed, read as an OysBio name ("ArNod07 " -> "arnod07"); null when it cannot be one. */
+/** What a person typed, read as an OysBio name ("YourName " -> "yourname"); null when it cannot be one. */
 export function chatName(s) {
   const t = String(s || '').trim().toLowerCase();
   return /^[a-z0-9]{5,10}$/.test(t) ? t : null;
@@ -316,7 +316,7 @@ async function shape(raw, me, keys, sealed) {
   if (check === 'unsigned') check = await look('stale');
   if (check === 'not-mine') return null;
   return {
-    id: o.id, from: o.body.f, to: o.body.t, text: cc.cleanText(o.body.m), at: o.body.a, kind: o.body.k, re: o.body.r || null, x: o.body.x || null,
+    id: o.id, from: o.body.f, to: o.body.t, text: cc.cleanText(o.body.m), at: cc.boundAt(o.body.a), kind: o.body.k, re: o.body.r || null, x: o.body.x || null,
     value: sealed ? '0' : raw.value, sealed, block: raw.block, tx: raw.tx, log: raw.log, check,
   };
 }
@@ -326,7 +326,7 @@ function publicOf(raw) {
   const p = cc.readPublic(raw.data);
   if (!p) return null;
   return {
-    id: cc.publicId(raw.tx, raw.log), from: raw.from, to: raw.to, text: cc.cleanText(p.m), at: p.a, kind: p.k, re: p.r, x: null,
+    id: cc.publicId(raw.tx, raw.log), from: raw.from, to: raw.to, text: cc.cleanText(p.m), at: cc.boundAt(p.a), kind: p.k, re: p.r, x: null,
     value: raw.value, sealed: false, public: true, block: raw.block, tx: raw.tx, log: raw.log, check: 'ok',
   };
 }
@@ -471,7 +471,7 @@ async function groupCheck(opened, g, block) {
 // again later
 function msgItem(o, m, raw, check, via, sid = null) {
   return { type: 'msg', id: o.id, g: m.g, epoch: m.epoch, sid, msg: m, from: o.body.f, text: m.type === 'text' ? cc.cleanText(o.body.m) : '', re: o.body.r || null,
-    at: o.body.a, block: raw.block, log: raw.log, tx: raw.tx, check, via, local: !!raw.local, opened: o };
+    at: cc.boundAt(o.body.a), block: raw.block, log: raw.log, tx: raw.tx, check, via, local: !!raw.local, opened: o };
 }
 // a group-kind message that my own key opened: an invite for me (or one I handed out as admin), or my own group message
 async function groupOwn(o, raw, me) {

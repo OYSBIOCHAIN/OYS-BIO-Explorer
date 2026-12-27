@@ -11,7 +11,7 @@ OysBio Chain is an EVM chain: Solidity contracts, Ethereum wallets, and the usua
 | Explorer | `https://explorer.oys.bio` | `https://explorer-testnet.oys.bio` |
 | Explorer API | `https://explorer.oys.bio/api` | `https://explorer-testnet.oys.bio/api` |
 
-The public endpoints go live with each network's public launch. This page, read on an explorer, shows the endpoints of that explorer's network: **{{NAME}}**, chain ID **{{CHAIN_ID}}**, RPC `{{RPC_URL}}`, API `{{API}}`.
+The public endpoints are open on both networks. This page, read on an explorer, shows the endpoints of that explorer's network: **{{NAME}}**, chain ID **{{CHAIN_ID}}**, RPC `{{RPC_URL}}`, API `{{API}}`.
 
 ## Five things that differ from Ethereum
 
@@ -24,7 +24,7 @@ The public endpoints go live with each network's public launch. This page, read 
 ## Quick start on the testnet
 
 1. **Add the network** to your wallet with the button on the explorer's home page, or with the values above.
-2. **Get test coins** from the faucet: [/faucet](faucet) on the testnet explorer, 0.1 tOYS and 1,000 tUSD (test stablecoin), once per address and once per IP address every 24 hours. 0.1 tOYS pays for hundreds of contract deployments on the testnet.
+2. **Get test coins** from the faucet: [/faucet](faucet) on the testnet explorer, 2 tOYS and seven test tokens (tUSD, tUSDC, tUSDT, tETH, tBNB, tSOL and tBTC, all without value), once per address and once per IP address every 24 hours. 2 tOYS pays for hundreds of contract deployments on the testnet.
 3. **Start a project** from the Solidity template: `templates/foundry` in the OysBio repository (Foundry, OpenZeppelin, already set to `paris`).
 4. **Deploy and verify**: [Deploying contracts](deploy).
 5. **Read the chain** from your app with the [SDK](sdk) or the [explorer API](api).

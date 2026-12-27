@@ -110,7 +110,16 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   const openByClient = new Map();
   const openOf = (who, at) => (openByClient.get(who) || []).filter((t) => t > at);
   const keyBase = envFor('INTENTS_KEY_DIR', NETWORK) || envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
-  const solver = solverKey ? privateKeyToAccount(solverKey) : loadKey(path.join(keyBase, 'intents-solver'), log);
+  // the key folder is looked at only where the registry lists Intents (or INTENTS_KEY_DIR names one): on Mainnet there is
+  // none, and the unit hides /opt/oysbio/keys/mainnet, so a probe there only logged EACCES at every start (lane BA, 26 Dec 2026);
+  // a registry that adds Intents later needs one restart of the explorer to load the key. At start-up the server's registry
+  // reader is not ready yet (it is declared further down in server.js: it then gives null, or throws), so the registry file
+  // itself is read whenever the reader gives nothing.
+  const listed = (() => {
+    try { const reg = systemContracts(); if (reg) return !!reg.intents; } catch { /* start-up: the reader is not ready yet */ }
+    try { return !!JSON.parse(fs.readFileSync(path.join(ROOT, 'chain', NETWORK, 'contracts.json'), 'utf8').replace(/^\uFEFF/, '')).intents; } catch { return false; }
+  })() || !!envFor('INTENTS_KEY_DIR', NETWORK);
+  const solver = solverKey ? privateKeyToAccount(solverKey) : listed ? loadKey(path.join(keyBase, 'intents-solver'), log) : null;
 
   db.exec(`CREATE TABLE IF NOT EXISTS intents_quotes (
              id TEXT PRIMARY KEY, deposit TEXT UNIQUE NOT NULL, terms TEXT NOT NULL, created INTEGER NOT NULL, deadline INTEGER NOT NULL,
@@ -146,7 +155,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     received: db.prepare('UPDATE intents_quotes SET received = ? WHERE id = ?'),
   };
   // Intents: a partner key lowers its fee (without one 1Click adds 0.25%); kept in explorer.env, never in the registry
-  const ext = R.createRemote({ solver, bridge, log, nearKey: envFor('INTENTS_NEAR_KEY', NETWORK) || '' });
+  const ext = R.createRemote({ solver, bridge, log, nearKey: envFor('INTENTS_NEAR_KEY', NETWORK) || '', maxGwei: Number(envFor('INTENTS_REMOTE_MAX_GWEI', NETWORK)) || 5 }); // W-7
   const infoOf = (q) => {
     try { return q.remote_info ? JSON.parse(q.remote_info) : { router: 'across' }; } catch { return { router: 'across' }; }
   };
@@ -584,6 +593,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   }
 
   // ---- the solver: watch deposit addresses, execute, refund ----
+  // continuous audit 25 Dec 2026 (W-7): above this price of gas (gwei, INTENTS_MAX_GWEI) the solver signs nothing and the quote
+  // is worked on again in a later tick; the fee it offers never goes above it
+  const MAX_FEE = (() => { const v = Number(envFor('INTENTS_MAX_GWEI', NETWORK)); return BigInt(Math.round((Number.isFinite(v) && v >= 1 ? v : 50) * 1e9)); })();
   async function sendTx(to, data, value = 0n) {
     const [nonce, fee, gas] = await Promise.all([
       rpc('eth_getTransactionCount', [solver.address, 'pending']),
@@ -592,9 +604,12 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     ]);
     // every node takes a tip of 1 gwei and no less (node 1.5.2, OYS-07): the solver pays exactly that
     const tip = 1_000_000_000n;
+    if (BigInt(fee) > MAX_FEE) throw new Error(`gas costs ${BigInt(fee)} wei now, above the solver's limit of ${MAX_FEE}; it waits`); // W-7
+    const most = BigInt(fee) * 2n + tip;
+    const ceil = MAX_FEE > BigInt(fee) + tip ? MAX_FEE : BigInt(fee) + tip;
     const raw = await solver.signTransaction({
       type: 'eip1559', chainId: network.chainId, nonce: Number(BigInt(nonce)), to, value, data,
-      gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: BigInt(fee) * 2n + tip, maxPriorityFeePerGas: tip,
+      gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
     });
     const hash = await rpc('eth_sendRawTransaction', [raw]);
     // a short wait only: a transaction not mined by then is followed in later ticks (awaiting below), so one slow

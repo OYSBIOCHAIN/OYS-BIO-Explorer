@@ -17,6 +17,7 @@ import { useLoad } from '../lib/useLoad.js';
 import { group, gwei, pct, plain, short, units, utc } from '../lib/format.js';
 import { sym, feeVaultAt } from '../lib/store.js';
 import { txTypeName } from '../lib/pq-core.js';
+import { pqTxNote } from '../lib/pq-core.js';
 
 const route = useRoute();
 const hash = computed(() => route.params.hash);
@@ -24,6 +25,8 @@ const { data: t, error } = useLoad(() => api('/tx/' + encodeURIComponent(hash.va
 const tab = computed(() => (['logs', 'internal'].includes(route.query.tab) ? route.query.tab : 'overview'));
 // type 0x50 (80) is a hybrid account transaction: ECDSA + ML-DSA-44 (web/src/lib/pq-core.js)
 const typeName = computed(() => (!t.value ? '' : txTypeName(t.value.type)));
+// and whether it registered or changed the sender's ML-DSA-44 key (the API's `hybrid` field, S-3)
+const pqNote = computed(() => (!t.value ? null : pqTxNote(t.value.type, t.value.hybrid)));
 // coins that really moved: a call that was rolled back (or inside one, or in a failed transaction) moved nothing (internal review, 21 Dec 2026, M6)
 const valueMoves = computed(() => (t.value && t.value.status !== 0 ? t.value.internals.filter((c) => BigInt(c.value) > 0n && !c.error) : []));
 const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(x.tokenId, 12, 6)}` : x.tokenId != null ? `Token ID ${short(x.tokenId, 12, 6)}` : x.decimals != null ? units(x.value, x.decimals) : group(x.value));
@@ -141,6 +144,7 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
           <KvGap />
           <Kv icon="info" label="Other attributes">
             <span class="badge b-neutral">Txn type: {{ typeName }}</span>
+            <span v-if="pqNote" class="badge b-neutral" :title="pqNote.title" data-test="tx-pq-note">{{ pqNote.text }}</span>
             <span class="badge b-neutral">Nonce: {{ t.nonce }}</span>
             <span v-if="t.index != null" class="badge b-neutral">Position in block: {{ t.index }}</span>
           </Kv>

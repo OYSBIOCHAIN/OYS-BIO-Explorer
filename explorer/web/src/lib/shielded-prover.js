@@ -32,7 +32,8 @@ export async function circuits() {
     const r = await fetch(new URL('/shielded-circuits.json', location.origin), { credentials: 'omit', cache: 'no-store' });
     if (!r.ok) throw new Error('The circuit files are not on this site yet.');
     const m = await r.json().catch(() => null);
-    const good = (f) => /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f?.file) && Number.isSafeInteger(f.bytes) && f.bytes > 0 && /^[0-9a-f]{64}$/.test(f.sha256);
+    // an entry that is missing or not an object is refused with the message below, not a TypeError (audit 25 Dec 2026)
+    const good = (f) => !!f && typeof f === 'object' && typeof f.file === 'string' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f.file) && Number.isSafeInteger(f.bytes) && f.bytes > 0 && /^[0-9a-f]{64}$/.test(f.sha256);
     if (!['S', 'L'].every((s) => good(m?.circuits?.[s]?.wasm) && good(m.circuits[s].zkey))) throw new Error('The list of the circuit files on this site cannot be read. Nothing was proven.');
     // OYS-932: the list must name exactly the files whose SHA-256 is fixed in this page's script (shielded-pins.js)
     if (!['S', 'L'].every((s) => pinned(s, 'wasm', m.circuits[s].wasm) && pinned(s, 'zkey', m.circuits[s].zkey))) throw new Error('The circuit files on this site are not the ones this page expects. Nothing was proven.');

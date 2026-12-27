@@ -5,6 +5,7 @@
 //                               which reads oys_pqAccount from its node, so the page needs no RPC origin in connect-src);
 //                               null for a node without the method, a failed request or anything unexpected
 //   pqBadge(account)            { text, title } for an address with hybrid signatures in force, otherwise null
+//   pqTxNote(type, hybrid)      { text, title } for a type 0x50 transaction that enrolled or changed the ML-DSA-44 key
 // The badge is extra information: it never blocks or breaks the address page. Both networks: the node's answer
 // (fork active, address enrolled) decides, so a network before its fork shows nothing.
 
@@ -31,6 +32,27 @@ export function txTypeName(type) {
 }
 
 export const isPQType = (type) => typeNumber(type) === PQ_TX_TYPE;
+
+// S-3 (continuous audit 25 Dec 2026): what a type 0x50 transaction did besides its call, from the `hybrid` field of
+// /api/tx (lib/pqaccount.js pqTxDetails on the server): { text, title } for the enrolment of the ML-DSA-44 key or a
+// key change, otherwise null (an ordinary hybrid transaction: the type label already says it).
+const size = (n) => (Number.isSafeInteger(n) && n > 0 ? `${n.toLocaleString('en-US')}-byte ` : '');
+export function pqTxNote(type, hybrid) {
+  if (!isPQType(type) || !hybrid || typeof hybrid !== 'object') return null;
+  if (hybrid.rotation === true) {
+    return {
+      text: 'ML-DSA-44 key change',
+      title: `This transaction moved the sender to a new ${size(hybrid.newPublicKeyBytes)}ML-DSA-44 public key, signed by the current and the new key. Later transactions from the sender must be signed with the new key.`,
+    };
+  }
+  if (hybrid.enrolment === true) {
+    return {
+      text: 'ML-DSA-44 key enrolment',
+      title: `This transaction registered the sender's ${size(hybrid.publicKeyBytes)}ML-DSA-44 public key. From this block on, every transaction from the sender must carry an ECDSA and an ML-DSA-44 signature.`,
+    };
+  }
+  return null;
+}
 
 const ADDR = /^0x[0-9a-fA-F]{40}$/;
 const num = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : null);

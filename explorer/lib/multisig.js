@@ -9,6 +9,7 @@ const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RE_HASH = /^0x[0-9a-fA-F]{64}$/;
 const MAX_PENDING_PER_SAFE = 100;
 const NONCE_AHEAD = 50;
+const MAX_UINT256 = 2n ** 256n - 1n;
 // the code of every Safe 1.4.1 (SafeProxy), the same on every chain: a contract with other code is not one, whatever it says
 const SAFE_PROXY_CODE = '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c';
 // Hybrid accounts (transaction type 0x50, docs/hybrid-pq-accounts.md 3.4 and 8.11; Mainnet blocker B3 of
@@ -330,6 +331,9 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     let t;
     try {
       t = k.normalizeTx(tx);
+      // the form accepts up to 78 digits; a Safe amount is a uint256, and a larger one stopped in the
+      // encoder as a 502 "Internal error" (continuous audit 25 Dec 2026, M3)
+      if (t.value > MAX_UINT256) throw new Error('The amount is too large.');
     } catch (err) {
       throw httpError(400, err.message);
     }
@@ -366,6 +370,9 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     let t;
     try {
       t = k.normalizeTx(tx);
+      // the form accepts up to 78 digits; a Safe amount is a uint256, and a larger one stopped in the
+      // encoder as a 502 "Internal error" (continuous audit 25 Dec 2026, M3)
+      if (t.value > MAX_UINT256) throw new Error('The amount is too large.');
     } catch (err) {
       throw httpError(400, err.message);
     }

@@ -20,7 +20,7 @@ Sign the text only on app.oys.bio: a site that has this signature can read your 
 
 ## Write a message
 
-1. Type the address, or the name of a saved contact, in **New message** and press **Write**. Or open an address
+1. Type the address, an OysBio name (such as yourname) or the name of a saved contact in **New message** and press **Write**. Or open an address
    in the explorer and choose the **Messages** tab.
 2. Choose the kind:
    - **Public**: your own transaction, as plain text. Anyone can read it on the chain.
@@ -51,8 +51,8 @@ amount. You need a published chat key for it.
 
 ## Groups
 
-Open **Groups** beside **Chats**. To make one, give it a name, choose who can read it and list the members (addresses
-or saved names, one per line, up to 99 besides you):
+Open **Groups** beside **Chats**. To make one, give it a name, choose who can read it and list the members (addresses,
+OysBio names or saved names, one per line, up to 99 besides you):
 
 | | Private group | Public group |
 |---|---|---|
@@ -70,11 +70,12 @@ change is marked; its sender always sees it. Someone who has not opened Chat yet
 chat. Group messages go through the relay like private messages: free for you, and the chain shows no member.
 
 To read a public group, paste its link under **Read a public group**; a link you open from an address asks first. The links you open stay in this browser only.
-Groups need the relay: OysBio Wallet up to 0.10 does not show group messages, open Chat on the site for them.
+Groups need the relay. OysBio Wallet shows group messages from 0.10.8; with an older release, open Chat on the site for them.
 
 ## In OysBio Wallet
 
-In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later, press **Chat** on the home of {{NAME}}: the same Chat opens
+In [OysBio Wallet](https://oys.bio/wallet) 0.10.0 or later, press **Chat** on the home of {{NAME}} (from 0.10.18 the
+**Chat** tab, then **Open Chat**): the same Chat opens
 inside the wallet's own window, with no website. While the wallet is unlocked it opens by itself. The wallet tells you
 when something comes in: a count on **Chat** and **Private**, a line on the home and a number on its icon. Under
 **Settings, Notifications** you see the list, and you can turn the check off or add alerts on your computer, which never

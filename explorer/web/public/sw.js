@@ -25,9 +25,13 @@ const SIZE = 'x-oysbio-bytes';
 // bytes have the hash the build gave that file. Without a manifest (a copy of this file outside a build) nothing changes.
 const MANIFEST = /*__OYSBIO_SW_MANIFEST__*/null;
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+// Audit AH-2 (26 Dec 2026): the offline page and its style and icon are in the manifest as well ('offline.html', 'offline.css',
+// 'favicon/favicon.svg'), built files as 'assets/<name>'. Before, a copy of the offline page written into the store by a script
+// of the page was served for every page load without a network.
+const keyOf = (u) => (KEEP.includes(u.pathname) ? u.pathname.slice(1) : u.pathname.replace(/^\/(?:[a-z0-9-]+\/)?assets\//, 'assets/'));
 async function genuine(u, hit) {
   if (!MANIFEST) return true;
-  const want = MANIFEST[u.pathname.replace(/^\/(?:[a-z0-9-]+\/)?assets\//, 'assets/')];
+  const want = MANIFEST[keyOf(u)];
   if (!want) return false;
   try {
     return hex(await crypto.subtle.digest('SHA-256', await hit.clone().arrayBuffer())) === want;
@@ -58,15 +62,26 @@ self.addEventListener('activate', (e) => {
 
 const built = (u) => /^\/(?:[a-z0-9-]+\/)?assets\/[^/]+-[A-Za-z0-9_-]{8,}\.(?:js|css|woff2|svg|png|webp|wasm)$/.test(u.pathname);
 
+// AH-2: a stored copy comes from the store of this build only (caches.match looks in every store of the site, and a script of
+// the page can make a store of any name), and only with the hash the build gave it
+const stored = async (key) => (await caches.open(VERSION)).match(key);
 // the stored copy only when the network cannot be reached (a built file: only a copy with the hash of the build, OYS-756)
 async function orStored(req, key = req, check = null) {
   try {
     return await fetch(req);
   } catch (err) {
-    const hit = await caches.match(key);
+    const hit = await stored(key);
     if (hit && (!check || (await check(hit)))) return hit;
     throw err;
   }
+}
+// AH-2: without a network a page load gets the stored offline page when it is the genuine one, otherwise this short page
+const OFFLINE_TEXT = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Offline · OysBio</title></head><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#031513;color:#e8f6ec;font:16px/1.5 system-ui,sans-serif"><main style="max-width:28rem;padding:24px;text-align:center"><h1 style="font-size:20px;margin:0 0 8px">You are offline</h1><p style="margin:0">This page needs the network. Connect again, then reload.</p></main></body></html>';
+async function offlinePage() {
+  const page = new URL(OFFLINE, self.location.origin);
+  const hit = await stored(OFFLINE).catch(() => null);
+  if (hit && (await genuine(page, hit))) return hit;
+  return new Response(OFFLINE_TEXT, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'" } });
 }
 
 async function builtFile(req) {
@@ -105,12 +120,12 @@ self.addEventListener('fetch', (e) => {
   const u = new URL(req.url);
   if (u.origin !== self.location.origin || /\/api\//.test(u.pathname)) return;
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).catch(() => caches.match(OFFLINE).then((r) => r || Response.error())));
+    e.respondWith(fetch(req).catch(() => offlinePage()));
     return;
   }
-  // the offline page's style and icon (final audit 21 Dec 2026, CL1)
+  // the offline page's style and icon (final audit 21 Dec 2026, CL1); AH-2: only the genuine copies
   if (KEEP.includes(u.pathname)) {
-    e.respondWith(orStored(req, u.pathname).catch(() => Response.error()));
+    e.respondWith(orStored(req, u.pathname, (hit) => genuine(u, hit)).catch(() => Response.error()));
     return;
   }
   if (built(u)) e.respondWith(builtFile(req));

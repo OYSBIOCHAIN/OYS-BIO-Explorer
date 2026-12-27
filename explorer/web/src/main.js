@@ -14,6 +14,23 @@ if (location.hash.startsWith('#/')) {
   history.replaceState(null, '', location.pathname.replace(/\/+$/, '') + location.hash.slice(1));
 }
 
+// Back and forward (27 December 2026): the page comes back where it was left. The rows of a page come from the API a moment after
+// it opens, so the saved place is given once the page is tall enough to hold it (at most 1.2 seconds later), not before.
+function keepPlace(router) {
+  const own = router.options.scrollBehavior;
+  router.options.scrollBehavior = (to, from, saved) => {
+    if (!saved || !own) return own ? own(to, from, saved) : false;
+    return new Promise((done) => {
+      const t0 = performance.now(), el = document.scrollingElement || document.documentElement;
+      const wait = () => (el.scrollHeight >= saved.top + window.innerHeight || performance.now() - t0 > 1200 ? done(own(to, from, saved)) : requestAnimationFrame(wait));
+      wait();
+    });
+  };
+  // after the first page, a new page fades in (night.css, html.moved); the first paint is never held back
+  router.afterEach((to, from) => { if (from.matched.length && to.path !== from.path) document.documentElement.classList.add('moved'); });
+  return router;
+}
+
 resolveNetwork().then(async () => {
   // app, dex and nft: an error there offers a reload, not the explorer's search
   if (onToolHost()) document.documentElement.dataset.site = 'tool';
@@ -22,13 +39,13 @@ resolveNetwork().then(async () => {
     const [{ default: NftApp }, { makeNftRouter }] = await Promise.all([import('./nft/NftApp.vue'), import('./nft/router.js')]);
     // the same shell as the app and the DEX (apphost), with the market's own pages (nfthost)
     document.documentElement.classList.add('apphost', 'nfthost');
-    createApp(NftApp).use(makeNftRouter(appBase())).mount('#app');
+    createApp(NftApp).use(keepPlace(makeNftRouter(appBase()))).mount('#app');
     return;
   }
   const router = makeRouter(appBase());
   // Private transactions version 2 (Testnet). Added here because router.js is frozen with version 1 (audit/private-tx-20261214/freeze.txt).
   router.addRoute({ path: '/shielded', name: 'shielded', component: () => import('./pages/Shielded.vue'), meta: { title: 'Private transfers' } });
-  createApp(App).use(router).mount('#app');
+  createApp(App).use(keepPlace(router)).mount('#app');
 });
 
 // Installable on phones, tablets and computers (21 December 2026). public/sw.js keeps only the built files and an offline

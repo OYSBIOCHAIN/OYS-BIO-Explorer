@@ -183,6 +183,9 @@ const lc = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
 // to send when the server names anything else. null: no Hyperlane bridge on that network (the page refuses one).
 // maxFee: the most the bridge may charge per transfer and direction, in the paying chain's coin (today it charges 0).
 // Must equal chain/<network>/contracts.json bridge: explorer/test/bridge-pins.test.mjs checks it.
+// kind: native when the remote router locks the coin itself (its fee quote then includes the amount); the page reads the
+// fee from the contract just before signing with it (audit AG-4, 26 Dec 2026). Must equal contracts.json routes[].kind
+// (explorer/test/continuous-20261226-ag.test.mjs).
 export const HYPERLANE = {
   69797: null,
   69798: {
@@ -196,7 +199,7 @@ export const HYPERLANE = {
       mailbox: '0x98002096d59d185e63afc08e61abc9cb096251f2',
     },
     routes: [
-      { symbol: 'sepETH', local: '0xa44cce36aa09a9a077709e0b7562807c53d9dfe5', remote: '0xdbbda1ee70d60d53f715b31505d0e44c7f8a494f', swapBridge: '0xb3018d69573eab27882c67ba95fe9e5bfc14a8c8' },
+      { symbol: 'sepETH', kind: 'native', local: '0xa44cce36aa09a9a077709e0b7562807c53d9dfe5', remote: '0xdbbda1ee70d60d53f715b31505d0e44c7f8a494f', swapBridge: '0xb3018d69573eab27882c67ba95fe9e5bfc14a8c8' },
     ],
     maxFee: { in: '1000000000000000', out: '1000000000000000000' },
   },
@@ -238,7 +241,7 @@ export function pinnedBridge(chainId, info, pins = HYPERLANE) {
   const r = info.routes[0];
   const p = want.routes.find((x) => x.local === lc(r && r.local));
   if (!p) return null;
-  return { route: { ...r, local: p.local, remote: p.remote, swapBridge: r.swapBridge ? p.swapBridge : null }, remote: { ...want.remote }, maxFee: want.maxFee };
+  return { route: { ...r, kind: p.kind, local: p.local, remote: p.remote, swapBridge: r.swapBridge ? p.swapBridge : null }, remote: { ...want.remote }, maxFee: want.maxFee };
 }
 
 /**

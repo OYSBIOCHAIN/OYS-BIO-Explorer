@@ -11,7 +11,7 @@ import { wallet, hasWallet, connect, restoreAccount, walletError } from '../lib/
 import { isTestnet } from '../lib/store.js';
 import { short } from '../lib/format.js';
 import ASSETS from '../lib/market-assets.json';
-import { toAmount, summarize, valueOf, money, moneyChange, pct, fiatOf } from '../lib/portfolio-core.js';
+import { toAmount, summarize, valueOf, money, moneyChange, pct, fiatOf, ratesOld } from '../lib/portfolio-core.js';
 
 const KEY = 'oys-fiat';
 const saved = (() => { try { return localStorage.getItem(KEY); } catch { return null; } })();
@@ -25,6 +25,9 @@ const msg = ref('');
 const fiat = computed(() => fiatOf(ASSETS, code.value));
 const prices = computed(() => (data.value ? data.value.prices : null));
 const noRate = computed(() => !!prices.value && !(prices.value.fiat && prices.value.fiat[code.value]));
+// exchange rates not refreshed for an hour (GET /api/prices: fiatStale, fiatUpdatedAt): the values in that currency say so
+const oldRates = computed(() => ratesOld(prices.value, code.value));
+const ratesAt = computed(() => (prices.value && prices.value.fiatUpdatedAt ? new Date(prices.value.fiatUpdatedAt * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''));
 
 const rows = computed(() => (data.value ? data.value.chains.flatMap((c) => c.assets.map((a) => ({ ...a, chain: c.name, chainKey: c.key, amount: toAmount(a.balance, a.decimals) }))) : []));
 const sum = computed(() => summarize(rows.value, prices.value, code.value));
@@ -139,6 +142,7 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
         </div>
 
         <div v-if="noRate" class="notice warn">No exchange rate for {{ fiat.name }} right now. Choose another currency, or try again in a minute.</div>
+        <div v-else-if="oldRates" class="notice warn" data-test="pf-rates-old">Exchange rates for {{ fiat.name }} may be out of date<template v-if="ratesAt"> (last read {{ ratesAt }})</template>. Values in US dollars are not affected.</div>
         <div v-if="unreadable.length" class="notice warn" data-test="pf-unreadable"><b>Not read just now:</b> {{ unreadable.map((c) => c.name).join(', ') }}. The total leaves them out; refresh in a moment.</div>
 
         <section v-if="byAsset.length" class="card pf-mix">

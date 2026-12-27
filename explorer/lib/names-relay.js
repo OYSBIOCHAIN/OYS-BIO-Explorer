@@ -1,7 +1,7 @@
 'use strict';
 // OysBio Names on the explorer server (contracts/src/OysBioNames.sol, contracts/lib/names.mjs, docs/oysbio-names.md).
 //
-// Free, optional wallet names of 5 to 10 characters ("arnod07"). This server reads the names contract for the explorer,
+// Free, optional wallet names of 5 to 10 characters ("yourname"). This server reads the names contract for the explorer,
 // the app and the wallet, and runs the gasless relay: the wallet signs an EIP-712 message (and, to register or renew, finds
 // a proof of work: more for short names); the relay puts it on the chain from its own account and pays the gas. The relay
 // never holds a user's key; the contract checks the signature and the proof of work itself, so the relay cannot register a
@@ -24,10 +24,10 @@
 //   GET  /api/names/of?addresses=0x..,0x..  name and expiry of up to 20 addresses (empty name: none; grace: true in grace;
 //                                           permanent: true and expiry null for a bought name)
 //   GET  /api/names/status?names=a,b        status of up to 12 names (available, active, grace, reserved, lookalike, invalid)
-//   GET  /api/names/resolve?name=arnod07    the address of a name (404 when not registered or expired)
+//   GET  /api/names/resolve?name=yourname    the address of a name (404 when not registered or expired)
 //   GET  /api/names/nonce?owner=0x..        the signature counter of an address, for the next signed request
 //   GET  /api/names/held?address=0x..       the names an address holds (registered or in grace), its primary name, prices
-//   GET  /api/names/history?name=arnod07    registrations, renewals, transfers, primary changes and releases of a name
+//   GET  /api/names/history?name=yourname    registrations, renewals, transfers, primary changes and releases of a name
 //   GET  /api/names/kind?name=x&buyer=0x..  live: held, holder, Free/Bought, expiry, end of grace, and for the buyer the
 //                                           date its free renewal opens and whether that comes too late (never cached)
 //   POST /api/names/commit {owner, commitment, deadline?, sig?, workDay?, workNonce?}   -> { txHash, signed }
@@ -1333,8 +1333,17 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
     // SR-09: a missing or misspelt env line is visible
     if (defaulted.length) log(`Names relay: WARNING, defaults in use for ${NETWORK}: ${defaulted.join(', ')}`);
   }
+  // continuous audit 25 Dec 2026 (W-6): the relay's balance and the gas of the last 24 hours, for the alerts
+  // (OysbioNamesRelayLow); the balance is read again in the background when it is older than a minute
+  function metrics() {
+    if (!relay) return { relay: false, balance: null, spent24h: null, dailyBudget: null };
+    if (Date.now() - balCache.at > 60_000) balance().catch(() => {});
+    let s = null;
+    try { if (Q) s = Number(formatEther(spent(now() - DAY))); } catch { /* the next scrape */ }
+    return { relay: true, balance: balCache.at ? Number(formatEther(balCache.v)) : null, spent24h: s, dailyBudget: Number(formatEther(DAILY_OYS)) };
+  }
   // reconcile: run by itself at most every 30 s; returned for the tests
-  return { get, apiRelay, apiCommit, apiInfo, resolve, looksLikeName, reconcile: () => (Q ? reconcile() : Promise.resolve()), address: relay ? relay.address : null };
+  return { get, apiRelay, apiCommit, apiInfo, resolve, looksLikeName, metrics, reconcile: () => (Q ? reconcile() : Promise.resolve()), address: relay ? relay.address : null };
 }
 
 module.exports = { createNames, looksLikeName, powOk, bitsFor, commitPowOk, prefixKey };

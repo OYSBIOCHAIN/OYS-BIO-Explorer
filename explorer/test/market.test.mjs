@@ -166,3 +166,17 @@ test('rows of an earlier explorer (no market column, or written after a step bac
   assert.deepEqual([info.listings.map((l) => l.price), info.totals.sales, { ...rows() }], [['9'], 1, { n: 3, m: 3 }]);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM meta WHERE k LIKE 'market_scanned:%'").get().n, 0);
 });
+
+test('a page number that is not whole (?page=1.5) reads page 1, not a database error (continuous audit 25 Dec 2026, F1)', async () => {
+  const { make } = setup();
+  const m = make();
+  // SQLite refuses an OFFSET of 25 for page 1.5 ("datatype mismatch"), which the server answered with 502
+  const a = await m.apiActivity(new URLSearchParams('page=1.5'));
+  assert.equal(a.page, 1);
+  assert.ok(a.events.length >= 1, 'the sale and listings are listed');
+  assert.deepEqual((await m.apiActivity(new URLSearchParams('page=1'))).events, a.events);
+  for (const p of ['2.9', '1e300', '-4.5', 'x']) {
+    const r = await m.apiActivity(new URLSearchParams({ page: p }));
+    assert.ok(Number.isSafeInteger(r.page) && r.page >= 1 && r.page <= 200, `page=${p} -> ${r.page}`);
+  }
+});

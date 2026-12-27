@@ -103,7 +103,7 @@ The multisig endpoints accept only signatures of current owners, only plain call
 
 ## OysBio Names
 
-Short names for wallets, such as `arnod07` (5 to 10 characters, `a-z` and `0-9`). Both networks run `OysBioNames` 1.6.0: Mainnet at `0xa459cb73a9b8d8d8201b989647585eea740c9245`, the testnet at `0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd`. The first name of a wallet is free and gasless through the relay below; each extra name costs 1,000 {{SYMBOL}} one time, is paid from the wallet itself and never expires. A free name renews free only for the address that registered it; a received one is kept with `makePermanent(name)` for the same fee, once. Rules, signatures and the contract calls: [docs.oys.bio/names](https://docs.oys.bio/names).
+Short names for wallets, such as `yourname` (5 to 10 characters, `a-z` and `0-9`). Both networks run `OysBioNames` 1.6.0: Mainnet at `0xa459cb73a9b8d8d8201b989647585eea740c9245`, the testnet at `0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd`. The first name of a wallet is free and gasless through the relay below; each extra name costs 1,000 {{SYMBOL}} one time, is paid from the wallet itself and never expires. A free name renews free only for the address that registered it; a received one is kept with `makePermanent(name)` for the same fee, once. Rules, signatures and the contract calls: [docs.oys.bio/names](https://docs.oys.bio/names).
 
 | Endpoint | Returns |
 |---|---|
@@ -123,8 +123,10 @@ Always show the address a name resolves to before sending to it; a free name can
 
 | Endpoint | Returns |
 |---|---|
-| `GET /faucet` | Amount per request, test token, limits, faucet balance; `available: false` on mainnet |
-| `POST /faucet` `{ address }` | `{ ok, txHash, amount, symbol, token: { symbol, amount, txHash } }`. One request per address and one per IP address (IPv6: per /64) every 24 hours; otherwise 429 with the time to wait |
+| `GET /faucet` | Amount per request, test token, limits, faucet balance, and `pow` when the faucet asks for a proof of work; `available: false` on mainnet |
+| `POST /faucet` `{ address, pow }` | `{ ok, txHash, amount, symbol, token: { symbol, amount, txHash } }`. One request per address and one per IP address (IPv6: per /64, at most `perNetworkPerDay` per /48) every 24 hours; otherwise 429 with the time to wait |
+
+Proof of work: when `GET /faucet` shows `pow`, send `pow: { ts, nonce }` with the request. sha256(`oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>`) must start with `pow.bits` zero bits, and `ts` (Unix seconds) must be within `pow.windowSeconds` of the server clock (`pow.serverTime`); without it the answer is 400. The faucet page and the SDK (`requestFaucet`, 0.4.9 and later) do this for you; 16 bits take well under a second.
 
 ## NFT pictures
 
@@ -214,7 +216,7 @@ The testnet bridge moves Sepolia test ETH to the OysBio testnet as sepETH and ba
 | `GET /bridge/message/<id>` | `found`, `delivered`, and for an indexed transfer its direction, amount, sender, recipient, origin transaction and delivery transaction |
 | `GET /bridge/account/<address>` | `local` (sepETH balance), `remote.native` (Sepolia ETH balance), `transfers` of that address |
 
-Test funds only: one OysBio validator per chain signs, so the testnet bridge is custodial in effect. `enabled: false` on the mainnet.
+Test funds only: since 24 December 2026 each message needs the signatures of several OysBio bridge validators (a multisig ISM on each chain; `validators` lists the keys per origin chain and the `threshold`). OysBio runs every key, so the testnet bridge is still custodial in effect. `enabled: false` on the mainnet.
 
 ## OysBio Intents (testnet)
 

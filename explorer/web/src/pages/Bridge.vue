@@ -10,7 +10,7 @@
 // Where no route is live (the mainnet), only the status: a form that cannot move anything would mislead.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { encodeFunctionData, decodeEventLog, parseAbi, pad, formatUnits, parseEther, toEventSelector, zeroAddress, isAddress } from 'viem';
+import { encodeFunctionData, decodeEventLog, decodeFunctionResult, parseAbi, pad, formatUnits, parseEther, toEventSelector, zeroAddress, isAddress } from 'viem';
 import { PageHead, Loading } from '../components/Ui.js';
 import TokenIcon from '../components/TokenIcon.vue';
 import TokenPicker from '../components/TokenPicker.vue';
@@ -26,10 +26,14 @@ import { trustedBySymbol, slippageFromPercent } from '../lib/dex-guard.js';
 import { planRoutes, assess, MAX_IMPACT, WARN_IMPACT } from '../lib/route-core.js';
 import { loadXchain, estimateX, requestXQuote, xStatus, xchainPinMismatch, verifyXQuote, XTERMINAL } from '../lib/xchain-client.js';
 import { PINS, bridgeMismatch, pinnedBridge } from '../lib/pins.js';
+import { afterReceipt, reviveLegacy, resolveFromIndex, firstStepText, unconfirmedNote, nativeFeeOf, feeToSend } from '../lib/bridge-job.js';
 import qrcode from 'qrcode-generator';
 import { copy } from '../lib/store.js';
 
-const ROUTER = parseAbi(['function transferRemote(uint32 destination, bytes32 recipient, uint256 amount) payable returns (bytes32)']);
+const ROUTER = parseAbi([
+  'function transferRemote(uint32 destination, bytes32 recipient, uint256 amount) payable returns (bytes32)',
+  'function quoteTransferRemote(uint32 destination, bytes32 recipient, uint256 amount) view returns ((address token, uint256 amount)[])',
+]);
 const SWAP_BRIDGE = parseAbi([
   'function swapAndBridge(address tokenIn, uint256 amountIn, uint256 minBridged, address[] path, uint32 destination, bytes32 recipient, uint256 deadline) payable returns (bytes32 messageId, uint256 bridged)',
   'event SwapAndBridge(address indexed sender, address indexed tokenIn, uint256 amountIn, uint32 indexed destination, bytes32 recipient, uint256 bridged, bytes32 messageId)',
@@ -59,6 +63,7 @@ const slipOpen = ref(false);
 const slipText = ref('');
 const planPick = ref(0);
 const jobs = ref([]);
+const nowTick = ref(Date.now());
 let timer = null;
 let poll = null;
 
@@ -101,7 +106,30 @@ const toSym = computed(() => (dir.value === 'in' ? localTok.value.symbol : route
 const fromDec = computed(() => (dir.value === 'in' ? 18 : localTok.value.decimals));
 const toDec = computed(() => (dir.value === 'in' ? localTok.value.decimals : 18));
 const amountUnits = computed(() => toUnits(amount.value, fromDec.value));
-const fee = computed(() => (route.value && route.value.fee ? BigInt(route.value.fee[dir.value] || 0) : 0n));
+// AG-4: a fee the bridge contract named above the server's (cached) one is shown from then on
+const feeUp = ref({ in: 0n, out: 0n });
+const fee = computed(() => {
+  const s = route.value && route.value.fee ? BigInt(route.value.fee[dir.value] || 0) : 0n;
+  const u = feeUp.value[dir.value] || 0n;
+  return u > s ? u : s;
+});
+// AG-4 (26 Dec 2026): the fee sent is the one the bridge contract names now, read just before signing (the Merkle tree
+// hook refuses any coin above it); above the fee shown or the pinned cap, nothing is sent (lib/bridge-job.js feeToSend)
+async function freshFee(side, to, amountForQuote) {
+  const r = route.value;
+  const data = encodeFunctionData({ abi: ROUTER, functionName: 'quoteTransferRemote', args: [side === 'in' ? info.value.chainId : R.value.chainId, to, amountForQuote] });
+  let hex;
+  if (side === 'in') hex = await callOnChain(R.value, { to: r.remote, data });
+  else { await ensureChain(); hex = await rpcCall('eth_call', [{ to: r.local, data }, 'latest']); }
+  const quotes = decodeFunctionResult({ abi: ROUTER, functionName: 'quoteTransferRemote', data: hex });
+  const fresh = nativeFeeOf(quotes, amountForQuote, side === 'in' && r.kind === 'native');
+  const res = feeToSend({ fresh, shown: fee.value, max: pinned.value.maxFee[side] });
+  if (res.error) {
+    if (res.fee != null) feeUp.value = { ...feeUp.value, [side]: res.fee };
+    throw new Error(res.error);
+  }
+  return res.fee;
+}
 const balance = computed(() => {
   if (!wallet.account || !open.value) return null;
   if (dir.value === 'in') return acct.value && acct.value.remote && acct.value.remote.native != null ? parseEther(String(acct.value.remote.native)) : null;
@@ -179,6 +207,7 @@ async function loadAcct() {
   if (!wallet.account || !open.value) { acct.value = null; return; }
   acct.value = await api(`/bridge/account/${wallet.account}`).catch(() => acct.value);
   await loadAccount().catch(() => {});
+  settleUnconfirmed();
 }
 // ?token=tUSDC&dir=out opens the form on that token and direction
 function fromQuery() {
@@ -202,8 +231,9 @@ function loadJobs() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(jobsKey()) || '[]'); } catch {}
   jobs.value = (Array.isArray(list) ? list : []).filter((j) => j && typeof j.key === 'string' && KINDS.includes(j.kind) && (j.dir === 'in' || j.dir === 'out') && /^0x[0-9a-f]{64}$/i.test(j.hash || ''))
-    .map((j) => (j.swap && j.swap.state === 'busy' ? { ...j, swap: { ...j.swap, state: 'ready' } } : j));
+    .map((j) => (j.swap && j.swap.state === 'busy' ? { ...j, swap: { ...j.swap, state: 'ready' } } : j)).map(reviveLegacy);
   follow();
+  settleUnconfirmed();
 }
 watch(jobs, saveJobs, { deep: true });
 const update = (key, patch) => { jobs.value = jobs.value.map((j) => (j.key === key ? { ...j, ...patch } : j)); };
@@ -549,7 +579,7 @@ onMounted(async () => {
     sLoad();
     sFollow();
   }
-  timer = setInterval(async () => { await load(); await loadDex().catch(() => {}); await loadAcct(); }, 20000);
+  timer = setInterval(async () => { nowTick.value = Date.now(); await load(); await loadDex().catch(() => {}); await loadAcct(); }, 20000);
 });
 onBeforeUnmount(() => { clearInterval(timer); clearInterval(poll); clearInterval(xPoll); clearTimeout(xTimer); clearInterval(sPoll); clearTimeout(sTimer); clearInterval(sRefresh); });
 // the transfers of the account now connected, before anything else can save the list under its key
@@ -599,8 +629,9 @@ async function swapThenBridge(p, a, to) {
     busy.value = 'Confirm in your wallet';
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 20 * 60);
     const data = encodeFunctionData({ abi: SWAP_BRIDGE, functionName: 'swapAndBridge', args: [native ? zeroAddress : local.value, a, p.minOut, leg.path, R.value.chainId, to, deadline] });
-    const value = (native ? a : 0n) + fee.value;
     await ensureChain();
+    const f = await freshFee('out', to, p.minOut);
+    const value = (native ? a : 0n) + f;
     const gas = await estimateWithMargin({ from: wallet.account, to: r.swapBridge, data, value });
     return sendTransaction({ to: r.swapBridge, data, value, gas });
   }
@@ -611,9 +642,10 @@ async function swapThenBridge(p, a, to) {
   const got = BigInt(dex.balances[r.local] || 0) - before;
   if (got <= 0n) throw new Error(`The swap went through but no ${r.symbol} shows in your wallet yet. Bridge it from here once it does.`);
   busy.value = 'Confirm the bridge transfer in your wallet';
+  const f = await freshFee('out', to, got);
   const data = encodeFunctionData({ abi: ROUTER, functionName: 'transferRemote', args: [R.value.chainId, to, got] });
-  const gas = await estimateWithMargin({ from: wallet.account, to: r.local, data, value: fee.value });
-  return sendTransaction({ to: r.local, data, value: fee.value, gas });
+  const gas = await estimateWithMargin({ from: wallet.account, to: r.local, data, value: f });
+  return sendTransaction({ to: r.local, data, value: f, gas });
 }
 
 async function go() {
@@ -647,8 +679,9 @@ async function go() {
     if (!walletCodeRead.value && !window.confirm('Your wallet did not let us check whether the connected account is a regular account. The bridge delivers to the same address on the other chain; a smart contract wallet may not exist there, and the funds could be lost. Continue only if this is a regular account.')) throw new Error('Nothing was sent.');
     if (dir.value === 'in') {
       busy.value = `Confirm in your wallet (on ${R.value.name})`;
+      const f = await freshFee('in', to, a);
       const data = encodeFunctionData({ abi: ROUTER, functionName: 'transferRemote', args: [info.value.chainId, to, a] });
-      hash = await sendOnChain(R.value, { to: r.remote, data, value: a + fee.value, gas: 'estimate' });
+      hash = await sendOnChain(R.value, { to: r.remote, data, value: a + f, gas: 'estimate' });
       job.arrived = a.toString();
       if (p.kind === 'bridge-swap') {
         job.swap = { to: local.value, toSym: localTok.value.symbol, toDec: localTok.value.decimals, amountIn: a.toString(), estimate: p.amountOut.toString(), state: 'waiting', tx: null, got: null };
@@ -657,8 +690,9 @@ async function go() {
       busy.value = 'Confirm in your wallet';
       const data = encodeFunctionData({ abi: ROUTER, functionName: 'transferRemote', args: [R.value.chainId, to, a] });
       await ensureChain();
-      const gas = await estimateWithMargin({ from: wallet.account, to: r.local, data, value: fee.value });
-      hash = await sendTransaction({ to: r.local, data, value: fee.value, gas });
+      const f = await freshFee('out', to, a);
+      const gas = await estimateWithMargin({ from: wallet.account, to: r.local, data, value: f });
+      hash = await sendTransaction({ to: r.local, data, value: f, gas });
       job.arrived = a.toString();
     } else {
       hash = await swapThenBridge(p, a, to);
@@ -671,10 +705,22 @@ async function go() {
     added = true;
     busy.value = 'Waiting for the transaction';
     const rc = await waitForReceipt(hash, { timeoutMs: 240000, viaWallet: dir.value === 'in', rpcUrl: dir.value === 'in' ? R.value.walletRpc : undefined });
-    if (!rc || rc.status !== '0x1') throw new Error('The transaction failed or is still pending.');
-    const log = rc.logs.find((l) => l.topics && l.topics[0] === DISPATCH_ID);
-    if (!log) throw new Error('The transaction went through but sent no bridge message. Nothing was locked or burned.');
-    const patch = { id: log.topics[1], step: 2 };
+    // AG-3: no receipt seen in the waiting time is not a failure; the transfer is settled later (settleUnconfirmed)
+    const out = afterReceipt(rc, DISPATCH_ID);
+    if (out.unconfirmed) {
+      update(job.key, { unconfirmed: true });
+      amount.value = '';
+      busy.value = '';
+      msg.value = 'Sent, but the confirmation has not been seen yet. Do not send again: the transfer below updates on its own.';
+      return;
+    }
+    if (out.failed) {
+      update(job.key, { failed: true, reverted: !!out.reverted, noMessage: !!out.noMessage });
+      busy.value = '';
+      msg.value = out.reverted ? 'The transaction failed on chain. Nothing was bridged; only the network fee was used.' : 'The transaction went through but sent no bridge message. Nothing was locked or burned.';
+      return;
+    }
+    const patch = { id: out.id, step: 2 };
     // the swap bridge reports the exact amount it bridged
     const sb = rc.logs.find((l) => l.topics && l.topics[0] === SWAP_AND_BRIDGE);
     if (sb) {
@@ -686,7 +732,8 @@ async function go() {
     follow();
   } catch (e) {
     busy.value = '';
-    if (added) update(job.key, { failed: true });
+    // after the wallet sent it, an unexpected error says nothing about the transfer: it is checked like any unconfirmed one
+    if (added) update(job.key, { unconfirmed: true });
     const text = String(e && e.message);
     msg.value = /INSUFFICIENT_OUTPUT_AMOUNT/.test(text) ? 'The price moved beyond your slippage tolerance. Nothing was sent; try again.'
       : /Unrecognized|not supported|unsupported|did not switch|4200|4902/i.test(text) && dir.value === 'in'
@@ -711,6 +758,31 @@ function follow() {
     }
     if (arrived) { await load(); await loadAcct(); }
   }, 4000);
+}
+
+// AG-3: transfers sent without a receipt seen in time. The explorer's index of this account's transfers (same origin)
+// gives the message id and delivery; a receipt read now (public RPC of the page, or the wallet) settles the rest:
+// status 0x0 is the only "failed". Runs after every account refresh (20 s) and when the list loads.
+let settling = false;
+async function settleUnconfirmed() {
+  if (settling || !jobs.value.some((j) => j.unconfirmed && !j.failed)) return;
+  settling = true;
+  try {
+    for (const { key, patch } of resolveFromIndex(jobs.value, acct.value && acct.value.transfers)) {
+      const j = jobs.value.find((x) => x.key === key);
+      update(key, { ...patch, ...(patch.delivered && j && j.swap && j.swap.state === 'waiting' ? { swap: { ...j.swap, state: 'ready' } } : {}) });
+    }
+    for (const j of jobs.value.filter((x) => x.unconfirmed && !x.failed)) {
+      const rc = await waitForReceipt(j.hash, { timeoutMs: 1000, intervalMs: 500, viaWallet: j.dir === 'in', rpcUrl: j.dir === 'in' && R.value ? R.value.walletRpc : undefined }).catch(() => null);
+      if (!rc) continue;
+      const out = afterReceipt(rc, DISPATCH_ID);
+      if (out.failed) update(j.key, { unconfirmed: false, failed: true, reverted: !!out.reverted, noMessage: !!out.noMessage });
+      else if (out.id) update(j.key, { unconfirmed: false, id: out.id, step: Math.max(2, j.step || 0) });
+    }
+  } finally {
+    settling = false;
+  }
+  follow();
 }
 
 // The second step of "bridge, then swap": the bridged sepETH into the token chosen, re-quoted now.
@@ -788,7 +860,7 @@ const xSub = computed(() => {
 });
 const steps = computed(() => [
   ['Lock', open.value ? `Your ${route.value.remoteSymbol} goes into the bridge contract on ${R.value.name} and stays there as backing.` : 'You send ETH to the bridge contract on Base. It stays there as backing.'],
-  ['Sign', open.value ? 'The bridge validator signs the message. Without its signature nothing is issued.' : "The bridge validators, run by OysBio, all sign the transfer. Without every signature nothing is issued."],
+  ['Sign', open.value ? 'The bridge validators sign the message (a multisig: several keys kept apart, so no single key or server can sign alone). Without enough signatures nothing is issued.' : "The bridge validators, run by OysBio, all sign the transfer. Without every signature nothing is issued."],
   ['Receive', open.value ? `The relayer delivers it: the same amount of ${route.value.symbol} arrives in your wallet. Sending it back burns it here and releases it there.` : 'The same amount of ETH arrives on OysBio Chain, into your private balance. Sending it out burns it here and releases it on Base, or sends it on to another chain through a router.'],
 ]);
 </script>
@@ -877,11 +949,12 @@ const steps = computed(() => [
             <div v-for="j in shownJobs" :key="j.key" class="br-job" :class="{ failed: j.failed }" data-test="bridge-job" aria-live="polite">
               <b>{{ jobTitle(j) }}</b>
               <ol>
-                <li :class="{ on: j.step >= 1 && !j.failed }">{{ j.failed ? 'Not sent' : j.kind === 'swap-bridge' && j.atomic ? 'Swapped and sent, one transaction' : 'Sent' }} <a v-if="j.hash" :href="txLink(j.dir === 'in' ? 'remote' : 'local', j.hash)" target="_blank" rel="noopener">transaction ↗</a></li>
+                <li :class="{ on: j.step >= 1 && !j.failed }" data-test="bridge-sent">{{ firstStepText(j) }} <a v-if="j.hash" :href="txLink(j.dir === 'in' ? 'remote' : 'local', j.hash)" target="_blank" rel="noopener">transaction ↗</a></li>
                 <li :class="{ on: j.step >= 2 }">Accepted by the bridge<small v-if="j.id" class="mono">{{ short(j.id, 10, 6) }}</small></li>
                 <li :class="{ on: j.step >= 3 }" data-test="bridge-delivered">{{ j.step >= 3 ? `Arrived: ${fmt(j.arrived)} ${j.arrivedSym}` : 'Waiting for delivery' }} <a v-if="j.deliveredTx" :href="txLink(j.dir === 'in' ? 'local' : 'remote', j.deliveredTx)" target="_blank" rel="noopener">↗</a></li>
                 <li v-if="j.swap" :class="{ on: j.swap.state === 'done' }" data-test="bridge-swapstep">{{ swapStepText(j) }} <a v-if="j.swap.tx" :href="explorerHref(`/tx/${j.swap.tx}`)" target="_blank" rel="noopener">↗</a></li>
               </ol>
+              <p v-if="j.unconfirmed && !j.failed" class="br-slow" data-test="bridge-unconfirmed">{{ unconfirmedNote(j, nowTick) }}</p>
               <p v-if="j.slow && !j.delivered" class="br-slow">Taking longer than usual. The transfer is safe: it is delivered as soon as the relayer is back.</p>
               <div v-if="j.swap && (j.swap.state === 'ready' || j.swap.state === 'busy')" class="br-finish">
                 <p>{{ fmt(j.arrived) }} {{ j.arrivedSym }} arrived. Swap it to {{ j.swap.toSym }} now at the current pool price; your wallet switches back to the OysBio testnet.</p>
@@ -955,7 +1028,7 @@ const steps = computed(() => [
               <li v-if="route.swapBridge"><b>Swap and bridge</b><a :href="explorerHref(`/address/${route.swapBridge}`)">One contract</a> without an owner; it keeps nothing.</li>
             </ol>
           </div>
-          <p class="pg-foot">Hyperlane 12.3.0. The validator and the relayer are run by OysBio.</p>
+          <p class="pg-foot">Hyperlane 12.3.0. The bridge validators and the relayer are run by OysBio.</p>
         </section>
         <TokenPicker v-if="picking" :exclude="''" @pick="pick" @close="picking = false" />
       </template>

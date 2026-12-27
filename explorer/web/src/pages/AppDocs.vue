@@ -21,7 +21,7 @@ const GROUPS = [
   ['Trade', [['dex', 'OysBio DeFi: trade, swap, market']]],
   ['Create', [['create', 'Tokens, meme coins, NFTs, locks'], ['nft-json', 'NFT pictures, JSON, folders']]],
   ['Earn', [['earn', 'Stake & earn'], ['staking', 'Validator staking'], ['mining', 'Mining']]],
-  ['Move', [['chat', 'Chat'], ['names', 'Wallet names'], ['multisig', 'Multisig'], ['multisend', 'Multi-Send']]],
+  ['Move', [['chat', 'Chat'], ['mail', 'Mail'], ['payments', 'Payments'], ['names', 'Wallet names'], ['multisig', 'Multisig'], ['multisend', 'Multi-Send']]],
   ['More', [['supply', 'Supply & unlocks'], ['private', 'Private transactions'], ['testnet', 'Testnet tools']]],
 ];
 const DOCS = GROUPS.flatMap(([g, list]) => list.map((d) => [...d, g]));
@@ -91,7 +91,7 @@ function onClick(e) {
   const b = e.target.closest('button.ad-copy');
   if (b) copy(b.parentElement.querySelector('code').innerText);
 }
-const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+const jump = (id) => document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 async function decorate() {
   await nextTick();
   if (!body.value) return;
@@ -124,12 +124,14 @@ function spy() {
   for (const h of hs) if (h.getBoundingClientRect().top < 160) cur = h.id;
   here.value = cur;
 }
+let spyFrame = 0; // the headings are measured at most once a frame, not on every scroll event
+const onSpy = () => { if (!spyFrame) spyFrame = requestAnimationFrame(() => { spyFrame = 0; spy(); }); };
 watch(html, decorate);
 onMounted(() => {
   decorate();
-  window.addEventListener('scroll', spy, { passive: true });
+  window.addEventListener('scroll', onSpy, { passive: true });
 });
-onBeforeUnmount(() => window.removeEventListener('scroll', spy));
+onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnimationFrame(spyFrame); });
 </script>
 
 <template>

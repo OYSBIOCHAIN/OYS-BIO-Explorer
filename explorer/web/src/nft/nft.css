@@ -326,6 +326,9 @@ html.night .n-modal-box { width: min(460px, 100%); box-sizing: border-box; gap: 
 }
 @media (max-width: 1020px) {
   html.night .n-wall { min-height: 0; }
+  /* the featured stage keeps the height of its tallest picture (one square), so the page below does not jump when the next collection comes */
+  .n-show { container-type: inline-size; }
+  html.night .n-show > a.n-wall { min-height: calc(min(100cqi - 68px, 402px) + 68px); }
   .n-label { min-height: 0; }
   .n-filters { position: static; max-height: none; border-bottom: 1px solid var(--hair); }
   .n-results { border-left: 0; }
@@ -349,6 +352,7 @@ html.night .n-modal-box { width: min(460px, 100%); box-sizing: border-box; gap: 
   .n-card-cap, .n-col-cap { padding: 11px 8px 8px; }
   .n-col-cap small { flex-direction: column; gap: 1px; }
   html.night .n-wall, html.night .n-wall.one { padding: 16px; }
+  html.night .n-show > a.n-wall { min-height: calc(min(100cqi - 32px, 402px) + 32px); }
   .n-hang { gap: 8px; }
   .n-hang > *, .n-frame { border-radius: 13px; }
   html.night .n-label { gap: 16px; }

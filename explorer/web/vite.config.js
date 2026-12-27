@@ -19,6 +19,11 @@ function swManifest() {
       for (const f of fs.readdirSync(path.join(dist, 'assets')).sort().filter((x) => fs.statSync(path.join(dist, 'assets', x)).isFile())) {
         out['assets/' + f] = crypto.createHash('sha256').update(fs.readFileSync(path.join(dist, 'assets', f))).digest('hex');
       }
+      // audit AH-2 (26 Dec 2026): the offline page and its style and icon too (sw.js KEEP), served offline only with these hashes
+      for (const f of ['offline.html', 'offline.css', 'favicon/favicon.svg']) {
+        if (!fs.existsSync(path.join(dist, f))) throw new Error(`${f} is missing from the build`);
+        out[f] = crypto.createHash('sha256').update(fs.readFileSync(path.join(dist, f))).digest('hex');
+      }
       const src = fs.readFileSync(sw, 'utf8');
       const mark = '/*__OYSBIO_SW_MANIFEST__*/null';
       if (!src.includes(mark)) throw new Error('sw.js has no manifest mark');

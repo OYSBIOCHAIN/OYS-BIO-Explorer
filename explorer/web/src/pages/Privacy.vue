@@ -209,6 +209,22 @@ function openWithdraw(r) {
   if (wd.open) prover.warm('withdraw').catch(() => {});
 }
 const wdRow = computed(() => rows.value.find((r) => r.key === wd.open) || null);
+// OYS-134: the deposit fee the pool takes (vettingFeeBPS), shown before the wallet opens
+const depFee = computed(() => {
+  try {
+    const v = parseEther(dep.amount.trim() || '0');
+    return (v * BigInt((info.value && info.value.vettingFeeBPS) || 0)) / 10000n;
+  } catch {
+    return 0n;
+  }
+});
+const depGets = computed(() => {
+  try {
+    return parseEther(dep.amount.trim() || '0') - depFee.value;
+  } catch {
+    return 0n;
+  }
+});
 const wdFee = computed(() => {
   if (wd.mode !== 'relay' || !info.value.relayer.available) return 0n;
   try {
@@ -525,7 +541,8 @@ onBeforeUnmount(() => {
                       <input v-model="wd.to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off" :disabled="wd.busy" data-test="wd-to">
                       <small class="faint">Use a new address that has never sent or received anything from you. It needs no coins for gas: the relayer sends the transaction.</small>
                     </label>
-                    <p v-if="wd.mode === 'relay'" class="pv-p faint">Fee {{ info.relayer.feeBPS / 100 }}%: {{ amount(wdFee) }} {{ S }}{{ info.relayer.feeToVault ? ', paid to the OysBio vault' : '' }}. The receiver gets {{ amount(wdGets) }} {{ S }}.</p>
+                    <p v-if="wd.mode === 'relay' && !info.relayer.feeBPS" class="pv-p faint">No fee on this withdrawal{{ info.vettingFeeBPS ? `: the ${info.vettingFeeBPS / 100}% fee was taken when you deposited` : '' }}. The relayer pays the network fee. The receiver gets {{ amount(wdGets) }} {{ S }}.</p>
+                    <p v-else-if="wd.mode === 'relay'" class="pv-p faint">Fee {{ info.relayer.feeBPS / 100 }}%: {{ amount(wdFee) }} {{ S }}{{ info.relayer.feeToVault ? ', paid to the OysBio vault' : '' }}. The receiver gets {{ amount(wdGets) }} {{ S }}.</p>
                     <p v-else class="pv-p t-warn">Your connected wallet sends this transaction itself and is paid. Anyone can see that address, so use this only if it has no link to the depositing address.</p>
                     <div class="pv-row">
                       <button class="btn primary" type="button" :disabled="wd.busy" data-test="wd-go" @click="withdraw">{{ wd.busy ? 'Working…' : 'Withdraw' }}</button>
@@ -596,6 +613,7 @@ onBeforeUnmount(() => {
               <div class="pg-amount"><input v-model="dep.amount" inputmode="decimal" autocomplete="off" placeholder="1" :disabled="dep.busy || info.dead" data-test="dep-amount" @keydown.enter.prevent="!dep.busy && deposit()"><em>{{ S }}</em></div>
             </label>
             <div class="pg-chips"><button v-for="a in ['0.1', '1', '10', '100']" :key="a" type="button" :class="{ on: dep.amount === a }" :disabled="dep.busy" @click="dep.amount = a">{{ a }}</button></div>
+            <p v-if="info.vettingFeeBPS && depFee > 0n" class="pg-small" data-test="dep-fee">Deposit fee {{ info.vettingFeeBPS / 100 }}%: {{ amount(depFee) }} {{ S }}, for the OysBio vault. Your private balance gets {{ amount(depGets) }} {{ S }}; withdrawing it costs no further OysBio fee.</p>
             <p class="pg-small">Round amounts hide better.</p>
             <button class="btn primary pg-cta" type="button" :disabled="dep.busy || info.dead" data-test="dep-go" @click="deposit">{{ dep.busy ? 'Check your wallet…' : 'Deposit' }}</button>
             <div v-if="dep.done" class="pv-ok" data-test="dep-done"><b>Deposit confirmed</b><span>Transaction <RouterLink class="mono" :to="`/tx/${dep.tx}`">{{ short(dep.tx, 10, 8) }}</RouterLink>. It can be withdrawn privately after {{ waitText }}.</span></div>

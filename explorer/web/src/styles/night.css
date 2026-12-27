@@ -59,7 +59,8 @@ html.night .sky::after { content: ""; position: absolute; inset: 0; background: 
 html.night .sky-dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(232, 246, 236, .17) 1px, transparent 1.3px); background-size: 26px 26px;
   -webkit-mask-image: radial-gradient(52% 34% at 50% 18%, #000 10%, transparent 75%); mask-image: radial-gradient(52% 34% at 50% 18%, #000 10%, transparent 75%); }
 html.night .n-ph { display: inline-block; width: 100%; height: 100%; border-radius: 6px; background: rgba(232, 246, 236, .08); animation: seal-ph 1.6s ease-in-out infinite alternate; }
-html.night .skeleton { background: linear-gradient(90deg, rgba(232, 246, 236, .05), rgba(232, 246, 236, .11), rgba(232, 246, 236, .05)); background-size: 200% 100%; }
+html.night .skeleton { background: rgba(232, 246, 236, .05); }
+html.night .skeleton::after { background: linear-gradient(90deg, transparent, rgba(232, 246, 236, .06), transparent); }
 html.night .loading { justify-items: center; padding-block: 120px 180px; }
 
 /* ---------- the bar ---------- */
@@ -898,6 +899,8 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .st-tiers > div:nth-child(n) { border-left: 0; }
 }
 @media (max-width: 720px) {
+  /* the bar on a phone: a smaller blur (a phone redraws it on every frame of a scroll), the glass a little denser so it reads the same */
+  html.night .nav .nav-row.wrap, html.night.apphost .nav .nav-row.wrap { background: rgba(5, 30, 27, .74); -webkit-backdrop-filter: blur(10px) saturate(150%); backdrop-filter: blur(10px) saturate(150%); }
   html.night .st-body > .st-tiles::before { inset: 6px; border-radius: 24px; }
   html.night .st-body > .st-list::before { inset: 6px; border-radius: 24px; }
   html.night .st-body > .st-tiles .st-tile { padding: 17px 18px 18px; }
@@ -1097,3 +1100,10 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
 @media (prefers-reduced-motion: reduce) {
   html.night .hx-fill { display: none; }
 }
+/* A new page fades in, 200 ms, opacity only (27 December 2026). Only after the first page (main.js sets html.moved), so the first
+   paint is never held back, and never under reduced motion. A page with the rings film is left out: the film is light laid into
+   the ground of the page, and a fading layer over it would cut that light off for the moment of the fade. */
+@media (prefers-reduced-motion: no-preference) {
+  html.night.moved main > :not(:has(.br)) { animation: n-page .2s cubic-bezier(.2, .7, .2, 1); }
+}
+@keyframes n-page { from { opacity: 0; } }

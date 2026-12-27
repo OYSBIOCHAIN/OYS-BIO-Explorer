@@ -264,35 +264,94 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
     }
     const onchain = code.slice(2).toLowerCase();
     const wanted = String(request.contractName || '').trim();
+    // With settings.metadata.appendCBOR set to false the compiled code carries no metadata at all, so nothing may be
+    // cut off or masked as "metadata" (B1, 25 Dec 2026): the code must then match exactly.
+    const cbor = !(input.settings.metadata && input.settings.metadata.appendCBOR === false);
+
+    // B1 (25 Dec 2026): a second compilation of the same input with one newline added at the end of every source. It
+    // changes every metadata hash and no instruction, so the bytes that differ between the two builds show where the
+    // metadata hashes are (the way Sourcify finds them for viaIR builds). It runs only when the first build already
+    // matches the code everywhere outside metadata-hash-shaped bytes (the pre-checks below), at most once per job, with
+    // the same time limit as the first one. If it fails, nothing is masked.
+    let second;
+    const confirmBuild = () => {
+      if (second === undefined) {
+        const input2 = { ...input, sources: Object.fromEntries(Object.entries(input.sources).map(([k, v]) => [k, { content: v.content + '\n' }])) };
+        second = compile(soljson, input2, timeoutMs).then(
+          (o) => ((o.errors || []).some((e) => e.severity === 'error') ? null : o),
+          (e) => {
+            log(`Second compilation for the metadata check failed: ${e.message}`);
+            return null;
+          }
+        );
+      }
+      return second;
+    };
+    const twinOf = (o, file, name) => (o && o.contracts && o.contracts[file] && o.contracts[file][name]) || null;
+    // Constructor arguments: first the plain way; then, only if the creation code differs from the transaction input
+    // in metadata-hash-shaped bytes alone, again with the confirmed metadata hashes of the creation code masked.
+    async function ctorOf(file, name, c) {
+      const plain = constructorArgs(c, creationInput);
+      if (plain.found || !cbor || !creationInput) return plain;
+      const creation = c.evm && c.evm.bytecode && c.evm.bytecode.object;
+      if (!creation) return plain;
+      const linkRefs = refsOf(c.evm.bytecode.linkReferences, null);
+      if (!constructorArgs(c, creationInput, { metadataHashes: hashRegions(creation, linkRefs) }).found) return plain;
+      const c2 = twinOf(await confirmBuild(), file, name);
+      const regions = c2 && c2.evm && c2.evm.bytecode ? metadataHashRegions(creation, c2.evm.bytecode.object, linkRefs) : null;
+      if (!regions || !regions.length) return plain;
+      const masked = constructorArgs(c, creationInput, { metadataHashes: regions });
+      return masked.found ? masked : plain;
+    }
+    const resultOf = (file, name, c, match, ctor) => {
+      const settings = input.settings;
+      return {
+        address,
+        match,
+        name,
+        file,
+        compiler: request.compilerVersion.startsWith('v') ? request.compilerVersion : 'v' + request.compilerVersion,
+        optimizer: !!(settings.optimizer && settings.optimizer.enabled),
+        runs: settings.optimizer && settings.optimizer.enabled ? settings.optimizer.runs ?? 200 : null,
+        evmVersion: settings.evmVersion || 'default',
+        viaIR: !!settings.viaIR,
+        abi: c.abi,
+        sources: Object.fromEntries(Object.entries(input.sources).map(([k, v]) => [k, v.content])),
+        settings: { ...settings, outputSelection: undefined },
+        constructorArgs: ctor.hex,
+        constructorDecoded: ctor.decoded,
+        license: licenseOf(input.sources[file] && input.sources[file].content),
+        seconds: (Date.now() - started) / 1000,
+      };
+    };
+
     const tried = [];
+    const maybe = [];
     for (const [file, contracts] of Object.entries(out.contracts || {})) {
       for (const [name, c] of Object.entries(contracts)) {
         if (wanted && wanted !== name && wanted !== `${file}:${name}`) continue;
         const deployed = c.evm && c.evm.deployedBytecode;
         if (!deployed || !deployed.object) continue;
         tried.push(`${file}:${name} (${deployed.object.length / 2} bytes)`);
-        const match = compareRuntime(deployed, onchain);
-        if (!match) continue;
-        const ctor = constructorArgs(c, creationInput);
-        const settings = input.settings;
-        return {
-          address,
-          match,
-          name,
-          file,
-          compiler: request.compilerVersion.startsWith('v') ? request.compilerVersion : 'v' + request.compilerVersion,
-          optimizer: !!(settings.optimizer && settings.optimizer.enabled),
-          runs: settings.optimizer && settings.optimizer.enabled ? settings.optimizer.runs ?? 200 : null,
-          evmVersion: settings.evmVersion || 'default',
-          viaIR: !!settings.viaIR,
-          abi: c.abi,
-          sources: Object.fromEntries(Object.entries(input.sources).map(([k, v]) => [k, v.content])),
-          settings: { ...settings, outputSelection: undefined },
-          constructorArgs: ctor.hex,
-          constructorDecoded: ctor.decoded,
-          license: licenseOf(input.sources[file] && input.sources[file].content),
-          seconds: (Date.now() - started) / 1000,
-        };
+        const match = compareRuntime(deployed, onchain, { cbor });
+        if (match) return resultOf(file, name, c, match, await ctorOf(file, name, c));
+        // cheap pre-check with every metadata-hash-shaped place of this build masked: the confirmed places are some of
+        // these, so a contract that fails here cannot match with the confirmed ones either
+        const refs = refsOf(deployed.linkReferences, deployed.immutableReferences);
+        if (cbor && compareRuntime(deployed, onchain, { cbor, metadataHashes: hashRegions(deployed.object, refs) })) maybe.push([file, name, c]);
+      }
+    }
+    if (maybe.length) {
+      const out2 = await confirmBuild();
+      for (const [file, name, c] of maybe) {
+        const deployed = c.evm.deployedBytecode;
+        const c2 = twinOf(out2, file, name);
+        const twin = c2 && c2.evm && c2.evm.deployedBytecode && c2.evm.deployedBytecode.object;
+        if (!twin) continue;
+        const regions = metadataHashRegions(deployed.object, twin, refsOf(deployed.linkReferences, deployed.immutableReferences));
+        if (!regions || !regions.length) continue;
+        const match = compareRuntime(deployed, onchain, { cbor, metadataHashes: regions });
+        if (match) return resultOf(file, name, c, match, await ctorOf(file, name, c));
       }
     }
     if (!tried.length) {
@@ -323,11 +382,186 @@ function stripMetadata(hex) {
   return hex;
 }
 
-function compareRuntime(deployed, onchainHex) {
+// ---------------------------------------------------------------------------------------------------------------
+// Partial match with every compiler metadata hash ignored (B1, 25 Dec 2026)
+//
+// solc ends the code of every contract with a CBOR block that holds the hash of the contract's metadata (sources,
+// comments, settings). A contract that embeds another one (type(C).creationCode, `new C()`) carries the child's block
+// inside its own code too, so a changed comment changes bytes in the middle of the parent, not only at its end. A
+// partial match ignores these hashes and nothing else:
+//   1. The places come from the compiled output only, never from the on-chain code. Strict solc CBOR blocks are looked
+//      for in the compiled code (findEnvelopes), and a place counts only if a second build of the same input with a
+//      newline added to every source (this changes the metadata and no instruction) changes its hash bytes, while
+//      every byte that differs between the two builds lies inside such a place (metadataHashRegions). A look-alike
+//      block in a string literal stays the same in both builds and is never masked; if the second build differs
+//      anywhere else, or in length, nothing is masked at all.
+//   2. Only the 32 hash bytes are masked. The block around them (map byte, keys, the multihash prefix 1220, the solc
+//      version bytes, the 2-byte length) must be byte-identical in the on-chain code at the same offset, and so must
+//      every other byte; the lengths must be equal (maskedEqual).
+// So every instruction and every jump target is the same as in the compiled code. The masked bytes are data that solc
+// places after the code and never runs; code may read them (an embedded child's code, and with it a CREATE2 address),
+// which is what a partial match states: the same code, built from sources whose comments or metadata differ. An exact
+// match still needs every byte equal.
+
+// the bytes of a hex string; -1 for a pair that is not hex (link placeholders such as __$...$__)
+function toBytes(hex) {
+  const b = new Int16Array(hex.length >> 1);
+  for (let i = 0; i < b.length; i++) {
+    const pair = hex.substr(i * 2, 2);
+    b[i] = /^[0-9a-f]{2}$/.test(pair) ? parseInt(pair, 16) : -1;
+  }
+  return b;
+}
+
+const textKey = (s) => [0x60 + s.length, ...Buffer.from(s, 'latin1')];
+const KEY_IPFS = textKey('ipfs');
+const KEY_BZZR0 = textKey('bzzr0');
+const KEY_BZZR1 = textKey('bzzr1');
+const KEY_EXPERIMENTAL = textKey('experimental');
+const KEY_SOLC = textKey('solc');
+const bytesAt = (b, p, want) => want.every((x, k) => b[p + k] === x);
+
+// The solc metadata block that starts at byte i, or null. Only the shapes solc writes are accepted: a CBOR map of 1 to
+// 3 entries in solc's order: one hash ("ipfs": 0x58 0x22 0x12 0x20 + 32 bytes, or "bzzr0"/"bzzr1": 0x58 0x20 +
+// 32 bytes), then optionally "experimental": true, then optionally "solc" (3 version bytes, or a version text for a
+// prerelease), followed by the block's own length in 2 bytes. A block without a hash has nothing to mask: null.
+function envelopeAt(b, i) {
+  const n = b[i] - 0xa0;
+  if (n < 1 || n > 3) return null;
+  let p = i + 1;
+  let hash = -1;
+  let stage = 0; // 1 after the hash, 2 after "experimental", 3 after "solc"
+  for (let k = 0; k < n; k++) {
+    if (stage < 1 && bytesAt(b, p, KEY_IPFS)) {
+      p += KEY_IPFS.length;
+      if (!bytesAt(b, p, [0x58, 0x22, 0x12, 0x20])) return null;
+      hash = p + 4;
+      p += 4 + 32;
+      stage = 1;
+    } else if (stage < 1 && (bytesAt(b, p, KEY_BZZR0) || bytesAt(b, p, KEY_BZZR1))) {
+      p += KEY_BZZR0.length;
+      if (!bytesAt(b, p, [0x58, 0x20])) return null;
+      hash = p + 2;
+      p += 2 + 32;
+      stage = 1;
+    } else if (stage < 2 && bytesAt(b, p, KEY_EXPERIMENTAL)) {
+      p += KEY_EXPERIMENTAL.length;
+      if (b[p] !== 0xf5) return null;
+      p += 1;
+      stage = 2;
+    } else if (stage < 3 && bytesAt(b, p, KEY_SOLC)) {
+      p += KEY_SOLC.length;
+      if (b[p] === 0x43) {
+        p += 4;
+      } else {
+        let len;
+        if (b[p] >= 0x60 && b[p] <= 0x77) {
+          len = b[p] - 0x60;
+          p += 1;
+        } else if (b[p] === 0x78 && b[p + 1] >= 24) {
+          len = b[p + 1];
+          p += 2;
+        } else {
+          return null;
+        }
+        for (let j = p; j < p + len; j++) if (!(b[j] >= 0x20 && b[j] <= 0x7e)) return null;
+        p += len;
+      }
+      stage = 3;
+    } else {
+      return null;
+    }
+  }
+  if (hash < 0 || p + 2 > b.length) return null;
+  if (b[p] * 256 + b[p + 1] !== p - i) return null;
+  for (let j = hash; j < hash + 32; j++) if (b[j] < 0) return null;
+  return { start: i, hash, end: p + 2 };
+}
+
+// every solc-shaped metadata block in a hex string: { start, hash (first hash byte), end } in bytes
+function findEnvelopes(hex) {
+  const b = toBytes(String(hex || '').toLowerCase());
+  const found = [];
+  for (let i = 0; i < b.length; i++) {
+    if (b[i] >= 0xa1 && b[i] <= 0xa3) {
+      const e = envelopeAt(b, i);
+      if (e) found.push(e);
+    }
+  }
+  return found;
+}
+
+// link references and immutable references as [{ start, length }]
+function refsOf(linkReferences, immutableReferences) {
+  const out = [];
+  for (const file of Object.values(linkReferences || {})) for (const refs of Object.values(file)) out.push(...refs);
+  for (const refs of Object.values(immutableReferences || {})) out.push(...refs);
+  return out.map((r) => ({ start: r.start, length: r.length }));
+}
+
+const overlaps = (a, b) => a.start < b.start + b.length && b.start < a.start + a.length;
+// sorted; null as soon as two places overlap each other or a link/immutable reference: then nothing is masked
+function cleanRegions(regions, refs) {
+  const sorted = [...regions].sort((x, y) => x.start - y.start);
+  for (let k = 0; k < sorted.length; k++) {
+    if (k > 0 && overlaps(sorted[k - 1], sorted[k])) return null;
+    if ((refs || []).some((r) => overlaps(r, sorted[k]))) return null;
+  }
+  return sorted;
+}
+
+// The hash bytes of every solc-shaped block of ONE build, not confirmed. Used only as a pre-check before the second
+// build: a contract that differs from the chain outside these places cannot match with the confirmed places either.
+function hashRegions(hex, refs = []) {
+  return cleanRegions(findEnvelopes(hex).map((e) => ({ start: e.hash, length: 32 })), refs);
+}
+
+// The confirmed metadata hashes of a contract, from two builds of the same input that differ only in their metadata
+// (a: the build that is compared, b: the same input with a newline added to every source). null: mask nothing.
+function metadataHashRegions(a, b, refs = []) {
+  a = String(a || '').toLowerCase();
+  b = String(b || '').toLowerCase();
+  if (!a || a.length !== b.length || a.length % 2) return null;
+  const regions = [];
+  for (const e of findEnvelopes(a)) {
+    // the block around the hash must be the same in both builds
+    if (a.slice(e.start * 2, e.hash * 2) !== b.slice(e.start * 2, e.hash * 2)) return null;
+    if (a.slice((e.hash + 32) * 2, e.end * 2) !== b.slice((e.hash + 32) * 2, e.end * 2)) return null;
+    // a block whose hash stays the same is no metadata hash (for example a look-alike in a string literal)
+    if (a.slice(e.hash * 2, (e.hash + 32) * 2) !== b.slice(e.hash * 2, (e.hash + 32) * 2)) regions.push({ start: e.hash, length: 32 });
+  }
+  const clean = cleanRegions(regions, refs);
+  if (!clean) return null;
+  // every byte that changed with the metadata must lie inside a confirmed hash; otherwise the code itself depends on
+  // more than the metadata, and nothing is masked
+  for (let i = 0; i < a.length; i += 2) {
+    if (a[i] === b[i] && a[i + 1] === b[i + 1]) continue;
+    const at = i / 2;
+    if (!clean.some((r) => at >= r.start && at < r.start + r.length)) return null;
+  }
+  return clean;
+}
+
+// true when both hex strings have the same length and are equal outside the given (sorted) byte ranges
+function maskedEqual(compiled, chain, regions) {
+  if (!regions || compiled.length !== chain.length) return false;
+  let at = 0;
+  for (const r of regions) {
+    if (r.start < at || (r.start + r.length) * 2 > compiled.length) return false;
+    if (compiled.slice(at * 2, r.start * 2) !== chain.slice(at * 2, r.start * 2)) return false;
+    at = r.start + r.length;
+  }
+  return compiled.slice(at * 2) === chain.slice(at * 2);
+}
+
+// opts.cbor === false: the build has no metadata block (appendCBOR false), so only an exact match counts.
+// opts.metadataHashes: byte ranges to ignore, from metadataHashRegions (or hashRegions, for the pre-check only).
+function compareRuntime(deployed, onchainHex, opts = {}) {
+  const cbor = opts.cbor !== false;
   let compiled = deployed.object.toLowerCase();
   let chain = onchainHex;
   if (compiled.length !== chain.length) {
-    if (stripMetadata(compiled).length !== stripMetadata(chain).length) return null;
+    if (!cbor || stripMetadata(compiled).length !== stripMetadata(chain).length) return null;
   }
   for (const file of Object.values(deployed.linkReferences || {})) {
     for (const refs of Object.values(file)) {
@@ -341,14 +575,17 @@ function compareRuntime(deployed, onchainHex) {
     for (const r of refs) chain = splice(chain, r.start, r.length, '00'.repeat(r.length));
   }
   if (compiled === chain) return 'exact';
+  if (!cbor) return null;
   const a = stripMetadata(compiled);
   const b = stripMetadata(chain);
   if (a.length > 0 && a === b) return 'partial';
+  if (opts.metadataHashes && opts.metadataHashes.length && maskedEqual(compiled, chain, opts.metadataHashes)) return 'partial';
   return null;
 }
 
-function constructorArgs(c, creationInput) {
-  const none = { hex: null, decoded: null };
+// found: the creation code was recognised at the start of the input (hex and decoded may still be null: no arguments)
+function constructorArgs(c, creationInput, opts = {}) {
+  const none = { hex: null, decoded: null, found: false };
   const creation = c.evm && c.evm.bytecode && c.evm.bytecode.object;
   if (!creation || !creationInput || creationInput.length < 2) return none;
   let input = creationInput.slice(2).toLowerCase();
@@ -358,8 +595,13 @@ function constructorArgs(c, creationInput) {
       for (const r of refs) code = splice(code, r.start, r.length, input.slice(r.start * 2, (r.start + r.length) * 2));
     }
   }
+  if (input.length < code.length) return none;
   const prefix = stripMetadata(code);
-  if (input.length < code.length || input.slice(0, prefix.length) !== prefix) return none;
+  if (input.slice(0, prefix.length) !== prefix) {
+    // the same rule as for the runtime code: only confirmed metadata hashes may differ, every other byte is equal
+    const regions = opts.metadataHashes;
+    if (!regions || !regions.length || !maskedEqual(code, input.slice(0, code.length), regions)) return none;
+  }
   const hex = input.slice(code.length);
   const ctor = (c.abi || []).find((x) => x.type === 'constructor');
   let decoded = null;
@@ -371,7 +613,7 @@ function constructorArgs(c, creationInput) {
       decoded = null;
     }
   }
-  return { hex: hex ? '0x' + hex : null, decoded };
+  return { hex: hex ? '0x' + hex : null, decoded, found: true };
 }
 
 function toPlain(v) {
@@ -386,4 +628,8 @@ function licenseOf(source) {
   return m ? m[1] : null;
 }
 
-module.exports = { createVerifier, stripMetadata, compareRuntime, toPlain };
+module.exports = {
+  createVerifier, stripMetadata, compareRuntime, toPlain,
+  // B1 (25 Dec 2026), exported for the tests
+  constructorArgs, findEnvelopes, hashRegions, metadataHashRegions, maskedEqual, refsOf,
+};

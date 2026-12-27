@@ -1,5 +1,5 @@
 <script setup>
-// OysBio Names (docs/oysbio-names.md): a name of 5 to 10 characters (a-z and 0-9) for a wallet, such as "arnod07", that
+// OysBio Names (docs/oysbio-names.md): a name of 5 to 10 characters (a-z and 0-9) for a wallet, such as "yourname", that
 // people can remember and send to. Since contract 1.3.0 every name is an NFT (ERC-721): it can be transferred or sold.
 // The first name of a wallet is free and gasless (the wallet signs, the free relay pays the gas) and renews free once a
 // period for the wallet that registered it (contract 1.6.0: one free renewal per wallet per period; a free name received
@@ -627,7 +627,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 <template>
   <div>
     <PageHead :crumbs="['Names']" title="Wallet names." quiet="Easy to remember."
-      :sub="`Give your wallet a name of ${NAME_MIN} to ${NAME_MAX} characters, such as arnod07, and share it instead of a long address. The first name is free; names are NFTs you can transfer or sell. On ${chainName()}.`" />
+      :sub="`Give your wallet a name of ${NAME_MIN} to ${NAME_MAX} characters, such as yourname, and share it instead of a long address. The first name is free; names are NFTs you can transfer or sell. On ${chainName()}.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
@@ -699,7 +699,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 
               <label class="field">
                 <span>{{ held.names.length ? 'Add a name' : 'Pick a name' }} ({{ NAME_MIN }}–{{ NAME_MAX }} characters, a-z and 0-9)</span>
-                <input v-model="wish" class="mono" :maxlength="NAME_MAX + 4" placeholder="arnod07" spellcheck="false" autocomplete="off" data-test="names-wish" @keydown.enter.prevent="check && check.status === 'available' && !busy && register()">
+                <input v-model="wish" class="mono" :maxlength="NAME_MAX + 4" placeholder="yourname" spellcheck="false" autocomplete="off" data-test="names-wish" @keydown.enter.prevent="check && check.status === 'available' && !busy && register()">
               </label>
               <p v-if="shape" class="pg-small t-bad">{{ shape }}</p>
               <p v-else-if="check" class="pg-small" :class="check.status === 'available' ? 't-ok' : 't-bad'" data-test="names-status">{{ statusText }}</p>
@@ -717,7 +717,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
                 </template>
                 <button v-else-if="selfFree" class="btn primary pg-cta" type="button" :disabled="!check || check.status !== 'available' || !!busy" data-test="names-register-self" @click="register()">{{ check && check.status === 'available' ? `Take ${check.name}, no fee` : 'Take this name, no fee' }}</button>
                 <button v-else class="btn primary pg-cta" type="button" :disabled="!check || check.status !== 'available' || !!busy || !info.relay.on" data-test="names-register" @click="register()">{{ check && check.status === 'available' ? `Take ${check.name}, free` : 'Take this name, free' }}</button>
-                <p v-if="mainNote && !paid && !selfFree && !hybrid" class="nm-warn" data-test="names-mainnet-wallet">The OysBio Wallet you use does not sign Names requests on Mainnet yet. Free registration on Mainnet needs another wallet for now (MetaMask, for example) or the next OysBio Wallet update. A paid purchase works with this wallet.</p>
+                <p v-if="mainNote && !paid && !selfFree && !hybrid" class="nm-warn" data-test="names-mainnet-wallet">This release of the OysBio Wallet does not sign Names requests on Mainnet. Free registration on Mainnet needs OysBio Wallet 0.10.15 or later (Chrome updates it by itself), or another wallet (MetaMask, for example). A paid purchase works with this wallet.</p>
                 <p v-if="selfFree" class="pg-small" data-test="names-self-note">This wallet had a name before. The free relay gives each wallet one name, so this one is sent from your wallet: no fee, your wallet pays only the gas.</p>
                 <p v-else-if="!paid && !hybrid && !info.relay.on" class="pg-small t-bad">The free relay is paused right now. Try again later.</p>
                 <p v-if="!held.names.length" class="pg-small">Names are optional. Your wallet works the same without one, and you can add one any time.</p>
@@ -730,14 +730,14 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
               <span>Transaction <RouterLink class="mono" :to="`/tx/${done.txHash}`">{{ short(done.txHash, 10, 8) }}</RouterLink>.</span>
             </div>
             <p v-if="msg" class="pg-small t-bad" role="alert">{{ msg }}</p>
-            <p v-if="msg && sigRefused && mainNote" class="pg-small" data-test="names-mainnet-refused">Free registration and free renewal on Mainnet need another wallet for now (MetaMask, for example) or the next OysBio Wallet update. A paid purchase works with this wallet.</p>
+            <p v-if="msg && sigRefused && mainNote" class="pg-small" data-test="names-mainnet-refused">Free registration and free renewal on Mainnet need OysBio Wallet 0.10.15 or later, or another wallet (MetaMask, for example). A paid purchase works with this wallet.</p>
             <p v-if="clockOff" class="pg-small t-bad" data-test="names-clock">The clock of this device is about {{ Math.round(Math.abs(skew) / 60) }} minutes {{ skew > 0 ? 'behind' : 'ahead' }}. The page uses the relay's time for name requests; set the date and time to automatic if a request is refused.</p>
           </section>
 
           <section class="card pg-win nm-look" aria-label="Look up a name">
             <div class="card-h"><h2>Look up</h2></div>
             <form class="nm-form" @submit.prevent="lookup">
-              <input v-model="look" class="mono" placeholder="arnod07 or 0x…" spellcheck="false" autocomplete="off" data-test="names-look">
+              <input v-model="look" class="mono" aria-label="Name or address to look up" placeholder="yourname or 0x…" spellcheck="false" autocomplete="off" data-test="names-look">
               <button class="btn" type="submit"><Icon name="search" />Find</button>
             </form>
             <div v-if="found && found.name" class="nm-found" data-test="names-found">

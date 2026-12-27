@@ -373,7 +373,8 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     if (!cfg || !cfg.treasury.length) return { available: false, rows: [], total: 0 };
     const addrs = cfg.treasury.map((t) => t.address);
     const ph = addrs.map(() => '?').join(',');
-    const page = Math.max(1, Math.min(1000, Number(params.get('page')) || 1));
+    // a whole page number: SQLite refuses an OFFSET such as 12.5 (continuous audit 25 Dec 2026, F1)
+    const page = Math.floor(Math.max(1, Math.min(1000, Number(params.get('page')) || 1)));
     const size = 25;
     const sql = `
       SELECT 'tx' AS kind, hash AS tx, block, ts, sender, recipient, value, NULL AS token FROM txs

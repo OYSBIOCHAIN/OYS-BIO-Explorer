@@ -3,10 +3,16 @@
 // Since 17 December 2026 in the order of the explorer's home page: the name, the ivory panel with the one thing to do (connect; after
 // that the account), then every app in four lists of the same shape. Each app has a mark made of bands (components/Knot.vue) and, at
 // the right, the one figure that matters, read from the contracts. Planned apps say when they start instead of looking open.
-import { ref, computed, onMounted, watch } from 'vue';
+// Since 27 December 2026 the page opens with a headline over the film of the rings, and Chat, Mail and Payments stand together under
+// the one thing they share: the name of the wallet.
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import Knot from '../components/Knot.vue';
+import PayCode from '../components/PayCode.vue';
+import film from '../assets/rings.mp4';
+import picture from '../assets/rings.webp';
+import { oysNames, oysGrace, wantName } from '../lib/oys-names.js';
 import { api } from '../lib/api.js';
 import { store, chainName, isTestnet, sym, copy, toast } from '../lib/store.js';
 import { v2, offeredV2, leavingV2 } from '../lib/private-v2.js';
@@ -43,14 +49,14 @@ const KINDS = [
 // the two columns of lists; both hold the same number of rows, so the page ends in one line
 const columns = computed(() => {
   const tool = (key) => ({ ...moreTools.value.find((x) => x.key === key), hook: `tool-${key}`, knot: key });
-  const tools = moreTools.value.filter((x) => x.key !== 'private-pool').map((x) => tool(x.key));
+  const tools = moreTools.value.filter((x) => !['private-pool', 'chat', 'names'].includes(x.key)).map((x) => tool(x.key));
   return [
     [
       { key: 'exchange', title: 'Exchange', rows: [...['trade', 'swap', 'bridge', 'liquidity', 'market'].map(app), ...(isTestnet() ? [tool('private-pool')] : [])] },
       { key: 'create', title: 'Create without code', more: { to: '/create', hook: 'studio-open', text: 'Open Studio' }, rows: KINDS.map((k) => ({ ...k, to: `/create#${k.key}`, hook: `studio-${k.key}`, knot: k.key, side: { s: k.std } })) },
     ],
     [
-      { key: 'earn', title: 'Earn', note: 'Targets, not promises', rows: ['earn', 'mining', 'staking'].map(app) },
+      { key: 'earn', title: 'Earn', note: 'Targets from the reward pool, not guaranteed', rows: ['earn', 'mining', 'staking'].map(app) },
       { key: 'wallet', title: 'Wallet tools', rows: [app('multisig'), app('multisend'), ...tools] },
     ],
   ];
@@ -62,6 +68,11 @@ function side(r) {
   const f = facts.value[r.key], st = status.value[r.key];
   return st.tone === 'ok' ? { b: f.big, s: f.unit || f.line[0] || st.text } : { b: [f.big, f.unit].filter(Boolean).join(' '), s: st.text, soon: st.tone === 'soon' };
 }
+// Chat, Mail and Payments answer to one name: the visitor's own when the wallet has one, else an example
+const myName = computed(() => { const a = (wallet.account || '').toLowerCase(); return a && !oysGrace[a] ? oysNames[a] || '' : ''; });
+const nick = computed(() => myName.value || 'yourname');
+const WIRES = ['M600 0V22Q600 30 592 30H208Q200 30 200 38V60', 'M600 0V60', 'M600 0V22Q600 30 608 30H992Q1000 30 1000 38V60'];
+const PAY_PAGE = 'https://app.oys.bio/pay'; // what the small code on the Payments card really says
 const studio = ref(null);
 const made = computed(() => (studio.value && studio.value.recent ? studio.value.recent.slice(0, 6) : []));
 const madeKind = { token: 'Token', nft: 'NFT collection', vesting: 'Token lock' };
@@ -240,11 +251,14 @@ async function doLeave() {
   toast('Disconnected');
 }
 
+const filmEl = ref(null), reachEl = ref(null);
+const playing = ref(false);
+let eye = null;
 const panelEl = ref(null);
 function focusPanel() {
   if (!panelEl.value) return;
   const el = panelEl.value;
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
   const first = el.querySelector('button');
   if (first) first.focus({ preventScroll: true });
   // a short ring of light, so the eye lands on where to choose the wallet
@@ -265,7 +279,8 @@ async function openApp(a) {
   connectCta();
 }
 
-watch(acct, () => {
+watch(acct, (a) => {
+  if (a) wantName(a);
   loadBalance();
   chainOk.value = null;
   checkChain();
@@ -285,14 +300,31 @@ onMounted(async () => {
   if (!tourSeen()) setTimeout(() => (offer.value = !tourSeen()), 1800);
   loadBalance();
   checkChain();
+  if (acct.value) wantName(acct.value);
+  // the film and the three small scenes move only while they are in view
+  eye = new IntersectionObserver((list) => {
+    for (const e of list) {
+      if (e.target !== filmEl.value) e.target.classList.toggle('run', e.isIntersecting);
+      else if (filmEl.value && filmEl.value.src) { if (e.isIntersecting) filmEl.value.play().catch(() => {}); else filmEl.value.pause(); }
+    }
+  });
+  if (reachEl.value) for (const el of reachEl.value.querySelectorAll('.rc-wires, .rc-c')) eye.observe(el);
+  // a still picture on phones, with reduced motion and when the visitor saves data
+  if (filmEl.value && !matchMedia('(prefers-reduced-motion: reduce), (max-width: 900px)').matches && !(navigator.connection && navigator.connection.saveData)) {
+    filmEl.value.src = film;
+    eye.observe(filmEl.value);
+  }
 });
+onBeforeUnmount(() => { if (eye) eye.disconnect(); });
 </script>
 
 <template>
   <div class="ah" :class="{ in: !!acct }">
+    <div class="ah-film" aria-hidden="true"><img :src="picture" alt="" width="1920" height="480" decoding="async" /><video ref="filmEl" :class="{ on: playing }" muted loop playsinline disablepictureinpicture preload="none" tabindex="-1" @playing="playing = true" /></div>
     <section class="wrap ah-top" data-tour="hero">
-      <h1>{{ isTestnet() ? 'OysBio Testnet App' : 'OysBio App' }}</h1>
-      <p class="ah-kick" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet, coins without value' : 'Mainnet' }}<template v-if="store.stats">, chain ID {{ store.stats.network.chainId }}</template></p>
+      <p class="ah-kick" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'OysBio App on the Testnet, coins without value' : 'OysBio App on Mainnet' }}<template v-if="store.stats">, chain ID {{ store.stats.network.chainId }}</template></p>
+      <h1 v-if="acct && myName">Welcome back, <em>{{ myName }}.</em></h1>
+      <h1 v-else>Write, pay, trade and earn. <em class="ln">From one wallet.</em></h1>
     </section>
 
     <!-- The front door: the one light object of the page is the thing people come here to do. -->
@@ -341,13 +373,44 @@ onMounted(async () => {
       </div>
     </section>
 
-    <!-- OysBio Chat, the app shown first (decided 21 December 2026: "tonjolkan jadi fitur andalan kita ini chat"). -->
-    <section class="wrap ah-chat-w">
-      <button type="button" class="ah-chat" data-test="home-chat" @click="openApp({ to: '/chat', title: 'Chat' })">
-        <span class="ah-chat-i" aria-hidden="true"><Icon name="chat" /></span>
-        <span class="ah-chat-t"><b>OysBio Chat</b><small>Messages written into the chain, to any address. Public ones anyone can read; private ones only the receiver and you.</small></span>
-        <span class="ah-chat-go">Open Chat<Icon name="arrowRight" /></span>
+    <!-- Chat first (decided 21 December 2026: "tonjolkan jadi fitur andalan kita ini chat"), with Mail and Payments beside it (27 December):
+         one name leads to all three, and the line between them is drawn. -->
+    <section ref="reachEl" class="wrap rc" data-tour="reach" aria-labelledby="rc-h">
+      <h2 id="rc-h">One name <em>for chat, mail and payments.</em></h2>
+      <button type="button" class="rc-name" data-test="tool-names" @click="openApp({ to: '/names', title: 'Wallet names' })">
+        <b>{{ nick }}</b><span>{{ myName ? 'Your wallet name' : 'Get your name, the first one is free' }}<Icon name="arrowRight" /></span>
       </button>
+      <span class="rc-wires" aria-hidden="true">
+        <svg v-for="k in ['base', 'lit']" :key="k" :class="k" viewBox="0 0 1200 60" preserveAspectRatio="none"><path v-for="d in WIRES" :key="d" :d="d" /></svg>
+      </span>
+      <div class="rc-row">
+        <button type="button" class="rc-c" data-test="home-chat" @click="openApp({ to: '/chat', title: 'Chat' })">
+          <span class="rc-v v-chat" aria-hidden="true">
+            <span class="bub a">Dinner at seven?</span>
+            <span class="bub b"><i class="hex">9f3c a1d7 04be 77e2 c85a</i><i class="say">Yes. Same place.</i></span>
+            <span class="v-note"><Icon name="lock" />Only the two of you can read it</span>
+          </span>
+          <span class="rc-t"><b>OysBio Chat</b><small>Messages written into the chain. Public ones anyone can read, private ones only the receiver and you.</small></span>
+          <span class="rc-go main">Open Chat<Icon name="arrowRight" /></span>
+        </button>
+        <a class="rc-c" :href="CODE.mail" data-test="home-mail">
+          <span class="rc-v v-mail" aria-hidden="true">
+            <span class="let"><small>From</small><b>{{ nick }}@oys.bio</b><i /><i /><i /></span>
+            <span class="env"><svg viewBox="0 0 240 104" preserveAspectRatio="none"><path d="M0 0 120 62 240 0V104H0Z" /><path class="fold" d="M0 104 92 47M240 104 148 47" /></svg></span>
+            <span class="wax"><Icon name="lock" /></span>
+          </span>
+          <span class="rc-t"><b>OysBio Mail</b><small>Your name as an email address. Letters between two OysBio mailboxes are locked for the receiver's wallet.</small></span>
+          <span class="rc-go">{{ isTestnet() ? 'Open Mail on Mainnet' : 'Open Mail' }}<Icon name="external" /></span>
+        </a>
+        <button type="button" class="rc-c" data-test="home-pay" @click="router.push('/pay')">
+          <span class="rc-v v-pay" aria-hidden="true">
+            <span class="qr"><PayCode :text="PAY_PAGE" /><i class="scan" /></span>
+            <span class="chit"><small>To {{ nick }}</small><b>2.5 <em>{{ S }}</em></b><span><Icon name="check" />Approved in the wallet</span></span>
+          </span>
+          <span class="rc-t"><b>Payments</b><small>Ask for an amount with a QR code or a link. The payer checks it and approves it in the wallet.</small></span>
+          <span class="rc-go">Make a request<Icon name="arrowRight" /></span>
+        </button>
+      </div>
     </section>
 
     <!-- Every app, in lists of one shape. -->
@@ -370,7 +433,7 @@ onMounted(async () => {
         <header><h2>Made with Studio</h2><span><b data-test="studio-count">{{ group(studio.count) }}</b> on {{ chainName() }}</span></header>
         <div class="ah-made">
           <a v-for="m in made" :key="m.address" :href="explorerHref(m.template === 'vesting' ? `/address/${m.address}` : `/token/${m.address}`)">
-            <span class="m-pic" :class="m.template" :style="m.image ? {} : avatarStyle(m.address)"><img v-if="m.image" :src="m.image" alt=""></span>
+            <span class="m-pic" :class="m.template" :style="m.image ? {} : avatarStyle(m.address)"><img v-if="m.image" :src="m.image" alt="" loading="lazy" decoding="async"></span>
             <span><b>{{ m.name || 'Token lock' }}</b><small>{{ madeKind[m.template] || '' }}<template v-if="m.symbol"> · {{ m.symbol }}</template></small></span>
           </a>
         </div>
@@ -401,9 +464,18 @@ onMounted(async () => {
 <style scoped>
 /* In the shape of the explorer's home page (Home.vue): one name, one ivory panel, boxes with a hairline. */
 .ah { --line: rgba(232, 246, 236, .08); padding-bottom: 10px; }
-.ah-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; padding-top: 62px; padding-bottom: 24px; }
-.ah-top h1 { margin: 0; font: 500 clamp(28px, 2.7vw, 38px)/1.1 var(--display); letter-spacing: -.042em; color: var(--t1); }
-.ah-kick { display: flex; align-items: center; gap: 9px; margin: 0; font-size: 14.5px; color: var(--t2); }
+.ah { position: relative; }
+.ah-film { position: absolute; z-index: -1; left: 50%; top: 34px; width: max(100vw, 1180px); aspect-ratio: 4; transform: translate3d(-50%, 0, 0); opacity: .6; contain: strict; pointer-events: none; -webkit-mask-image: radial-gradient(50% 50% at 50% 50%, #000 62%, transparent 100%); mask-image: radial-gradient(50% 50% at 50% 50%, #000 62%, transparent 100%); }
+.ah-film > * { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.ah-film::after { content: ""; position: absolute; z-index: 1; inset: 0; background: radial-gradient(38% 62% at 50% 46%, rgba(0, 0, 0, .8) 30%, transparent 100%); }
+.ah-film video { opacity: 0; transition: opacity .8s ease; }
+.ah-film video.on { opacity: 1; }
+.ah-top { padding-top: 92px; padding-bottom: 44px; text-align: center; }
+.ah-top h1 { max-width: 18em; margin: 20px auto 0; font: 500 clamp(38px, 4.9vw, 70px)/1.02 var(--display); letter-spacing: -.052em; color: var(--t1); text-wrap: balance; }
+.ah-top h1 .ln { display: block; }
+.ah-top h1 em { font-style: normal; color: rgba(232, 246, 236, .74); }
+.rc h2 em { font-style: normal; color: rgba(232, 246, 236, .5); }
+.ah-kick { display: flex; align-items: center; justify-content: center; gap: 9px; margin: 0; font-size: 14.5px; color: var(--t2); }
 .ah-kick i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
 .ah-kick.test i { background: #f0d9a3; }
 .ah-big { justify-content: center; height: 54px; padding: 0 28px; font-size: 15px; }
@@ -457,22 +529,89 @@ onMounted(async () => {
 @keyframes ah-ping { 0% { box-shadow: 0 0 0 0 rgba(211, 245, 227, .8); } 100% { box-shadow: 0 0 0 20px rgba(211, 245, 227, 0); } }
 
 /* the lists */
-.ah-chat-w { padding-top: 22px; }
-.ah-chat { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; gap: 18px 22px; width: 100%; padding: 20px 24px; border: 1px solid rgba(201, 242, 107, .28); border-radius: 18px; background: linear-gradient(100deg, rgba(201, 242, 107, .08), rgba(232, 246, 236, .02) 60%); color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, background .2s; }
-.ah-chat:hover { border-color: rgba(201, 242, 107, .5); }
-.ah-chat:focus-visible { outline: 2px solid var(--mint, #7fdcae); outline-offset: 3px; }
-.ah-chat-i { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; background: rgba(201, 242, 107, .12); color: #c9f26b; }
-.ah-chat-i .icon { width: 24px; height: 24px; }
-.ah-chat-t b { display: block; font: 500 20px/1.25 var(--display); letter-spacing: -.026em; }
-.ah-chat-t small { display: block; margin-top: 4px; font-size: 14px; line-height: 1.5; color: var(--t2); }
-.ah-chat-go { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 20px; border-radius: 999px; background: #c9f26b; color: #072e2b; font: 600 14px var(--font); white-space: nowrap; }
-.ah-chat-go .icon { width: 14px; height: 14px; }
-@media (max-width: 640px) {
-  .ah-chat { grid-template-columns: 44px minmax(0, 1fr); padding: 18px; }
-  .ah-chat-i { width: 44px; height: 44px; border-radius: 14px; }
-  .ah-chat-go { grid-column: 1 / -1; justify-self: start; }
+.rc { padding-top: 76px; }
+.rc h2 { margin: 0; font: 500 clamp(28px, 3.2vw, 44px)/1.08 var(--display); letter-spacing: -.046em; text-align: center; color: var(--t1); text-wrap: balance; }
+.rc-name { display: grid; justify-items: center; gap: 3px; margin: 26px auto 0; padding: 14px 30px 15px; border: 1px solid var(--hair-2); border-radius: 22px; background: var(--pop); color: var(--t1); font: inherit; cursor: pointer; transition: border-color .2s; }
+.rc-name:hover { border-color: rgba(232, 246, 236, .4); }
+.rc-name b { font: 500 25px/1.2 var(--mono); letter-spacing: -.05em; }
+.rc-name span { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--t2); }
+.rc-name .icon { width: 13px; height: 13px; }
+.rc-wires { position: relative; display: block; height: 60px; }
+.rc-wires svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; fill: none; stroke: rgba(232, 246, 236, .2); }
+.rc-wires path { stroke-width: 1; vector-effect: non-scaling-stroke; }
+/* the light on the wires is a second drawing that fades in and out, so nothing is painted again while it moves */
+.rc-wires .lit { stroke: var(--lime); opacity: 0; -webkit-mask-image: radial-gradient(60% 130% at 50% 0, #000 30%, rgba(0, 0, 0, .35)); mask-image: radial-gradient(60% 130% at 50% 0, #000 30%, rgba(0, 0, 0, .35)); }
+.rc-wires.run .lit { will-change: opacity; animation: rc-lit 9s ease-in-out infinite; }
+@keyframes rc-lit { 0%, 2% { opacity: 0; } 9%, 14% { opacity: .85; } 26%, 100% { opacity: 0; } }
+.rc-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.rc-c { contain: layout paint; display: flex; flex-direction: column; min-width: 0; padding: 10px; border: 1px solid var(--hair-2); border-radius: 26px; background: linear-gradient(180deg, rgba(232, 246, 236, .05), rgba(232, 246, 236, .015)); color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: border-color .25s, transform .35s var(--ease); }
+.rc-c:hover { border-color: rgba(232, 246, 236, .32); transform: translateY(-4px); }
+.rc-t { display: block; padding: 22px 14px 0; }
+.rc-t b { display: block; font: 500 22px/1.2 var(--display); letter-spacing: -.034em; }
+.rc-t small { display: block; margin-top: 8px; font-size: 14.5px; line-height: 1.55; color: var(--t2); text-wrap: pretty; }
+.rc-go { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; height: 42px; margin: auto 14px 14px; padding: 0 18px; border: 1px solid var(--hair-2); border-radius: 999px; font: 500 14px var(--font); white-space: nowrap; transition: background .2s; }
+.rc-t + .rc-go { margin-top: auto; }
+.rc-t { margin-bottom: 20px; }
+.rc-c:hover .rc-go:not(.main) { background: var(--fill-2); }
+.rc-go.main { border-color: transparent; background: var(--lime); color: #072e2b; font-weight: 600; }
+.rc-go .icon { width: 14px; height: 14px; }
+/* the three small scenes: one loop of nine seconds, only transform and opacity; at rest each shows its last moment */
+.rc-v { position: relative; display: block; height: 214px; overflow: hidden; border-radius: 18px; background: radial-gradient(90% 90% at 50% 0, rgba(35, 110, 97, .55), transparent 75%), #051d1a; }
+.v-chat { display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 0 22px; }
+.bub { position: relative; max-width: 84%; padding: 11px 16px; border-radius: 18px; font-size: 15px; line-height: 1.4; }
+.bub.a { align-self: flex-start; border-bottom-left-radius: 6px; background: rgba(232, 246, 236, .12); }
+.bub.b { align-self: flex-end; border-bottom-right-radius: 6px; background: #f3f7ee; color: #072e2b; }
+.bub i { font-style: normal; }
+.bub .hex { position: absolute; inset: 0; display: grid; place-items: center; font: 500 12.5px var(--mono); letter-spacing: -.04em; color: #5f736b; white-space: nowrap; overflow: hidden; opacity: 0; }
+.v-note { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 12.5px; color: var(--t3); }
+.v-note .icon { width: 12px; height: 12px; }
+.run .bub.a { animation: rc-in 9s var(--ease) infinite; }
+.run .bub.b { animation: rc-in2 9s var(--ease) infinite; }
+.run .hex { animation: rc-hex 9s linear infinite; }
+.run .say { animation: rc-say 9s linear infinite; }
+@keyframes rc-in { 0%, 10% { opacity: 0; transform: translateY(12px); } 16%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes rc-in2 { 0%, 24% { opacity: 0; transform: translateY(12px); } 30%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes rc-hex { 0%, 46% { opacity: 1; } 52%, 100% { opacity: 0; } }
+@keyframes rc-say { 0%, 48% { opacity: 0; } 54%, 100% { opacity: 1; } }
+.let { position: absolute; left: 50%; bottom: 58px; width: min(236px, 74%); height: 126px; margin-left: calc(min(236px, 74%) / -2); padding: 15px 18px; border-radius: 12px 12px 0 0; background: #f3f7ee; color: #072e2b; }
+.let small { display: block; font-size: 11.5px; color: #5f736b; }
+.let b { display: block; overflow: hidden; margin-bottom: 11px; font: 500 14.5px/1.4 var(--font); text-overflow: ellipsis; white-space: nowrap; }
+.let i { display: block; height: 5px; margin-top: 7px; border-radius: 3px; background: #d5decd; }
+.let i:last-child { width: 62%; }
+.env { position: absolute; left: 50%; bottom: 0; width: min(272px, 86%); height: 116px; transform: translateX(-50%); }
+.env svg { display: block; width: 100%; height: 100%; fill: #114a42; stroke: rgba(211, 245, 227, .3); stroke-width: 1; }
+.env path { vector-effect: non-scaling-stroke; }
+.env .fold { fill: none; }
+.wax { position: absolute; left: 50%; bottom: 24px; display: grid; place-items: center; width: 46px; height: 46px; margin-left: -23px; border-radius: 50%; background: #d3f5e3; color: #072e2b; box-shadow: 0 0 0 5px #114a42; }
+.wax .icon { width: 19px; height: 19px; }
+.run .let { animation: rc-let 9s var(--ease) infinite; }
+.run .wax { animation: rc-wax 9s var(--ease) infinite; }
+@keyframes rc-let { 0%, 12% { transform: translateY(-34px); opacity: 0; } 20%, 34% { transform: translateY(-22px); opacity: 1; } 46%, 95% { transform: none; opacity: 1; } 100% { transform: none; opacity: 0; } }
+@keyframes rc-wax { 0%, 48% { transform: scale(1.7); opacity: 0; } 55%, 95% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+.v-pay { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 0 18px; }
+.qr { position: relative; flex: none; overflow: hidden; width: 142px; border-radius: 16px; }
+.qr :deep(.pc) { border-radius: 16px; }
+.scan { position: absolute; left: 0; right: 0; top: 0; height: 46px; border-bottom: 2px solid #0c5f5a; background: linear-gradient(180deg, transparent, rgba(12, 95, 90, .22)); opacity: 0; }
+.chit { display: grid; gap: 3px; min-width: 0; }
+.chit small { overflow: hidden; font-size: 13px; color: var(--t3); text-overflow: ellipsis; }
+.chit b { font: 500 32px/1.1 var(--display); letter-spacing: -.05em; }
+.chit em { font: 500 13px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.chit > span { display: flex; align-items: flex-start; gap: 6px; margin-top: 7px; font-size: 13px; line-height: 1.35; color: var(--mint); }
+.chit .icon { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+.run .scan { will-change: transform, opacity; animation: rc-scan 9s linear infinite; }
+.run .chit { animation: rc-chit 9s var(--ease) infinite; }
+.run .chit > span { animation: rc-done 9s var(--ease) infinite; }
+@keyframes rc-scan { 0%, 14% { transform: translateY(-50px); opacity: 0; } 16% { opacity: 1; } 36% { transform: translateY(100px); opacity: 1; } 39%, 100% { transform: translateY(110px); opacity: 0; } }
+@keyframes rc-chit { 0%, 37% { opacity: 0; transform: translateX(-12px); } 44%, 95% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes rc-done { 0%, 60% { opacity: 0; transform: translateY(6px); } 66%, 100% { opacity: 1; transform: none; } }
+@media (max-width: 1080px) and (min-width: 901px) { .v-pay { gap: 12px; padding: 0 12px; } .qr { width: 118px; } .chit b { font-size: 26px; } }
+@media (max-width: 900px) {
+  .rc { padding-top: 52px; }
+  .rc-wires { display: none; }
+  .rc-row { grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 22px; }
+  .rc-v { height: 196px; }
 }
-.ah-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; padding-top: 22px; }
+.ah-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; padding-top: 64px; }
 .ah-cols > div { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .ah-box { min-width: 0; overflow: hidden; border: 1px solid var(--hair-2); border-radius: 18px; background: rgba(232, 246, 236, .022); }
 .ah-box > header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 60px; padding: 0 24px; border-bottom: 1px solid var(--hair-2); }
@@ -523,14 +662,17 @@ onMounted(async () => {
   .ah-ways > * { box-shadow: -1px 0 0 var(--line), 0 -1px 0 var(--line); }
 }
 @media (max-width: 900px) {
-  .ah-cols { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 14px; }
+  .ah-cols { grid-template-columns: minmax(0, 1fr); gap: 14px; padding-top: 40px; }
   .ah-cols > div { gap: 14px; }
   .ah-last { padding-top: 14px; }
   .ah-made { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ah-door.on { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
-  .ah-top { padding-top: 40px; padding-bottom: 20px; }
+  .ah-top { padding-top: 58px; padding-bottom: 28px; }
+  .ah-kick { font-size: 13.5px; }
+  .ah-film { top: 8px; width: 900px; opacity: .5; }
+  .ah-film::after { background: radial-gradient(24% 60% at 50% 52%, rgba(0, 0, 0, .8) 30%, transparent 100%); }
   .ah-door { gap: 22px; padding: 26px 20px 22px; border-radius: 22px; }
   .ah-say h2 { font-size: 29px; }
   .ah-wl { grid-template-columns: minmax(0, 1fr); }
@@ -551,5 +693,5 @@ onMounted(async () => {
   .ah-ways > * { padding: 18px 18px 20px; }
 }
 @media (max-width: 460px) { .ah-made { grid-template-columns: minmax(0, 1fr); } }
-@media (prefers-reduced-motion: reduce) { .ah-offer, .ah-door.ping { animation: none; } .ah-row :deep(.knot) { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .ah-offer, .ah-door.ping { animation: none; } .ah-row :deep(.knot) { transition: none; } .rc *, .rc-c { animation: none !important; transition: none; } }
 </style>

@@ -63,7 +63,9 @@ function createEarn({ NETWORK, network, rpc, systemContracts, envFor, httpError 
     if (!RE_ADDR.test(addr)) throw httpError(400, 'Bad address.');
     const c = config();
     if (!c) return { enabled: false, positions: [] };
-    const [list, pending] = await call(c.address, 'positionsOf', [addr]);
+    // lower case: the check above accepts any letter case, the encoder rejects a mixed-case address
+    // with a wrong checksum (that answered 502 "Internal error"; continuous audit 25 Dec 2026, M3)
+    const [list, pending] = await call(c.address, 'positionsOf', [addr.toLowerCase()]);
     const now = Math.floor(Date.now() / 1000);
     return {
       enabled: true, account: addr.toLowerCase(),

@@ -126,7 +126,10 @@ function parseTerms(json) {
   return t;
 }
 
-function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', keyBudget = sharedKeyBudget() }) {
+function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', keyBudget = sharedKeyBudget(), maxGwei = 5 }) {
+  // continuous audit 25 Dec 2026 (W-7): the highest price of gas (gwei, INTENTS_REMOTE_MAX_GWEI) this server pays on Base; above
+  // it nothing is signed and the transfer is tried again in a later tick
+  const MAX_FEE = BigInt(Math.round((Number.isFinite(maxGwei) && maxGwei > 0 ? maxGwei : 5) * 1e9));
   const rrpc = (method, params = []) => bridge.remoteRpc(method, params);
   async function rcall(to, abi, functionName, args = []) {
     const out = await rrpc('eth_call', [{ to, data: encodeFunctionData({ abi, functionName, args }) }, 'latest']);
@@ -280,10 +283,14 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
       rrpc('eth_estimateGas', [{ from: solver.address, to, data, ...(value ? { value: hexn(value) } : {}) }]),
       rrpc('eth_maxPriorityFeePerGas').catch(() => '0xf4240'),
     ]);
-    const tip = BigInt(tipHex) > 0n ? BigInt(tipHex) : 1_000_000n;
+    if (BigInt(price) > MAX_FEE) throw new Error(`gas on ${r.name || 'Base'} costs ${BigInt(price)} wei now, above this server's limit of ${MAX_FEE}; it waits`); // W-7
+    const asked = BigInt(tipHex) > 0n ? BigInt(tipHex) : 1_000_000n;
+    const tip = BigInt(price) > 0n && asked > BigInt(price) ? BigInt(price) : asked; // never more tip than the whole price
+    const most = BigInt(price) * 2n + tip;
+    const ceil = MAX_FEE > BigInt(price) + tip ? MAX_FEE : BigInt(price) + tip;
     const raw = await solver.signTransaction({
       type: 'eip1559', chainId: r.chainId, nonce: Number(BigInt(nonce)), to, value, data,
-      gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: BigInt(price) * 2n + tip, maxPriorityFeePerGas: tip,
+      gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
     });
     const hash = await rrpc('eth_sendRawTransaction', [raw]);
     for (let i = 0; i < 60; i++) {

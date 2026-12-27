@@ -114,6 +114,22 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   const MIN_BALANCE = parseEther(String(num('CHAT_RELAY_MIN', 0.001)));
   // above this price of gas the relay waits instead of paying (about 1 gwei is normal; internal review 21 Dec 2026)
   const MAX_FEE = BigInt(Math.round(num('CHAT_RELAY_MAX_GWEI', 10, 0) * 1e9));
+  // Continuous audit 25 Dec 2026 (W-2): the most gas money the relay spends in any 24 hours (default 0.25 OYS on Mainnet, 5 on
+  // Testnet; 0 turns it off). It is kept in the explorer's database, so a restart does not start it again (the hourly counts
+  // above are in memory). Every batch is booked at the most it can cost when it is signed and corrected to its receipt once it
+  // is mined; at the budget new messages are refused (503) and queued ones wait for room, like at a high gas price.
+  const DAILY_OYS = parseEther(String(num('CHAT_RELAY_DAILY_OYS', network.testnet ? 5 : 0.25)));
+  // W-3: the tip offered is the minimum tip of the nodes (1 gwei), not the whole price of gas, and the fee offered never goes
+  // above CHAT_RELAY_MAX_GWEI; a batch that needs more than CHAT_RELAY_MAX_GAS is sent in smaller batches
+  const TIP = BigInt(Math.round(num('CHAT_RELAY_TIP_GWEI', 1, 0) * 1e9));
+  const MAX_GAS = BigInt(Math.round(num('CHAT_RELAY_MAX_GAS', 4_000_000, 200_000)));
+  const feeOf = (price) => {
+    const tip = TIP < price ? TIP : price;
+    const most = price * 2n + tip;
+    // never above the cap, or above the price plus the tip when the price is at the cap
+    const ceil = MAX_FEE > price + tip ? MAX_FEE : price + tip;
+    return { tip, max: most < ceil ? most : ceil };
+  };
   // how long a sent batch is watched for its block before the next round settles it (2 minutes)
   const MINED_POLLS = Math.max(1, Math.round(num('CHAT_MINED_SECONDS', 120, 2) / 2));
   // how often a batch that left the node without a block is signed again, with its own nonce (1 minute)
@@ -353,8 +369,47 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   let busy = false;
   let splitTo = 0; // after a batch that was too large: the size to try next
   // OYS-795: bytes put on the chain through the relay and busy answers, for the metrics (oysbio_explorer_chat_*)
-  const stats = { relayed: 0, batches: 0, failed: 0, bytes: 0, busy: 0 };
+  const stats = { relayed: 0, batches: 0, failed: 0, bytes: 0, busy: 0, budget: 0 };
   const refuse = () => { stats.busy++; return httpError(429, 'The relay is busy. Try again in a few minutes.'); };
+
+  // W-2: the gas the relay booked, one row per nonce of its account (a batch signed again keeps its nonce: booked once, at the
+  // higher of its costs), in the explorer's database (in memory for a server without one)
+  const DAY_MS = 24 * 3600e3;
+  const spendQ = () => {
+    if (!spendQ.q) {
+      if (!sdb) sdb = new (require('node:sqlite').DatabaseSync)(':memory:');
+      sdb.exec('CREATE TABLE IF NOT EXISTS chat_relay_spend (k TEXT PRIMARY KEY, at INTEGER NOT NULL, cost TEXT NOT NULL, final INTEGER NOT NULL DEFAULT 0)');
+      spendQ.q = {
+        since: sdb.prepare('SELECT cost FROM chat_relay_spend WHERE at >= ?'),
+        get: sdb.prepare('SELECT cost, final FROM chat_relay_spend WHERE k = ?'),
+        put: sdb.prepare('INSERT INTO chat_relay_spend (k, at, cost, final) VALUES (?, ?, ?, ?) ON CONFLICT(k) DO UPDATE SET cost = excluded.cost, final = excluded.final'),
+        old: sdb.prepare('DELETE FROM chat_relay_spend WHERE at < ?'),
+      };
+    }
+    return spendQ.q;
+  };
+  const spentDay = () => {
+    let s = 0n;
+    for (const r of spendQ().since.all(Date.now() - DAY_MS)) { try { s += BigInt(r.cost); } catch { /* not a number */ } }
+    return s;
+  };
+  const overBudget = (extra = 0n) => DAILY_OYS > 0n && spentDay() + extra > DAILY_OYS;
+  // final: the cost of the receipt, which replaces what was booked
+  function book(nonce, cost, final = false) {
+    try {
+      const q = spendQ();
+      const k = relay.address.toLowerCase() + ':' + Number(nonce);
+      const row = q.get.get(k);
+      if (row && row.final) return;
+      if (!final && row && BigInt(row.cost) >= cost) return;
+      q.put.run(k, Date.now(), cost.toString(), final ? 1 : 0);
+    } catch (e) {
+      log(`Chat relay: the gas budget could not be booked (${e.message})`);
+    }
+  }
+  const paid = (nonce, r) => { if (r && r.gasUsed != null && r.effectiveGasPrice != null) book(nonce, BigInt(r.gasUsed) * BigInt(r.effectiveGasPrice), true); };
+  const BUDGET_USED = 'The relay used its gas for today. Send it as a normal message, or try again later.';
+  const budgetUsed = () => { stats.budget++; return httpError(503, BUDGET_USED); };
 
   async function relayBalance() {
     if (!relay) return null;
@@ -367,8 +422,10 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   async function relayState() {
     if (!relay) return { on: false, reason: relayOff ? 'The relay is switched off on this server.' : 'The relay is not set up on this server.' };
     const bal = await relayBalance().catch(() => null);
-    const ready = bal != null && bal >= MIN_BALANCE && !!contract();
-    return { on: true, ready, address: relay.address.toLowerCase(), balance: bal == null ? null : formatEther(bal), queue: queue.length, batchSeconds: BATCH_MS / 1000, powBits: POW_BITS, powRequired: POW_REQUIRED, many: { max: MANY_MAX, powBits: POW_BITS, powPerCount: 'log2' }, reason: ready ? undefined : 'The relay has no gas right now. Send it as a normal message, or try again later.' };
+    let used = false;
+    try { used = overBudget(); } catch { /* no table: no budget used */ }
+    const ready = bal != null && bal >= MIN_BALANCE && !!contract() && !used;
+    return { on: true, ready, address: relay.address.toLowerCase(), balance: bal == null ? null : formatEther(bal), queue: queue.length, batchSeconds: BATCH_MS / 1000, powBits: POW_BITS, powRequired: POW_REQUIRED, many: { max: MANY_MAX, powBits: POW_BITS, powPerCount: 'log2' }, dailyOys: DAILY_OYS > 0n ? formatEther(DAILY_OYS) : null, reason: ready ? undefined : used ? BUDGET_USED : 'The relay has no gas right now. Send it as a normal message, or try again later.' };
   }
 
   async function apiRelay(req) {
@@ -386,6 +443,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     if (nonce && !worked) throw httpError(400, 'The small proof of work for this message is not valid. Reload the page and send it again.');
     if (!worked && POW_REQUIRED) throw httpError(400, 'This page is out of date: reload it, then send the message again.');
     if (posted.has(h) || flying.has(h) || queue.some((m) => m.h === h)) throw httpError(409, 'This sealed message is on its way or on the chain already.');
+    if (overBudget()) throw budgetUsed(); // W-2
     const t = Math.floor(Date.now() / 3600e3);
     if (hour.t !== t) hour = { t, n: 0 };
     if (nets.t !== t) nets = { t, n: new Map() };
@@ -428,6 +486,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     const isNew = (m) => !posted.has(m.h) && !flying.has(m.h) && !queue.some((q) => q.h === m.h);
     let fresh = all.filter(isNew);
     if (!fresh.length) return { id: null, wait: 0, n: 0, skipped: all.length };
+    if (overBudget()) throw budgetUsed(); // W-2
     const t = Math.floor(Date.now() / 3600e3);
     if (hour.t !== t) hour = { t, n: 0 };
     if (manyNets.t !== t) manyNets = { t, n: new Map() };
@@ -471,12 +530,17 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
       // the signer signs and sends at once (same nonce again through pin); sent: nothing left to send here. A node error after
       // the signing comes back with the hash, so the batch's fate stays open as below; a signer refusal of its budget or rate
       // waits like a high gas price
-      if (BigInt(await rpc('eth_gasPrice')) > MAX_FEE) throw Object.assign(new Error("gas costs more than the relay's limit now; it waits"), { pricey: true });
+      const price = BigInt(await rpc('eth_gasPrice'));
+      if (price > MAX_FEE) throw Object.assign(new Error("gas costs more than the relay's limit now; it waits"), { pricey: true });
+      // W-2: a batch signed again keeps its booked nonce; a new one waits while the day's gas is used
+      if (!same && overBudget()) throw Object.assign(new Error("the relay used its gas budget of the last 24 hours; it waits"), { pricey: true });
+      const booked = (nonce, gas) => book(nonce, BigInt(gas) * feeOf(price).max);
       try {
         const out = await relay.sendFull({ to: c.address, data, pin: same ? { nonce: same.nonce, gas: same.gas } : null });
+        booked(out.nonce, out.gas);
         return { sent: true, hash: out.hash, nonce: Number(out.nonce), gas: BigInt(out.gas) };
       } catch (e) {
-        if (e.signer === 'rpc' && e.hash) return { sent: true, sendError: e, hash: e.hash, nonce: Number(e.nonce), gas: BigInt(e.gas) };
+        if (e.signer === 'rpc' && e.hash) { booked(e.nonce, e.gas); return { sent: true, sendError: e, hash: e.hash, nonce: Number(e.nonce), gas: BigInt(e.gas) }; }
         if (e.signerStatus === 429) e.pricey = true;
         throw e;
       }
@@ -488,9 +552,15 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     ]);
     const fee = BigInt(price);
     if (fee > MAX_FEE) throw Object.assign(new Error(`gas costs ${fee} wei now, above the relay's limit; it waits`), { pricey: true });
+    // W-3: too much gas for one batch: in smaller batches (a batch signed again keeps its gas)
+    if (!same && gas > MAX_GAS) throw Object.assign(new Error(`relay batch of ${batch.length} needs ${gas} gas, above the relay's limit of ${MAX_GAS}`), { oversized: true });
+    const { tip, max } = feeOf(fee);
+    // W-2: booked at the most it can cost before it is signed; a batch signed again keeps its nonce and is not held back
+    if (!same && overBudget(gas * max)) throw Object.assign(new Error('the relay used its gas budget of the last 24 hours; it waits'), { pricey: true });
     const raw = await relay.signTransaction({
-      type: 'eip1559', chainId: network.chainId, nonce, to: c.address, value: 0n, data, gas, maxFeePerGas: fee * 2n + 1n, maxPriorityFeePerGas: fee,
+      type: 'eip1559', chainId: network.chainId, nonce, to: c.address, value: 0n, data, gas, maxFeePerGas: max, maxPriorityFeePerGas: tip,
     });
+    book(nonce, gas * max);
     return { raw, hash: keccak256(raw), nonce, gas };
   }
   // the node's own "no" (it does not hold the transaction): anything else, a lost answer or "already known", leaves its fate open
@@ -514,6 +584,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
       await sleep(2000);
       const r = await rpc('eth_getTransactionReceipt', [s.hash]).catch(() => null);
       if (r && r.blockNumber) {
+        paid(s.nonce, r); // W-2: what it cost, in place of the most it could cost
         if (r.status !== '0x1') throw new Error(`relay batch reverted (${s.hash})`);
         return { tx: s.hash, block: Number(BigInt(r.blockNumber)) };
       }
@@ -570,6 +641,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
       try { r = await rpc('eth_getTransactionReceipt', [tx]); } catch { return; } // the node did not answer: the next round
       if (r && r.blockNumber) {
         waiting = null;
+        paid(w.nonce, r); // W-2
         if (r.status === '0x1') landed(w.batch, { tx, block: Number(BigInt(r.blockNumber)) });
         else { log(`Chat relay: relay batch reverted (${tx})`); again(w.batch); }
         return;
@@ -640,6 +712,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
     for (const [id, j] of jobs) if (j.at < old && j.state !== 'queued' && j.state !== 'sent') jobs.delete(id);
     const dayAgo = Date.now() - POSTED_MS;
     for (const [h, at] of posted) if (at < dayAgo) posted.delete(h);
+    if (relay) { try { spendQ().old.run(Date.now() - 2 * DAY_MS); } catch { /* the next round */ } } // W-2
   }
 
   async function apiInfo() {
@@ -676,7 +749,13 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
       if (timer) clearInterval(timer);
       timer = null;
     },
-    metrics: () => ({ relay: !!relay, queue: queue.length, ...stats }),
+    // W-6: the relay's balance and the gas of the last 24 hours, for the alerts (OysbioChatRelayLow, OysbioChatRelayBudget)
+    metrics: () => {
+      if (relay && Date.now() - balanceAt > 60000) relayBalance().catch(() => {});
+      let spent = null;
+      try { if (relay) spent = Number(formatEther(spentDay())); } catch { /* no table */ }
+      return { relay: !!relay, queue: queue.length, ...stats, balance: relay && balance != null ? Number(formatEther(balance)) : null, spent24h: spent, dailyBudget: relay && DAILY_OYS > 0n ? Number(formatEther(DAILY_OYS)) : null };
+    },
     _test: { flush, queue, jobs, state: () => ({ waiting: waiting && waiting.txs[0], signed: waiting ? waiting.txs.length : 0, nonce: waiting ? waiting.nonce : null, flying: flying.size, posted: posted.size }) },
   };
 }

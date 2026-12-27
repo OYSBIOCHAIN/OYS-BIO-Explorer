@@ -120,7 +120,7 @@ function prefill(p) {
   b.value = side(p.quote);
   amtA.value = '';
   amtB.value = '';
-  document.getElementById('add-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('add-h')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 }
 
 // positions

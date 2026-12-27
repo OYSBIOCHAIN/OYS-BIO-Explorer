@@ -9,7 +9,7 @@ Every app works with your address and your signature. The docs, the team page an
 open to everyone.
 
 **Which wallets work?**
-Any EVM browser wallet: OysBio Wallet, MetaMask, Rabby and others. On a phone, use your wallet app's
+Any EVM browser wallet: OysBio Wallet (Chrome Web Store, through `wallet.oys.bio`), MetaMask, Rabby and others. On a phone, use your wallet app's
 built-in browser.
 
 **What is the quantum vault in OysBio Wallet?**
@@ -47,6 +47,14 @@ Only as an optional trial, with limits, and not in every country: see
 [Private transactions](private). Deposits have no fixed end date; any end is announced on oys.bio/announcements,
 and withdrawing always goes on. It is audited internally; an external audit will be commissioned once funding is
 available. Nothing on the chain needs it.
+
+**Can my wallet have an email address?**
+Yes, on mainnet, with one of its names. Open `email.oys.bio`, connect the wallet and pick the name: the
+address is name@oys.bio. The mailbox opens with a signature of your wallet and a code from an authenticator
+app. Letters between OysBio mailboxes are locked for your wallet in your browser and
+stored on OysBio Chain. Mail with other email providers is normal email. A mailbox is free with 10 MB for
+attachments; 500 MB costs 1,000 OYS a year. Sign the mail key text only on `email.oys.bio`: a site that
+has that signature can read your mail.
 
 ## Words
 

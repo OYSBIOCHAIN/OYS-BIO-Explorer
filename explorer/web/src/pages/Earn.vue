@@ -125,14 +125,14 @@ watch(() => wallet.account, () => loadMine());
 
 <template>
 <div>
-    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One target rate, 7% a year from the reward pool, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : `Target rates from the pool: 5% a year with unstake any time, up to 12% for a 2-year lock. Not a promise; the chain creates no new coins.`" />
+    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One target rate, 7% a year from the reward pool and not guaranteed, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : `Target rates from the reward pool, not guaranteed: 5% a year with unstake any time, up to 12% for a 2-year lock. The chain creates no new coins.`" />
     <div class="wrap desk pg-wrap">
     <Loading v-if="!info && !error" />
     <ErrorState v-else-if="error" :message="error" />
     <section v-else-if="!info.enabled" class="card pg-na"><Icon name="coins" /><div><h3>Stake & earn is not running here</h3><p>{{ info.reason }}</p></div></section>
     <template v-else-if="notOpen">
       <section class="card ea-soon" aria-label="Stake and earn on Mainnet" data-test="earn-soon">
-        <div class="ea-rate"><b>7%</b><span>a year, one rate for everybody</span></div>
+        <div class="ea-rate"><b>7%</b><span>a year target, one rate for everybody</span></div>
         <div>
           <div class="notice warn"><b>Not open yet.</b> Nothing can be staked on Mainnet today. Staking opens with the release contract, which is installed before the listing and after an external audit. The contract is audited internally; the external audit will be commissioned once funding is available.</div>
           <dl class="pg-rows">
@@ -141,7 +141,7 @@ watch(() => wallet.account, () => loadMine());
             <div><dt>Rewards</dt><dd>Counted every second, from the Holder staking allocation of 10,000,000 {{ S }}; no new coins</dd></div>
             <div><dt>Taking it out</dt><dd>Ask at any time. It leaves when the market has room, buyers of the sales first</dd></div>
           </dl>
-          <p class="pg-small">The rate is a target paid from a fixed pool, not a promise of profit.</p>
+          <p class="pg-small">The rate is a target paid from the reward pool, not guaranteed.</p>
         </div>
       </section>
     </template>
@@ -150,7 +150,7 @@ watch(() => wallet.account, () => loadMine());
         <section class="card pg-win" aria-label="Plans">
           <div class="card-h"><h2>Plans</h2><span class="tag-r">Minimum {{ fmt(info.minStake, 0) }} <i class="sy">{{ S }}</i></span></div>
           <TermPicker v-model="plan" :options="planOptions" label="Plan" />
-          <p class="pg-cap">Your rate is fixed the moment you stake. Rewards count every second and can be claimed at any time, also during a lock.</p>
+          <p class="pg-cap">Your target rate is fixed the moment you stake. Rewards count every second and can be claimed at any time, also during a lock.</p>
         </section>
 
         <section class="card iv pg-act" aria-label="Stake">
@@ -162,7 +162,7 @@ watch(() => wallet.account, () => loadMine());
             <span v-if="balance != null">Balance {{ fmt(balance, 2) }} {{ S }} <button class="pg-link" type="button" @click="useMax">Use max</button></span>
           </div>
           <div class="ea-est" aria-live="polite">
-            <span>You earn about</span>
+            <span>Target reward, about</span>
             <b>{{ fmt(perYear, perYear >= 1000 ? 0 : 2) }} <i>{{ S }} a year</i></b>
           </div>
           <dl class="pg-rows">
@@ -186,7 +186,7 @@ watch(() => wallet.account, () => loadMine());
         <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totalStaked, 0) }} <i>{{ S }}</i></b><span class="pg-meter" aria-hidden="true"><i :style="{ width: `${capShare * 100}%` }"></i></span><small>of the {{ fmt(info.cap, 0) }} {{ S }} cap</small></div>
         <div class="pg-stat"><span>Reward pool</span><b>{{ fmt(info.rewardPool, 0) }} <i>{{ S }}</i></b><small>{{ info.poolYears == null ? 'nothing staked yet' : `about ${fmt(info.poolYears, 1)} years at today's stakes` }}</small></div>
         <div class="pg-stat"><span>Rewards paid</span><b>{{ fmt(info.totalPaid, info.totalPaid < 1 ? 4 : 0) }} <i>{{ S }}</i></b><small>since the start</small></div>
-        <div class="pg-stat"><span>Rates</span><b>{{ open.length ? `${Math.min(...open.map((p) => p.aprBps)) / 100}–${Math.max(...open.map((p) => p.aprBps)) / 100}%` : '—' }}</b><small>a year, by plan</small></div>
+        <div class="pg-stat"><span>Target rates</span><b>{{ open.length ? `${Math.min(...open.map((p) => p.aprBps)) / 100}–${Math.max(...open.map((p) => p.aprBps)) / 100}%` : '—' }}</b><small>a year, by plan</small></div>
       </div>
 
       <section class="card">
@@ -214,7 +214,7 @@ watch(() => wallet.account, () => loadMine());
           <h3>How it works</h3>
           <ol>
             <li><b>Choose a plan</b>Flexible can be unstaked at any moment; a locked plan pays more and can be unstaked after its lock.</li>
-            <li><b>Stake</b>Your rate is fixed when you stake. A later change of the rates only applies to new stakes.</li>
+            <li><b>Stake</b>Your target rate is fixed when you stake. A later change of the rates only applies to new stakes.</li>
             <li><b>Earn</b>Rewards are counted per second and can be claimed any time, also while the stake is locked.</li>
           </ol>
         </div>
@@ -222,7 +222,7 @@ watch(() => wallet.account, () => loadMine());
           <h3>Good to know</h3>
           <ul>
             <li>Rewards come from the staking rewards pool, which is kept apart from the stakes: a stake is never used to pay a reward. If the pool runs short, your reward stays owed to you and is paid once the pool is refilled.</li>
-            <li>The rate is a target, not a promise of profit. The program can end with at least 30 days of notice, and never before a lock ends.</li>
+            <li>The rate is a target from the reward pool, not guaranteed. The program can end with at least 30 days of notice, and never before a lock ends.</li>
           </ul>
         </div>
         <p class="pg-foot">Contract <RouterLink class="mono" :to="`/address/${info.address}`">{{ short(info.address, 8, 6) }}</RouterLink> · API <code>GET /api/earn</code>, <code>GET /api/earn/account/&lt;address&gt;</code></p>

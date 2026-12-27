@@ -17,8 +17,9 @@ reward.
 
 ## Rules
 
-- Each solution pays a base reward of 0.1 {{SYMBOL}}. At most 3,600 {{SYMBOL}} a day is paid to all miners
-  together; the difficulty adjusts every 5 minutes.
+- Each solution pays a base reward of 0.1 {{SYMBOL}}. A 5-minute round pays at most 125 solutions on Mainnet,
+  so at most 3,600 OYS a day goes to all miners together, boosters included (the Testnet allows up to 250
+  a round). The difficulty adjusts every 5 minutes.
 - **Free mining** pays at most 2 {{SYMBOL}} a day per address. The page miner stops when you reach it.
 - A **booster** lifts the daily limit and multiplies each reward (1.1x to 2.5x). The page lists the boosters
   and their prices; buying one takes your wallet's confirmation.

@@ -16,5 +16,5 @@
 Long lists are split into several transactions by their real gas cost, never by a fixed count. If you
 stop halfway, **Continue with the remaining batches** picks up where it stopped.
 
-The contract is `OysBioMultiSender` version 2, verified on the explorer, with an emergency pause held by
+The contract is `OysBioMultiSender` version 3, verified on the explorer, with an emergency pause held by
 the guardian Safe.

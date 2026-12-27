@@ -102,7 +102,7 @@ watch(s, () => nextTick(draw));
 const sections = [['overview', 'Overview'], ['blocks', 'Blocks and transactions'], ['fees', 'Fees'], ['gas', 'Gas'], ['accounts', 'Addresses'], ['contracts', 'Contracts'], ['tokens', 'Tokens']];
 // the second line only when it says more than the label the address already shows
 const named = (r) => r.label && r.label !== labelOf(r.address);
-const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
 </script>
 
 <template>

@@ -70,11 +70,13 @@ const all = computed(() => {
 });
 const lastSeen = computed(() => (d.value ? Math.max(0, ...d.value.validators.map((v) => v.lastSeen || 0)) : 0));
 const online = computed(() => !d.value || (c.value.active ?? d.value.validators.length) >= d.value.validators.length);
+// Public pages never show validator numbers: "Validator 4" from the API becomes "Validator".
+const unnumbered = (s) => (s ? String(s).replace(/^Validator \d+$/, 'Validator') : s);
 const nameOf = (a) => {
   const v = d.value && d.value.validators.find((x) => x.address === a);
-  if (v && v.label) return v.label;
+  if (v && v.label) return unnumbered(v.label);
   const p = d.value && [...(d.value.pipeline || []), ...(d.value.former || [])].find((x) => x.address === a);
-  return (p && p.name) || null;
+  return unnumbered(p && p.name) || null;
 };
 const percent = (x, digits = 1) => (x == null ? '—' : (x * 100).toFixed(digits) + '%');
 function dur(s) {
@@ -278,7 +280,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               <thead><tr><th>Name</th><th>Address</th><th>Status</th><th class="r">Votes</th><th>Last block</th></tr></thead>
               <tbody>
                 <tr v-for="p in d.pipeline" :key="p.address">
-                  <td><b>{{ p.name || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:12px">{{ p.operator }}</div></td>
+                  <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:12px">{{ p.operator }}</div></td>
                   <td><Addr :address="p.address" /></td>
                   <td>
                     <span :class="['badge', p.status === 'removed' ? 'b-bad' : p.status === 'candidate' ? 'b-warn' : '']">{{ statusLabel[p.status] || p.status }}</span>
@@ -299,7 +301,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
                 <thead><tr><th>Name</th><th>Address</th><th>Status</th><th>Left</th><th>Last block</th></tr></thead>
                 <tbody>
                   <tr v-for="p in d.former" :key="p.address">
-                    <td><b>{{ p.name || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:12px">{{ p.operator }}</div></td>
+                    <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:12px">{{ p.operator }}</div></td>
                     <td><Addr :address="p.address" /></td>
                     <td>
                       <span :class="['badge', p.status === 'withdrawn' ? '' : 'b-bad']">{{ statusLabel[p.status] || p.status }}</span>

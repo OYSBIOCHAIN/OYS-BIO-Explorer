@@ -345,6 +345,8 @@ const quoteOut = computed(() => {
   return addKey.value ? estimate(addKey.value, A.value, amountUnits.value) : null;
 });
 const shown = computed(() => (tab.value === 'add' && quoteOut.value != null ? afterVetting(quoteOut.value) : quoteOut.value));
+// AI-1 (continuous audit 26 Dec 2026): the pool's deposit fee of this add (OYS-134: 5% on deposit, the relay fee 0), shown before signing
+const addFee = computed(() => (tab.value === 'add' && quoteOut.value != null ? quoteOut.value - afterVetting(quoteOut.value) : null));
 const outDec = computed(() => (tab.value === 'swap' ? outTok.value.decimals : isFar.value ? D.value.decimals : 18));
 const outSym = computed(() => (tab.value === 'swap' ? outTok.value.symbol : isFar.value ? D.value.symbol : tab.value === 'bridge' ? (R.value ? R.value.symbol : 'ETH') : S.value));
 
@@ -999,7 +1001,8 @@ onBeforeUnmount(() => {
             <section class="card">
               <div class="card-h"><h2>The rules</h2></div>
               <dl class="pr-rules">
-                <div><dt>Relayer fee</dt><dd>{{ Number(feeBps) / 100 }}% of each private payment{{ relayOn && pinfo.relayer.feeToVault ? ', to the OysBio vault' : '' }}</dd></div>
+                <div v-if="vetBps > 0n" data-test="pr-rule-dep-fee"><dt>Deposit fee</dt><dd>{{ Number(vetBps) / 100 }}% of each deposit, taken by the pool as it comes in, for the OysBio vault</dd></div>
+                <div data-test="pr-rule-relay-fee"><dt>Relayer fee</dt><dd>{{ feeBps > 0n ? `${Number(feeBps) / 100}% of each private payment${relayOn && pinfo.relayer.feeToVault ? ', to the OysBio vault' : ''}` : relayOn ? 'none: the relayer pays the gas of each private payment' : 'the relayer does not answer right now' }}</dd></div>
                 <div v-if="iinfo && iinfo.mode === 'router'"><dt>Swaps</dt><dd>through the OysBio DeFi pools at the moment of payment, never below the quoted minimum{{ Number(spread) ? `, less ${Number(spread) / 100}%` : '' }}; quotes hold {{ Math.round(iinfo.quoteTtlSec / 60) }} minutes</dd></div>
                 <div v-else><dt>Solver</dt><dd>OysBio Intents: pool price less {{ Number(spread) / 100 }}%, quotes hold {{ iinfo ? Math.round(iinfo.quoteTtlSec / 60) : 30 }} minutes</dd></div>
                 <div><dt>Approval</dt><dd>new deposits wait {{ waitText }}; a flagged one can only go back where it came from</dd></div>
@@ -1077,12 +1080,12 @@ onBeforeUnmount(() => {
                 <template v-if="review.kind === 'add'">
                   <div><dt>You pay</dt><dd class="mono">{{ fmt(review.amount, review.dec) }} {{ review.sym }}</dd></div>
                   <div><dt>Swapped to</dt><dd><span class="mono" data-test="pr-review-min">at least {{ fmt(review.q.minAmountOut) }} {{ S }}</span> <small>estimate {{ fmt(review.q.amountOut) }}</small></dd></div>
-                  <div v-if="vetBps > 0n"><dt>Pool deposit fee</dt><dd>{{ Number(vetBps) / 100 }}%</dd></div>
+                  <div v-if="vetBps > 0n"><dt>Pool deposit fee</dt><dd>{{ Number(vetBps) / 100 }}% <small>of what reaches the pool, for the OysBio vault</small></dd></div>
                   <div><dt>If not settled</dt><dd>by {{ clock(review.q.deadline) }}: everything goes back to {{ short(review.want.refundTo, 6, 4) }}</dd></div>
                 </template>
                 <template v-else>
                   <div><dt>From your balance</dt><dd class="mono">{{ fmt(review.W) }} {{ S }}</dd></div>
-                  <div><dt>Relayer fee</dt><dd class="mono">{{ fmt(review.W - review.amountIn) }} {{ S }} <small>{{ Number(feeBps) / 100 }}%</small></dd></div>
+                  <div><dt>Relayer fee</dt><dd v-if="review.W > review.amountIn" class="mono">{{ fmt(review.W - review.amountIn) }} {{ S }} <small>{{ Number(feeBps) / 100 }}%</small></dd><dd v-else>none <small>the relayer pays the gas</small></dd></div>
                   <div v-if="review.far && review.q.remote.fee"><dt>Router fee</dt><dd class="mono">{{ fmt(review.q.remote.fee) }} ETH <small>{{ review.dest.router }}, {{ (review.q.remote.feeBps / 100).toFixed(2) }}%</small></dd></div>
                   <div v-else-if="review.far"><dt>Router</dt><dd>{{ review.dest.router }} <small>about {{ (review.q.remote.feeBps / 100).toFixed(2) }}% of the value lost on the way (its fee, the network fee there, the price)</small></dd></div>
                   <div><dt>{{ review.kind === 'bridge' ? 'Arrives' : 'They receive' }}</dt><dd><span class="mono" data-test="pr-review-min">at least {{ fmt(review.minOut, review.outDec) }} {{ review.outSym }}</span> <small>estimate {{ fmt(review.estOut, review.outDec) }}</small></dd></div>
@@ -1097,13 +1100,14 @@ onBeforeUnmount(() => {
             <dl v-else class="st-facts" data-test="pr-facts">
               <template v-if="tab === 'add'">
                 <div><dt>On the chain</dt><dd>public, like any deposit: your address and the amount</dd></div>
+                <div v-if="vetBps > 0n" data-test="pr-dep-fee"><dt>Deposit fee</dt><dd><span class="mono">{{ addFee != null && addFee > 0n ? `${fmt(addFee)} ${S}` : `${Number(vetBps) / 100}%` }}</span> <small>{{ addFee != null && addFee > 0n ? `${Number(vetBps) / 100}%, ` : '' }}taken by the pool, for the OysBio vault</small></dd></div>
                 <div v-if="!direct"><dt>Swap</dt><dd>OysBio Intents, pool price less {{ Number(spread) / 100 }}% <small>quote holds {{ iinfo ? Math.round(iinfo.quoteTtlSec / 60) : 30 }} min</small></dd></div>
                 <div><dt>Spend privately</dt><dd>after about {{ waitText }}, once it joins the approved list</dd></div>
                 <div v-if="f.source === 'sepolia'"><dt>Your wallet</dt><dd>switches to {{ R ? R.name : 'Sepolia' }} for one transaction; OysBio Wallet cannot, use one that supports it</dd></div>
                 <div><dt>Smallest</dt><dd>{{ fmt(minDeposit) }} {{ S }} must reach the pool</dd></div>
               </template>
               <template v-else>
-                <div><dt>Relayer fee</dt><dd><span class="mono">{{ amountUnits > 0n ? `${fmt(relayFee)} ${S}` : `${Number(feeBps) / 100}%` }}</span> <small>{{ amountUnits > 0n ? `${Number(feeBps) / 100}%, ` : '' }}{{ pinfo.relayer.feeToVault ? 'to the OysBio vault' : 'to the relayer' }}</small></dd></div>
+                <div><dt>Relayer fee</dt><dd v-if="feeBps > 0n"><span class="mono">{{ amountUnits > 0n ? `${fmt(relayFee)} ${S}` : `${Number(feeBps) / 100}%` }}</span> <small>{{ amountUnits > 0n ? `${Number(feeBps) / 100}%, ` : '' }}{{ pinfo.relayer.feeToVault ? 'to the OysBio vault' : 'to the relayer' }}</small></dd><dd v-else data-test="pr-no-relay-fee">none <small>{{ vetBps > 0n ? `the ${Number(vetBps) / 100}% fee was taken when the coins were added` : 'nothing is taken from the payment' }}</small></dd></div>
                 <div v-if="tab !== 'send'"><dt>Swap</dt><dd>OysBio Intents, pool price less {{ Number(spread) / 100 }}%</dd></div>
                 <div v-if="tab === 'bridge'"><dt>Bridge</dt><dd>OysBio bridge (Hyperlane) to {{ R ? R.name : 'Sepolia' }}, about 1 to 2 minutes, no bridge fee</dd></div>
                 <div v-if="isFar"><dt>Router</dt><dd>then {{ farMine && !farFee.error ? farFee.router : (D.routers || []).join(' or ') }} to {{ destName }} <small>{{ farMine && !farFee.error ? `about ${(farFee.feeBps / 100).toFixed(2)}% on the way` : 'fee shown with the quote' }}</small></dd></div>
@@ -1122,7 +1126,7 @@ onBeforeUnmount(() => {
               <button type="button" class="st-link" data-test="pr-recovery-toggle" @click="unlock.showRecovery = !unlock.showRecovery">Use a recovery key</button>
             </div>
             <div v-if="!keys && unlock.showRecovery" class="pr-recover">
-              <input v-model="unlock.recovery" class="mono" type="password" placeholder="Recovery key, 0x…" spellcheck="false" autocomplete="off" data-test="pr-recovery-input" @keydown.enter.prevent="unlockWithKey">
+              <input v-model="unlock.recovery" class="mono" type="password" aria-label="Recovery key" placeholder="Recovery key, 0x…" spellcheck="false" autocomplete="off" data-test="pr-recovery-input" @keydown.enter.prevent="unlockWithKey">
               <button class="btn" type="button" data-test="pr-recovery-use" @click="unlockWithKey">Open</button>
             </div>
             <p v-if="!keys && !unlock.error" class="pr-hint">The first time, your wallet asks twice: that checks it always signs the same, so the balance opens again later.</p>

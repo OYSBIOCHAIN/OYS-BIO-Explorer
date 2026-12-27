@@ -1,7 +1,7 @@
 // OysBio Names: the client rules of contracts/src/OysBioNames.sol (docs/oysbio-names.md). One file, copied unchanged to
 // explorer/web/src/lib/names.js and wallet/src/core/names.js (contracts/test/names.test.mjs checks that the copies are equal).
 //   - a name (optional for every wallet; a wallet works the same without one): 5 to 10 characters of a-z and 0-9 only (no
-//     hyphen or other sign since contract 1.3.0). The name alone is the alias, for example "arnod07";
+//     hyphen or other sign since contract 1.3.0). The name alone is the alias, for example "yourname";
 //     A name may not start with "0x", so it can never be mistaken for the start of an address;
 //   - its skeleton (look-alike form): 0->o, 1->l, i->l, 5->s, 8->b, w->vv, then the pairs rn->m, vv->w, cl->d
 //     (left to right, after the single letters, so c1 and ci also become d); the contract refuses a name whose
@@ -137,7 +137,7 @@ export function shortAddress(address) {
 }
 
 /**
- * Reads what a person typed as a name ("ArNod07 " -> "arnod07"). Returns the name, or null when it is not a name
+ * Reads what a person typed as a name ("YourName " -> "yourname"). Returns the name, or null when it is not a name
  * (an address, say, or text with characters a name cannot hold).
  */
 export function parseNameInput(s) {

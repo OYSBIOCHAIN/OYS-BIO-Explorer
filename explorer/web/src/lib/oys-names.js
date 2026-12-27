@@ -1,5 +1,5 @@
 // OysBio names of addresses on the page (23 December 2026, docs/oysbio-names.md): free, optional names of 5 to 10
-// characters ("arnod07") that a wallet holds on this chain. Every <Addr> without an official label asks for its address,
+// characters ("yourname") that a wallet holds on this chain. Every <Addr> without an official label asks for its address,
 // the asks of a moment are sent together (GET /api/names/of, up to 20 at a time) and the answers are kept for the visit.
 // A network without the names contract answers once with 404, and nothing more is asked. A name past its expiry but still
 // in its grace period is marked (oysGrace): it no longer resolves and may soon belong to someone else (NAMES-11).

@@ -14,7 +14,8 @@ const INKS = [
   ['#f3f7ee', '#7fd3b2'], ['#d9c48c', '#f3f7ee'], ['#8fe0c0', '#2f8f7a'], ['#f3f7ee', '#d9a98c'], ['#b7d7e6', '#5fb39b'], ['#e9ddc0', '#4fb397'],
 ];
 const runs = [0, 0, 0];
-let turn = 0, timer = 0, gone = false;
+let turn = 0, timer = 0, gone = false, seen = true, watcher = null;
+const box = ref(null);
 
 const hex = (s) => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
 const mix = (a, b, v) => a.map((x, i) => Math.round(x + (b[i] - x) * v));
@@ -66,7 +67,7 @@ async function put(i, block) {
   if (els[i]) shell(els[i], block.hash, i);
 }
 async function next() {
-  if (document.hidden) return;
+  if (document.hidden || !seen) return; // no new shell is drawn while the frames are off the screen
   try {
     const { blocks } = await api('/blocks?limit=1');
     if (gone || !blocks.length) return;
@@ -82,13 +83,13 @@ onMounted(async () => {
   } catch {
     return;
   }
-  if (!still.matches) timer = setInterval(next, 9000);
+  if (!still.matches && !gone && box.value) { timer = setInterval(next, 9000); watcher = new IntersectionObserver(([e]) => { seen = e.isIntersecting; }); watcher.observe(box.value); }
 });
-onBeforeUnmount(() => { gone = true; clearInterval(timer); });
+onBeforeUnmount(() => { gone = true; clearInterval(timer); if (watcher) watcher.disconnect(); });
 </script>
 
 <template>
-  <span class="n-hang c3 n-shells">
+  <span ref="box" class="n-hang c3 n-shells">
     <i v-for="(x, i) in frames" :key="i" :class="`t${i}`"><canvas :ref="(el) => { els[i] = el; }" /><span v-if="x">Block {{ group(x.number) }}</span></i>
   </span>
 </template>

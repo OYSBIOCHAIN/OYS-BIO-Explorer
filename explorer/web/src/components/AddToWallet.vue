@@ -5,8 +5,10 @@ import { wallets, pickWallet, addOrSwitch, hasWallet, walletError } from '../lib
 import { store, toast, copy, chainName } from '../lib/store.js';
 import { net, onToolHost, explorerHref } from '../lib/net.js';
 
-// panel: the values are always on the page (the window on the explorer home), no button to open them
-const props = defineProps({ panel: Boolean });
+// panel: the values are always on the page, no button to open them
+// compact: the small pair of buttons at the top of the explorer home (25 Dec 2026); the values open in a small card
+// under them and close again on Escape or a click elsewhere
+const props = defineProps({ panel: Boolean, compact: Boolean });
 
 const picker = ref(false);
 const details = ref(false);
@@ -83,15 +85,22 @@ function choose(w) {
   pickWallet(w.uuid);
   run();
 }
+const toggle = ref(null);
 const outside = (e) => {
-  if (!picker.value) return;
   if ((root.value && root.value.contains(e.target)) || (pick.value && pick.value.contains(e.target))) return;
-  close();
+  if (picker.value) close();
+  if (props.compact && details.value) details.value = false;
 };
 const onKey = (e) => {
-  if (picker.value && e.key === 'Escape') {
+  if (e.key !== 'Escape') return;
+  if (picker.value) {
     close();
     if (main.value) main.value.focus();
+  } else if (props.compact && details.value) {
+    // focus goes back to the toggle only when it was in this card; Escape in the search box keeps the caret there
+    const inside = root.value && root.value.contains(document.activeElement);
+    details.value = false;
+    if (inside && toggle.value) toggle.value.focus();
   }
 };
 onMounted(() => {
@@ -106,14 +115,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="root" class="atw" :class="{ 'atw-panel': props.panel }">
+  <div ref="root" class="atw" :class="{ 'atw-panel': props.panel, 'atw-compact': props.compact }">
     <div class="atw-row">
       <button ref="main" class="btn atw-main" type="button" :disabled="busy || !n" :aria-expanded="wallets.length > 1 ? picker : undefined" aria-haspopup="menu" @click="onAdd">
         <img src="/brand/oys-coin.svg" alt="" width="18" height="18" />
         <span v-if="busy">Check your wallet…</span>
         <span v-else>Add <span class="atw-name">{{ chainName() + ' ' }}</span>to wallet</span>
       </button>
-      <button v-if="!props.panel" class="btn atw-ghost" type="button" :aria-expanded="details" @click="details = !details">
+      <button v-if="!props.panel" ref="toggle" class="btn atw-ghost" type="button" :aria-expanded="details" aria-controls="atw-values" @click="details = !details">
         Network details<Icon name="chevD" :class="{ flip: details }" />
       </button>
     </div>
@@ -125,8 +134,9 @@ onBeforeUnmount(() => {
         </button>
       </div>
     </Teleport>
-    <div v-if="details || props.panel" class="atw-details">
-      <p v-if="!props.panel">The button adds the network in one step. A wallet that only takes a network by hand needs these values:</p>
+    <div v-if="details || props.panel" id="atw-values" class="atw-details">
+      <p v-if="props.compact">Any EVM wallet works: MetaMask, OKX, Rabby or the OysBio Wallet. The button adds the network in one step and your wallet asks you to confirm; nothing is sent and no fee is paid. To add it by hand, use these values:</p>
+      <p v-else-if="!props.panel">The button adds the network in one step. A wallet that only takes a network by hand needs these values:</p>
       <dl>
         <div v-for="[k, v] in rows" :key="k">
           <dt>{{ k }}</dt>

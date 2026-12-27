@@ -276,7 +276,7 @@ main { min-height: 60vh; }
 .feed li { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 13px 20px; border-bottom: 1px solid var(--border); }
 .feed li:last-child { border-bottom: 0; }
 .feed li.new { animation: slideIn .7s cubic-bezier(.2, .8, .2, 1); }
-@keyframes slideIn { from { opacity: 0; transform: translateY(-8px); background: var(--brand-soft); } to { opacity: 1; transform: none; } }
+@keyframes slideIn { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
 .tile { width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; background: var(--surface-2); color: var(--text-2); font: 500 11.5px var(--mono); letter-spacing: .02em; }
 .tile.brand { color: var(--brand); background: var(--brand-soft); }
 .feed .t1 { display: flex; gap: 8px; align-items: baseline; white-space: nowrap; overflow: hidden; }
@@ -392,8 +392,10 @@ pre.code { margin: 0; width: 100%; white-space: pre-wrap; word-break: break-all;
 .notice.err b { color: var(--bad); }
 .notice.warn { border-color: color-mix(in srgb, var(--warn) 40%, transparent); background: var(--warn-soft); }
 .notice.warn > b { color: var(--warn); }
-.skeleton { height: 14px; border-radius: 6px; background: linear-gradient(90deg, var(--surface-2), var(--border), var(--surface-2)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
-@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+/* the shimmer is a band that slides over the bar (transform only), so a loading page repaints nothing while it waits */
+.skeleton { position: relative; overflow: hidden; height: 14px; border-radius: 6px; background: var(--surface-2); }
+.skeleton::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--border), transparent); transform: translateX(-100%); animation: shimmer 1.2s linear infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
 .loading { padding-block: 64px; display: grid; gap: 12px; }
 .loading .skeleton:nth-child(1) { width: 30%; height: 28px; }
 .loading .skeleton:nth-child(2) { width: 60%; }

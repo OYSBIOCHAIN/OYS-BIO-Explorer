@@ -17,7 +17,7 @@ planned for 1 July 2027:
   are still to be released.
 - Other holders can put {{SYMBOL}} in at any time once it is open.
 - Rewards come from the Holder staking allocation of 10,000,000 {{SYMBOL}}. The rate is a target paid
-  from that pool, not a promise of profit.
+  from that reward pool, not guaranteed.
 - You can ask to take your {{SYMBOL}} out at any time. It leaves when the market has room for it,
   buyers of the sales first; until then it keeps earning.
 
@@ -42,7 +42,7 @@ The rules are in the tokenomics: `https://oys.bio/tokenomics`.
 
 1. Open [Stake & earn](/earn) and choose a plan card.
 2. Enter the amount (or **Use max**, which keeps a little for fees).
-3. The panel shows what you earn a year and a day, and the unlock date.
+3. The panel shows the target reward for a year and a day, and the unlock date.
 4. Press **Stake** and confirm in your wallet.
 
 Your stakes appear under **Your stakes**, with the reward so far, a lock progress bar and buttons to

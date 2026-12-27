@@ -128,6 +128,9 @@ function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = n
       const v = num(r[f] && r[f].value);
       if (v != null && v > 0) fx[f] = v / usd; // the rates are per bitcoin: one dollar in currency f
     }
+    // an answer with the dollar but none of our currencies would replace good rates with nothing; Coinbase is asked
+    // instead, as when CoinGecko fails (continuous audit 25 Dec 2026, F2)
+    if (Object.keys(fx).length < 2) throw new Error('no currency rates in the answer');
     return fx;
   }
   async function refreshFx() {
@@ -186,10 +189,15 @@ function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = n
     // the price OysBio sets for OYS while no pool prices it (decided 5 Dec 2026: $0.30), in its own field: "usd" stays
     // the market price only, so the wallet and the Portfolio page do not value holdings at it
     if (referenceUsd) assets.oys.referenceUsd = referenceUsd;
+    // "stale" is about the coin prices in dollars (the bridge and the wallet use it for dollar amounts); the exchange
+    // rates have their own age: kept for an hour without a fresh answer (six refreshes), then "fiatStale", so a price
+    // in another currency is not shown as live with rates of any age (continuous audit 25 Dec 2026, F2)
     return {
       source: state.coinsSource || ASSETS.source,
       updatedAt: state.coinsAt ? Math.floor(state.coinsAt / 1000) : null,
       stale: !state.coins || t - state.coinsAt > ttlMs * 5,
+      fiatUpdatedAt: state.fxAt ? Math.floor(state.fxAt / 1000) : null,
+      fiatStale: !state.fx || t - state.fxAt > fxTtlMs * 6,
       fiat: state.fx || { usd: 1 },
       fiats: ASSETS.fiats,
       assets,

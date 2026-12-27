@@ -287,7 +287,8 @@ watch(me, () => { if (keys.value) { keys.value = null; keyMsg.value = ''; reset(
 .am-msg { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--hair, var(--line)); }
 .am-msg.locked { opacity: .85; }
 .am-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.am-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
+/* audit AH-1 (26 Dec 2026): stacked combining marks stay inside the message box (layout unchanged) */
+.am-text { margin: -3px 0; padding: 3px 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
 .am-locked { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--t3, var(--muted)); }
 .am-locked :deep(.icon), .am-tag :deep(.icon) { width: 12px; height: 12px; }
 .am-msg footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12px; color: var(--t3, var(--muted)); }

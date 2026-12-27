@@ -7,6 +7,9 @@
 //
 // Registry: chain/<network>/contracts.json "bridge" (only the testnet has one; the mainnet page stays status-only).
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector, parseAbi, formatEther } = require('viem');
+// (AG-7) the bridge agents on this server, read from their own local metrics: lib/bridge-agents.js
+const { agentList, agentFigures } = require('./bridge-agents.js');
+const AGENTS = agentList(process.env.BRIDGE_AGENT_METRICS);
 
 const lc = (a) => String(a || '').toLowerCase();
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -15,6 +18,11 @@ const TTL = 15000;
 const CHUNK = { local: 2000, remote: 1000 };
 const RESCAN = { local: 32, remote: 16 };
 const MAX_REMOTE_CHUNKS = 40; // per refresh, so a long gap never blocks a request for long
+// The public remote RPCs answer from several servers that can be a block apart: a range up to the head one of them gave
+// can be refused by the next ("block range extends beyond current head block"), and that scan was lost until the next
+// minute. The remote side stops this many blocks short of the head it read; the next refresh covers them (continuous
+// audit 25 Dec 2026).
+const REMOTE_LAG = 2;
 const CALL_GAS = '0x30d40';
 const b32 = (a) => '0x' + lc(a).replace(/^0x/, '').padStart(64, '0');
 const from32 = (h) => '0x' + String(h).slice(-40).toLowerCase();
@@ -114,6 +122,39 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
   }
 
   // ---- the remote chain, read from this server ----
+  // Continuous audit 25 Dec 2026 (L2): the remote RPCs are public endpoints run by others. Each one is asked for its chain
+  // ID before it is used (again every REMOTE_CHECK_MS and after any failure) and skipped when it serves another chain,
+  // and an answer larger than REMOTE_MAX_BYTES is dropped instead of read into memory.
+  const REMOTE_MAX_BYTES = 8 * 1024 * 1024;
+  const REMOTE_CHECK_MS = 10 * 60 * 1000;
+  const remoteChain = new Map(); // url -> time its chain ID was last found right
+  async function readCapped(res, max) {
+    const len = Number(res.headers && typeof res.headers.get === 'function' ? res.headers.get('content-length') : 0);
+    if (Number.isFinite(len) && len > max) {
+      try { if (res.body) await res.body.cancel(); } catch {}
+      throw new Error('remote answer too large');
+    }
+    if (!res.body) return typeof res.json === 'function' ? res.json() : null;
+    const chunks = [];
+    let size = 0;
+    // leaving the loop early (the throw) cancels the rest of the download
+    for await (const c of res.body) {
+      size += c.length;
+      if (size > max) throw new Error('remote answer too large');
+      chunks.push(c);
+    }
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  }
+  async function post(url, method, params) {
+    const r = await fetch(url, {
+      method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'oysbio-explorer' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(12000),
+    });
+    const j = await readCapped(r, REMOTE_MAX_BYTES);
+    if (!j || typeof j !== 'object') throw new Error('not a JSON-RPC answer');
+    if (j.error) throw new Error(j.error.message || 'rpc error');
+    return j.result;
+  }
   let remoteIdx = 0;
   async function remote(method, params = []) {
     const c = config();
@@ -121,15 +162,16 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     for (let i = 0; i < c.remote.rpcs.length; i++) {
       const url = c.remote.rpcs[(remoteIdx + i) % c.remote.rpcs.length];
       try {
-        const r = await fetch(url, {
-          method: 'POST', headers: { 'content-type': 'application/json', 'user-agent': 'oysbio-explorer' },
-          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(12000),
-        });
-        const j = await r.json();
-        if (j.error) throw new Error(j.error.message || 'rpc error');
+        if (!(Date.now() - (remoteChain.get(url) || 0) < REMOTE_CHECK_MS)) {
+          const id = Number(BigInt(await post(url, 'eth_chainId', [])));
+          if (id !== c.remote.chainId) throw new Error(`an RPC serves chain ${id}, not ${c.remote.chainId}`);
+          remoteChain.set(url, Date.now());
+        }
+        const result = await post(url, method, params);
         remoteIdx = (remoteIdx + i) % c.remote.rpcs.length;
-        return j.result;
+        return result;
       } catch (e) {
+        remoteChain.delete(url);
         last = e;
       }
     }
@@ -199,7 +241,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     }
     for (const side of ['local', 'remote']) {
       try {
-        const head = Number(side === 'remote' ? await remote('eth_blockNumber') : await rpc('eth_blockNumber'));
+        const head = side === 'remote' ? Number(await remote('eth_blockNumber')) - REMOTE_LAG : Number(await rpc('eth_blockNumber'));
         let done = Number(Q.meta.get(`bridge_${side}`)?.v || 0);
         let from = Math.max(side === 'remote' ? c.remote.deployBlock : c.local.deployBlock, done - RESCAN[side] + 1);
         for (let n = 0; from <= head && n < (side === 'remote' ? MAX_REMOTE_CHUNKS : 1000); n++) {
@@ -353,16 +395,35 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
   let timer = null;
   // the page data (backing, relayer gas, health) is rebuilt at least once a minute, so the metrics below stay current
   // even when nobody opens the Bridge page
-  const tick = () => { if (config()) (Date.now() - cache.at > 60000 ? apiInfo() : refreshOnce()).catch(() => {}); };
+  const tick = () => {
+    if (!config()) return;
+    (Date.now() - cache.at > 60000 ? apiInfo() : refreshOnce()).catch(() => {});
+    if (AGENTS.length) readAgents().catch(() => {});
+  };
+  // (AG-7) up, signing lag and relay lag of each agent named in BRIDGE_AGENT_METRICS (empty when none is named)
+  let agents = [];
+  async function readAgents() {
+    agents = await Promise.all(AGENTS.map(async (a) => {
+      try {
+        const r = await fetch(a.url, { signal: AbortSignal.timeout(3000), redirect: 'error' });
+        if (!r.ok) throw new Error('status ' + r.status);
+        return { name: a.name, up: 1, ...agentFigures(await r.text()) };
+      } catch {
+        return { name: a.name, up: 0, signLag: null, relayLag: null };
+      }
+    }));
+  }
   const STATE = { ok: 0, low: 1, slow: 2, unknown: 3, down: 4 };
   function metrics() {
     const b = cache.body;
-    if (!config() || !b) return null;
+    if (!config()) return null;
+    if (!b) return agents.length ? { agents } : null;
     const num = (v) => (v == null ? null : Number(v));
     return {
       age: Math.round((Date.now() - cache.at) / 1000), in: STATE[b.health.in.state] ?? 3, out: STATE[b.health.out.state] ?? 3,
       backed: b.routes.every((r) => r.backed !== false) ? 1 : 0, gasLocal: b.relayer ? num(b.relayer.gasLocal) : null, gasRemote: b.relayer ? num(b.relayer.gasRemote) : null,
       pending: (b.health.in.pending || 0) + (b.health.out.pending || 0),
+      agents,
     };
   }
   timer = setInterval(tick, 20000);

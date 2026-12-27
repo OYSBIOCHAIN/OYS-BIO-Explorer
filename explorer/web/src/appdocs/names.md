@@ -1,6 +1,6 @@
 # Wallet names
 
-[Names](/names) gives your wallet a short name, such as arnod07, that people can remember and send to instead of a long address. The first name is free and needs no coins.
+[Names](/names) gives your wallet a short name, such as yourname, that people can remember and send to instead of a long address. The first name is free and needs no coins.
 
 ## Take your first name
 
@@ -14,8 +14,8 @@
 
 The reservation hides the name until it is yours, so nobody who sees your request can take the name first.
 
-On Mainnet, the OysBio Wallet does not sign Names requests yet: for the free name use another wallet for now (MetaMask, for
-example) or the next OysBio Wallet update. Buying a name works with the OysBio Wallet.
+On Mainnet, OysBio Wallet releases before 0.10.15 do not sign Names requests. Chrome updates the wallet by itself; until it
+has, use another wallet (MetaMask, for example) for the free name. Buying a name works with the OysBio Wallet.
 
 ## Extra names
 

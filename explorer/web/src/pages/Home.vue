@@ -86,7 +86,8 @@ onMounted(async () => {
   drawCharts();
   timers.push(setInterval(async () => {
     try {
-      charts.value = await api('/charts');
+      const ch = await api('/charts'); // the chart is drawn again only when its numbers changed
+      if (JSON.stringify(ch) !== JSON.stringify(charts.value)) charts.value = ch;
     } catch {
     }
   }, 15000));
@@ -141,7 +142,10 @@ const oys = computed(() => {
     <section class="wrap hb-top">
       <div class="hb-h">
         <h1>{{ chainName() }} Explorer</h1>
-        <p class="hb-net" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }}, chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</p>
+        <div class="hb-meta">
+          <p class="hb-net" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }}, chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</p>
+          <AddToWallet compact />
+        </div>
       </div>
       <div class="iv hb-search"><SearchBox id="hero-q" hint="Search by address, OysBio name, transaction hash, block, token or ENS name" short="Address, tx hash or block" /></div>
       <a class="hb-chat" :href="appHref('/chat')" data-test="home-chat"><Icon name="chat" /><span><b>OysBio Chat</b> Messages written into the chain, public or private. Every address page has a Messages tab.</span><em>Open Chat<Icon name="arrowRight" /></em></a>
@@ -167,6 +171,8 @@ const oys = computed(() => {
         </figure>
       </div>
     </section>
+
+    <section class="wrap hb-low"><MarketStrip /></section>
 
     <section class="wrap hb-lists">
       <div class="hb-box hb-blocks">
@@ -196,21 +202,12 @@ const oys = computed(() => {
       </div>
     </section>
 
-    <section class="wrap hb-low"><MarketStrip /></section>
-
-    <section class="wrap hb-low hb-add">
-      <div>
-        <h2>Add {{ chainName() }} to your wallet</h2>
-        <p>Any EVM wallet works: MetaMask, OKX, Rabby or the OysBio Wallet. Your wallet shows the same values as on this page and asks you to confirm. Nothing is sent and no fee is paid.</p>
-      </div>
-      <AddToWallet panel />
-    </section>
   </div>
 </template>
 
 <style>
 /* The explorer's home page since 17 December 2026, in the order people know from other explorers: search, the network in figures, the
-   newest blocks and transactions. Only this page uses these names. */
+   market, the newest blocks and transactions. Only this page uses these names. */
 html.night .hb { padding-bottom: 10px; }
 html.night .hb h1, html.night .hb h2 { margin: 0; font-family: var(--display); font-weight: 500; color: var(--t1); }
 html.night .hb h1 { font-size: clamp(28px, 2.7vw, 38px); line-height: 1.1; letter-spacing: -.042em; }
@@ -274,11 +271,14 @@ html.night .hb-txs li .p { display: grid; gap: 3px; font-size: 13.5px; }
 html.night .hb-txs li .p > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
 html.night .hb-txs em { flex: none; width: 34px; font-style: normal; color: var(--t3); }
 html.night .hb-txs b { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@keyframes hb-new { from { background: rgba(169, 233, 201, .13); } }
-html.night .hb-lists li.new { animation: hb-new 1.8s ease-out; }
+/* a new row lights up and fades: the light is a layer of its own that only changes its opacity, so the fade costs no repaint */
+@keyframes hb-new { from { opacity: 1; } to { opacity: 0; } }
+html.night .hb-lists li.new { isolation: isolate; }
+html.night .hb-lists li.new::after { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(169, 233, 201, .13); pointer-events: none; animation: hb-new 1.8s ease-out both; }
 html.night .hb-all { display: flex; align-items: center; justify-content: center; height: 56px; border-top: 1px solid var(--hair-2); font-size: 14.5px; font-weight: 500; color: var(--t2); transition: color .2s, background .2s; }
 html.night .hb-all:hover { color: var(--t1); background: rgba(232, 246, 236, .03); }
 
+/* the market sits right under the summary box, above the lists (decided 25 December 2026); same gap as the lists, 22 px (14 px on a phone) */
 html.night .hb-low { padding-top: 22px; }
 html.night .hb .mkt { margin: 0; border: 1px solid var(--hair-2); border-radius: 18px; background: rgba(232, 246, 236, .022); box-shadow: none; }
 html.night .hb .mkt-h { min-height: 58px; border-bottom-color: var(--hair-2); }
@@ -287,16 +287,40 @@ html.night .hb .mkt-src { font-family: var(--font); font-size: 13.5px; }
 html.night .hb .mkt-t { font-family: var(--font); font-size: 14px; }
 html.night .hb .mkt-p { font-size: 22px; }
 html.night .hb .mkt-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-html.night .hb-add { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 72px; align-items: start; padding-top: 76px; }
-html.night .hb-add h2 { font-size: 27px; line-height: 1.14; letter-spacing: -.038em; text-wrap: balance; }
-html.night .hb-add p { max-width: 32em; margin: 14px 0 0; font-size: 15px; line-height: 1.62; color: var(--t2); }
+/* add to wallet: a small pair of buttons next to the network line; the values open in a card under them (25 Dec 2026) */
+html.night .hb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+html.night .hb-h { position: relative; align-items: center; }
+/* the card hangs from the title row, not from the buttons: when they wrap under the title it still never runs off the page */
+html.night .hb .atw-compact { position: static; margin: 0; }
+html.night .hb .atw-compact .atw-row { gap: 6px; }
+html.night .hb .atw-compact .btn { height: 36px; padding: 0 14px; border-radius: 999px; font-size: 13.5px; font-weight: 500; gap: 8px; }
+html.night .hb .atw-compact .atw-main { border-color: var(--hair-2); background: var(--fill); color: var(--t1); }
+html.night .hb .atw-compact .atw-main:hover:not(:disabled) { border-color: rgba(232, 246, 236, .34); background: var(--fill-2); color: var(--t1); }
+html.night .hb .atw-compact .atw-main img { width: 16px; height: 16px; }
+html.night .hb .atw-compact .atw-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+html.night .hb .atw-compact .atw-ghost { margin-right: -10px; border-color: transparent; background: none; color: var(--t2); padding: 0 10px; }
+html.night .hb .atw-compact .atw-ghost:hover { border-color: var(--hair-2); background: none; color: var(--t1); }
+html.night .hb .atw-compact .atw-ghost .icon { width: 14px; height: 14px; transition: transform .2s; }
+html.night .hb .atw-compact .atw-ghost .icon.flip { transform: rotate(180deg); }
+html.night .hb .atw-compact .atw-details { position: absolute; z-index: 30; top: calc(100% + 10px); right: 0; width: min(470px, 100%); max-width: none; margin: 0; padding: 16px 18px 6px; border: 1px solid var(--hair-2); border-radius: 18px; background: #0a2925; box-shadow: 0 30px 60px -24px rgba(0, 0, 0, .8); }
+html.night .hb .atw-compact .atw-details p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--t2); }
+html.night .hb .atw-compact .atw-details dl > div { grid-template-columns: 128px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top-color: var(--hair); }
+html.night .hb .atw-compact .atw-details dt { font: 500 10px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+html.night .hb .atw-compact .atw-details dd .mono { font-size: 13px; color: var(--t1); }
+html.night .hb .atw-compact .atw-copy { width: 30px; height: 30px; border: 0; border-radius: 8px; color: var(--t3); }
+html.night .hb .atw-compact .atw-copy:hover { background: var(--fill-2); color: var(--t1); }
+html.night .hb .atw-compact .atw-others { margin: 4px 0 0; padding: 10px 0; border-top-color: var(--hair); color: var(--t3); }
+html.night .hb .atw-compact .atw-others button { color: var(--t1); font-weight: 500; text-decoration-color: var(--link); }
 
 @media (max-width: 1180px) {
   html.night .hb .mkt-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* two prices a row: no second line along the box edge, and a line between the rows as on a phone */
+  html.night .hb .mkt-c:nth-child(odd) { border-left: 0; }
+  html.night .hb .mkt-c:nth-child(n + 3) { border-top: 1px solid var(--border); }
   html.night .hb-sum { grid-template-columns: minmax(0, 1fr); }
   html.night .hb-sum dl > div:nth-child(3n) { border-right: 0; }
   html.night .hb-sum figure { border-top: 1px solid var(--hair); }
-  html.night .hb-lists, html.night .hb-add { grid-template-columns: minmax(0, 1fr); }
+  html.night .hb-lists { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   html.night .hb-top { padding-top: 40px; }
@@ -320,7 +344,14 @@ html.night .hb-add p { max-width: 32em; margin: 14px 0 0; font-size: 15px; line-
   html.night .hb-txs li { grid-template-columns: minmax(0, 1fr) auto; height: auto; padding: 14px 18px; }
   html.night .hb-txs li .p { grid-row: 2; grid-column: 1 / -1; }
   html.night .hb-low { padding-top: 14px; }
-  html.night .hb-add { padding-top: 56px; }
+  html.night .hb-h { align-items: flex-start; flex-direction: column; }
+  html.night .hb .atw-compact .btn { height: 40px; }
+  html.night .hb .atw-compact .atw-details { left: 0; right: 0; width: auto; }
+  html.night .hb .atw-compact .atw-details dl > div { grid-template-columns: 1fr; gap: 2px; }
+  html.night .hb .atw-compact .atw-ghost { margin-right: 0; }
+  html.night .hb .atw-compact .atw-copy { width: 40px; height: 40px; margin: -5px -5px -5px auto; }
+  html.night .hb .atw-compact .atw-others { padding: 0; }
+  html.night .hb .atw-compact .atw-others button { padding: 12px 0; }
 }
 @media (prefers-reduced-motion: reduce) { html.night .hb-tick { display: none; } }
 </style>
