@@ -18,9 +18,8 @@ import { base58 } from '@scure/base';
 import { PINS } from './pins.js';
 
 export const ROUTER_NAMES = { relay: 'Relay', across: 'Across', debridge: 'deBridge', intents: 'Intents' };
-// The server's list of open routers (/api/xchain standard.routers) names the intents provider's route by a wire id; the
-// page calls it `intents`. Mapped here, once, where the list comes in.
-export const openRouters = (list) => (Array.isArray(list) ? list.map((r) => (r === 'near' ? 'intents' : r)) : []);
+// The server's list of open routers (/api/xchain standard.routers): only names this page knows are offered.
+export const openRouters = (list) => (Array.isArray(list) ? list.filter((r) => Object.hasOwn(ROUTER_NAMES, r)) : []);
 export const PLACEHOLDER = '0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e';
 const Z = '0x0000000000000000000000000000000000000000';
 export const ERC20 = parseAbi(['function approve(address spender, uint256 amount) returns (bool)', 'function allowance(address owner, address spender) view returns (uint256)']);

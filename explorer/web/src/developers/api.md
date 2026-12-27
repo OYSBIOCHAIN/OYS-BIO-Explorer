@@ -179,7 +179,7 @@ The token exchange and the NFT market of app.oys.bio. The exchange is Uniswap V2
 | WOYS | `0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643` | `0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68` |
 | Factory | `0x3ed545a930d65ba843368bbf74c6e39ab4bcdf6d` | `0xec114530621ac2028cf0d5037d96303e251b604c` |
 | Router | `0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97` | `0xe685e20e8565891f4dd34823c32005df10e7b945` |
-| `OysBioNFTMarketV2` 2.0.0 | `0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc` | `0x0c42d73560877ea1529703f5f5e4701801f64edd` |
+| `OysBioNFTMarketV3` 3.0.0 | `0x187716bb743fbf184d88efe7f635ed627b45f24e` | `0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34` |
 
 | Endpoint | Returns |
 |---|---|
@@ -187,11 +187,11 @@ The token exchange and the NFT market of app.oys.bio. The exchange is Uniswap V2
 | `GET /swap/trades?pair=&limit=` | `trades`: `pair`, `tx`, `block`, `ts`, `side` (`buy` or `sell`), `base`, `quote`, `price`, `trader`; at most 100 |
 | `GET /swap/candles?pair=&interval=&limit=` | `candles`: `t`, `o`, `h`, `l`, `c`, `v`, `n`; `interval` is 300, 900, 3600, 14400 or 86400 seconds; at most 500 |
 | `GET /swap/account/<address>` | `balances` (raw units, `native` and one entry per token) and `positions` (the address's pool tokens) |
-| `GET /market` | `address`, `version`, `feeBps`, `maxRoyaltyBps`, `paused`, `listings` and `sales` (`collection`, `tokenId`, `seller`, `price`, and for sales `buyer`, `fee`, `royalty`, `tx`), each with the collection `name`, `symbol` and whether its source is `verified` |
+| `GET /market` | `address`, `version`, `feeBps`, `maxRoyaltyBps`, `paused`, `listings` and `sales` (`collection`, `tokenId`, `seller`, `price`, for listings `listingId` and, for an OysBio name, `registration`, and for sales `buyer`, `fee`, `royalty`, `tx`), each with the collection `name`, `symbol` and whether its source is `verified` |
 | `GET /market/collections?sort=` | Collections with name, `verified`, items, owners, `floor`, sales and volume (24 hours, 7 days, all time) |
 | `GET /market/collection/<address>`, `…/items`, `…/traits` | One collection. Items take `status` (`all` or `listed`), `sort` (`price_asc`, `price_desc`, `recent`, `id_asc`, `id_desc`, `rarity`), `q`, `min`, `max`, `t=type:value` (repeatable) and `page` |
-| `GET /market/item/<collection>/<tokenId>` | One NFT: owner, traits, history and its `listing` (`price`, `expires`, `live`, `approved`, `maxFeeBps`, `maxRoyaltyBps`) |
-| `GET /market/account/<address>` | What an address holds, has for sale and created, its activity and its `credit` |
+| `GET /market/item/<collection>/<tokenId>` | One NFT: owner, traits, history and its `listing` (`price`, `expires`, `live`, `approved`, `maxFeeBps`, `maxRoyaltyBps`, `listingId`, `registration`) and `earlier`. A purchase names the `listingId`: `buy(collection, tokenId, listingId)` with exactly the price; it is refused when the seller has changed the listing since |
+| `GET /market/account/<address>` | What an address holds, has for sale and created, its activity, its `credit` and, under `earlier`, prices and payments it left on an earlier market contract |
 | `GET /market/activity?kind=&collection=&page=` | Sales, listings and cancellations, 50 per page; `kind` is `sale`, `list` or `cancel` |
 | `GET /market/held/<address>` | `nfts` the address holds with their listing state, and `credit` (payments waiting for the address in the market) |
 

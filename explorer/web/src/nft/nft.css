@@ -25,7 +25,7 @@
 
 /* the wall and the label */
 html.night .n-wall { position: relative; display: grid; place-items: center; margin: 0; min-height: 470px; padding: 34px; overflow: hidden;
-  background: radial-gradient(86% 64% at 50% -6%, rgba(190, 235, 214, .13), transparent 70%), var(--win); }
+  background: radial-gradient(74% 58% at 50% -6%, rgba(190, 235, 214, .13) 0%, rgba(190, 235, 214, .125) 12.5%, rgba(190, 235, 214, .111) 25%, rgba(190, 235, 214, .09) 37.5%, rgba(190, 235, 214, .065) 50%, rgba(190, 235, 214, .04) 62.5%, rgba(190, 235, 214, .019) 75%, rgba(190, 235, 214, .005) 87.5%, rgba(190, 235, 214, 0) 100%), var(--win); }
 .n-hang { display: grid; gap: 12px; width: min(100%, 600px); }
 .n-hang.c3 { grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; aspect-ratio: 1.515; }
 .n-hang.c3 .t0 { grid-row: 1 / 3; }

@@ -10,7 +10,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
-import { FUNDS, fundsMismatch } from '../web/src/lib/pins.js';
 
 const require = createRequire(import.meta.url);
 const { DatabaseSync } = require('node:sqlite');
@@ -93,54 +92,40 @@ test('OYS-1172: /api/names and /kind name the buy guard only when it is bound to
   assert.equal((await relay(registry({ names: '0x' + '99'.repeat(20) })).get('/kind', new URLSearchParams({ name: 'guarded01' }))).buyGuard, null);
 });
 
-test('OYS-1172: the pinned guard of each chain is the deterministic address for its Names and market, and the registry entry once deployed', { skip: !fs.existsSync(path.join(ROOT, 'contracts', 'artifacts', 'OysBioNameBuyGuard.json')) && 'needs contracts/ of the full repository' }, () => {
+test('OYS-1172: the guard of each chain is the deterministic address for its Names and version 2 of the market, and the registry entry', { skip: !fs.existsSync(path.join(ROOT, 'contracts', 'artifacts', 'OysBioNameBuyGuard.json')) && 'needs contracts/ of the full repository' }, () => {
   const art = JSON.parse(fs.readFileSync(path.join(ROOT, 'contracts', 'artifacts', 'OysBioNameBuyGuard.json'), 'utf8'));
   const srcSha = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'contracts', art.sourceName))).digest('hex');
   assert.equal(art.sourceSha256, srcSha, 'the artifact is built from the current source');
   for (const net of ['mainnet', 'testnet']) {
     const r = reg(net);
     const names = r.contracts.OysBioNames.address;
-    const market = r.market.address;
+    const market = r.contracts.OysBioNFTMarketV2.address; // version 3 checks the registration itself and needs no guard
     const init = art.bytecode + encodeAbiParameters([{ type: 'address' }, { type: 'address' }], [names, market]).slice(2);
     const addr = getContractAddress({ opcode: 'CREATE2', from: '0x4e59b44847b379578588920cA78FbF26c0B4956C', salt: '0x' + '00'.repeat(32), bytecode: init }).toLowerCase();
-    assert.equal(FUNDS[Number(r.chainId)].nameBuyGuard, addr, `${net} pin`);
     const e = r.contracts.OysBioNameBuyGuard;
-    if (e) {
-      assert.deepEqual([e.address, e.names, e.market, e.version, e.sourceSha256], [addr, names.toLowerCase(), market.toLowerCase(), '1.0.0', art.sourceSha256], `${net} registry entry`);
-    }
+    assert.deepEqual([e.address, e.names, e.market, e.version, e.sourceSha256], [addr, names.toLowerCase(), market.toLowerCase(), '1.0.0', art.sourceSha256], `${net} registry entry`);
   }
-  assert.ok(reg('testnet').contracts.OysBioNameBuyGuard, 'deployed on the Testnet');
-  assert.notEqual(FUNDS[69797].nameBuyGuard, FUNDS[69798].nameBuyGuard);
-  assert.equal(fundsMismatch(69798, 'nameBuyGuard', FUNDS[69798].nameBuyGuard), null);
-  assert.match(fundsMismatch(69798, 'nameBuyGuard', FUNDS[69797].nameBuyGuard), /another name buy guard contract than this page knows/);
-  assert.match(fundsMismatch(69797, 'nameBuyGuard', '0x' + '12'.repeat(20)), /another name buy guard contract/);
 });
 
-test('OYS-1172: the pages buy a name through the pinned guard with the mintBlock shown, and compare it before buying', () => {
+test('OYS-1172: the pages buy a name by its listing, only for the mintBlock shown, and compare it before buying', () => {
   const lib = src('web/src/nft/lib.js');
   const buy = lib.slice(lib.indexOf('export async function buy(')).split('\nexport ')[0];
   assert.match(buy, /await pinnedMarket\(marketAddr\);/);
-  // round 6 (NEW-services-01): the guard is decided from the pinned Names contract and guard as well (nft/name-guard.js)
-  assert.match(buy, /const guard = await pinnedNameGuard\(marketAddr, item\.collection\);/);
-  assert.match(buy, /functionName: 'buy', args: \[BigInt\(item\.tokenId\), BigInt\(e\.mintBlock\), !!e\.permanent\]/);
-  assert.ok(buy.indexOf('pinnedNameGuard') < buy.indexOf('send(guard'), 'the guard is checked before anything is sent');
-  const pin = lib.slice(lib.indexOf('export async function pinnedNameGuard(')).split('\nexport ')[0];
-  assert.match(pin, /nameBuyPlan\(\(await network\(\)\)\.chainId, collection, namesInfo, marketAddr\)/);
-  assert.match(pin, /if \(plan\.refuse\) throw new Error\(plan\.refuse\);/);
-  const ng = src('web/src/nft/name-guard.js');
-  assert.match(ng, /fundsMismatch\(chainId, 'nameBuyGuard', s\.buyGuard, funds\)/);
-  assert.match(ng, /if \(lc\(s\.buyGuardMarket\) !== lc\(market\)\)/);
-  assert.match(lib, /if \(\/NameChanged\/\.test\(m\)\)/);
+  assert.match(buy, /nameBuyRefusal\(\(await network\(\)\)\.chainId, item, namesInfo\.contract, expect\)/);
+  assert.match(buy, /functionName: 'buy', args: \[item\.collection, BigInt\(item\.tokenId\), BigInt\(item\.listingId\)\]/);
+  assert.ok(buy.indexOf('nameBuyRefusal') < buy.indexOf('send(marketAddr'), 'the name is checked before anything is sent');
+  assert.match(lib, /if \(\/ListingChanged\/\.test\(m\)\)/);
   const nb = src('web/src/nft/components/NBuy.vue');
   assert.match(nb, /String\(now\.mintBlock\) !== String\(kind\.value\.mintBlock\)/);
   assert.match(nb, /\{ mintBlock: kind\.value\.mintBlock, permanent: !!kind\.value\.permanent \}/);
   assert.match(nb, /await buy\(props\.market, props\.item, \(s\) => \(step\.value = s\), expect\)/);
   assert.match(nb, /data-test="n-name-guard"/);
   const mk = src('web/src/pages/Market.vue');
-  assert.match(mk, /import \{ pinnedMarket, buy as buyItem, isNamesContract, loadNamesContract, nameOfToken \} from '\.\.\/nft\/lib\.js';/);
+  assert.match(mk, /buy as buyItem, cancelEarlier, withdrawEarlier, isNamesContract, loadNamesContract, nameOfToken \} from '\.\.\/nft\/lib\.js';/);
   assert.match(mk, /txHash\.value = await buyItem\(info\.value\.address, l, \(\) => \{\}, expect\);/);
   assert.doesNotMatch(mk, /functionName: 'buy'/);
-  const on = src('web/src/lib/oys-names.js');
-  assert.match(on, /namesInfo\.buyGuard = \(c && guard && guard\.address\) \|\| ''/);
-  for (const t of [nb, mk, lib, src('lib/names-relay.js')]) assert.doesNotMatch(t, /\bN[E]AR\b|quantum-[s]afe|F[i]refox|\bE[d]ge\b|\bd[r]aft\b|\bO[B]C\b/);
+  // every place that opens the checkout hands over the number and the registration of the listing it showed
+  assert.match(src('web/src/nft/pages/Item.vue'), /listingId: L\.value\.listingId, registration: L\.value\.registration/);
+  assert.match(src('web/src/nft/components/NCard.vue'), /\$emit\('buy', \{ \.\.\.listing,/);
+  for (const t of [nb, mk, lib, src('web/src/nft/components/NPrior.vue'), src('lib/names-relay.js')]) assert.doesNotMatch(t, /\bN[E]AR\b|quantum-[s]afe|F[i]refox|\bE[d]ge\b|\bd[r]aft\b|\bO[B]C\b/);
 });

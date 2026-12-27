@@ -737,7 +737,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
           <section class="card pg-win nm-look" aria-label="Look up a name">
             <div class="card-h"><h2>Look up</h2></div>
             <form class="nm-form" @submit.prevent="lookup">
-              <input v-model="look" class="mono" aria-label="Name or address to look up" placeholder="yourname or 0x…" spellcheck="false" autocomplete="off" data-test="names-look">
+              <div class="field"><input v-model="look" class="mono" aria-label="Name or address to look up" placeholder="yourname or 0x…" spellcheck="false" autocomplete="off" data-test="names-look"></div>
               <button class="btn" type="submit"><Icon name="search" />Find</button>
             </form>
             <div v-if="found && found.name" class="nm-found" data-test="names-found">
@@ -821,7 +821,8 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 .nm-price { margin: 0; font-size: 13.5px; line-height: 1.5; }
 .nm-alts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
 .nm-form { display: flex; gap: 8px; }
-.nm-form input { flex: 1; min-width: 0; }
+.nm-form .field { flex: 1; min-width: 0; margin: 0; }
+.nm-form input { width: 100%; min-width: 0; }
 .nm-found { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; word-break: break-all; }
 .nm-found .badge { margin-left: 6px; }
 .nm-hist { margin-top: 16px; }

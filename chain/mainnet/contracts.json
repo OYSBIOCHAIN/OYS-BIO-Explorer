@@ -279,7 +279,10 @@
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
         "match": "exact"
-      }
+      },
+      "status": "replaced",
+      "replacedBy": "0x187716bb743fbf184d88efe7f635ed627b45f24e",
+      "replacedAt": "2026-12-27T15:09:42.888Z"
     },
     "OysBioPrivateVault": {
       "address": "0x1a0f22d8bf6542006d4011925b016489992d2817",
@@ -548,6 +551,23 @@
       "verifiedAt": "2026-12-25T11:42:56.680Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x33127a76f6f5f213e0366599fff35e394e618af7",
+        "match": "exact"
+      }
+    },
+    "OysBioNFTMarketV3": {
+      "address": "0x187716bb743fbf184d88efe7f635ed627b45f24e",
+      "version": "3.0.0",
+      "deployTx": "0x96a3e749c4857f1eec64e44c16caf38c4a2a59cfa9696ad7202a7e12bdd5e3d3",
+      "block": 902134,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-27T15:05:04.729Z",
+      "runtimeCodeKeccak": "0xd72965faf92796adb6d32c09f383ee671a0606651cee7891e1954c86c4b17d21",
+      "source": "contracts/src/OysBioNFTMarketV3.sol",
+      "verified": true,
+      "approval": "Approved by OysBio on 27 December 2026: move the NFT market to version 3",
+      "verifiedAt": "2026-12-27T15:10:08.453Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x187716bb743fbf184d88efe7f635ed627b45f24e",
         "match": "exact"
       }
     }
@@ -1638,10 +1658,17 @@
         "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
         "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
         "block": 472693
+      },
+      {
+        "address": "0x187716bb743fbf184d88efe7f635ed627b45f24e",
+        "name": "NFT market V3",
+        "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+        "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+        "block": 902134
       }
     ]
   },
-  "updated": "2026-12-25T19:20:40.600Z",
+  "updated": "2026-12-27T15:09:42.889Z",
   "mining": {
     "address": "0x4b1a41495784cad420cdb46ba377f140b7621c22",
     "deployBlock": 849645,
@@ -1776,17 +1803,17 @@
     "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
   },
   "market": {
-    "address": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
-    "version": "2.0.0",
-    "deployBlock": 472693,
+    "address": "0x187716bb743fbf184d88efe7f635ed627b45f24e",
+    "version": "3.0.0",
+    "deployBlock": 902134,
     "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
     "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
     "feeRecipient": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
     "feeBps": 200,
     "maxFeeBps": 500,
     "maxRoyaltyBps": 1000,
-    "note": "Mainnet. Admin and fee address: the Treasury timelock (48 hours); the guardian Safe can pause at once. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%; a later rise of either does not reach a listing already made.",
-    "approval": "Approved by OysBio on 12 December 2026: install NFT market version 2 on Testnet and then Mainnet, with the same admin and guardian as the other contracts"
+    "note": "Mainnet. Admin: the Treasury timelock (48 hours); fees go to the fee vault; the guardian Safe can pause at once. Fixed-price ERC-721 sales for the native coin; the NFT stays with the seller until sold and must reach the buyer for the sale to complete. Fee 2%, creator royalty (ERC-2981) honoured up to 10%; a later rise of either does not reach a listing already made.",
+    "approval": "Approved by OysBio on 27 December 2026: move the NFT market to version 3"
   },
   "xchain": {
     "name": "OysBio private bridge (between chains)",
@@ -2179,6 +2206,12 @@
       "version": "1.2.0",
       "deployBlock": 75143,
       "replacedAt": "2026-12-12T17:12:55.259Z"
+    },
+    {
+      "address": "0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc",
+      "version": "2.0.0",
+      "deployBlock": 472693,
+      "replacedAt": "2026-12-27T15:09:42.888Z"
     }
   ],
   "allocationChange": {

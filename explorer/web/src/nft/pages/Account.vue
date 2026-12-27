@@ -7,6 +7,7 @@ import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
 import NCol from '../components/NCol.vue';
 import NEvents from '../components/NEvents.vue';
+import NPrior from '../components/NPrior.vue';
 import { PageHead } from '../../components/Ui.js';
 import Icon from '../../components/Icon.vue';
 import { api } from '../../lib/api.js';
@@ -56,6 +57,7 @@ async function onWithdraw() {
     step.value = '';
   }
 }
+const earlier = computed(() => (own.value && data.value && data.value.earlier) || { prices: [], credits: [] });
 const bought = async () => { await load(); loadCollections(true); };
 </script>
 
@@ -85,6 +87,7 @@ const bought = async () => { await load(); loadCollections(true); };
           <p><b>{{ price(data.credit) }} {{ data.coin }}</b> from sales could not be paid out automatically and is waiting{{ own ? ' for you' : '' }}.</p>
           <button v-if="own" class="btn primary" type="button" :disabled="!!step" @click="onWithdraw">{{ step || 'Withdraw' }}</button>
         </section>
+        <NPrior v-if="earlier.prices.length || earlier.credits.length" :prices="earlier.prices" :credits="earlier.credits" :coin="data.coin" @done="load" />
         <section class="card pg-win n-book">
           <header class="card-h n-bar">
             <nav class="n-tabs" role="tablist" aria-label="Account">

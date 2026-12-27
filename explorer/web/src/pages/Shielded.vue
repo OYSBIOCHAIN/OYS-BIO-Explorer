@@ -145,13 +145,13 @@ function newer(n) {
   return (s.value = top);
 }
 // A state is taken only when the anchor contract on the chain has the same step at its place (sc.checkAnchor; round 5 of the audit, OYS-573
-// and OYS-587). The chain is read through the explorer of the network (POST /call, at the newest block), the host this page comes from or its
-// sister host; where the explorer does not take the call (the wallet's own page), from the public node of the network at a final block.
+// and OYS-587), in a final block. The chain is read through the explorer of the network (POST /call), the host this page comes from or its sister
+// host; where the explorer does not take the call (the wallet's own page) or answers for another block, from the public node of the network.
 // While the step is on its way to the chain (seconds), the page keeps the state it already shows.
 const chainCall = async (method, params) => {
   try {
-    const r = await post('/call', { to: params[0].to, data: params[0].data });
-    if (r && typeof r.result === 'string') return r.result;
+    const r = await post('/call', { to: params[0].to, data: params[0].data, tag: params[1] });
+    if (r && typeof r.result === 'string' && r.tag === params[1]) return r.result;
   } catch { /* below */ }
   return sc.rpcAt(sc.NETWORK.rpc, method, params);
 };
@@ -306,7 +306,7 @@ async function takeOut() {
     waited.push(a.order);
     if (!here()) return;
     waiting.value = await readWaiting(from).catch(() => null);
-    done.value = { waited: amount, to: from, final: a.state === 'final' };
+    done.value = { waited: amount, to: from };
   } catch (e) {
     if (here()) msg.value = walletError(e);
   } finally {
@@ -328,9 +328,9 @@ async function takeBack() {
     const signature = await rpcCall('personal_sign', [stringToHex(sc.claimBackText(until)), from]);
     if (wallet.account !== from) throw new Error('Your wallet uses another account now. Nothing was sent.');
     busy.value = 'Asking for the payout…';
-    const a = await svc.post('/claim', sc.claimBackBody(from, until, signature));
+    await svc.post('/claim', sc.claimBackBody(from, until, signature));
     const v = sc.claimedBack(await openList(true).catch(() => []), from, waited);
-    if (wallet.account === from) done.value = { back: true, v, to: from, final: a.state === 'final' };
+    if (wallet.account === from) done.value = { back: true, v, to: from };
     await load();
   } catch (e) {
     if (!from || wallet.account === from) msg.value = walletError(e);
@@ -757,6 +757,20 @@ async function move(kind) {
   }
   if (held.value && !held.value.again) await deliver();
 }
+// "final" is only what the service says. An order is done when a state that stands on the anchor contract (fresh) holds it: its coins are spent
+// there and the history shows it. A service with a second ledger can answer "final" for the other one, and that state is refused (OYS-573).
+const CONFIRM = { tries: 12, pause: 1500 };
+async function onTheChain(h) {
+  let why = null;
+  for (let i = 0; held.value === h; i++) {
+    const seen = await refresh().then((x) => x ?? null, (e) => { why = e; return null; });
+    if (held.value !== h) break;
+    if (seen && !h.spend.some((pos) => notes.unspent.some((x) => x.pos === pos)) && inHistory({ at: h.at, told: sayOf(h) })) return { ok: true };
+    if (i >= CONFIRM.tries || why?.code === 'statement') break;
+    await new Promise((r) => setTimeout(r, CONFIRM.pause));
+  }
+  return { ok: false, why };
+}
 async function deliver() {
   const h = held.value;
   busy.value = h.kind === 'withdraw' ? 'Asking for the payout…' : 'Sending…';
@@ -770,11 +784,15 @@ async function deliver() {
     if (held.value !== h) return;
     h.again = true;
     if (a.state === 'final') {
+      busy.value = 'Checking it on the chain…';
+      const seen = await onTheChain(h);
+      if (held.value !== h) return;
+      if (!seen.ok) { msg.value = `${seen.why?.code === 'statement' ? seen.why.message : 'The private service says that this is done, but the state on the chain does not show it yet.'} It is not confirmed. Ask again sends the same order: its coins can be spent only once.`; return; }
       held.value = null;
       paid(h);
       if (h.kind === 'withdraw') readOutRoom();
       done.value = { ...h, seconds: (performance.now() - t0) / 1000 };
-      await refresh().catch(() => {});
+      await nextTick(); // a changed form clears the message, but not while this is busy
     } else msg.value = 'It is not signed by enough validators yet. Ask again sends the same order: its coins can be spent only once.';
   } catch (e) {
     if (held.value !== h) return;
@@ -972,7 +990,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
                     </details>
                     <small>
                       <a v-if="e.kind === 'added'" :href="explorerHref(`/tx/${e.tx}`)" target="_blank" rel="noopener">transaction</a>
-                      <span v-else-if="e.kind === 'withdrawal'">{{ e.paid ? 'paid out by the vault' : e.paid === null ? 'asked for; whether it is paid cannot be read now' : 'on its way out' }}</span>
+                      <span v-else-if="e.kind === 'withdrawal'">{{ e.paid ? 'paid out by the vault, says the service; the payout is public on the chain' : e.paid === null ? 'asked for; whether it is paid cannot be read now' : 'on its way out' }}</span>
                       <span v-else-if="['received', 'waiting', 'claim'].includes(e.kind)">no transaction</span>
                       <span v-if="e.by">moved here by {{ who(e.by) }}</span>
                       <span v-if="e.fee">price {{ fmt(e.fee) }}</span>
@@ -1151,9 +1169,9 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
                 <div><button type="button" class="btn sm" data-test="sh-blocked-out" @click="takeOut">Withdraw {{ v1.formatAmount(waitOut) }} {{ S }} to this address</button></div>
               </div>
               <div v-if="done" class="sh-done" role="status" data-test="sh-done">
-                <template v-if="done.waited"><b>{{ v1.formatAmount(done.waited) }} {{ S }} will go back to {{ who(done.to) }}</b><p>{{ done.final ? 'Signed by the validators.' : 'One validator has it; the next one signs in a moment.' }} {{ leaves(done.waited / v1.GWEI) }}</p></template>
-                <template v-else-if="done.back && done.v"><b>{{ fmt(done.v) }} {{ S }} from version 1 goes back to {{ who(done.to) }}</b><p>This withdrawal is public: everybody can read the address and the amount on the chain. {{ done.final ? 'Signed by the validators.' : 'One validator has it; the next one signs in a moment.' }} {{ leaves(done.v) }}</p></template>
-                <template v-else-if="done.back"><b>The balance of version 1 of {{ who(done.to) }} is taken</b><p>It is not on its way out any more: it was paid to this address, or it became a private piece of it.</p></template>
+                <template v-if="done.waited"><b>{{ v1.formatAmount(done.waited) }} {{ S }} will go back to {{ who(done.to) }}</b><p>The private service has taken it in. It is done when the coins are at this address: the payout is a public payment on the chain. {{ leaves(done.waited / v1.GWEI) }}</p></template>
+                <template v-else-if="done.back && done.v"><b>{{ fmt(done.v) }} {{ S }} from version 1 goes back to {{ who(done.to) }}</b><p>This withdrawal is public: everybody can read the address and the amount on the chain. The private service has taken it in, and it is done when the coins are at this address. {{ leaves(done.v) }}</p></template>
+                <template v-else-if="done.back"><b>The balance of version 1 of {{ who(done.to) }} is taken</b><p>The private service says that it is not on its way out any more: it was paid to this address, which the chain shows, or it became a private piece of it.</p></template>
                 <template v-else-if="done.added"><b>{{ fmt(done.added / v1.GWEI) }} {{ S }} added</b><p>It is a private piece of your balance now.</p></template>
                 <template v-else-if="done.kind === 'withdraw'"><b>{{ fmt(done.out) }} {{ S }} will go to {{ who(done.to) }}</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device, signed by the validators in {{ done.seconds.toFixed(1) }} s. {{ leaves(done.out) }} This page can be closed.</p></template>
                 <template v-else-if="done.kind === 'combine'"><b>Pieces put together</b><p>Proof made in {{ (done.ms / 1000).toFixed(1) }} s on this device.</p></template>

@@ -6,11 +6,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import BrandLogo from '../components/BrandLogo.vue';
+import SiteFooter from '../components/SiteFooter.vue';
 import AppWallet from '../components/AppWallet.vue';
 import WalletChooser from '../components/WalletChooser.vue';
 import NSearch from './components/NSearch.vue';
-import { CODE } from '../lib/code-links.js';
-import { store, loadStats, chainName, isTestnet } from '../lib/store.js';
+import { store, loadStats, isTestnet } from '../lib/store.js';
 import { net, explorerHref, appHref } from '../lib/net.js';
 import { gateReady } from '../lib/appgate.js';
 import { short } from '../lib/format.js';
@@ -112,31 +112,12 @@ const sym = () => (store.stats ? store.stats.network.symbol : isTestnet() ? 'tOY
     </RouterView>
   </main>
 
-  <footer class="site">
-    <div class="wrap foot-row">
-      <div>
-        <RouterLink class="foot-logo" to="/" aria-label="OysBio NFT home"><BrandLogo :height="28" /></RouterLink>
-        <p class="foot-tag">The NFT market of OysBio Chain</p>
-        <p v-if="isTestnet()">This is the test network: NFTs and {{ sym() }} here have no value, and it may be reset.</p>
-        <p>Prices are in {{ sym() }}. Each sale pays the seller, the creator’s royalty and a {{ market.info ? market.info.feeBps / 100 : 2 }}% market fee in one transaction.</p>
-      </div>
-      <div class="foot-cols">
-        <div><h4>Market</h4><RouterLink to="/">Discover</RouterLink><RouterLink to="/collections">Collections</RouterLink><RouterLink to="/activity">Activity</RouterLink><RouterLink to="/account">Your NFTs</RouterLink></div>
-        <div><h4>OysBio</h4><a :href="appHref('/create')">Studio: make a collection</a><a :href="appHref('/')">OysBio App</a><a :href="explorerHref('/')">Explorer</a><a :href="appHref('/docs')">Guide</a><a :href="CODE.docs">docs.oys.bio</a><a :href="CODE.medium" rel="noopener">Medium</a><a :href="CODE.github">GitHub</a></div>
-        <div>
-          <h4>Network</h4>
-          <span>{{ chainName() }} · Chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</span>
-          <a v-for="n in nets.filter((x) => x.key !== net.key)" :key="n.key" :href="(n.path || '') + '/'">{{ netName(n) }} market</a>
-          <a v-if="market.info && market.info.market" :href="explorerHref(`/address/${market.info.market}`)">Market contract <span class="mono foot-rpc">{{ short(market.info.market, 6, 4) }}</span></a>
-        </div>
-      </div>
-    </div>
-    <div class="wrap foot-base">
-      <span>© {{ new Date().getFullYear() }} OysBio Chain</span>
-      <span class="foot-contact" data-test="foot-contact">Contact <a :href="'mailto:' + CODE.contact">{{ CODE.contact }}</a> · Security <a :href="'mailto:' + CODE.security">{{ CODE.security }}</a></span>
-      <span>Chain ID {{ store.stats ? store.stats.network.chainId : '…' }} · {{ isTestnet() ? 'Test network, coins have no value' : 'Mainnet' }}</span>
-    </div>
-  </footer>
+  <SiteFooter site="nft">
+    <template #note>
+      <p v-if="isTestnet()" class="of-note">This is the test network: NFTs and {{ sym() }} here have no value, and it may be reset.</p>
+      <p class="of-note">Prices are in {{ sym() }}. Each sale pays the seller, the creator’s royalty and a {{ market.info ? market.info.feeBps / 100 : 2 }}% market fee in one transaction.<template v-if="market.info && market.info.market"> Market contract: <a :href="explorerHref(`/address/${market.info.market}`)">{{ short(market.info.market, 6, 4) }}</a></template></p>
+    </template>
+  </SiteFooter>
   <div class="toast" :class="{ show: !!store.toast }" role="status" aria-live="polite">{{ store.toast }}</div>
   <WalletChooser />
 </template>

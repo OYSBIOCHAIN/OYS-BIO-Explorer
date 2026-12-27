@@ -19,7 +19,7 @@ const { ed25519 } = await import(new URL('../web/node_modules/@noble/curves/esm/
 const { base58 } = await import(new URL('../web/node_modules/@scure/base/lib/esm/index.js', import.meta.url).href);
 // the stand-in signs its quotes like 1Click, with a key of its own; the page is given that key as 1Click's
 const SIGNER = ed25519.utils.randomPrivateKey();
-const TEST_PINS = { 69797: { xchain: { ...PINS[69797].xchain, managerKey: 'ed25519:' + base58.encode(ed25519.getPublicKey(SIGNER)) } } };
+const TEST_PINS = { 69797: { xchain: { ...PINS[69797].xchain, managerKey: Buffer.from(ed25519.getPublicKey(SIGNER)).toString('hex') } } };
 const sign = (body) => ({ ...body, signature: 'ed25519:' + base58.encode(ed25519.sign(new TextEncoder().encode(quoteHash(body)), SIGNER)) });
 const REG = JSON.parse(fs.readFileSync(path.join(HERE, '..', '..', 'chain', 'mainnet', 'contracts.json'), 'utf8'));
 
@@ -149,7 +149,7 @@ test('the page checks the 1Click signature and every signed field: accepted as a
 });
 
 test('standard bridge: Intents without the confidential setting (same fee and key); off when the registry leaves it out', async () => {
-  assert.deepEqual(X.apiInfo().standard, { routers: ['relay', 'across', 'debridge', 'near'] });
+  assert.deepEqual(X.apiInfo().standard, { routers: ['relay', 'across', 'debridge', 'intents'] });
   const e = await X.apiEstimate({}, new URLSearchParams({ from: 'base-eth', to: 'arb-eth', amount: '50000000000000000', private: '0' }));
   const a = S.asked.at(-1);
   assert.equal(a.body.confidentiality, undefined);

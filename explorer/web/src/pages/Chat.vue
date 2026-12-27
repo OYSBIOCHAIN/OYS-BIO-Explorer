@@ -1791,7 +1791,7 @@ watch(() => wallet.account, () => {
   --ct-badge-ink: #ffffff;
   --ct-side: color-mix(in srgb, var(--surface-2) 70%, transparent);
   --ct-motif:
-    radial-gradient(120% 60% at 50% -10%, var(--ct-glow), transparent 60%),
+    radial-gradient(86% 44% at 50% -10%, var(--ct-glow), color-mix(in srgb, var(--ct-glow) 85%, transparent) 25%, color-mix(in srgb, var(--ct-glow) 50%, transparent) 50%, color-mix(in srgb, var(--ct-glow) 15%, transparent) 75%, transparent),
     radial-gradient(circle at 14px 16px, transparent 5.5px, var(--ct-ring) 5.6px 6.6px, transparent 6.7px),
     radial-gradient(circle at 23px 16px, transparent 5.5px, var(--ct-ring) 5.6px 6.6px, transparent 6.7px),
     conic-gradient(from 0deg at 46px 46px, transparent 75%, var(--ct-blk) 0) 0 0 / 64px 64px;

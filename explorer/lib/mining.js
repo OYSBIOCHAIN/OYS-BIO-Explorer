@@ -6,7 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { encodeFunctionData, decodeFunctionResult, decodeErrorResult, decodeEventLog, encodePacked, keccak256, formatEther, parseEther, getAddress, toEventSelector } = require('viem');
+const { encodeFunctionData, decodeFunctionResult, decodeErrorResult, decodeEventLog, encodePacked, keccak256, formatEther, parseEther, getAddress, parseAbi, toEventSelector } = require('viem');
 const { privateKeyToAccount } = require('viem/accounts');
 const { decryptKeystore, ipKey } = require('./faucet.js');
 const { remoteAccount } = require('./signer-client.js');
@@ -18,6 +18,9 @@ const DAY_BLOCKS_DEFAULT = 28800;
 const CHUNK = 5000;
 const hexn = (n) => '0x' + n.toString(16);
 const numh = (h) => Number(BigInt(h));
+
+// OysBioGasTopUp: the treasury's small pot that refills a relayer below its minimum (OYS-112); anyone may call topUp
+const TOPUP_ABI = parseAbi(['function needs(address relayer) view returns (uint256)', 'function topUp(address relayer) returns (uint256)']);
 
 const REVERTS = {
   StaleEpoch: [409, 'This solution belongs to an old challenge. Your miner has already moved on to the new one.'],
@@ -76,7 +79,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
 
   let core = null;
   const K = async () => core || (core = await import(CORE));
-  const counters = { relayed: 0, refused: 0, failed: 0 };
+  const counters = { relayed: 0, refused: 0, failed: 0, topUps: 0 };
   const day = { start: Date.now(), n: 0 };
   let st = null; // { key, logs: [], scannedTo, params, at }
   let infoCache = null;
@@ -198,6 +201,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       rpc('eth_getBalance', [c.address, 'latest']),
       relayer ? rpc('eth_getBalance', [relayer.address, 'latest']) : null,
     ]);
+    if (relayer) topUpSoon(BigInt(relayerBalance));
     const [e, challenge, target, weight, reward, lastBlock] = w;
     const head = s.head;
     // Hash rate: the work behind the solutions of the last hour (or since the start) over that time.
@@ -214,7 +218,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const perDay = Number(p.targetPerEpoch) * (86400 / (Number(p.epochBlocks) * period));
     const body = {
       enabled: true, address: c.address, deployBlock: c.deployBlock, paused, ended: head >= Number(p.endBlock), symbol: network.symbol,
-      relayer: relayer ? { address: relayer.address, feeBps: FEE_BPS, balance: formatEther(BigInt(relayerBalance)) } : null,
+      relayer: relayer ? { address: relayer.address, feeBps: FEE_BPS, balance: formatEther(BigInt(relayerBalance)), refill: pot() ? pot().address.toLowerCase() : null } : null,
       work: { epoch: Number(e), challenge, target: hexn(target), solved: Number(weight) / 10000, reward: formatEther(reward), lastBlock: Number(lastBlock), head, hashesPerSolution: Number(TWO256 / (target + 1n)) },
       params: {
         startBlock: Number(p.startBlock), epochBlocks: Number(p.epochBlocks), epochSeconds: Number(p.epochBlocks) * period, targetPerEpoch: Number(p.targetPerEpoch),
@@ -301,6 +305,56 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     txChain = p.catch(() => {});
     return p;
   };
+  // The relayer refills itself (OYS-112): when its balance is below the minimum of the OysBioGasTopUp contract of the
+  // registry, it asks that contract for the refill. The contract decides (list, day cap, cooldown); the check runs at most
+  // once a minute, and the monitoring scrape reaches it every minute through metrics().
+  let topUpAt = 0;
+  let topUpRun = null;
+  function pot() {
+    const reg = systemContracts();
+    const t = reg && reg.contracts && reg.contracts.OysBioGasTopUp;
+    return t && RE_ADDR.test(t.address || '') && /^\d+$/.test(t.minBalance || '') ? t : null;
+  }
+  function topUpSoon(balance, now = Date.now()) {
+    const t = pot();
+    if (!t) return null;
+    if (balance >= BigInt(t.minBalance) || topUpRun || now - topUpAt < 60_000) return topUpRun;
+    topUpAt = now;
+    topUpRun = topUp(t.address).catch((e) => { log(`Mining: the relayer refill failed: ${e.shortMessage || e.message}`); return null; }).finally(() => { topUpRun = null; });
+    return topUpRun;
+  }
+  async function topUp(to) {
+    const due = await call(to, TOPUP_ABI, 'needs', [relayer.address]);
+    if (due === 0n) return null; // paused, not listed, too soon, the day cap is reached or the pot is empty
+    const data = encodeFunctionData({ abi: TOPUP_ABI, functionName: 'topUp', args: [relayer.address] });
+    return serial(async () => {
+      let hash;
+      if (relayer.remote) hash = await relayer.send({ to, data });
+      else {
+        const [pending, gasPrice, gas] = await Promise.all([
+          rpc('eth_getTransactionCount', [relayer.address, 'pending']), rpc('eth_gasPrice'), rpc('eth_estimateGas', [{ from: relayer.address, to, data }]),
+        ]);
+        const tip = 1_000_000_000n;
+        const fee = BigInt(gasPrice) * 2n + tip;
+        if (BigInt(gasPrice) > MAX_FEE) throw new Error('gas costs more than the relayer pays right now');
+        const n = pickNonce(numh(pending));
+        try {
+          hash = await rpc('eth_sendRawTransaction', [await relayer.signTransaction({
+            type: 'eip1559', chainId: network.chainId, nonce: n, to, value: 0n, data, gas: (BigInt(gas) * 13n) / 10n,
+            maxFeePerGas: fee < MAX_FEE ? fee : MAX_FEE, maxPriorityFeePerGas: tip < MAX_FEE ? tip : MAX_FEE,
+          })]);
+        } catch (e) {
+          nextNonce = null;
+          throw e;
+        }
+        nextNonce = n + 1;
+      }
+      counters.topUps++;
+      infoCache = null;
+      log(`Mining: asked for a relayer refill of ${formatEther(due)} ${network.symbol} (${hash}).`);
+      return hash;
+    });
+  }
   const recentDigests = new Map();
   const ipHits = new Map();
   // Free mining limit (mining 1.2.0): solutions of an address without a booster that were sent and are not
@@ -477,7 +531,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     };
   }
 
-  return { enabled, apiInfo, apiRecent, apiAccount, apiSubmit, metrics, relayer: relayer ? relayer.address : null, _nonce: { pick: pickNonce, set: (v) => { nextNonce = v; }, get: () => nextNonce } };
+  return { enabled, apiInfo, apiRecent, apiAccount, apiSubmit, metrics, relayer: relayer ? relayer.address : null, _topUpSoon: topUpSoon, _nonce: { pick: pickNonce, set: (v) => { nextNonce = v; }, get: () => nextNonce } };
 }
 
 module.exports = { createMining };

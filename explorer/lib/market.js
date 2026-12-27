@@ -1,6 +1,6 @@
 'use strict';
-// The OysBio NFT market (OysBioNFTMarketV2; version 1 is still understood) for the explorer API: open listings (whether each can be bought right now),
-// recent sales, totals, and the NFTs a wallet holds that it could list. Read-only.
+// The OysBio NFT market (OysBioNFTMarketV3; versions 1 and 2 are still understood) for the explorer API: open listings (whether each can be
+// bought right now), recent sales, totals, the NFTs a wallet holds that it could list, and what it left on an earlier market contract. Read-only.
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector, parseAbi, formatEther, parseEther } = require('viem');
 const { decodeAbiString } = require('./tokenmeta.js');
 const { createHeavy } = require('./heavy.js');
@@ -27,21 +27,25 @@ const addr32 = (a) => String(a).toLowerCase().replace(/^0x/, '').padStart(64, '0
 const NAME_TTL = 10 * 60 * 1000;
 
 /**
- * One raw answer of listings(collection, tokenId). Version 2 (since 12 December 2026) returns five words: seller,
- * expires, the fee and the royalty of the moment of listing (the most the sale pays), price. Version 1 returned three:
- * seller, price, expires. Anything else (a failed call, another contract) is no listing.
+ * One raw answer of listings(collection, tokenId). Version 3 returns seven words: seller, expires, the fee and the royalty of
+ * the moment of listing (the most the sale pays), price, the number of the listing (a purchase names it) and, for an OysBio
+ * name, the block it was registered in (OYS-1172). Version 2 returns the first five, version 1 three: seller, price, expires.
+ * Anything else (a failed call, another contract) is no listing.
  */
 function readListing(h) {
   if (typeof h !== 'string' || !/^0x[0-9a-fA-F]*$/.test(h)) return null;
   const words = (h.length - 2) / 64;
-  if (words !== 5 && words !== 3) return null;
+  if (words !== 7 && words !== 5 && words !== 3) return null;
   const w = (i) => BigInt('0x' + h.slice(2 + 64 * i, 66 + 64 * i));
   const seller = '0x' + h.slice(26, 66).toLowerCase();
-  return words === 5 ? { seller, expires: Number(w(1)), feeBps: Number(w(2)), royaltyBps: Number(w(3)), price: w(4) } : { seller, price: w(1), expires: Number(w(2)), feeBps: null, royaltyBps: null };
+  if (words === 3) return { seller, price: w(1), expires: Number(w(2)), feeBps: null, royaltyBps: null };
+  const l = { seller, expires: Number(w(1)), feeBps: Number(w(2)), royaltyBps: Number(w(3)), price: w(4) };
+  return words === 7 ? { ...l, id: w(5).toString(), registration: Number(w(6)) } : l;
 }
 
 const ABI = parseAbi([
-  'event Listed(address indexed collection, uint256 indexed tokenId, address indexed seller, uint256 price, uint64 expires)',
+  'event Listed(address indexed collection, uint256 indexed tokenId, address indexed seller, uint256 price, uint64 expires, uint64 id)',
+  'event Listed(address indexed collection, uint256 indexed tokenId, address indexed seller, uint256 price, uint64 expires)', // versions 1 and 2
   'event Cancelled(address indexed collection, uint256 indexed tokenId, address indexed seller)',
   'event Sold(address indexed collection, uint256 indexed tokenId, address indexed seller, address buyer, uint256 price, uint256 fee, address royaltyReceiver, uint256 royalty)',
   'function isLive(address collection, uint256 tokenId) view returns (bool)',
@@ -104,7 +108,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const m = r && r.market;
     if (!m || !RE_ADDR.test(m.address || '')) return null;
     // the contracts the market had before (registry "marketPrevious"): their sales stay in an NFT's history
-    const previous = (r.marketPrevious || []).filter((p) => p && RE_ADDR.test(p.address || '') && Number(p.deployBlock) > 0 && lc(p.address) !== lc(m.address)).map((p) => ({ address: lc(p.address), deployBlock: Number(p.deployBlock) }));
+    const previous = (r.marketPrevious || []).filter((p) => p && RE_ADDR.test(p.address || '') && Number(p.deployBlock) > 0 && lc(p.address) !== lc(m.address)).map((p) => ({ address: lc(p.address), deployBlock: Number(p.deployBlock), version: p.version || null }));
     return { address: lc(m.address), deployBlock: Number(m.deployBlock) || 0, registry: m, previous };
   }
   async function call(to, abi, functionName, args = []) {
@@ -119,6 +123,24 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   }
   const IS_LIVE = encodeFunctionData({ abi: ABI, functionName: 'isLive', args: ['0x0000000000000000000000000000000000000000', 0n] }).slice(0, 10);
   const OWNER_OF = encodeFunctionData({ abi: NFT_ABI, functionName: 'ownerOf', args: [0n] }).slice(0, 10);
+  const LISTINGS = encodeFunctionData({ abi: ABI, functionName: 'listings', args: ['0x0000000000000000000000000000000000000000', 0n] }).slice(0, 10);
+  const GET_APPROVED = '0x081812fc'; // getApproved(uint256)
+  // what a purchase must name on version 3: the number of the listing, and the registration it keeps for an OysBio name
+  const saleKeys = (x) => (x && x.id != null ? { listingId: x.id, registration: x.registration } : {});
+  const isOpen = (x) => x.price > 0n && (!x.expires || x.expires > Math.floor(Date.now() / 1000));
+
+  // Prices `seller` left on the earlier market contracts for these NFTs (`mine`: the ones it holds). They are not for sale on
+  // the pages any more; the seller cancels them there, or lists again. active: that contract can still sell it at that price.
+  async function earlierPrices(c, seller, mine) {
+    const asks = c.previous.flatMap((p) => mine.map((n) => [p, n]));
+    const raw = await many(asks.map(([p, n]) => [p.address, LISTINGS + addr32(n.collection) + u256(n.tokenId)]));
+    const found = asks.map(([p, n], i) => ({ p, n, x: readListing(raw[i]) })).filter(({ x }) => x && x.seller === seller && isOpen(x));
+    const ap = await many(found.map(({ n }) => [n.collection, GET_APPROVED + u256(n.tokenId)]));
+    return found.map(({ p, n, x }, i) => ({
+      market: p.address, version: p.version, collection: n.collection, tokenId: n.tokenId, name: n.name, itemName: n.itemName || null,
+      price: formatEther(x.price), priceWei: x.price.toString(), expires: x.expires || null, active: !!ap[i] && ap[i].length === 66 && '0x' + ap[i].slice(26).toLowerCase() === p.address,
+    }));
+  }
 
   let scanning = null;
   let lastScan = 0;
@@ -223,10 +245,14 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
       part.forEach((r, i) => { if (rows.length < MAX_LISTINGS && liveRaw[i] && /^0x0{63}1$/.test(liveRaw[i])) rows.push(r); });
     }
     rows.sort((x, y) => y.block - x.block || y.log_idx - x.log_idx);
+    // the price and the number a purchase must name come from one answer of the contract, so they always belong together
+    const onChain = (await many(rows.map((r) => [c.address, LISTINGS + addr32(r.collection) + u256(r.token_id)]))).map(readListing);
     const listings = [];
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i];
-      listings.push({ collection: r.collection, tokenId: r.token_id, seller: r.seller, price: formatEther(BigInt(r.price)), priceWei: r.price, expires: r.expires || null, listedAt: r.ts, tx: r.tx, ...(await collection(r.collection)), itemName: nameFromTraits(r.collection, r.token_id) });
+      const x = onChain[i];
+      if (!x || x.seller !== r.seller || !isOpen(x)) continue; // sold or cancelled since, or not read: not offered
+      listings.push({ collection: r.collection, tokenId: r.token_id, seller: r.seller, price: formatEther(x.price), priceWei: x.price.toString(), expires: x.expires || null, listedAt: r.ts, tx: r.tx, ...saleKeys(x), ...(await collection(r.collection)), itemName: nameFromTraits(r.collection, r.token_id) });
     }
     const sales = await Promise.all(Q.sales.all(30).map(async (r) => ({
       collection: r.collection, tokenId: r.token_id, seller: r.seller, buyer: r.buyer, price: formatEther(BigInt(r.price)), fee: formatEther(BigInt(r.fee || 0)),
@@ -263,7 +289,6 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     // a price of mine that is set but cannot be bought yet (the approval of that NFT is missing): the page offers to
     // finish it or to cancel it
     const mine = nfts.filter((n) => !n.listed).slice(0, 60);
-    const LISTINGS = encodeFunctionData({ abi: ABI, functionName: 'listings', args: ['0x0000000000000000000000000000000000000000', 0n] }).slice(0, 10);
     const raw = await many(mine.map((n) => [c.address, LISTINGS + addr32(n.collection) + u256(n.tokenId)]));
     mine.forEach((n, i) => {
       const x = readListing(raw[i]);
@@ -272,7 +297,12 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
       if (seller === a && price > 0n && (!expires || expires > Math.floor(Date.now() / 1000))) n.waiting = { price: formatEther(price), priceWei: price.toString() };
     });
     const credit = await call(c.address, ABI, 'credits', [a]).catch(() => 0n);
-    return { enabled: true, address: a, nfts, credit: formatEther(credit) };
+    // what this address left on an earlier market contract: prices of NFTs not for sale on this one, and payments waiting
+    const CREDITS = encodeFunctionData({ abi: ABI, functionName: 'credits', args: [a] });
+    const [prices, waitingRaw] = await Promise.all([earlierPrices(c, a, mine), many(c.previous.map((p) => [p.address, CREDITS]))]);
+    const credits = c.previous.map((p, i) => ({ market: p.address, version: p.version, wei: /^0x[0-9a-fA-F]{64}$/.test(waitingRaw[i] || '') ? BigInt(waitingRaw[i]) : 0n }))
+      .filter((x) => x.wei > 0n).map(({ wei, ...x }) => ({ ...x, credit: formatEther(wei) }));
+    return { enabled: true, address: a, nfts, credit: formatEther(credit), earlier: { prices, credits } };
   }
 
   // ---- the NFT market site (nft.oys.bio, 1 December 2026): collections, items, traits, one item, accounts, activity ----
@@ -570,7 +600,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const sort = ITEM_SORTS.has(params.get('sort')) ? params.get('sort') : status === 'listed' ? 'price_asc' : 'id_asc';
     const q = String(params.get('q') || '').trim().toLowerCase().slice(0, 60);
     const want = params.getAll('t').map((x) => String(x)).filter((x) => x.includes(':')).slice(0, 20).map((x) => [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)]);
-    let list = rows.map((r) => ({ tokenId: r.token_id, owner: r.owner, listing: listed.has(r.token_id) ? (({ price, priceWei, seller, expires, listedAt }) => ({ price, priceWei, seller, expires, listedAt }))(listed.get(r.token_id)) : null, lastSale: last.get(r.token_id) || null, name: tv.items[r.token_id] ? tv.items[r.token_id].name : null, rank: tv.items[r.token_id] ? tv.items[r.token_id].rank || null : null }));
+    let list = rows.map((r) => ({ tokenId: r.token_id, owner: r.owner, listing: listed.has(r.token_id) ? (({ price, priceWei, seller, expires, listedAt, listingId, registration }) => ({ price, priceWei, seller, expires, listedAt, listingId, registration }))(listed.get(r.token_id)) : null, lastSale: last.get(r.token_id) || null, name: tv.items[r.token_id] ? tv.items[r.token_id].name : null, rank: tv.items[r.token_id] ? tv.items[r.token_id].rank || null : null }));
     if (status === 'listed') list = list.filter((x) => x.listing);
     // a price range in the coin (listed items only)
     const wei = (v) => (/^\d{1,18}(\.\d{1,18})?$/.test(String(v || '').trim()) ? parseEther(String(v).trim()) : null);
@@ -618,8 +648,6 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const owner = '0x' + ownerHex.slice(26);
     let listing = null;
     if (c) {
-      const LISTINGS = encodeFunctionData({ abi: ABI, functionName: 'listings', args: [ZERO, 0n] }).slice(0, 10);
-      const GET_APPROVED = encodeFunctionData({ abi: NFT_MORE, functionName: 'getApproved', args: [0n] }).slice(0, 10);
       const [lh, live, ap] = await many([
         [c.address, LISTINGS + addr32(a) + u256(id)], [c.address, IS_LIVE + addr32(a) + u256(id)],
         [a, GET_APPROVED + u256(id)],
@@ -630,9 +658,11 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
         const open = seller === owner && price > 0n && (!expires || expires > Math.floor(Date.now() / 1000));
         // the market moves a sold NFT only with the approval of that one NFT (an approval for the whole collection does not count)
         const approved = !!ap && ap.length === 66 && '0x' + ap.slice(26) === c.address;
-        if (open) listing = { seller, price: formatEther(price), priceWei: price.toString(), expires: expires || null, live: !!live && /^0x0{63}1$/.test(live), approved, maxFeeBps: x.feeBps, maxRoyaltyBps: x.royaltyBps };
+        if (open) listing = { seller, price: formatEther(price), priceWei: price.toString(), expires: expires || null, live: !!live && /^0x0{63}1$/.test(live), approved, maxFeeBps: x.feeBps, maxRoyaltyBps: x.royaltyBps, ...saleKeys(x) };
       }
     }
+    // a price its holder left on an earlier market contract, while it is not for sale on this one
+    const earlier = c && !(listing && listing.live) ? await earlierPrices(c, owner, [{ collection: a, tokenId: id, name: meta.name }]) : [];
     const royalty = await call(a, NFT_MORE, 'royaltyInfo', [BigInt(id), listing ? BigInt(listing.priceWei) : 10n ** 18n]).catch(() => null);
     const events = N.itemEvents.all(a, id);
     const sold = new Set(events.filter((r) => r.kind === 'sold').map((r) => r.tx));
@@ -656,7 +686,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     return {
       collection: { address: a, name: meta.name, symbol: meta.symbol, verified: meta.verified, studio: meta.studio, items: itemCount },
       tokenId: id, owner, market: c ? c.address : null, coin: network.symbol, feeBps: info.feeBps || 0,
-      listing, royaltyBps: royalty && listing ? Number((royalty[1] * 10000n) / BigInt(listing.priceWei || 1)) : royalty ? Number(royalty[1] / 10n ** 14n) : null,
+      listing, earlier, royaltyBps: royalty && listing ? Number((royalty[1] * 10000n) / BigInt(listing.priceWei || 1)) : royalty ? Number(royalty[1] / 10n ** 14n) : null,
       royaltyTo: royalty && royalty[1] > 0n ? lc(royalty[0]) : null,
       rank: it ? it.rank || null : null, traits: traitsOut, traitsReady: tv.ready,
       lastSale: salesHist.length ? salesHist[salesHist.length - 1] : null, sales: salesHist, history: history.slice(0, 60).map(({ logIdx, ...h }) => h), more,
@@ -666,7 +696,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   async function apiAccount(addr) {
     const a = needAddr(addr);
     const held = await apiHeld(a);
-    if (!held.enabled) return { enabled: false, address: a, collected: [], listed: [], activity: [], created: [], credit: '0' };
+    if (!held.enabled) return { enabled: false, address: a, collected: [], listed: [], activity: [], created: [], credit: '0', earlier: { prices: [], credits: [] } };
     const info = await apiInfo();
     const mineOf = N.created.all(a);
     const counts = mineOf.length ? await heavy.ask(`counts:${a}`, 'counts', { tokens: mineOf.map((r) => r.address) }, TTL) : {};
@@ -677,7 +707,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const listed = info.listings.filter((l) => l.seller === a);
     return {
       enabled: true, address: a, coin: network.symbol, market: info.address, feeBps: info.feeBps,
-      collected: held.nfts, credit: held.credit, listed, created,
+      collected: held.nfts, credit: held.credit, earlier: held.earlier, listed, created,
       activity: await Promise.all(N.byAccount.all(a, a).map(async (r) => ({ ...eventView(r), name: (await collection(r.collection)).name }))),
     };
   }

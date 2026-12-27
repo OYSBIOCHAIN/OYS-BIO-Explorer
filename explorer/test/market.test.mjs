@@ -1,4 +1,4 @@
-// The NFT market API (lib/market.js) against a small fake node: both listing layouts (OysBioNFTMarketV2 of 12 December
+// The NFT market API (lib/market.js) against a small fake node: the listing layouts (OysBioNFTMarketV3, version 2 of 12 December
 // 2026 and version 1), a listing waiting for its approval, and the change from one market contract to another (its sales stay) and back.
 //   node --test explorer/test/market.test.mjs
 import { test } from 'node:test';
@@ -37,6 +37,49 @@ test('readListing: version 2 (five words), version 1 (three words), and nothing 
   assert.deepEqual(readListing(listingV1(l)), { seller: ALICE, price: l.price, expires: l.expires, feeBps: null, royaltyBps: null });
   assert.equal(readListing(listingV2({ ...l, seller: A(0), price: 0n, expires: 0 })).price, 0n, 'an empty slot reads as no price');
   for (const bad of [null, undefined, '0x', '0x1234', enc(['uint256'], [1n]), enc(['uint256', 'uint256', 'uint256', 'uint256'], [1n, 2n, 3n, 4n]), '0x' + 'zz'.repeat(160)]) assert.equal(readListing(bad), null);
+});
+
+const V3 = A(0xa3);
+const listingV3 = (l) => enc(['address', 'uint64', 'uint16', 'uint16', 'uint128', 'uint64', 'uint64'], [l.seller, BigInt(l.expires), l.feeBps, l.royaltyBps, l.price, BigInt(l.id), BigInt(l.registration || 0)]);
+const LISTED3 = parseAbi(['event Listed(address indexed collection, uint256 indexed tokenId, address indexed seller, uint256 price, uint64 expires, uint64 id)']);
+
+test('readListing: version 3 (seven words) carries the number and the registration', () => {
+  const l = { seller: ALICE, expires: 0, feeBps: 200, royaltyBps: 500, price: parseEther('2'), id: 9, registration: 777 };
+  assert.deepEqual(readListing(listingV3(l)), { ...l, id: '9' });
+  assert.equal(readListing(enc(Array(6).fill('uint256'), Array(6).fill(1n))), null);
+});
+
+test('version 3: listings carry their number, and what was left on version 2 stays reachable for its seller (OYS-1172)', async () => {
+  const { chain, make } = setup();
+  chain.market = { address: V3, deployBlock: 80, version: '3.0.0' };
+  chain.previous = [{ address: A(0xa0), replacedAt: 'earlier, no block recorded' }, { address: V1, deployBlock: 10, version: '1.2.0' }, { address: V2, deployBlock: 45, version: '2.0.0' }];
+  chain.head = 100;
+  const listed = (id, price, block, n) => ({ address: V3, blockNumber: '0x' + block.toString(16), transactionHash: '0xv3' + block, logIndex: '0x0', topics: encodeEventTopics({ abi: LISTED3, eventName: 'Listed', args: { collection: COL, tokenId: BigInt(id), seller: ALICE } }), data: enc(['uint256', 'uint64', 'uint64'], [parseEther(price), 0n, BigInt(n)]) });
+  chain.logs[V3] = [listed(1, '20', 90, 4)];
+  chain.listings[V3] = { 1: listingV3({ seller: ALICE, price: parseEther('20'), expires: 0, feeBps: 200, royaltyBps: 300, id: 4, registration: 777 }) };
+  chain.approved = { 1: () => V3, 2: () => V2, 3: () => A(0) }; // NFT 2 can still be bought on version 2
+  chain.credits = { [V2]: parseEther('1.5') };
+  let m = make();
+  const info = await m.apiInfo();
+  assert.deepEqual([info.version, info.listings.map((l) => [l.tokenId, l.price, l.listingId, l.registration])], ['3.0.0', [['1', '20', '4', 777]]], 'only what version 3 sells');
+  const one = await m.apiItem(COL, '1');
+  assert.deepEqual([one.listing.live, one.listing.listingId, one.listing.registration, one.earlier], [true, '4', 777, []], 'for sale here: its old price on version 1 and 2 is dead');
+  const two = await m.apiItem(COL, '2');
+  assert.deepEqual([two.listing, two.earlier.map((e) => [e.market, e.version, e.price, e.active])], [null, [[V2, '2.0.0', '3', true]]]);
+  const items = await m.apiItems(COL, new URLSearchParams('status=listed'));
+  assert.deepEqual(items.items.map((x) => [x.tokenId, x.listing.listingId, x.listing.registration]), [['1', '4', 777]]);
+  const acc = await m.apiAccount(ALICE);
+  assert.deepEqual(acc.earlier.prices.map((e) => [e.market, e.tokenId, e.price, e.active]), [[V2, '2', '3', true]], 'NFT 1 is for sale on version 3, so its old prices are not shown');
+  assert.deepEqual([acc.credit, acc.earlier.credits], ['0', [{ market: V2, version: '2.0.0', credit: '1.5' }]]);
+  // the price and the number come from one answer: re-priced a moment ago, the pair is still right
+  chain.listings[V3][1] = listingV3({ seller: ALICE, price: parseEther('21'), expires: 0, feeBps: 200, royaltyBps: 300, id: 5, registration: 777 });
+  m = make();
+  assert.deepEqual((await m.apiInfo()).listings.map((l) => [l.price, l.listingId]), [['21', '5']]);
+  // the old price has expired, or another wallet set it: nothing left to do
+  chain.listings[V2][2] = listingV2({ seller: ALICE, price: parseEther('3'), expires: 1_000_000, feeBps: 200, royaltyBps: 300 });
+  assert.deepEqual((await m.apiItem(COL, '2')).earlier, []);
+  chain.listings[V2][2] = listingV2({ seller: BOB, price: parseEther('3'), expires: 0, feeBps: 200, royaltyBps: 300 });
+  assert.deepEqual((await m.apiHeld(ALICE)).earlier.prices, []);
 });
 
 function setup() {
@@ -78,9 +121,9 @@ function setup() {
     const l = chain.listings[to];
     if (s === S.feeBps) return enc(['uint16'], [500]); // raised to 5% since
     if (s === S.paused) return enc(['bool'], [false]);
-    if (s === S.credits) return enc(['uint256'], [0n]);
+    if (s === S.credits) return enc(['uint256'], [(chain.credits && chain.credits[to]) || 0n]);
     if (s === S.isLive) return enc(['bool'], [!!l[word(1)] && chain.approved[word(1)]() === to]);
-    if (s === S.listings) return l[word(1)] || (to === V2 ? listingV2({ seller: A(0), price: 0n, expires: 0, feeBps: 0, royaltyBps: 0 }) : listingV1({ seller: A(0), price: 0n, expires: 0 }));
+    if (s === S.listings) return l[word(1)] || (to === V3 ? listingV3({ seller: A(0), price: 0n, expires: 0, feeBps: 0, royaltyBps: 0, id: 0 }) : to === V2 ? listingV2({ seller: A(0), price: 0n, expires: 0, feeBps: 0, royaltyBps: 0 }) : listingV1({ seller: A(0), price: 0n, expires: 0 }));
     throw new Error('unknown call ' + s);
   };
   const rpc = async (m, p) => {

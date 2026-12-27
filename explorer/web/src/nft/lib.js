@@ -1,4 +1,4 @@
-// The NFT market site (nft.oys.bio): data from the explorer API and the market transactions (OysBioNFTMarketV2:
+// The NFT market site (nft.oys.bio): data from the explorer API and the market transactions (OysBioNFTMarketV3:
 // list, buy, cancel, withdraw). The NFT never leaves the seller's wallet until it sells; the market is approved for
 // that one NFT only.
 import { reactive } from 'vue';
@@ -6,24 +6,22 @@ import { encodeFunctionData, parseAbi } from 'viem';
 import { api } from '../lib/api.js';
 import { apiBase } from '../lib/net.js';
 import { wallet, sendTransaction, waitForReceipt, walletError, network } from '../lib/wallet.js';
-import { fundsMismatch } from '../lib/pins.js';
+import { fundsMismatch, earlierMarketMismatch } from '../lib/pins.js';
 import { parseNftPrice, nftPriceWarning, exactPrice, httpsLink } from '../lib/dex-guard.js';
 import { num } from '../lib/dex.js';
 import { nameOfToken, traitText, NAME_DATE_TRAITS } from '../lib/name-token.js';
 import { namesInfo, loadNamesContract, isNamesContract } from '../lib/oys-names.js';
-import { nameBuyPlan } from './name-guard.js';
+import { nameBuyRefusal } from './name-guard.js';
 
 export const MKT = parseAbi([
   'function list(address collection, uint256 tokenId, uint256 price, uint64 expires)',
   'function cancel(address collection, uint256 tokenId)',
-  'function buy(address collection, uint256 tokenId) payable',
+  'function buy(address collection, uint256 tokenId, uint64 id) payable', // id: the number of the listing (OYS-1172)
   'function withdraw()',
 ]);
 const NFT = parseAbi(['function approve(address to, uint256 tokenId)']);
-// OYS-1172 (round 5): the name buy guard buys a listed name and hands it on only if its mintBlock is the one the buyer saw
-export const GUARD = parseAbi(['function buy(uint256 tokenId, uint64 expectMintBlock, bool expectPermanent) payable']);
-// listing reads the royalty of the collection as well (version 2); a guarded purchase adds the checks and a second transfer
-const GAS = { approve: 90_000n, list: 220_000n, cancel: 80_000n, buy: 320_000n, guardBuy: 480_000n, withdraw: 60_000n };
+// listing reads the royalty of the collection and the registration of a name as well
+export const GAS = { approve: 90_000n, list: 240_000n, cancel: 80_000n, buy: 360_000n, withdraw: 60_000n };
 
 // pictures as files (cached by the browser); the collection's own picture is "collection"
 export const img = (c, id) => `${apiBase()}/nft-image/${c}/${id}`;
@@ -80,6 +78,11 @@ export async function pinnedMarket(marketAddr) {
   if (bad) throw new Error(bad);
   return marketAddr;
 }
+// An earlier market contract, only to cancel a price or collect a payment left there: one of the pinned ones or nothing.
+async function pinnedEarlier(marketAddr) {
+  const bad = earlierMarketMismatch((await network()).chainId, marketAddr);
+  if (bad) throw new Error(bad);
+}
 async function send(to, data, value, gas) {
   const h = await sendTransaction({ to, data, value, gas });
   const r = await waitForReceipt(h);
@@ -89,39 +92,26 @@ async function send(to, data, value, gas) {
 }
 export function marketError(e) {
   const m = String((e && (e.shortMessage || e.message)) || e);
-  if (/NameChanged/.test(m)) return 'This name was released and registered again, or is no longer permanent, since the page showed it. Nothing was bought.';
+  if (/ListingChanged/.test(m)) return 'The seller changed this listing after the page showed it. Nothing was bought. The page has been refreshed; check the price again.';
   if (/Stale|NotListed|WrongPayment|Expired|NotApproved/.test(m)) return 'This NFT is no longer for sale at that price. The page has been refreshed.';
   if (/IsPaused/.test(m)) return 'The market is paused. Buying and listing are stopped for now; cancelling and withdrawing still work.';
   if (/NotOwner/.test(m)) return 'Only the wallet that holds this NFT can do that.';
   if (/insufficient funds/i.test(m)) return 'Your wallet does not hold enough to pay the price and the network fee.';
   return walletError(e);
 }
-// The name buy guard for buying `collection` on this network (name-guard.js): the pinned guard when it is an OysBio name (the pinned
-// Names contract, or the one /api/names names) and the server names exactly that guard for this market; null when it is not a name,
-// or the network has no guard. A name on a network with a pinned guard is never bought without it: when /api/names did not answer
-// or left the guard out, nothing is sent (internal review round 6, NEW-services-01). Any other guard is refused.
-export async function pinnedNameGuard(marketAddr, collection) {
-  await loadNamesContract().catch(() => {});
-  const plan = nameBuyPlan((await network()).chainId, collection, namesInfo, marketAddr);
-  if (plan.refuse) throw new Error(plan.refuse);
-  return plan.guard;
-}
 // expect: { mintBlock, permanent } of the name as the buyer was shown it (/api/names/kind). A name is never bought without
-// it: no reading at the click stands in for what the page showed (internal review round 6, NEW-contracts-01).
+// it, nor when the listing keeps another registration (name-guard.js); no reading at the click stands in for what the page
+// showed (internal review round 6, NEW-contracts-01). item.listingId is the number of the listing the page showed: the market
+// refuses the purchase when the seller has replaced that listing since.
 export async function buy(marketAddr, item, onStep = () => {}, expect = null) {
   await pinnedMarket(marketAddr);
-  const guard = await pinnedNameGuard(marketAddr, item.collection);
-  if (guard) {
-    const e = expect;
-    if (!e || e.mintBlock == null) throw new Error('Open this name again: its kind was not shown, so nothing was sent.');
-    onStep('Confirm the purchase in your wallet…');
-    const data = encodeFunctionData({ abi: GUARD, functionName: 'buy', args: [BigInt(item.tokenId), BigInt(e.mintBlock), !!e.permanent] });
-    return send(guard, data, BigInt(item.priceWei), GAS.guardBuy);
-  }
+  await loadNamesContract().catch(() => {});
+  const refusal = nameBuyRefusal((await network()).chainId, item, namesInfo.contract, expect);
+  if (refusal) throw new Error(refusal);
+  if (!/^[1-9]\d*$/.test(String(item.listingId ?? ''))) throw new Error('This listing could not be read completely, so nothing was sent. Refresh the page and try again.');
   onStep('Confirm the purchase in your wallet…');
-  const data = encodeFunctionData({ abi: MKT, functionName: 'buy', args: [item.collection, BigInt(item.tokenId)] });
-  const h = await send(marketAddr, data, BigInt(item.priceWei), GAS.buy);
-  return h;
+  const data = encodeFunctionData({ abi: MKT, functionName: 'buy', args: [item.collection, BigInt(item.tokenId), BigInt(item.listingId)] });
+  return send(marketAddr, data, BigInt(item.priceWei), GAS.buy);
 }
 export async function cancel(marketAddr, item, onStep = () => {}) {
   await pinnedMarket(marketAddr);
@@ -149,6 +139,17 @@ export async function approveOnly(marketAddr, item, onStep = () => {}) {
 }
 export async function withdraw(marketAddr, onStep = () => {}) {
   await pinnedMarket(marketAddr);
+  onStep('Confirm in your wallet…');
+  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw);
+}
+// what is left on an earlier market contract: cancel and withdraw work there for ever, also while it is paused
+export async function cancelEarlier(marketAddr, item, onStep = () => {}) {
+  await pinnedEarlier(marketAddr);
+  onStep('Confirm in your wallet…');
+  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'cancel', args: [item.collection, BigInt(item.tokenId)] }), 0n, GAS.cancel);
+}
+export async function withdrawEarlier(marketAddr, onStep = () => {}) {
+  await pinnedEarlier(marketAddr);
   onStep('Confirm in your wallet…');
   return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw);
 }

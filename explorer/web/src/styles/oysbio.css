@@ -188,7 +188,7 @@ pre.code { border-radius: 14px; }
   position: relative; isolation: isolate; margin-top: -88px; padding: 116px 0 88px; color: var(--on-band);
   background: radial-gradient(90% 140% at 8% -40%, rgba(150, 226, 196, .14), transparent 60%), linear-gradient(160deg, var(--band-1), var(--band-2));
 }
-.band::after, footer.site::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--grain); opacity: .07; mix-blend-mode: soft-light; pointer-events: none; }
+.band::after { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--grain); opacity: .07; mix-blend-mode: soft-light; pointer-events: none; }
 /* Smoother ramps where the browser can mix in OKLab (no grey middle, even steps); older browsers keep the sRGB ramp. */
 @supports (background: linear-gradient(in oklab, red, blue)) {
   .band { background: radial-gradient(90% 140% at 8% -40%, rgba(150, 226, 196, .14), rgba(150, 226, 196, 0) 60%), linear-gradient(160deg in oklab, var(--band-1), var(--band-2)); }
@@ -365,23 +365,6 @@ tbody tr:hover { background: var(--brand-soft); }
 #app .st-sum b { font: 600 24px/1.2 var(--display); letter-spacing: -0.04em; }
 #app .ms-step span { background: var(--chip-on); color: var(--chip-on-fg); font: 700 13px var(--font); }
 
-footer.site { position: relative; isolation: isolate; overflow: hidden; margin-top: 112px; border-top: 0; border-radius: 48px 48px 0 0; background: radial-gradient(80% 90% at 10% -30%, rgba(150, 226, 196, .1), transparent 60%), var(--deep); color: var(--on-band-2); }
-.foot-row { padding-block: 80px 48px; gap: 40px; }
-.foot-row .foot-tag { margin: 0 0 14px; color: #ffffff; font: 500 25px/1.2 var(--display); letter-spacing: -0.035em; max-width: 22ch; }
-.foot-row p { color: var(--on-band-3); font-size: 14px; line-height: 1.65; max-width: 46ch; }
-.foot-cols { gap: 60px; }
-.foot-cols h4 { margin-bottom: 16px; color: var(--on-band-3); font: 600 11px var(--font); letter-spacing: .16em; text-transform: uppercase; }
-.foot-cols a, .foot-cols span { margin-bottom: 10px; color: var(--on-band); font: 500 14px var(--font); letter-spacing: -0.01em; }
-.foot-cols a:hover { color: var(--lime); }
-.foot-cols .foot-rpc { font: 500 12.5px var(--mono); color: var(--on-band-2); }
-.foot-mark { display: flex; align-items: center; gap: 24px; padding-block: 28px 44px; border-bottom: 1px solid rgba(232, 246, 236, .12); }
-.foot-mark > a { display: inline-flex; }
-.foot-mark .brand-logo { height: clamp(34px, 4.6vw, 64px); }
-.foot-mark > span { padding-left: 24px; border-left: 1px solid rgba(232, 246, 236, .16); color: var(--on-band-3); font: 600 clamp(11px, 1vw, 13px)/2.4 var(--font); letter-spacing: .2em; text-transform: uppercase; }
-.foot-base { display: flex; justify-content: space-between; gap: 8px 24px; flex-wrap: wrap; padding-block: 22px 36px; color: var(--on-band-3); font-size: 13px; }
-/* the official addresses in the footer line (24 Dec 2026) */
-.foot-base .foot-contact a { color: inherit; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
-.foot-base .foot-contact a:hover { color: var(--lime); }
 
 @media (max-width: 1440px) {
   .menu a, .nav.over .menu a, .tools-btn, .nav.over .tools-btn { padding: 9px 8px; font-size: 14px; }
@@ -465,11 +448,6 @@ footer.site { position: relative; isolation: isolate; overflow: hidden; margin-t
   .kv > dt { padding-bottom: 0; }
   .page-head { padding-block: 32px 22px; }
   .page-head h1 { font-size: 34px; }
-  footer.site { margin-top: 80px; border-radius: 32px 32px 0 0; }
-  .foot-row { padding-block: 52px 32px; }
-  .foot-cols { gap: 36px; }
-  .foot-mark { gap: 16px; padding-block: 20px 32px; }
-  .foot-mark > span { padding-left: 16px; }
 }
 @media (max-width: 440px) {
   .live { display: none; }

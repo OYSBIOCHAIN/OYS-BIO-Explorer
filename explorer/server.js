@@ -6,6 +6,7 @@ const path = require('node:path');
 
 const { createVerifier, toPlain } = require('./lib/verify.js');
 const { createAuth } = require('./lib/auth.js');
+const seo = require('./lib/seo.js');
 const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
 const { createFaucet, ipKey, netKey } = require('./lib/faucet.js');
@@ -2100,9 +2101,10 @@ function createNetwork(NETWORK, prefix) {
     if (!RE_ADDR.test(to)) throw httpError(400, 'Bad contract address.');
     if (!/^0x([0-9a-fA-F]{2}){4,32768}$/.test(data)) throw httpError(400, 'Bad call data.');
     const from = RE_ADDR.test(String(body.from || '')) ? body.from : undefined;
+    const tag = body.tag === 'finalized' ? 'finalized' : 'latest'; // a final block for the check of the private ledger against its anchor contract (OYS-573); the answer names it
     return callGuard.run(ipKey(clientIp(req)), async () => {
       try {
-        return { result: await rpc('eth_call', [{ to, data, from, gas: '0x1c9c380' }, 'latest'], { timeoutMs: CALL_TIMEOUT_MS }) };
+        return { result: await rpc('eth_call', [{ to, data, from, gas: '0x1c9c380' }, tag], { timeoutMs: CALL_TIMEOUT_MS }), tag };
       } catch (e) {
         if (e && e.name === 'TimeoutError') return { error: `The node did not answer within ${CALL_TIMEOUT_MS / 1000} s. Try again.` };
         return { error: e.message };
@@ -2448,7 +2450,7 @@ const SECURITY_HEADERS = {
     // the Private page asks Intents itself about a quote it routes through it (lib/intents-client.js verifyIntentsQuote);
     // the Bridge page's smart router asks Relay, Across and deBridge for quotes itself (lib/smart-bridge.js);
     // (AG-5) receipts are read from the networks' own public RPC (wallet.js waitForReceipt): lib/csp-origins.js
-    `connect-src 'self'${[...APP_REMOTE_URL.values(), ...rpcOrigins(process.env)].map((u) => ' ' + u).join('')} https://1click.chaindefuser.com https://api.relay.link https://app.across.to https://dln.debridge.finance`,
+    `connect-src 'self'${[...APP_REMOTE_URL.values(), ...rpcOrigins(process.env)].map((u) => ' ' + u).join('')} https://api.relay.link https://app.across.to https://dln.debridge.finance`,
     "frame-ancestors 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -2484,6 +2486,21 @@ function manifestFor(host, seg) {
 function send(res, status, body, type, extra = {}) {
   res.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', ...SECURITY_HEADERS, ...extra });
   res.end(body);
+}
+
+// (27 December 2026) index.html with the title, description, preview tags and first text of the page asked for: lib/seo.js.
+const seoData = seo.reader(PUBLIC_DIR);
+// Which of the four sites answers, and whether for the Testnet (its own server, or a remote network under /<key>/).
+function siteOf(host, seg, net) {
+  const kind = host && host === APP_HOST ? 'app' : host && host === DEX_HOST ? 'dex' : host && host === NFT_HOST ? 'nft' : 'explorer';
+  const remote = kind !== 'explorer' && APP_REMOTE_URL.has(seg);
+  return { kind, testnet: remote || net.key !== 'mainnet', prefix: remote ? '/' + seg : net.prefix };
+}
+function servePage(site, pathname, res) {
+  const data = seoData();
+  const file = path.join(PUBLIC_DIR, 'index.html');
+  if (!data || !fs.existsSync(file)) return serveStatic('/index.html', res);
+  send(res, 200, seo.shell(fs.readFileSync(file, 'utf8'), data, { ...site, pathname }), TYPES['.html']);
 }
 
 function serveStatic(pathname, res) {
@@ -2747,6 +2764,7 @@ const server = http.createServer(async (req, res) => {
   try {
     const mf = /^(?:\/([a-z0-9-]+))?\/manifest\.webmanifest$/.exec(url.pathname);
     if (mf && (req.method === 'GET' || req.method === 'HEAD')) return send(res, 200, JSON.stringify(manifestFor(String(req.headers.host || '').toLowerCase(), mf[1] || '')), 'application/manifest+json', { 'cache-control': 'public, max-age=3600' });
+    if (p.startsWith('/api/')) res.setHeader('x-robots-tag', 'noindex'); // data for pages, never a search result itself
     if (p === '/api/networks') return send(res, 200, JSON.stringify(networksView()), 'application/json');
     // Sourcify's API v2 (Foundry, Hardhat): any origin, no cookies, its own status codes and error shape
     if (p.startsWith('/api/sourcify/')) {
@@ -2838,7 +2856,7 @@ const server = http.createServer(async (req, res) => {
       // The NFT market site and the DEX site: their own pages; the app's tools to the app host, everything else to that
       // network's explorer.
       if (onNft || onDex) {
-        if (rest === '/' || (onNft ? NFT_PAGE : DEX_PAGE).test(rest)) return serveStatic('/index.html', res);
+        if (rest === '/' || (onNft ? NFT_PAGE : DEX_PAGE).test(rest)) return servePage(siteOf(host, seg, net), rest, res);
         if (onNft && market) return go(NFT_ORIGIN + prefix + '/');
         if (toNft || toDex) return go(toNft || toDex);
         if (APP_URL && APP_PAGE.test(rest)) return go(APP_ORIGIN + prefix + rest);
@@ -2852,7 +2870,7 @@ const server = http.createServer(async (req, res) => {
       const remoteUrl = onApp && APP_REMOTE_URL.get(seg);
       if (remoteUrl) {
         const rest = p.slice(seg.length + 1) || '/';
-        if (rest === '/' || APP_PAGE.test(rest)) return serveStatic('/index.html', res);
+        if (rest === '/' || APP_PAGE.test(rest)) return servePage(siteOf(APP_HOST, seg, net), rest, res);
         res.writeHead(302, { location: remoteUrl + rest + url.search, 'cache-control': 'no-store', ...SECURITY_HEADERS });
         return res.end();
       }
@@ -2862,6 +2880,18 @@ const server = http.createServer(async (req, res) => {
         return res.end();
       }
     }
+    const site = siteOf(String(req.headers.host || '').toLowerCase(), seg, net);
+    if (url.pathname === '/robots.txt' || url.pathname === '/sitemap.xml') {
+      const data = seoData();
+      const file = path.join(PUBLIC_DIR, 'robots.txt');
+      if (p === '/robots.txt' && data && fs.existsSync(file)) return send(res, 200, seo.robots(fs.readFileSync(file, 'utf8'), site.kind, site.testnet), TYPES['.txt']);
+      if (p === '/sitemap.xml' && data && !site.testnet) return send(res, 200, seo.sitemap(data, site.kind), 'application/xml; charset=utf-8');
+    }
+    let page = '';
+    try {
+      page = decodeURIComponent(p);
+    } catch { /* serveStatic answers 400 */ }
+    if (page && (page === '/index.html' || !path.extname(page))) return servePage(site, page === '/index.html' ? '/' : page, res);
     return serveStatic(p, res);
   } catch (e0) {
     const e = revertError(e0) || e0;

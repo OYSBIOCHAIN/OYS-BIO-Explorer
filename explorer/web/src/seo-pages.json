@@ -1,0 +1,747 @@
+{
+ "about": "Search titles, descriptions and the short text of the pages of explorer, app, dex and nft.oys.bio. Read by src/lib/seo.js (browser) and, from the build, by explorer/lib/seo.js (server). t title, d description, h heading, x text, updated the day the text or the page last changed (sitemap), map:false not in the sitemap, index:false noindex (the app pages that open only with a connected wallet send a visitor without one to the home page, so their guide is the page for a search engine), canonical another page that has the same text, guide the page of the app guide that explains it, doc the guide shown.",
+ "home": {
+  "dex": "/swap"
+ },
+ "sites": {
+  "explorer": {
+   "name": "OysBio Explorer",
+   "links": [
+    [
+     "/",
+     "Overview"
+    ],
+    [
+     "/blocks",
+     "Blocks"
+    ],
+    [
+     "/txs",
+     "Transactions"
+    ],
+    [
+     "/tokens",
+     "Tokens"
+    ],
+    [
+     "/accounts",
+     "Top accounts"
+    ],
+    [
+     "/validators",
+     "Validators"
+    ],
+    [
+     "/contracts",
+     "Verified contracts"
+    ],
+    [
+     "/verify",
+     "Verify a contract"
+    ],
+    [
+     "/stats",
+     "Chain statistics"
+    ],
+    [
+     "/status",
+     "Network status"
+    ],
+    [
+     "/governance",
+     "Governance"
+    ]
+   ]
+  },
+  "app": {
+   "name": "OysBio App",
+   "links": [
+    [
+     "/",
+     "OysBio App"
+    ],
+    [
+     "/names",
+     "Wallet names"
+    ],
+    [
+     "/pay",
+     "Payment requests"
+    ],
+    [
+     "/revoke",
+     "Token approvals"
+    ],
+    [
+     "/docs",
+     "App guide"
+    ],
+    [
+     "/docs/create",
+     "Create a token or NFT"
+    ],
+    [
+     "/docs/chat",
+     "Chat guide"
+    ],
+    [
+     "/docs/multisig",
+     "Multisig guide"
+    ],
+    [
+     "/docs/multisend",
+     "Multi-Send guide"
+    ],
+    [
+     "/docs/safety",
+     "Wallet safety"
+    ],
+    [
+     "/team",
+     "The work behind OysBio"
+    ]
+   ]
+  },
+  "dex": {
+   "name": "OysBio DEX",
+   "links": [
+    [
+     "/swap",
+     "Swap"
+    ],
+    [
+     "/trade",
+     "Trade"
+    ],
+    [
+     "/bridge",
+     "Bridge"
+    ],
+    [
+     "/liquidity",
+     "Liquidity"
+    ]
+   ]
+  },
+  "nft": {
+   "name": "OysBio NFT",
+   "links": [
+    [
+     "/",
+     "NFT market"
+    ],
+    [
+     "/collections",
+     "NFT collections"
+    ],
+    [
+     "/activity",
+     "NFT sales and listings"
+    ]
+   ]
+  }
+ },
+ "elsewhere": [
+  [
+   "https://oys.bio/",
+   "OysBio Chain, the blockchain"
+  ],
+  [
+   "https://explorer.oys.bio/",
+   "OysBio block explorer"
+  ],
+  [
+   "https://app.oys.bio/",
+   "OysBio App"
+  ],
+  [
+   "https://dex.oys.bio/swap",
+   "OysBio DEX: swap tokens"
+  ],
+  [
+   "https://nft.oys.bio/",
+   "OysBio NFT marketplace"
+  ],
+  [
+   "https://wallet.oys.bio/",
+   "OysBio Wallet extension"
+  ],
+  [
+   "https://docs.oys.bio/",
+   "Developer documentation"
+  ],
+  [
+   "https://docs.oys.bio/wallets",
+   "Add OysBio to MetaMask"
+  ],
+  [
+   "https://faucet.oys.bio/",
+   "EVM testnet faucet"
+  ]
+ ],
+ "table": [
+  [
+   "Network name",
+   "OysBio Chain"
+  ],
+  [
+   "Chain ID",
+   "69797 (0x110a5)"
+  ],
+  [
+   "Coin",
+   "OYS, 18 decimals"
+  ],
+  [
+   "RPC endpoint",
+   "https://rpc.oys.bio"
+  ],
+  [
+   "Block explorer",
+   "https://explorer.oys.bio"
+  ]
+ ],
+ "pages": {
+  "explorer": {
+   "/": {
+    "t": "OysBio Explorer: Blockchain Explorer, Chain ID 69797",
+    "d": "Search blocks, transactions, addresses, tokens and verified contracts on OysBio Chain, an EVM network with chain ID 69797. Live, free, no account needed.",
+    "h": "OysBio Chain Explorer",
+    "x": "The blockchain explorer of OysBio Chain, an EVM-compatible layer 1 network with chain ID 69797. Search by address, OysBio name, transaction hash, block number or token, and follow new blocks as they become final.",
+    "updated": "2026-12-27"
+   },
+   "/blocks": {
+    "t": "Latest Blocks on OysBio Chain: OysBio Explorer",
+    "d": "The newest blocks of OysBio Chain, updated live: number, time, transactions, gas used and the validator that sealed each block.",
+    "h": "Blocks",
+    "x": "Every block of OysBio Chain, newest first. A block is sealed about every 3 seconds and is final after about 15 seconds.",
+    "updated": "2026-12-27"
+   },
+   "/txs": {
+    "t": "Latest Transactions on OysBio Chain, Live",
+    "d": "The newest transactions on OysBio Chain: hash, block, sender, receiver, value and fee, with the called method read in plain words.",
+    "h": "Transactions",
+    "x": "Every public transaction on OysBio Chain, newest first, with its sender, receiver, value, fee and method.",
+    "updated": "2026-12-27"
+   },
+   "/pending": {
+    "t": "Pending Transactions on OysBio Chain",
+    "d": "Transactions waiting in the transaction pool of the public RPC node of OysBio Chain.",
+    "h": "Pending transactions",
+    "x": "Transactions that wait for the next block. Most leave this list within one block.",
+    "index": false
+   },
+   "/tokens": {
+    "t": "OysBio Token List: ERC-20 and NFT Contracts",
+    "d": "ERC-20, ERC-721 and ERC-1155 token contracts on OysBio Chain, found from their transfer events, with holders, transfers and supply.",
+    "h": "Token tracker",
+    "x": "The ERC-20, ERC-721 and ERC-1155 contracts of OysBio Chain. Anyone can create a token, so check the contract address before you use one. OYS itself is the native coin and has no token contract.",
+    "updated": "2026-12-27"
+   },
+   "/accounts": {
+    "t": "OYS Rich List: Top Accounts on OysBio Chain",
+    "d": "The accounts and contracts that hold the most OYS on OysBio Chain, with their balance and share of the fixed supply of 100 million OYS.",
+    "h": "Top accounts",
+    "x": "Addresses on OysBio Chain by OYS balance. Allocation, treasury and fee vault contracts carry their public label.",
+    "updated": "2026-12-27"
+   },
+   "/validators": {
+    "t": "OysBio Validator List: Uptime and Recent Blocks",
+    "d": "The validators that seal the blocks of OysBio Chain, read live from the chain, with their recent blocks and uptime.",
+    "h": "Validators",
+    "x": "OysBio Chain uses Proof of Authority (Clique). Only authorised validators can seal blocks, and adding or removing one needs votes from more than half of them.",
+    "updated": "2026-12-27"
+   },
+   "/contracts": {
+    "t": "Verified Smart Contracts on OysBio Chain",
+    "d": "Smart contracts on OysBio Chain with published, verified source code: name, compiler, licence and the time of verification.",
+    "h": "Verified contracts",
+    "x": "Contracts whose published source compiles to the code on the chain. Open one to read its source and to call it from your wallet.",
+    "updated": "2026-12-27"
+   },
+   "/stats": {
+    "t": "OysBio Chain Statistics: Blocks, Transactions, Fees",
+    "d": "Charts of OysBio Chain by day: blocks, transactions, transaction fees and the average fee, computed from the chain itself.",
+    "h": "Chain statistics",
+    "x": "Daily charts of blocks, transactions and fees on OysBio Chain, computed from the index of this explorer.",
+    "updated": "2026-12-27"
+   },
+   "/status": {
+    "t": "OysBio Chain Network Status, Measured Live",
+    "d": "Block production, finality, reorganisations and RPC availability of OysBio Chain, measured live by the explorer.",
+    "h": "Network status",
+    "x": "Every value comes from the node, the index of the explorer or its own probes. Nothing is estimated.",
+    "map": false,
+    "canonical": "https://status.oys.bio/"
+   },
+   "/governance": {
+    "t": "OysBio Timelock Queue: Pending and Executed Actions",
+    "d": "Every action queued, waiting or executed in the public timelocks of OysBio Chain, read live from the contracts.",
+    "h": "Governance",
+    "x": "How funds and rules change on OysBio Chain: the company multisig queues every action in a public 48-hour timelock before it can run.",
+    "updated": "2026-12-27"
+   },
+   "/verify": {
+    "t": "Verify a Smart Contract on OysBio Chain",
+    "d": "Publish and verify the Solidity source of a contract on OysBio Chain, from Foundry, Hardhat or by hand, with an exact match of the code.",
+    "h": "Verify a contract",
+    "x": "Publish the source of your contract. The explorer compiles it and shows it as verified only when the result matches the code on the chain. Foundry and Hardhat can verify through the Sourcify API.",
+    "updated": "2026-12-27"
+   },
+   "/developers": {
+    "t": "OysBio Chain for Developers: RPC, API and SDK",
+    "d": "Start building on OysBio Chain: network settings, JSON-RPC, the explorer API, the SDK and contract deployment.",
+    "h": "Build on OysBio Chain",
+    "x": "OysBio Chain is an EVM chain: Solidity contracts, Ethereum wallets and the usual tools work. The full documentation is on docs.oys.bio.",
+    "map": false,
+    "canonical": "https://docs.oys.bio/"
+   },
+   "/developers/api": {
+    "t": "Explorer API: OysBio Chain for Developers",
+    "d": "Explorer API on OysBio Chain. The same guide, kept up to date, is on docs.oys.bio/api.",
+    "h": "Explorer API",
+    "x": "This guide is part of the developer documentation of OysBio Chain on docs.oys.bio.",
+    "map": false,
+    "canonical": "https://docs.oys.bio/api"
+   },
+   "/developers/deploy": {
+    "t": "Deploying contracts: OysBio Chain for Developers",
+    "d": "Deploying contracts on OysBio Chain. The same guide, kept up to date, is on docs.oys.bio/deploy.",
+    "h": "Deploying contracts",
+    "x": "This guide is part of the developer documentation of OysBio Chain on docs.oys.bio.",
+    "map": false,
+    "canonical": "https://docs.oys.bio/deploy"
+   },
+   "/developers/rpc": {
+    "t": "JSON-RPC: OysBio Chain for Developers",
+    "d": "JSON-RPC on OysBio Chain. The same guide, kept up to date, is on docs.oys.bio/rpc.",
+    "h": "JSON-RPC",
+    "x": "This guide is part of the developer documentation of OysBio Chain on docs.oys.bio.",
+    "map": false,
+    "canonical": "https://docs.oys.bio/rpc"
+   },
+   "/developers/sdk": {
+    "t": "OysBio SDK (@oysbio/sdk) for JavaScript Developers",
+    "d": "SDK: @oysbio/sdk on OysBio Chain. The same guide, kept up to date, is on docs.oys.bio/sdk.",
+    "h": "SDK: @oysbio/sdk",
+    "x": "This guide is part of the developer documentation of OysBio Chain on docs.oys.bio.",
+    "map": false,
+    "canonical": "https://docs.oys.bio/sdk"
+   },
+   "/developers/wallets": {
+    "t": "Wallet integration: OysBio Chain for Developers",
+    "d": "Wallet integration on OysBio Chain. The same guide, kept up to date, is on docs.oys.bio/wallets.",
+    "h": "Wallet integration",
+    "x": "This guide is part of the developer documentation of OysBio Chain on docs.oys.bio.",
+    "map": false,
+    "canonical": "https://docs.oys.bio/wallets"
+   }
+  },
+  "app": {
+   "/": {
+    "t": "OysBio App: Chat, Names, Payments, Tokens, Multisig",
+    "d": "The web app of OysBio Chain: on-chain chat, wallet names, payment requests, token and NFT creation, multisig and Multi-Send, from your own wallet.",
+    "h": "Write, pay, trade and earn. From one wallet.",
+    "x": "The web app of OysBio Chain. Every action is a transaction you sign in your own wallet; the app never holds your keys.",
+    "ld": "app",
+    "updated": "2026-12-27"
+   },
+   "/names": {
+    "t": "OysBio Names: A Free Name for Your Wallet Address",
+    "d": "Give your crypto wallet a short name such as yourname instead of a 42-character address. The first name is free and needs no coins or gas.",
+    "h": "Wallet names",
+    "x": "A name of 5 to 10 letters and digits that points to your wallet on OysBio Chain. The first name is free and gasless; each extra name costs 1,000 OYS once.",
+    "updated": "2026-12-27",
+    "guide": "names"
+   },
+   "/pay": {
+    "t": "Crypto Payment Request: Make a QR Code or a Link",
+    "d": "Ask for an amount in OYS with a QR code or a payment link. The payer checks it and approves it in the wallet. No account, no commission.",
+    "h": "Ask for an amount",
+    "x": "Type an amount and get a QR code and a link that carry your address, the network and the amount. The request is made in your browser and the payment goes straight to your address.",
+    "updated": "2026-12-27",
+    "guide": "payments"
+   },
+   "/revoke": {
+    "t": "Revoke Token Approvals on OysBio Chain",
+    "d": "See which contracts may spend your tokens and NFTs on OysBio Chain, and take a permission back with one transaction.",
+    "h": "Token approvals",
+    "x": "When a contract may spend a token, the permission stays until you remove it. This page lists the approvals of an address and lets you revoke them.",
+    "updated": "2026-12-27",
+    "guide": "safety"
+   },
+   "/team": {
+    "t": "The Work Behind OysBio: Code, Contracts and Reviews",
+    "d": "What OysBio publishes about how it builds and runs OysBio Chain: the code, the contracts, the security reviews and every change.",
+    "h": "The work behind OysBio",
+    "x": "OysBio publishes what it builds and how it is run: the code, the contracts, the reviews and every change.",
+    "updated": "2026-12-27"
+   },
+   "/chat": {
+    "t": "OysBio Chat: Encrypted Messages on a Blockchain",
+    "d": "Send public or private messages to any address on OysBio Chain. Private ones can be read only by you and the receiver.",
+    "h": "Chat",
+    "x": "Messages written into OysBio Chain, to any address. The app opens with a connected wallet; the guide can be read without one.",
+    "guide": "chat",
+    "index": false
+   },
+   "/create": {
+    "t": "Create a Token or NFT Collection without Code",
+    "d": "OysBio Studio makes a token, a meme coin, an NFT collection or a token lock on OysBio Chain from a form. The source is verified automatically.",
+    "h": "Create",
+    "x": "Make your own contract from a fixed template built on OpenZeppelin. You are the issuer of what you make; OysBio does not review or endorse it.",
+    "guide": "create",
+    "index": false
+   },
+   "/portfolio": {
+    "t": "Crypto Portfolio by Address: OysBio App",
+    "d": "What an address holds on OysBio Chain, Ethereum, Base, Arbitrum, OP Mainnet, BNB Chain and Robinhood Chain, at market prices.",
+    "h": "Portfolio",
+    "x": "Your assets on several chains in one list. The app opens with a connected wallet.",
+    "index": false
+   },
+   "/earn": {
+    "t": "Stake OYS: Holder Staking on OysBio Chain",
+    "d": "Holder staking of OYS: a target rate from the reward pool, not guaranteed. It starts with the listing, planned for 1 July 2027.",
+    "h": "Stake and earn",
+    "x": "One target rate, 7% a year from the reward pool and not guaranteed. Nothing can be staked on Mainnet yet; it starts with the listing, planned for 1 July 2027.",
+    "guide": "earn",
+    "index": false
+   },
+   "/staking": {
+    "t": "Validator Staking on OysBio Chain",
+    "d": "Bond OYS and run a validator node on OysBio Chain: the terms, the locks and the target rewards from the reward pool, not guaranteed.",
+    "h": "Validator staking",
+    "x": "For operators who run a validator node. Rewards are targets paid from the reward pool and are not guaranteed.",
+    "guide": "staking",
+    "index": false
+   },
+   "/mining": {
+    "t": "Mine OYS in the Browser: OysBio App",
+    "d": "Mine OYS with the browser or the command-line miner. Mining on Mainnet opens at Network Launch; it can be tried on the Testnet now.",
+    "h": "Mining",
+    "x": "Your browser searches for numbers whose hash falls under a target. Mining does not make blocks; it shares out the mining allocation by work. On Mainnet it opens at Network Launch.",
+    "guide": "mining",
+    "index": false
+   },
+   "/multisig": {
+    "t": "Create a Multisig Wallet (Safe) on OysBio Chain",
+    "d": "A Safe 1.4.1 multisig on OysBio Chain: several owners, and a set number of approvals before anything moves.",
+    "h": "Multisig",
+    "x": "A wallet that belongs to several owners. One lost or stolen key is not enough to take the funds.",
+    "guide": "multisig",
+    "index": false
+   },
+   "/multisend": {
+    "t": "Multi-Send: Pay Many Addresses in One Go",
+    "d": "Send OYS or a token to many addresses on OysBio Chain at once, from a pasted list or a CSV file.",
+    "h": "Multi-Send",
+    "x": "Pay salaries, rewards or an airdrop in one go: paste a list or load a CSV file, check the total and confirm.",
+    "guide": "multisend",
+    "index": false
+   },
+   "/supply": {
+    "t": "OYS Supply and Unlocks, Read from the Chain",
+    "d": "Where all OYS are right now and when the locked parts unlock, read live from the contracts of OysBio Chain.",
+    "h": "Supply and unlocks",
+    "x": "The supply of 100 million OYS was created at genesis. This page shows where it is and when locked parts unlock.",
+    "guide": "supply",
+    "index": false
+   },
+   "/private": {
+    "t": "Private Transfers on OysBio Chain",
+    "d": "An optional trial on OysBio Chain: pay from a private balance with a zero-knowledge proof made on your own device.",
+    "h": "Private transfers",
+    "x": "An optional service. Nothing on OysBio Chain needs it.",
+    "guide": "private",
+    "index": false
+   },
+   "/private/pool": {
+    "t": "Private Swap and Bridge: OysBio App",
+    "d": "The privacy pool tools of the OysBio App.",
+    "h": "Private swap and bridge",
+    "x": "An optional service. Nothing on OysBio Chain needs it.",
+    "index": false
+   },
+   "/privacy": {
+    "t": "Privacy Pool: OysBio App",
+    "d": "The privacy pool of the OysBio App.",
+    "h": "Privacy pool",
+    "x": "An optional service. Nothing on OysBio Chain needs it.",
+    "index": false
+   },
+   "/shielded": {
+    "t": "Private Transfers: OysBio App",
+    "d": "Private transfers in the OysBio App.",
+    "h": "Private transfers",
+    "x": "An optional service. Nothing on OysBio Chain needs it.",
+    "index": false
+   },
+   "/faucet": {
+    "t": "Testnet Faucet: OysBio App",
+    "d": "Free test coins for OysBio Chain Testnet.",
+    "h": "Testnet faucet",
+    "x": "Free test coins are on faucet.oys.bio.",
+    "index": false
+   },
+   "/docs": {
+    "t": "OysBio App Guide: Getting Started with a Wallet",
+    "d": "How to start with the OysBio App: get a wallet, add OysBio Chain, connect, and what each app does.",
+    "h": "",
+    "x": "How to start with the OysBio App: get a wallet, add OysBio Chain, connect, and what each app does.",
+    "doc": "start",
+    "updated": "2026-12-27"
+   },
+   "/docs/safety": {
+    "t": "Crypto Wallet Safety: Phishing, Approvals, Fake Tokens",
+    "d": "How to stay safe on OysBio Chain: your recovery phrase, what you sign, token approvals and how to spot a fake token.",
+    "h": "",
+    "x": "How to stay safe on OysBio Chain: your recovery phrase, what you sign, token approvals and how to spot a fake token.",
+    "doc": "safety",
+    "updated": "2026-12-27"
+   },
+   "/docs/faq": {
+    "t": "OysBio App Questions: Wallets, Fees and Networks",
+    "d": "Short answers about the OysBio App: which wallets work, what you pay in fees, and why the apps need a connected wallet.",
+    "h": "",
+    "x": "Short answers about the OysBio App: which wallets work, what you pay in fees, and why the apps need a connected wallet.",
+    "doc": "faq",
+    "updated": "2026-12-27"
+   },
+   "/docs/dex": {
+    "t": "How a DEX Works: Swap, Pools and Fees on OysBio",
+    "d": "How trading on the OysBio decentralized exchange works: pools, prices, fees, price impact, slippage and adding liquidity.",
+    "h": "",
+    "x": "How trading on the OysBio decentralized exchange works: pools, prices, fees, price impact, slippage and adding liquidity.",
+    "doc": "dex",
+    "updated": "2026-12-27"
+   },
+   "/docs/create": {
+    "t": "How to Create a Token or NFT without Code on OysBio",
+    "d": "Step by step: make a token, a meme coin, an NFT collection or a token lock on OysBio Chain with OysBio Studio, without writing code.",
+    "h": "",
+    "x": "Step by step: make a token, a meme coin, an NFT collection or a token lock on OysBio Chain with OysBio Studio, without writing code.",
+    "doc": "create",
+    "updated": "2026-12-27"
+   },
+   "/docs/nft-json": {
+    "t": "NFT Metadata JSON: Format, Example and Folder Layout",
+    "d": "Three ways to add NFTs to a collection on OysBio Chain: upload pictures, use your own JSON files, or point to a folder.",
+    "h": "",
+    "x": "Three ways to add NFTs to a collection on OysBio Chain: upload pictures, use your own JSON files, or point to a folder.",
+    "doc": "nft-json",
+    "updated": "2026-12-27"
+   },
+   "/docs/earn": {
+    "t": "OYS Staking: Terms, Lock Periods and Opening Date",
+    "d": "How holder staking of OYS works: the target rate from the reward pool, not guaranteed, the terms, and when it opens.",
+    "h": "",
+    "x": "How holder staking of OYS works: the target rate from the reward pool, not guaranteed, the terms, and when it opens.",
+    "doc": "earn",
+    "updated": "2026-12-27"
+   },
+   "/docs/staking": {
+    "t": "Validator Staking on OysBio Chain: Terms and Locks",
+    "d": "What a validator bonds on OysBio Chain, the lock periods, the target rewards from the reward pool, not guaranteed, and how to leave.",
+    "h": "",
+    "x": "What a validator bonds on OysBio Chain, the lock periods, the target rewards from the reward pool, not guaranteed, and how to leave.",
+    "doc": "staking",
+    "updated": "2026-12-27"
+   },
+   "/docs/mining": {
+    "t": "How to Mine OYS in the Browser or on the Command Line",
+    "d": "How mining OYS works: the browser miner, the command-line miner, what a solution pays, boosters and limits. Mainnet mining opens at Network Launch.",
+    "h": "",
+    "x": "How mining OYS works: the browser miner, the command-line miner, what a solution pays, boosters and limits. Mainnet mining opens at Network Launch.",
+    "doc": "mining",
+    "updated": "2026-12-27"
+   },
+   "/docs/chat": {
+    "t": "OysBio Chat: Encrypted Wallet-to-Wallet Messages",
+    "d": "Send public and private messages on OysBio Chain, make a group, and what others can and cannot see.",
+    "h": "",
+    "x": "Send public and private messages on OysBio Chain, make a group, and what others can and cannot see.",
+    "doc": "chat",
+    "updated": "2026-12-27"
+   },
+   "/docs/mail": {
+    "t": "OysBio Mail Guide: Email for Your Wallet Name",
+    "d": "Open a mailbox for your wallet name, such as yourname@oys.bio, and learn what is encrypted and what is not.",
+    "h": "",
+    "x": "Open a mailbox for your wallet name, such as yourname@oys.bio, and learn what is encrypted and what is not.",
+    "doc": "mail",
+    "updated": "2026-12-27"
+   },
+   "/docs/payments": {
+    "t": "How to Request a Crypto Payment with a QR Code",
+    "d": "Make a payment request for OYS with a QR code or a link, pay one, and check that the payment is final.",
+    "h": "",
+    "x": "Make a payment request for OYS with a QR code or a link, pay one, and check that the payment is final.",
+    "doc": "payments",
+    "updated": "2026-12-27"
+   },
+   "/docs/names": {
+    "t": "How to Get a Free Wallet Name on OysBio Chain",
+    "d": "Take a short name for your wallet, step by step: the first one is free and gasless. Rules, extra names, transfer and sale.",
+    "h": "",
+    "x": "Take a short name for your wallet, step by step: the first one is free and gasless. Rules, extra names, transfer and sale.",
+    "doc": "names",
+    "updated": "2026-12-27"
+   },
+   "/docs/multisig": {
+    "t": "How to Create and Use a Multisig Wallet (Safe)",
+    "d": "Create a Safe 1.4.1 multisig on OysBio Chain, propose and approve payments, and change its owners.",
+    "h": "",
+    "x": "Create a Safe 1.4.1 multisig on OysBio Chain, propose and approve payments, and change its owners.",
+    "doc": "multisig",
+    "updated": "2026-12-27"
+   },
+   "/docs/multisend": {
+    "t": "How to Send Crypto to Many Addresses at Once",
+    "d": "Pay many addresses in one go on OysBio Chain with Multi-Send: paste a list, load a CSV file, check the total and confirm.",
+    "h": "",
+    "x": "Pay many addresses in one go on OysBio Chain with Multi-Send: paste a list, load a CSV file, check the total and confirm.",
+    "doc": "multisend",
+    "updated": "2026-12-27"
+   },
+   "/docs/supply": {
+    "t": "OYS Supply and Unlocks: How to Read the Page",
+    "d": "What the supply page shows: where all OYS are, which parts are locked, and when they unlock.",
+    "h": "",
+    "x": "What the supply page shows: where all OYS are, which parts are locked, and when they unlock.",
+    "doc": "supply",
+    "updated": "2026-12-27"
+   },
+   "/docs/private": {
+    "t": "Private Transfers with a Zero-Knowledge Proof",
+    "d": "How the optional private transfers on OysBio Chain work: the private balance, the proof made on your device, limits and what can be seen.",
+    "h": "",
+    "x": "How the optional private transfers on OysBio Chain work: the private balance, the proof made on your device, limits and what can be seen.",
+    "doc": "private",
+    "updated": "2026-12-27"
+   },
+   "/docs/testnet": {
+    "t": "OysBio Testnet Tools: Faucet and Privacy Pool",
+    "d": "The tools that exist only on OysBio Chain Testnet, with free test coins that have no value.",
+    "h": "",
+    "x": "The tools that exist only on OysBio Chain Testnet, with free test coins that have no value.",
+    "doc": "testnet",
+    "updated": "2026-12-27"
+   }
+  },
+  "dex": {
+   "/swap": {
+    "t": "OysBio DEX: Swap OYS and Tokens on OysBio Chain",
+    "d": "Swap OYS and tokens on the OysBio decentralized exchange, straight from your own wallet. The fee and the price impact are shown before you sign.",
+    "h": "Swap",
+    "x": "The decentralized exchange (DEX) of OysBio Chain. Exchange one token for another at the pool price, by the best route through up to three pools. There is no account and no order book. A pool starts with its first deposit.",
+    "updated": "2026-12-27",
+    "guide": "dex"
+   },
+   "/trade": {
+    "t": "Trade Tokens on OysBio DEX: Pool Price and Chart",
+    "d": "Pool prices, charts and trades of the tokens on OysBio Chain, read from the chain. Every order fills at once against a pool, from your own wallet.",
+    "h": "Trade",
+    "x": "Every order fills at once against the pool. The chart and the trades are read from the chain. The pool fee is 0.30% of a swap: 0.25% stays in the pool for its liquidity providers and 0.05% goes to the OysBio FeeVault. A larger order moves the price more, and the page shows that price impact before you sign.",
+    "updated": "2026-12-27",
+    "guide": "dex"
+   },
+   "/bridge": {
+    "t": "OysBio Bridge: Compare Routes Between Chains",
+    "d": "Move crypto between Ethereum, Base, BNB Chain, Solana and other chains from your own wallet. Several routers are compared: what arrives, cost and time.",
+    "h": "Bridge",
+    "x": "One request, several independent routers: compare what arrives, what it costs and how long it takes, then sign in your own wallet. It moves coins between other chains such as Ethereum, Base, BNB Chain and Solana. Into and out of OysBio Chain itself the bridge is not open on Mainnet yet.",
+    "updated": "2026-12-27",
+    "guide": "dex"
+   },
+   "/liquidity": {
+    "t": "Add Liquidity to OYS Pools on OysBio DEX",
+    "d": "Put two tokens into a pool on OysBio DEX and receive a share of its swap fees. The value of a share can fall when prices move.",
+    "h": "Liquidity",
+    "x": "Liquidity providers put two tokens into a pool and receive a share of every swap fee. When the prices move apart, a share can be worth less than the tokens that were put in.",
+    "updated": "2026-12-27",
+    "guide": "dex"
+   }
+  },
+  "nft": {
+   "/": {
+    "t": "OysBio NFT Marketplace: Buy and Sell NFTs",
+    "d": "Buy and sell NFTs at a fixed price on OysBio Chain. The seller is paid and the NFT is yours in the same transaction, from your own wallet.",
+    "h": "Collect and sell NFTs on OysBio Chain",
+    "x": "The NFT marketplace of OysBio Chain. Listing is free, an NFT stays in its owner’s wallet until it is sold, and every sale pays the seller, the royalty and the market fee in one transaction.",
+    "updated": "2026-12-27"
+   },
+   "/collections": {
+    "t": "NFT Collections on OysBio Chain, Ranked by Volume",
+    "d": "Every NFT collection on OysBio Chain with its floor price, sales, items and owners in the OysBio NFT market.",
+    "h": "Every collection",
+    "x": "Floor prices and sales through the OysBio NFT market, in OYS. Anyone can make a collection, so check the contract address. An NFT stays in its owner’s wallet until it is sold. Creators can set a royalty of up to 10%, and the market fee is 2% of the price.",
+    "updated": "2026-12-27"
+   },
+   "/activity": {
+    "t": "NFT Sales and Listings on OysBio Chain, Live",
+    "d": "The newest NFT sales and listings in the OysBio NFT market, read from the chain block by block.",
+    "h": "Sales and listings",
+    "x": "The newest sales and listings of the OysBio NFT market, each with its transaction. A sale moves the NFT to the buyer and pays the seller, the creator’s royalty and the 2% market fee in one transaction.",
+    "updated": "2026-12-27"
+   }
+  }
+ },
+ "detail": {
+  "explorer": [
+   {
+    "re": "^/block/([0-9a-zA-Z]+)$",
+    "t": "Block {1} on OysBio Chain",
+    "d": "Block {1} of OysBio Chain: its time, transactions, gas used, validator and seals.",
+    "h": "Block {1}"
+   },
+   {
+    "re": "^/tx/([0-9a-zA-Z]+)$",
+    "t": "Transaction {1} on OysBio Chain",
+    "d": "Status, block, sender, receiver, value and fee of transaction {1} on OysBio Chain.",
+    "h": "Transaction {1}"
+   },
+   {
+    "re": "^/address/([0-9a-zA-Z]+)$",
+    "t": "Address {1} on OysBio Chain",
+    "d": "Balance, transactions, tokens and contract code of address {1} on OysBio Chain.",
+    "h": "Address {1}"
+   },
+   {
+    "re": "^/token/([0-9a-zA-Z]+)$",
+    "t": "Token {1} on OysBio Chain",
+    "d": "Transfers, holders and supply of the token contract {1} on OysBio Chain.",
+    "h": "Token {1}"
+   }
+  ],
+  "app": [
+   {
+    "re": "^/multisig/([0-9a-zA-Z]+)$",
+    "t": "Multisig {1} on OysBio Chain",
+    "d": "A Safe multisig on OysBio Chain.",
+    "h": "Multisig {1}"
+   }
+  ],
+  "dex": [],
+  "nft": [
+   {
+    "re": "^/collection/([0-9a-zA-Z]+)$",
+    "t": "NFT Collection {1} on OysBio Chain",
+    "d": "Items, owners, floor price and sales of the NFT collection {1} on OysBio Chain.",
+    "h": "NFT collection {1}"
+   },
+   {
+    "re": "^/item/([0-9a-zA-Z]+)/([0-9]+)$",
+    "t": "NFT #{2} of {1} on OysBio Chain",
+    "d": "Owner, price and history of NFT #{2} of the collection {1} on OysBio Chain.",
+    "h": "NFT #{2} of {1}"
+   },
+   {
+    "re": "^/account(?:/([0-9a-zA-Z]+))?$",
+    "t": "NFTs of an Account on OysBio Chain",
+    "d": "The NFTs an account holds on OysBio Chain.",
+    "h": "NFTs of an account"
+   }
+  ]
+ }
+}

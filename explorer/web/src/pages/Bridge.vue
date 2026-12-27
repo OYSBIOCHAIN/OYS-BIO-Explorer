@@ -573,7 +573,7 @@ onMounted(async () => {
   checkWalletCode();
   loadJobs();
   if (!isTestnet()) {
-    xi.value = await loadXchain().catch(() => ({ enabled: false }));
+    xi.value = (await loadXchain().catch(() => null)) || { enabled: false };
     xLoad();
     xFollow();
     sLoad();
@@ -852,9 +852,12 @@ const allSent = ref(false);
 const xOutText = computed(() => (isStd.value ? (sRoute.value ? `≈ ${xFmt(sRoute.value.amountOut, xTo.value)}` : '') : xEst.value && !xEst.value.error ? `≈ ${xFmt(xEst.value.amountOut, xTo.value)}` : ''));
 const WORDS = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
 const xChains = computed(() => [...new Set(xAssets.value.map((a) => a.chain))]);
-const xQuiet = computed(() => (xChains.value.length > 1 ? `between ${WORDS[xChains.value.length] || xChains.value.length} chains.` : ''));
+// until the answer is there the heading holds the same number of lines, so nothing below it moves (27 Dec 2026)
+const waiting = computed(() => (isTestnet() ? !info.value && !loadError.value : !xi.value));
+const xQuiet = computed(() => (waiting.value ? (isTestnet() ? 'to Sepolia and back.' : 'between chains.') : xChains.value.length > 1 ? `between ${WORDS[xChains.value.length] || xChains.value.length} chains.` : ''));
 const xSub = computed(() => {
   const c = xChains.value;
+  if (waiting.value) return isTestnet() ? 'ETH is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.' : 'Compare what arrives, the cost and the time, or send privately. Into and out of OysBio Chain opens soon.';
   if (c.length < 2) return 'The bridge into and out of OysBio Chain opens soon.';
   return `${standardOn.value ? 'Compare what arrives, the cost and the time, or send privately.' : 'Send privately from one to another.'} Into and out of OysBio Chain opens soon.`;
 });
@@ -868,10 +871,11 @@ const steps = computed(() => [
 <template>
   <div class="dx">
     <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Bridge']" title="Bridge" :quiet="open ? `to ${R.name} and back.` : xQuiet"
-      :sub="open ? `${route.remoteSymbol} is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.` : info ? xSub : ''" />
+      :sub="open ? `${route.remoteSymbol} is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.` : info || waiting ? xSub : ''" />
     <div class="wrap desk pg-wrap">
       <div v-if="loadError" class="notice err"><b>The bridge information could not be loaded.</b> {{ loadError }}</div>
-      <Loading v-else-if="!info" />
+      <!-- on Mainnet the form comes with its own list of chains: the page is drawn once, with both (layout shift, 27 Dec 2026) -->
+      <Loading v-else-if="!info || (!open && !xi && !isTestnet())" />
 
       <template v-if="open">
         <div class="notice warn" data-test="bridge-testnet"><b>Testnet bridge.</b> {{ R.name }} test ETH and {{ route.symbol }} have no value. Get {{ R.name }} ETH from a public faucet. The mainnet bridge is not open.</div>
@@ -1033,7 +1037,7 @@ const steps = computed(() => [
         <TokenPicker v-if="picking" :exclude="''" @pick="pick" @close="picking = false" />
       </template>
 
-      <template v-else-if="info">
+      <template v-else-if="info && (xi || isTestnet())">
         <div v-if="xOn" class="dx-deal" :class="{ tall: xJobs.length + sJobs.length > 2 }" data-test="xchain">
           <section class="card iv pg-act dx-ticket" data-test="xchain-form" aria-label="Bridge">
             <div v-if="standardOn" class="dx-tabs" role="tablist" data-test="xchain-mode">

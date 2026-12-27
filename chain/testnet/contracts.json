@@ -484,7 +484,10 @@
       "verification": {
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x0c42d73560877ea1529703f5f5e4701801f64edd",
         "match": "exact"
-      }
+      },
+      "status": "replaced",
+      "replacedBy": "0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34",
+      "replacedAt": "2026-12-27T15:09:39.390Z"
     },
     "OysBioChat": {
       "address": "0x19e974916bc8fc45df746afd141d7ebbd6b2a4bc",
@@ -721,9 +724,25 @@
         "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xb18e35b6748adce7c29843793c1c05afb0615f01",
         "match": "exact"
       }
+    },
+    "OysBioNFTMarketV3": {
+      "address": "0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34",
+      "version": "3.0.0",
+      "deployTx": "0xcd78894bf1eaf25c3bcf81b0d4f23930dedf9317e955ea1e6c1e1394c2d51c06",
+      "block": 1007472,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-27T14:32:29.932Z",
+      "runtimeCodeKeccak": "0xd72965faf92796adb6d32c09f383ee671a0606651cee7891e1954c86c4b17d21",
+      "source": "contracts/src/OysBioNFTMarketV3.sol",
+      "verified": true,
+      "verifiedAt": "2026-12-27T15:10:04.230Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/address/0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34",
+        "match": "exact"
+      }
     }
   },
-  "updated": "2026-12-25T11:17:12.413Z",
+  "updated": "2026-12-27T15:09:39.393Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
@@ -961,6 +980,13 @@
         "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
         "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
         "block": 578461
+      },
+      {
+        "address": "0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34",
+        "name": "NFT market V3",
+        "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+        "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
+        "block": 1007472
       }
     ]
   },
@@ -1452,9 +1478,9 @@
     ]
   },
   "market": {
-    "address": "0x0c42d73560877ea1529703f5f5e4701801f64edd",
-    "version": "2.0.0",
-    "deployBlock": 578461,
+    "address": "0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34",
+    "version": "3.0.0",
+    "deployBlock": 1007472,
     "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
     "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
     "feeRecipient": "0xe6063c83766d29dc35956c3389674b00a92c64ea",
@@ -1589,6 +1615,12 @@
       "version": "1.2.0",
       "deployBlock": 180335,
       "replacedAt": "2026-12-12T17:01:22.532Z"
+    },
+    {
+      "address": "0x0c42d73560877ea1529703f5f5e4701801f64edd",
+      "version": "2.0.0",
+      "deployBlock": 578461,
+      "replacedAt": "2026-12-27T15:09:39.390Z"
     }
   ],
   "bridge": {
@@ -1673,7 +1705,8 @@
       "threshold": 2
     },
     "relayer": "0xd83ba9ed95649dc69db9c9ce33eedeb9ffc3bf5e",
-    "owner": "0xc2f9389697b4c4ef11bead32af1d26c2293fd5b6",
+    "owner": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+    "ownerNote": "All ten bridge contracts on the OysBio Testnet belong to the 48-hour testnet Treasury timelock since 27 December 2026 (the demo governance Safe, 2 of 3, proposes). The ten contracts on Sepolia belong to a 48-hour timelock there, 0xd8e689557ca9101f6b7ad916e7cfabd92219e3a8 (a Safe, 2 of 3, proposes and cancels).",
     "deployedAt": "2026-11-29T07:54:12.036Z"
   },
   "intents": {
@@ -2045,33 +2078,111 @@
     "foundAt": "2026-12-25 (audit Z, testnet block 950,262)",
     "note": "Contracts found on chain that this registry did not list. All are trial or earlier builds; none is used by a live site. Owners and admins are the testnet deployer key 0x764041203Dd122d7236d958F44Aa0A89f5464d31 unless stated.",
     "privateVaults": [
-      { "address": "0x3BE77ca084D8033408759d7F2196209Ef90ED053", "kind": "OysBioPrivateVault (byte-identical to the Mainnet vault)", "owner": "0x764041203Dd122d7236d958F44Aa0A89f5464d31", "attestors": ["0x0Ea40F798aeC078e0a9e4B9F33FC17F747865476", "0x3120b9f0776158fFf0F29F65d96e10558ad1AB75", "0xEeD9d14630cfA62d8Bc5e62332867764Cf56613f"], "threshold": 3, "balanceAtFind": "0.96 tOYS", "note": "the owner can replace the attestors at once with setRules (no timelock)" },
-      { "address": "0xc10c9AcFa2bf57Ba178F61304781877C9F658374", "kind": "private vault 1.0.0 (earlier build)", "owner": "0x764041203Dd122d7236d958F44Aa0A89f5464d31", "balanceAtFind": "0" }
+      {
+        "address": "0x3BE77ca084D8033408759d7F2196209Ef90ED053",
+        "kind": "OysBioPrivateVault (byte-identical to the Mainnet vault)",
+        "owner": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+        "attestors": [
+          "0x0Ea40F798aeC078e0a9e4B9F33FC17F747865476",
+          "0x3120b9f0776158fFf0F29F65d96e10558ad1AB75",
+          "0xEeD9d14630cfA62d8Bc5e62332867764Cf56613f"
+        ],
+        "threshold": 3,
+        "balanceAtFind": "0.96 tOYS",
+        "note": "the owner can replace the attestors at once with setRules (no timelock)"
+      },
+      {
+        "address": "0xc10c9AcFa2bf57Ba178F61304781877C9F658374",
+        "kind": "private vault 1.0.0 (earlier build)",
+        "owner": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+        "balanceAtFind": "0"
+      }
     ],
     "releaseTrials": [
-      { "address": "0xD3734b65df0c39BD5e4E75a4d89B3c2E99e1E93a", "version": "1.2.0", "guardian": "0x66Ffc9CC063933a97dE859fe4E3D6174295Ac961", "balanceAtFind": "897,741 tOYS" },
-      { "address": "0x1EC282C33Ee9e3375cFd4F7EFe203c467c6bc615", "version": "1.0.0", "guardian": "0xC44D288B3F0bb90896a3D6c5402C8718e8f2E196", "balanceAtFind": "747,643 tOYS" },
-      { "address": "0x76cA391e3217de8806E2951330AcD54cf4F6E9E8", "version": "1.1.0", "guardian": "0xd1e65c68a070239006C784fc7D2cFff5DA564F97", "balanceAtFind": "747,643 tOYS" },
-      { "address": "0xc824d7DF4605476D9f607104A209E48BABd8E1bE", "version": "1.2.0", "guardian": "0x31a1fB98EEF63083bbBc0fcAF1CF6287518d872C", "balanceAtFind": "854,075 tOYS" },
-      { "address": "0x76e50DBEF6FFCfcbe8764fEf4dcE985BAEdeb042", "version": "1.1.0", "guardian": "0x3fCA290ddcDB977e86E6a3a92b65850b6600F275", "balanceAtFind": "0" },
-      { "address": "0xfA495Ea3E028E66AE363d3bd5A652FE459f998b3", "version": "1.2.0", "guardian": "0xA373d024e4925dB21DB1140aa7C7BE42Ca0ca918", "balanceAtFind": "0" }
+      {
+        "address": "0xD3734b65df0c39BD5e4E75a4d89B3c2E99e1E93a",
+        "version": "1.2.0",
+        "guardian": "0x66Ffc9CC063933a97dE859fe4E3D6174295Ac961",
+        "balanceAtFind": "897,741 tOYS"
+      },
+      {
+        "address": "0x1EC282C33Ee9e3375cFd4F7EFe203c467c6bc615",
+        "version": "1.0.0",
+        "guardian": "0xC44D288B3F0bb90896a3D6c5402C8718e8f2E196",
+        "balanceAtFind": "747,643 tOYS"
+      },
+      {
+        "address": "0x76cA391e3217de8806E2951330AcD54cf4F6E9E8",
+        "version": "1.1.0",
+        "guardian": "0xd1e65c68a070239006C784fc7D2cFff5DA564F97",
+        "balanceAtFind": "747,643 tOYS"
+      },
+      {
+        "address": "0xc824d7DF4605476D9f607104A209E48BABd8E1bE",
+        "version": "1.2.0",
+        "guardian": "0x31a1fB98EEF63083bbBc0fcAF1CF6287518d872C",
+        "balanceAtFind": "854,075 tOYS"
+      },
+      {
+        "address": "0x76e50DBEF6FFCfcbe8764fEf4dcE985BAEdeb042",
+        "version": "1.1.0",
+        "guardian": "0x3fCA290ddcDB977e86E6a3a92b65850b6600F275",
+        "balanceAtFind": "0"
+      },
+      {
+        "address": "0xfA495Ea3E028E66AE363d3bd5A652FE459f998b3",
+        "version": "1.2.0",
+        "guardian": "0xA373d024e4925dB21DB1140aa7C7BE42Ca0ca918",
+        "balanceAtFind": "0"
+      }
     ],
     "priceReserveTrials": [
-      { "address": "0xbeec77DBd16C99739CCE81bfd5FF1C8542708986", "version": "1.1.0", "balanceAtFind": "33,600 tOYS" },
-      { "address": "0xC1b55cB05Cd532d0a32241807B6102CdD7Ba8acf", "version": "1.1.0", "balanceAtFind": "107,789 tOYS" },
-      { "address": "0xCAba20fCdAdE0bDdB0ffA3a7f9Ae2df6804D89c1", "version": "1.0.0", "balanceAtFind": "224,956 tOYS" },
-      { "address": "0xabD1052d8D4Fdd1BE528E4D71Cc050663ea034DF", "version": "1.0.0", "balanceAtFind": "224,956 tOYS" }
+      {
+        "address": "0xbeec77DBd16C99739CCE81bfd5FF1C8542708986",
+        "version": "1.1.0",
+        "balanceAtFind": "33,600 tOYS"
+      },
+      {
+        "address": "0xC1b55cB05Cd532d0a32241807B6102CdD7Ba8acf",
+        "version": "1.1.0",
+        "balanceAtFind": "107,789 tOYS"
+      },
+      {
+        "address": "0xCAba20fCdAdE0bDdB0ffA3a7f9Ae2df6804D89c1",
+        "version": "1.0.0",
+        "balanceAtFind": "224,956 tOYS"
+      },
+      {
+        "address": "0xabD1052d8D4Fdd1BE528E4D71Cc050663ea034DF",
+        "version": "1.0.0",
+        "balanceAtFind": "224,956 tOYS"
+      }
     ],
     "namesEarlier": [
-      { "address": "0x41A812F565E941b722b1C059F714e57b76038313", "version": "1.3.0" },
-      { "address": "0x4F5f3b2978F6fcDE83727C7DF32b51a021dD7f3D", "version": "1.5.0" },
-      { "address": "0x664ADcA7639081CB9600de8f5e9A6BcD95832eCf", "version": "1.6.0 (not the live 1.6.0 0x6983f4C0054Bb241FF9FA9460A9633C3bBaD5BFd)" }
+      {
+        "address": "0x41A812F565E941b722b1C059F714e57b76038313",
+        "version": "1.3.0"
+      },
+      {
+        "address": "0x4F5f3b2978F6fcDE83727C7DF32b51a021dD7f3D",
+        "version": "1.5.0"
+      },
+      {
+        "address": "0x664ADcA7639081CB9600de8f5e9A6BcD95832eCf",
+        "version": "1.6.0 (not the live 1.6.0 0x6983f4C0054Bb241FF9FA9460A9633C3bBaD5BFd)"
+      }
     ],
     "hyperlaneEarlier": {
       "owner": "0x8b234e6f86a0C664310c53172513aA423D098Aa5",
       "mailboxes": [
-        { "address": "0x2B56BE2387AC282212110931DE9E830F81B009cE", "proxyAdmin": "0x9056465527f023e8Df69491ae1019498ea7c8700" },
-        { "address": "0x9daDB653388f782A8dA3A146759FD8C1fD4642f3", "proxyAdmin": "0xd8D56a8D174Ba06c1bBcbc964591745dEB3D6c91" }
+        {
+          "address": "0x2B56BE2387AC282212110931DE9E830F81B009cE",
+          "proxyAdmin": "0x9056465527f023e8Df69491ae1019498ea7c8700"
+        },
+        {
+          "address": "0x9daDB653388f782A8dA3A146759FD8C1fD4642f3",
+          "proxyAdmin": "0xd8D56a8D174Ba06c1bBcbc964591745dEB3D6c91"
+        }
       ],
       "note": "earlier test deployments; no warp route uses them"
     },

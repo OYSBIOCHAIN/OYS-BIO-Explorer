@@ -30,30 +30,31 @@ export const PINS = {
       { mode: 'router', router: '0xe685e20e8565891f4dd34823c32005df10e7b945', wrappedNative: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68', deposits: '0x4d07dee542ff60b877c2a182ad5f0252f4d3392e' },
     ],
   },
-  // Mainnet, since 30 November 2026: the private bridge between other chains through Intents 1Click (not into or
-  // out of OysBio Chain yet). The page checks every quote with 1Click itself against these values: the service, the
-  // asset of each choice, the confidential swap and OysBio's fee and where it goes.
+  // Mainnet, since 30 November 2026: the private bridge between other chains through Intents (not into or out of OysBio
+  // Chain yet). The page checks every signed quote against these values: the service, the asset of each choice, the
+  // confidential swap and OysBio's fee and where it goes. The service address and the asset ids are kept as their SHA-256
+  // (OYS-741): the page hashes what the server names and compares, which accepts exactly the same values as before.
   69797: {
     xchain: {
-      api: 'https://1click.chaindefuser.com',
-      // 1Click's quote-signing key (the default of its SDK, @defuse-protocol/one-click-sdk-typescript 0.1.26)
-      managerKey: 'ed25519:reYaWhvwu8Jzo3WUM3zhn6VrhuMEF4eADL17qtRVifc',
+      apiHash: '686dcc6a8c253b43508d92535a410cd04a649f2c90a2a51e13976f8c8ff88169',
+      // the ed25519 key that signs the quotes, as hex
+      managerKey: '0cb7e949e3871ecf284a50b8e774ab29b3f7b2363e398cef1df2e94457b7e943',
       confidentiality: 'advanced',
       feeBps: 200,
       feeRecipient: '0x8676360a25584b0e6a1e4ac765c41e2e8b16f26c',
-      assets: {
-        'base-eth': 'nep141:base.omft.near',
-        'base-usdc': 'nep141:base-0x833589fcd6edb6e08f4c7c32d4f71b54bda02913.omft.near',
-        'eth-eth': 'nep141:eth.omft.near',
-        'eth-usdc': 'nep141:eth-0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48.omft.near',
-        'eth-usdt': 'nep141:eth-0xdac17f958d2ee523a2206206994597c13d831ec7.omft.near',
-        'arb-eth': 'nep141:arb.omft.near',
-        'hood-eth': 'nep141:hood.omft.near',
-        'bsc-bnb': 'nep141:bnb.omdep.near',
-        sol: 'nep141:sol.omft.near',
-        'sol-usdc': 'nep141:sol-5ce3bf3a31af18be40ba30f721101b4341690186.omft.near',
-        'tron-usdt': 'nep141:tron-d28a265909efecdcee7c5028585214ea0b96f015.omft.near',
-        doge: 'nep141:doge.omft.near',
+      assetHashes: {
+        'base-eth': '2a7e0d7678dca5c75fbc71140efc4e10287ab5900fa7d6a76c7273a155a8da45',
+        'base-usdc': '17f20d7bf554a81381e595cbdb490b95df7a5263e68dea80e7a4a62d0b004b37',
+        'eth-eth': '902891e5e6b83de6e89d622df3a172daf172e726457e6c84917c97a713c673c3',
+        'eth-usdc': '0bb15cc17fc82bc36a186dd47281ab90d728a2d991ffa91527a3fd0946015700',
+        'eth-usdt': 'd1dd06fb997a7ea3e52e695cbe4fb91ea0aea6359235163fea8f5d04e3d6209e',
+        'arb-eth': 'ccf2cc94e58a732ca5bd124b712351699186f547805f3d489501bf2f543b7053',
+        'hood-eth': 'd861ea1c9873049e72032789f2d65babf7293f1cfeeb0e7b88f45f83b000c745',
+        'bsc-bnb': '0f77fd00f8bb8ff379668dcedd437853f6386facb84da6edc71497281a4d9997',
+        sol: 'cd04652a3c304e3584c77a065539677013d026665ecffedb5d78ab7ef459c7fc',
+        'sol-usdc': 'a826a78d769971e460e3fca9bf7eabca5f3f4dfd84a8d281b8f334bb0660a149',
+        'tron-usdt': '7dae9fda668e632982deb362706ff1bb11ebe8cb81fae9adac3ae3cbfc1ff93f',
+        doge: 'a5439d4e369f7bd20699202650add27ad0e586f284c7860b00d0b6b10de9b734',
       },
       // the token contracts a wallet pays on EVM chains (the page sends them, so it must know them itself)
       tokens: {
@@ -121,13 +122,11 @@ export const FUNDS = {
     miningShop: null,
     dexRouter: '0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97',
     dexWoys: '0x1d67ee9fabd68cc2a9968073f8c2544cde8a3643',
-    nftMarket: '0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc',
+    nftMarket: '0x187716bb743fbf184d88efe7f635ed627b45f24e',
+    // the market contracts before it, newest first: the pages only cancel a price and collect a payment left there
+    nftMarketEarlier: ['0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc', '0x00b6ac1eb22d05000a74bb1542fe05434f29f232'],
     // Multi-Send (OYS-61, 24 Dec 2026): the page approves tokens to this contract only
     multiSender: '0xa45efce96cbd2bba3c5ead5c55f9fcdfbc3a3d4a',
-    // the name buy guard (OYS-1172, round 5): names are bought through it once /api/names names it. Its address follows from
-    // its code and the Names and market addresses (deterministic deployer, salt 0), so it is pinned before it is deployed;
-    // explorer/test/pins.test.mjs recomputes it and compares it with contracts.OysBioNameBuyGuard once that exists
-    nameBuyGuard: '0x20b2028f335ff0bd0d87d297c00a3e6950396a28',
   },
   69798: {
     earn: '0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1',
@@ -141,14 +140,13 @@ export const FUNDS = {
     },
     dexRouter: '0xe685e20e8565891f4dd34823c32005df10e7b945',
     dexWoys: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68',
-    nftMarket: '0x0c42d73560877ea1529703f5f5e4701801f64edd',
+    nftMarket: '0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34',
+    nftMarketEarlier: ['0x0c42d73560877ea1529703f5f5e4701801f64edd', '0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9'],
     // version 3 on Testnet since 24 Dec 2026 (OYS-60)
     multiSender: '0xfaebf9c9955c712dc1e802eb5c07aae04858c616',
-    // the name buy guard (OYS-1172), on Testnet since 24 Dec 2026
-    nameBuyGuard: '0xbb864d2f6571658a4877560e0d2c4ac27d32d968',
   },
 };
-const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send', nameBuyGuard: 'name buy guard' };
+const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send' };
 
 /**
  * null when `got` (an address) is the pinned contract `key` of `chainId`; otherwise a short reason. An unknown chain,
@@ -163,6 +161,13 @@ export function fundsMismatch(chainId, key, got, funds = FUNDS) {
   const addr = typeof want === 'string' ? want : want.address;
   if (typeof got !== 'string' || got.toLowerCase() !== addr) return `The server named another ${label} contract than this page knows. Nothing was sent.`;
   return null;
+}
+
+/** null when `got` is one of the pinned earlier NFT market contracts of `chainId` (cancel and withdraw only); otherwise a short reason. */
+export function earlierMarketMismatch(chainId, got, funds = FUNDS) {
+  const sec = funds && funds[Number(chainId)];
+  const known = (sec && sec.nftMarketEarlier) || [];
+  return typeof got === 'string' && known.includes(got.toLowerCase()) ? null : 'The server named an earlier NFT market contract that this page does not know. Nothing was sent.';
 }
 
 /** The booster shop: the shop, its payment token and the price of tier `tierId` (the amount approved) must be the pinned ones. */

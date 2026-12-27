@@ -1,13 +1,11 @@
-// Which way a listed NFT is bought (OYS-1172; internal review round 6, NEW-services-01). An OysBio name is bought through the
-// name buy guard, which hands the name on only when its registration (mintBlock) and kind are the ones the buyer was shown. The
-// page used to decide "is this a name?" and "which guard?" only from /api/names: when that answer failed or left the guard out,
-// a name was bought straight from the market, without the guard, although the guard of both networks is pinned and live. Here
-// the Names contract is pinned as well, and a name on a network with a pinned guard is bought through that guard or not at all.
+// Whether a listed OysBio name may be bought (OYS-1172; internal review round 6, NEW-services-01). The market (version 3) keeps
+// with each listing the block in which the name was registered and refuses the purchase when the name was released and
+// registered again. This page also checks, before it sends anything, that the listing is for the registration (mintBlock) the
+// buyer was shown. The Names contract is pinned as well, so a name is recognised when /api/names does not answer.
 // Pure (no wallet, no fetch), so the tests run it as it is.
-import { FUNDS, fundsMismatch } from '../lib/pins.js';
 
 // the OysBio Names contract (1.6.0) of each network; explorer/test/services-r6-20261224.test.mjs compares them with
-// chain/<network>/contracts.json (OysBioNames, and the `names` of OysBioNameBuyGuard)
+// chain/<network>/contracts.json (OysBioNames)
 export const NAMES_PINS = {
   69797: '0xa459cb73a9b8d8d8201b989647585eea740c9245',
   69798: '0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd',
@@ -17,25 +15,18 @@ const lc = (v) => String(v || '').toLowerCase();
 const ADDR = /^0x[0-9a-f]{40}$/;
 
 /**
- * chainId: the page's network; collection: the NFT contract of the listing; served: what /api/names said ({ contract, buyGuard,
- * buyGuardMarket }, '' where unknown or when the answer failed); market: the pinned market the purchase goes to.
- * -> { guard: address } buy through the guard; { guard: null } buy from the market (not a name, or a network without a guard);
- *    { refuse: reason } send nothing.
+ * chainId: the page's network; item: the listing ({ collection, registration }); servedNames: the Names contract /api/names
+ * gave ('' when unknown); expect: { mintBlock } of the name as the buyer was shown it, or null.
+ * -> '' when the purchase may be sent (also for every NFT that is not a name), otherwise the reason why nothing is sent.
  */
-export function nameBuyPlan(chainId, collection, served = {}, market = '', funds = FUNDS, names = NAMES_PINS) {
-  const s = served || {};
-  const c = lc(collection);
-  const pinnedNames = names[Number(chainId)] || '';
-  const servedNames = ADDR.test(lc(s.contract)) ? lc(s.contract) : '';
-  const isName = (!!pinnedNames && c === pinnedNames) || (!!servedNames && c === servedNames);
-  if (!isName) return { guard: null };
-  if (pinnedNames && servedNames && servedNames !== pinnedNames) return { refuse: 'The server names another OysBio Names contract than this page knows. Nothing was sent.' };
-  const sec = funds && funds[Number(chainId)];
-  const pin = sec && typeof sec.nameBuyGuard === 'string' ? sec.nameBuyGuard : '';
-  if (!pin) return s.buyGuard ? { refuse: 'The server named a name buy guard that this page does not know. Nothing was sent.' } : { guard: null };
-  if (!s.buyGuard) return { refuse: 'The name buy guard of this network could not be confirmed right now, so this name is not bought without it. Nothing was sent; try again in a minute.' };
-  const bad = fundsMismatch(chainId, 'nameBuyGuard', s.buyGuard, funds);
-  if (bad) return { refuse: bad };
-  if (lc(s.buyGuardMarket) !== lc(market)) return { refuse: 'The server named a name buy guard for another market. Nothing was sent.' };
-  return { guard: pin };
+export function nameBuyRefusal(chainId, item, servedNames, expect, names = NAMES_PINS) {
+  const c = lc(item && item.collection);
+  const pinned = names[Number(chainId)] || '';
+  const served = ADDR.test(lc(servedNames)) ? lc(servedNames) : '';
+  if (!((pinned && c === pinned) || (served && c === served))) return '';
+  if (pinned && served && served !== pinned) return 'The server names another OysBio Names contract than this page knows. Nothing was sent.';
+  if (!expect || expect.mintBlock == null) return 'Open this name again: its kind was not shown, so nothing was sent.';
+  const kept = Number(item.registration);
+  if (!(kept > 0) || kept !== Number(expect.mintBlock)) return 'This name was registered again after it was put up for sale, so this listing cannot be bought. Nothing was sent.';
+  return '';
 }

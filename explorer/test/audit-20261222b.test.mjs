@@ -138,28 +138,20 @@ test('AW2: staking, holder staking, the booster shop and the DEX refuse a contra
   }
 });
 
-test('AW3: the pages carry no name of the intents provider in their own identifiers; wire fields are mapped once', async () => {
+test('AW3: the pages carry no name of the intents provider in their own identifiers; nor do the wire fields it reads', async () => {
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|vue)$/.test(e.name)) files.push(p); } };
   walk(path.join(ROOT, 'web', 'src'));
   for (const f of files) {
-    const s = fs.readFileSync(f, 'utf8').replace(/linear/gi, '').replace(/['"`][^'"`\n]*\.near['"`]/g, '');
+    const s = fs.readFileSync(f, 'utf8').replace(/linear/gi, '');
     for (const m of s.matchAll(/near/gi)) {
       const line = s.slice(s.lastIndexOf('\n', m.index) + 1, s.indexOf('\n', m.index));
-      const ok = /WIRE_LEG = 'near'|WIRE_ASSET = 'nearAsset'|r === 'near'|\|near\|apt\|sui|near the bottom of the window/.test(line);
+      const ok = /\|near\|apt\|sui|near the bottom of the window/.test(line);
       assert.ok(ok, `${path.relative(ROOT, f)}: ${line.trim().slice(0, 120)}`);
     }
   }
-  const { fromWire } = await import('../web/src/lib/intents-client.js');
-  const raw = { remote: { near: { depositAddress: '0xabc' }, chains: [{ key: 'btc', nearAsset: 'nep141:btc.omft.near' }] } };
-  const m = fromWire(raw);
-  assert.equal(m.remote.intents.depositAddress, '0xabc');
-  assert.equal(m.remote.chains[0].intentsAsset, 'nep141:btc.omft.near');
-  assert.ok(!('nearAsset' in m.remote.chains[0]));
-  assert.ok(raw.remote.near && !raw.remote.intents, 'the server object is not changed');
-  assert.deepEqual(fromWire(m), m, 'mapping twice changes nothing');
   const { openRouters } = await import('../web/src/lib/smart-bridge.js');
-  assert.deepEqual(openRouters(['relay', 'near']), ['relay', 'intents']);
+  assert.deepEqual(openRouters(['relay', 'intents', 'unknown', 'constructor']), ['relay', 'intents'], 'only names the page knows');
 });
 
 test('AW4: pages are isolated from the windows that open them and ask for no payment or device access', () => {

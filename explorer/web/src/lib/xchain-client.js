@@ -1,12 +1,13 @@
-// The private bridge between other chains (Intents 1Click), from the page: the explorer API asks 1Click for
-// quotes (with OysBio's partner key, which a confidential swap's state is only shown to) and passes on 1Click's signed
-// answer. The page checks that signature against 1Click's own key (pinned in lib/pins.js, the key of 1Click's SDK) and
-// then every signed field: the assets (pinned), the amount, the recipient, the refund address, the deposit address and
-// its deadline, and how much of the value is lost on the way. A server that changed the deposit address, the
-// recipient or the amounts would be caught here, before anyone pays. (OysBio's fee and the confidential setting are
-// not part of what 1Click signs; a higher fee would show as a lower signed amount out, which the page bounds.)
+// The private bridge between other chains (Intents), from the page: the explorer API asks the provider for quotes (with
+// OysBio's partner key, which a confidential swap's state is only shown to) and passes on the provider's signed answer. The
+// page checks that signature against the provider's own key (pinned in lib/pins.js) and then every signed field: the assets
+// (pinned by their SHA-256, OYS-741), the amount, the recipient, the refund address, the deposit address and its deadline, and
+// how much of the value is lost on the way. A server that changed the deposit address, the recipient or the amounts would be
+// caught here, before anyone pays. (OysBio's fee and the confidential setting are not part of what is signed; a higher fee
+// would show as a lower signed amount out, which the page bounds.)
 import { ed25519 } from '@noble/curves/ed25519';
 import { sha256 } from '@noble/hashes/sha2';
+import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils';
 import { base58 } from '@scure/base';
 import { api, post } from './api.js';
 import { PINS } from './pins.js';
@@ -18,14 +19,17 @@ export const requestXQuote = (body) => post('/xchain/quote', body);
 export const xStatus = (depositAddress) => api(`/xchain/status?depositAddress=${encodeURIComponent(depositAddress)}`);
 export const XTERMINAL = ['SUCCESS', 'REFUNDED', 'FAILED'];
 
+/** true when `value` (text) is the one whose SHA-256 is `pin` (64 hex digits); a missing pin or value is never equal. */
+export const pinned = (value, pin) => typeof value === 'string' && typeof pin === 'string' && pin.length === 64 && bytesToHex(sha256(utf8ToBytes(value))) === pin;
+
 /** null when the API names the service, fee and assets built into this page; otherwise the reason. */
 export function xchainPinMismatch(info, chainId, pins = PINS) {
   const p = pins[Number(chainId)] && pins[Number(chainId)].xchain;
   if (!p) return 'this page has no private bridge between chains for this network';
   if (!info || !info.enabled) return (info && info.reason) || 'not open';
-  if (info.api !== p.api || info.confidentiality !== p.confidentiality || Number(info.feeBps) !== p.feeBps || String(info.feeRecipient).toLowerCase() !== p.feeRecipient) return 'the service or fee the server named is not the one this page knows';
+  if (!pinned(info.api, p.apiHash) || info.confidentiality !== p.confidentiality || Number(info.feeBps) !== p.feeBps || String(info.feeRecipient).toLowerCase() !== p.feeRecipient) return 'the service or fee the server named is not the one this page knows';
   for (const a of info.assets || []) {
-    if (p.assets[a.id] !== a.asset) return `${a.chain} ${a.symbol} is not an asset this page knows`;
+    if (!pinned(a.asset, p.assetHashes[a.id])) return `${a.chain} ${a.symbol} is not an asset this page knows`;
     if (a.token && (p.tokens || {})[a.id] !== String(a.token).toLowerCase()) return `the ${a.symbol} contract on ${a.chain} is not the one this page knows`;
   }
   return null;
@@ -65,8 +69,7 @@ export function quoteSigned(r, managerKey) {
   try {
     const hash = quoteHash(r);
     const sig = base58.decode(String(r.signature).replace(/^ed25519:/, ''));
-    const key = base58.decode(String(managerKey).replace(/^ed25519:/, ''));
-    return ed25519.verify(sig, new TextEncoder().encode(hash), key);
+    return ed25519.verify(sig, new TextEncoder().encode(hash), hexToBytes(managerKey));
   } catch {
     return false;
   }
@@ -88,7 +91,7 @@ export function verifyXQuote(signed, chainId, want, { pins = PINS, maxLossBps = 
   const same = (a, b) => (/^0x[0-9a-f]{40}$/i.test(String(b)) ? lc(a) === lc(b) : String(a) === String(b));
   if (qr.dry !== false || !q.depositAddress) fail('no deposit address');
   if (q.depositMemo) fail('a memo is needed');
-  if (qr.originAsset !== p.assets[want.from] || qr.destinationAsset !== p.assets[want.to]) fail('assets');
+  if (!pinned(qr.originAsset, p.assetHashes[want.from]) || !pinned(qr.destinationAsset, p.assetHashes[want.to])) fail('assets');
   if (qr.swapType !== 'EXACT_INPUT' || qr.depositType !== 'ORIGIN_CHAIN' || qr.refundType !== 'ORIGIN_CHAIN' || qr.recipientType !== 'DESTINATION_CHAIN') fail('kind of swap');
   if (String(qr.amount) !== String(want.amount) || String(q.amountIn) !== String(want.amount)) fail('amount');
   if (!same(qr.recipient, want.recipient)) fail('recipient');

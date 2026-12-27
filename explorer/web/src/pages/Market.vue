@@ -1,5 +1,5 @@
 <script setup>
-// Market: buy and sell ERC-721 NFTs for the native coin at a fixed price (OysBioNFTMarketV2). Listing is free and the NFT
+// Market: buy and sell ERC-721 NFTs for the native coin at a fixed price (OysBioNFTMarketV3). Listing is free and the NFT
 // stays in the seller's wallet until it sells; the market is approved for that one NFT only.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { encodeFunctionData, decodeFunctionResult, parseAbi } from 'viem';
@@ -11,18 +11,11 @@ import { isTestnet, sym } from '../lib/store.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
 import { num } from '../lib/dex.js';
-import { pinnedMarket, buy as buyItem, isNamesContract, loadNamesContract, nameOfToken } from '../nft/lib.js';
+import { MKT, GAS, pinnedMarket, buy as buyItem, cancelEarlier, withdrawEarlier, isNamesContract, loadNamesContract, nameOfToken } from '../nft/lib.js';
 import { nameShown, nameReady, nameStill } from '../nft/name-shown.js';
 import { parseNftPrice } from '../lib/dex-guard.js';
 
-const MKT = parseAbi([
-  'function list(address collection, uint256 tokenId, uint256 price, uint64 expires)',
-  'function cancel(address collection, uint256 tokenId)',
-  'function buy(address collection, uint256 tokenId) payable',
-  'function withdraw()',
-]);
 const NFT = parseAbi(['function approve(address to, uint256 tokenId)', 'function getApproved(uint256 tokenId) view returns (address)']);
-const GAS = { approve: 90_000n, list: 220_000n, cancel: 80_000n, buy: 320_000n, withdraw: 60_000n };
 
 const info = ref(null);
 const error = ref('');
@@ -128,15 +121,14 @@ async function run(label, fn) {
     await load();
     await loadHeld();
   } catch (e) {
-    msg.value = /NameChanged/.test(String(e.message)) ? 'This name was released and registered again, or is no longer permanent, since this page showed it. Nothing was bought.' : /Stale|NotListed|WrongPayment/.test(String(e.message)) ? 'This NFT is no longer for sale at that price. The list has been refreshed.' : walletError(e);
+    msg.value = /ListingChanged/.test(String(e.message)) ? 'The seller changed this listing since this page showed it. Nothing was bought. The list has been refreshed.' : /Stale|NotListed|WrongPayment/.test(String(e.message)) ? 'This NFT is no longer for sale at that price. The list has been refreshed.' : walletError(e);
     await load();
   } finally {
     busy.value = '';
   }
 }
-// through the NFT pages' purchase: an OysBio name goes through the pinned name buy guard where the network has one, with
-// the mintBlock and kind this page showed (OYS-1172, round 5; NEW-contracts-01, round 6); any other NFT straight from the
-// market, as before
+// through the NFT pages' purchase: it names the listing shown here, and an OysBio name must still be the registration this
+// page showed (OYS-1172; NEW-contracts-01, round 6)
 const buy = (l) => run(key(l), async () => {
   const expect = await nameExpect(l);
   txHash.value = await buyItem(info.value.address, l, () => {}, expect);
@@ -169,6 +161,16 @@ const list = (n) => run(key(n), async () => {
 });
 const withdraw = () => run('withdraw', async () => {
   await send(info.value.address, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw);
+  msg.value = 'Your waiting payments were sent to your wallet.';
+});
+// what this wallet left on an earlier market contract
+const earlier = computed(() => (held.value && held.value.earlier) || { prices: [], credits: [] });
+const dropEarlier = (p) => run('old:' + key(p), async () => {
+  txHash.value = await cancelEarlier(p.market, p);
+  msg.value = `The old price of ${title(p)} is cancelled.`;
+});
+const collectEarlier = (c) => run('old:' + c.market, async () => {
+  txHash.value = await withdrawEarlier(c.market);
   msg.value = 'Your waiting payments were sent to your wallet.';
 });
 const youGet = (p) => {
@@ -211,6 +213,15 @@ watch(() => wallet.account, () => { loadHeld(); loadKinds().catch(() => {}); });
         <div v-if="held && Number(held.credit) > 0" class="mk-credit">
           <span>{{ num(held.credit) }} {{ S }} from your sales could not be sent to your wallet automatically and is waiting for you.</span>
           <button class="btn primary sm" type="button" :disabled="!!busy" @click="withdraw">Withdraw</button>
+        </div>
+
+        <div v-for="c in earlier.credits" :key="c.market" class="mk-credit">
+          <span>{{ num(c.credit) }} {{ S }} from your sales is waiting for you on an earlier market contract, <a class="mono" :href="explorerHref(`/address/${c.market}`)">{{ short(c.market, 6, 4) }}</a>.</span>
+          <button class="btn primary sm" type="button" :disabled="!!busy" @click="collectEarlier(c)">Withdraw</button>
+        </div>
+        <div v-for="p in earlier.prices" :key="p.market + key(p)" class="mk-credit" data-test="mk-earlier">
+          <span>{{ title(p) }} has a price of {{ num(p.price) }} {{ S }} on an earlier market contract, <a class="mono" :href="explorerHref(`/address/${p.market}`)">{{ short(p.market, 6, 4) }}</a>. {{ p.active ? 'It can still be bought there at that price.' : 'It is not active.' }} List it again under “Sell yours”, which ends the old price, or cancel the old price.</span>
+          <button class="btn sm" type="button" :disabled="!!busy" @click="dropEarlier(p)">Cancel old price</button>
         </div>
 
         <div class="mk-tabs" role="tablist">

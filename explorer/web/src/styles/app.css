@@ -403,13 +403,6 @@ pre.code { margin: 0; width: 100%; white-space: pre-wrap; word-break: break-all;
 .toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); opacity: 0; z-index: 50; background: var(--tip-bg); color: var(--tip-fg); padding: 10px 16px; border-radius: 10px; font-weight: 500; box-shadow: var(--shadow); transition: opacity .2s, transform .2s; pointer-events: none; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-footer.site { margin-top: 56px; border-top: 1px solid var(--border); background: var(--surface); }
-.foot-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; padding-block: 30px; flex-wrap: wrap; }
-.foot-row p { margin: 8px 0 0; color: var(--text-3); font-size: 12.5px; max-width: 46ch; }
-.foot-cols { display: flex; gap: 48px; flex-wrap: wrap; }
-.foot-cols h4 { margin: 0 0 10px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--text-3); }
-.foot-cols a, .foot-cols span { display: block; color: var(--text-2); font-size: 13px; margin-bottom: 6px; }
-.foot-cols a:hover { color: var(--brand); }
 
 @media (max-width: 1180px) {
   .statbar { grid-template-columns: repeat(3, 1fr); }
@@ -467,7 +460,6 @@ footer.site { margin-top: 56px; border-top: 1px solid var(--border); background:
 .stack-sm { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 .stack-sm > *, .vform > *, .fn-body > * { min-width: 0; }
 .vform, .fn-body { grid-template-columns: minmax(0, 1fr); }
-.foot-rpc { word-break: break-all; }
 
 .wallet { position: relative; }
 .wallet .av { width: 18px; height: 18px; }

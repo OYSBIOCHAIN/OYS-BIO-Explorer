@@ -83,7 +83,7 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
 <div class="n-home">
     <div class="wrap page-head">
       <h1>Collect and sell NFTs <em>on OysBio Chain</em></h1>
-      <p>The seller is paid and the NFT is yours in the same transaction. Prices are in {{ coin() }}.</p>
+      <p>The NFT marketplace of OysBio Chain. The seller is paid and the NFT is yours in the same transaction. Prices are in {{ coin() }}.</p>
     </div>
     <div class="wrap desk pg-wrap">
       <section v-if="cur" ref="stage" class="pg-deal n-show" data-test="n-hero" @mouseenter="hold = true" @mouseleave="hold = false" @focusin="hold = true" @focusout="hold = false">

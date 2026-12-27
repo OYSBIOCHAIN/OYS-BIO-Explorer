@@ -61,7 +61,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 
 <template>
 <div class="dx">
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Swap']" title="Swap" quiet="from your own wallet." sub="One token for another at the pool price, by the best route through up to three pools." />
+    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Swap']" title="Swap" quiet="from your own wallet." sub="The decentralized exchange (DEX) of OysBio Chain: one token for another at the pool price, by the best route through up to three pools." />
     <div class="wrap desk pg-wrap">
       <Loading v-if="!dex.info && !dex.error" />
       <ErrorState v-else-if="dex.error" :message="dex.error" />

@@ -1,12 +1,13 @@
 // The contract addresses built into the pages (explorer/web/src/lib/pins.js) must equal the registry of each network:
 // a deployment that changes one of them has to update the pins in the same change, or this test fails.
 //   node --test explorer/test/pins.test.mjs
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PINS, pinMismatch, FUNDS, fundsMismatch, shopMismatch } from '../web/src/lib/pins.js';
+import { PINS, pinMismatch, FUNDS, fundsMismatch, earlierMarketMismatch, shopMismatch } from '../web/src/lib/pins.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const reg = (net) => JSON.parse(fs.readFileSync(path.join(ROOT, 'chain', net, 'contracts.json'), 'utf8'));
@@ -22,13 +23,14 @@ test('every network whose registry has a privacy pool or OysBio Intents is pinne
     if (x) {
       const px = PINS[id] && PINS[id].xchain;
       assert.ok(px, `${net} has the private bridge between chains but no pins for it`);
-      assert.equal(px.api, x.api);
+      const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex'); // the page pins these by their hash (OYS-741)
+      assert.equal(px.apiHash, sha(x.api));
       assert.equal(px.confidentiality, x.confidentiality);
       assert.equal(px.feeBps, x.feeBps);
       assert.equal(px.feeRecipient, lc(x.feeRecipient));
-      assert.deepEqual(Object.keys(px.assets).sort(), x.assets.map((a) => a.id).sort(), `${net} xchain assets`);
+      assert.deepEqual(Object.keys(px.assetHashes).sort(), x.assets.map((a) => a.id).sort(), `${net} xchain assets`);
       for (const a of x.assets) {
-        assert.equal(px.assets[a.id], a.asset, `${net} xchain asset ${a.id}`);
+        assert.equal(px.assetHashes[a.id], sha(a.asset), `${net} xchain asset ${a.id}`);
         assert.equal((px.tokens || {})[a.id], a.token ? lc(a.token) : undefined, `${net} xchain token ${a.id}`);
       }
       // the standard bridge's routers (page-only pins): every asset of the registry, the same EVM chain and token the
@@ -126,6 +128,8 @@ test('AW2: the pinned fund contracts equal the registry of each network', () => 
     assert.equal(f.dexRouter, r.swap ? lc(r.swap.router) : null, `${net} DEX router`);
     assert.equal(f.dexWoys, r.swap ? lc(r.swap.woys) : null, `${net} WOYS`);
     assert.equal(f.nftMarket, r.market ? lc(r.market.address) : null, `${net} NFT market (DN1)`);
+    // the earlier markets the server reads (those with a deployBlock), newest first
+    assert.deepEqual(f.nftMarketEarlier, (r.marketPrevious || []).filter((p) => p.deployBlock).map((p) => lc(p.address)).reverse(), `${net} earlier NFT markets`);
     // OYS-61: the Multi-Send contract the server names (V2 when there is one, else V1) is the pinned one
     const ms = (r.contracts.OysBioMultiSenderV3 && r.contracts.OysBioMultiSenderV3.address) || (r.contracts.OysBioMultiSenderV2 && r.contracts.OysBioMultiSenderV2.address) || (r.contracts.OysBioMultiSender && r.contracts.OysBioMultiSender.address);
     assert.equal(f.multiSender, ms ? lc(ms) : null, `${net} Multi-Send (OYS-61)`);
@@ -168,4 +172,17 @@ test('DN1: the NFT market is pinned per chain and any other market is refused be
   // a market of the other network is refused too
   assert.match(fundsMismatch(69797, 'nftMarket', FUNDS[69798].nftMarket), /another NFT market contract/);
   assert.match(fundsMismatch(5, 'nftMarket', FUNDS[69797].nftMarket), /does not know the NFT market contract/);
+});
+
+test('OYS-1172: an earlier market is only one of the pinned ones of that chain, never the market in use or another contract', () => {
+  for (const id of [69797, 69798]) {
+    assert.ok(FUNDS[id].nftMarketEarlier.length >= 2);
+    for (const a of FUNDS[id].nftMarketEarlier) {
+      assert.equal(earlierMarketMismatch(id, a.toUpperCase().replace('0X', '0x')), null);
+      assert.match(fundsMismatch(id, 'nftMarket', a), /another NFT market contract/, 'no purchase or listing there');
+      assert.match(earlierMarketMismatch(id === 69797 ? 69798 : 69797, a), /does not know/);
+    }
+    for (const bad of [FUNDS[id].nftMarket, '0x' + '34'.repeat(20), '', null, undefined]) assert.match(earlierMarketMismatch(id, bad), /does not know\. Nothing was sent/);
+  }
+  assert.match(earlierMarketMismatch(5, FUNDS[69797].nftMarketEarlier[0]), /does not know/);
 });

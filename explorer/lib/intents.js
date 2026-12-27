@@ -289,10 +289,10 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       remote: c.remote ? {
         chainId: c.remote.chainId, name: c.remote.name, deposits: c.remote.deposits, spokePool: c.remote.spokePool, wrappedNative: c.remote.wrappedNative,
         warp: c.remote.warp, homeDomain: c.remote.homeDomain, maxFeeBps: c.remote.maxFeeBps, router: c.remote.near && c.remote.chains.length ? 'Across or Intents' : c.remote.near ? 'Intents' : 'Across',
-        near: c.remote.near ? { api: c.remote.near.api, originAsset: c.remote.near.originAsset, maxFeeBps: c.remote.near.maxFeeBps } : null,
+        intents: c.remote.near ? { api: c.remote.near.api, originAsset: c.remote.near.originAsset, maxFeeBps: c.remote.near.maxFeeBps } : null,
         chains: c.remote.dests.map((d) => ({
           id: d.id, chainId: d.chainId, name: d.name, symbol: d.symbol, decimals: d.decimals, evm: d.evm, explorer: d.explorer, txUrl: d.txUrl,
-          wrappedNative: d.across ? d.across.wrappedNative : null, nearAsset: d.near ? d.near.asset : null, addressHint: d.near && !d.evm ? d.near.addressHint : null,
+          wrappedNative: d.across ? d.across.wrappedNative : null, intentsAsset: d.near ? d.near.asset : null, addressHint: d.near && !d.evm ? d.near.addressHint : null,
           routers: [...(d.across ? ['Across'] : []), ...(d.near ? ['Intents'] : [])],
         })),
       } : null,
@@ -496,7 +496,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
         amountOut: (viaNear ? leg.near.amountOut : leg.across.outputAmount).toString(),
         minAmountOut: (viaNear ? leg.near.minAmountOut : leg.terms.minAmountOut).toString(),
         fee: viaNear ? null : leg.across.fee.toString(), feeBps: viaNear ? leg.near.feeBps : leg.across.feeBps, fillTimeSec: viaNear ? leg.near.fillTimeSec : leg.across.fillTimeSec,
-        ...(viaNear ? { near: { api: c.remote.near.api, depositAddress: leg.near.depositAddress || null, asset: d.near.asset, recipient: leg.recipient, refundTo: leg.backTo } } : {}),
+        ...(viaNear ? { intents: { api: c.remote.near.api, depositAddress: leg.near.depositAddress || null, asset: d.near.asset, recipient: leg.recipient, refundTo: leg.backTo } } : {}),
       };
       out.timeEstimate = 180 + (viaNear && leg.near.fillTimeSec ? leg.near.fillTimeSec : 0);
     }
@@ -586,7 +586,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
         return {
           chainId: q.remote_chain, depositAddress: q.remote_deposit, terms: JSON.parse(q.remote_terms), tx: q.remote_tx || null,
           router: i.router === 'near' ? 'Intents' : 'Across', symbol: i.symbol || 'ETH', decimals: Number.isInteger(i.decimals) ? i.decimals : 18, txUrl: i.txUrl || null,
-          near: i.near ? { depositAddress: i.near.depositAddress } : null,
+          intents: i.near ? { depositAddress: i.near.depositAddress } : null,
         };
       })() : null,
     };

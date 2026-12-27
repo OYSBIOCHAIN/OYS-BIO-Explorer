@@ -120,7 +120,8 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     if (!c) return { enabled: false, chainId: Number(network.chainId), reason: 'The private bridge between chains is not open on this network.' };
     return {
       enabled: true, chainId: Number(network.chainId), router: c.router, api: c.api, confidentiality: c.confidentiality, feeBps: c.feeBps, feeRecipient: c.feeRecipient, maxLossBps: c.maxLossBps, quoteTtlSec: c.ttl,
-      standard: { routers: c.standard },
+      // the intents route is called `intents` on the wire (OYS-741); wallets already in use read that name as well
+      standard: { routers: c.standard.map((r) => (r === 'near' ? 'intents' : r)) },
       assets: c.assets.map((a) => ({ id: a.id, chain: a.chain, symbol: a.symbol, decimals: a.decimals, asset: a.asset, evm: a.evm, chainId: a.chainId, token: a.token, addressHint: a.addressHint, txUrl: a.txUrl, walletRpc: a.walletRpc, explorer: a.explorer })),
     };
   }

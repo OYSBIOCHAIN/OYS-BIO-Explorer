@@ -112,3 +112,30 @@ test('P11: a thousand private addresses are decoded once', async () => {
   await take(p, Array.from({ length: 1000 }, (_, i) => `${c.addressText({ pk: BigInt(i + 5), E }, scReal.CHAIN)},1`).join('\n')); assert.equal(p.everybody.value.length, 1000);
   p.everybody.value; p.view.turn++; const t = performance.now(); p.everybody.value; assert.ok(performance.now() - t < 400, `${(performance.now() - t).toFixed(0)} ms`);
 });
+
+// OYS-573: what the service answers is not enough. An order is shown as done only when a state that stands on the anchor contract holds it.
+test('OYS-573: "final" of the service without the order in the state on the chain: not confirmed, the form keeps it, nothing says done', async () => {
+  const p = start(); hooks.unseen = true; Object.assign(p.CONFIRM, { tries: 2, pause: 5 });
+  await take(p, list(1, 40)); await p.go();
+  assert.equal(p.log.length, 1, 'the list stops at the first order that is not clearly done');
+  assert.ok(p.held.value); assert.equal(p.done.value, null); assert.equal(p.run.wallets, 0); assert.equal(filled(p), 40);
+  assert.match(p.msg.value, /the state on the chain does not show it yet\. It is not confirmed\. Ask again sends the same order/);
+  // the state on the chain comes later: the same order again, and now it is done
+  hooks.unseen = false; await p.deliver();
+  assert.equal(p.held.value, null); assert.ok(p.done.value); assert.equal(p.log.length, 1, 'no second order');
+});
+test('OYS-573: a service with a second ledger says "final": the contract has another step there, and the page says so instead of done', async () => {
+  const p = start(); await take(p, list(1, 2));
+  hooks.fresh = async () => { if (p.log.length) throw Object.assign(new Error('The private service shows a state that is not the one on the chain.'), { code: 'statement' }); };
+  await p.go();
+  assert.equal(p.log.length, 1); assert.ok(p.held.value); assert.equal(p.done.value, null); assert.equal(p.run.wallets, 0);
+  assert.match(p.msg.value, /not the one on the chain\. It is not confirmed/);
+  hooks.fresh = null;
+});
+test('OYS-573: the chain cannot be read after the answer: not confirmed, never done', async () => {
+  const p = start(); Object.assign(p.CONFIRM, { tries: 2, pause: 5 }); await take(p, list(1, 1));
+  hooks.fresh = async () => { if (p.log.length) throw Object.assign(new Error('The chain cannot be read right now.'), { code: 'busy' }); };
+  await p.go();
+  assert.ok(p.held.value); assert.equal(p.done.value, null); assert.match(p.msg.value, /It is not confirmed/);
+  hooks.fresh = null;
+});

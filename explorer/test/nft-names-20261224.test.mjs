@@ -61,8 +61,7 @@ test('the names contract comes from the network (its /api/names), never a fixed 
   assert.notEqual(main.address, testnet.address);
   assert.equal(main.standard, 'ERC-721');
   // no page carries either address: the market site and the explorer read it from the network they are on. The one exception is
-  // nft/name-guard.js (internal review round 6, NEW-services-01): it pins the Names contract next to the name buy guard of
-  // lib/pins.js, which is bound to that very contract for good, so that a name is never bought without the guard when /api/names
+  // nft/name-guard.js (internal review round 6, NEW-services-01): it pins the Names contract, so that a name is never bought unchecked when /api/names
   // does not answer (explorer/test/services-r6-20261224.test.mjs compares the pins with the registry)
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|vue|mjs)$/.test(e.name)) files.push(p); } };

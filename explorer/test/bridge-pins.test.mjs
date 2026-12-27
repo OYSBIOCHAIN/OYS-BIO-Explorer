@@ -90,13 +90,13 @@ test('BR1 pinnedBridge: the page uses pinned addresses and chain values, never t
 
 // ---- BR7: the private bridge's quote ----
 const SIGNER = ed25519.utils.randomPrivateKey();
-const XPINS = { 69797: { xchain: { ...PINS[69797].xchain, managerKey: 'ed25519:' + base58.encode(ed25519.getPublicKey(SIGNER)) } } };
+const XPINS = { 69797: { xchain: { ...PINS[69797].xchain, managerKey: Buffer.from(ed25519.getPublicKey(SIGNER)).toString('hex') } } };
 const sign = (body) => ({ ...body, signature: 'ed25519:' + base58.encode(ed25519.sign(new TextEncoder().encode(quoteHash(body)), SIGNER)) });
 const EVM = '0x1111111111111111111111111111111111111111';
 const SOL = '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU';
 const want = { from: 'base-eth', to: 'sol', amount: '50000000000000000', recipient: SOL, refundTo: EVM };
 function signedQuote({ slippage = 100, amountOut = '1000000000', minAmountOut = '990000000' } = {}) {
-  const a = XPINS[69797].xchain.assets;
+  const a = Object.fromEntries(JSON.parse(fs.readFileSync(new URL('../../chain/mainnet/contracts.json', import.meta.url), 'utf8')).xchain.assets.map((x) => [x.id, x.asset]));
   const deadline = new Date(Date.now() + 60 * 60 * 1000).toISOString();
   return sign({
     timestamp: new Date().toISOString(),

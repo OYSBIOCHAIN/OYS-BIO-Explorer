@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { seoPages } from './seo-build.mjs';
 
 // OYS-756: after the build, the sha256 of every file under dist/assets is written into dist/sw.js, which serves a stored
 // copy offline only when it has that hash (a script of the page can write the store, not the worker).
@@ -33,7 +34,7 @@ function swManifest() {
 }
 
 export default defineConfig({
-  plugins: [vue(), swManifest()],
+  plugins: [vue(), seoPages(), swManifest()],
   build: {
     outDir: 'dist',
     emptyOutDir: true,

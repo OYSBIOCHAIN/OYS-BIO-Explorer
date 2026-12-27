@@ -42,7 +42,7 @@ const guard = await import(pathToFileURL(path.join(HERE, '..', 'web', 'src', 'nf
 const guardModule = async () => guard;
 const { FUNDS } = await import('../web/src/lib/pins.js');
 // NEW-contracts-01: nft/lib.js runs with its API, wallet, names info, vue and formatting replaced (module hooks)
-const MK = { api: [], sent: [], chainId: 69797, names: { contract: '', buyGuard: '', buyGuardMarket: '' } };
+const MK = { api: [], sent: [], chainId: 69797, names: { contract: '' } };
 globalThis.__mk = MK;
 const mkStubs = {
   vue: 'export const reactive = (x) => x;',
@@ -62,65 +62,69 @@ const shownMod = await import(pathToFileURL(path.join(HERE, '..', 'web', 'src', 
 
 // ---------------------------------------------------------------- NEW-services-01
 
-test('NEW-services-01: the pinned Names contract of each network is the registry one, and the one its buy guard is bound to', async () => {
+test('NEW-services-01: the pinned Names contract of each network is the registry one', async () => {
   const { NAMES_PINS } = await guardModule();
   for (const net of ['mainnet', 'testnet']) {
     const r = reg(net);
-    const id = Number(r.chainId);
-    assert.equal(NAMES_PINS[id], lc(r.contracts.OysBioNames.address), `${net} Names`);
-    const g = r.contracts.OysBioNameBuyGuard;
-    assert.ok(g, `${net} has its guard in the registry`);
-    assert.equal(lc(g.names), NAMES_PINS[id], `${net} guard is bound to the pinned Names`);
-    assert.equal(lc(g.address), FUNDS[id].nameBuyGuard, `${net} guard pin`);
-    assert.equal(lc(g.market), FUNDS[id].nftMarket, `${net} guard market`);
+    assert.equal(NAMES_PINS[Number(r.chainId)], lc(r.contracts.OysBioNames.address), `${net} Names`);
   }
   assert.notEqual(NAMES_PINS[69797], NAMES_PINS[69798]);
 });
 
-test('NEW-services-01: a name is bought through the pinned guard or not at all; other NFTs go to the market', async () => {
-  const { nameBuyPlan, NAMES_PINS } = await guardModule();
+test('NEW-services-01, OYS-1172: a name is bought only when its listing is for the registration shown; other NFTs need nothing', async () => {
+  const { nameBuyRefusal, NAMES_PINS } = await guardModule();
+  const shown = { mintBlock: 777, permanent: false };
   for (const id of [69797, 69798]) {
     const names = NAMES_PINS[id];
-    const guard = FUNDS[id].nameBuyGuard;
-    const market = FUNDS[id].nftMarket;
-    const good = { contract: names, buyGuard: guard, buyGuardMarket: market };
-    assert.deepEqual(nameBuyPlan(id, names, good, market), { guard });
-    assert.deepEqual(nameBuyPlan(id, names.toUpperCase().replace('0X', '0x'), good, market), { guard }, 'any letter case');
-    // the old fall-backs: /api/names did not answer, or answered without the guard -> nothing is sent (was: the market directly)
-    for (const served of [{}, null, { contract: '', buyGuard: '', buyGuardMarket: '' }, { contract: names, buyGuard: '', buyGuardMarket: '' }]) {
-      const p = nameBuyPlan(id, names, served, market);
-      assert.ok(p.refuse && /could not be confirmed/.test(p.refuse) && /Nothing was sent/.test(p.refuse), JSON.stringify([served, p]));
+    const item = { collection: names, tokenId: '1', registration: 777 };
+    assert.equal(nameBuyRefusal(id, item, names, shown), '');
+    assert.equal(nameBuyRefusal(id, { ...item, collection: names.toUpperCase().replace('0X', '0x') }, names, { mintBlock: '777' }), '', 'any letter case, a number or its text');
+    // /api/names did not answer: the pinned Names contract still says that this is a name, and the same checks hold
+    for (const served of ['', null, undefined, '0x12']) {
+      assert.equal(nameBuyRefusal(id, item, served, shown), '');
+      assert.match(nameBuyRefusal(id, item, served, null), /its kind was not shown, so nothing was sent/);
     }
-    assert.match(nameBuyPlan(id, names, { ...good, buyGuard: '0x' + '12'.repeat(20) }, market).refuse, /another name buy guard contract than this page knows/);
-    assert.match(nameBuyPlan(id, names, { ...good, buyGuard: FUNDS[id === 69797 ? 69798 : 69797].nameBuyGuard }, market).refuse, /another name buy guard/);
-    assert.match(nameBuyPlan(id, names, { ...good, buyGuardMarket: '0x' + '34'.repeat(20) }, market).refuse, /another market/);
+    // the listing is for another registration, or the server did not say which
+    for (const registration of [778, 0, null, undefined, 'x']) assert.match(nameBuyRefusal(id, { ...item, registration }, names, shown), /registered again after it was put up for sale.*Nothing was sent/);
+    for (const e of [null, undefined, {}, { mintBlock: null }]) assert.match(nameBuyRefusal(id, item, names, e), /its kind was not shown/);
     // a server that names another Names contract: neither the pinned one nor the one it names is bought
     const other = '0x' + '56'.repeat(20);
-    assert.match(nameBuyPlan(id, names, { ...good, contract: other }, market).refuse, /another OysBio Names contract/);
-    assert.match(nameBuyPlan(id, other, { ...good, contract: other }, market).refuse, /another OysBio Names contract/);
-    // not a name: bought from the market as before, whatever /api/names says
-    for (const served of [good, {}, null]) assert.deepEqual(nameBuyPlan(id, '0x' + '78'.repeat(20), served, market), { guard: null });
+    assert.match(nameBuyRefusal(id, item, other, shown), /another OysBio Names contract/);
+    assert.match(nameBuyRefusal(id, { ...item, collection: other }, other, shown), /another OysBio Names contract/);
+    // not a name: nothing to check, whatever /api/names says
+    for (const served of [names, '', null]) assert.equal(nameBuyRefusal(id, { collection: '0x' + '78'.repeat(20), registration: 0 }, served, null), '');
   }
-  // a network without a pinned guard: from the market, and a guard the server names there is refused
-  const funds = { 7: { nameBuyGuard: null, nftMarket: '0x' + '9a'.repeat(20) } };
-  const pins = { 7: '0x' + 'bc'.repeat(20) };
-  assert.deepEqual(nameBuyPlan(7, pins[7], {}, funds[7].nftMarket, funds, pins), { guard: null });
-  assert.match(nameBuyPlan(7, pins[7], { contract: pins[7], buyGuard: '0x' + 'de'.repeat(20), buyGuardMarket: funds[7].nftMarket }, funds[7].nftMarket, funds, pins).refuse, /does not know/);
+  // a network without a pin: the contract the server names is a name there
+  assert.equal(nameBuyRefusal(7, { collection: '0x' + 'bc'.repeat(20), registration: 5 }, '0x' + 'bc'.repeat(20), { mintBlock: 5 }), '');
+  assert.match(nameBuyRefusal(7, { collection: '0x' + 'bc'.repeat(20), registration: 5 }, '0x' + 'bc'.repeat(20), null), /not shown/);
 });
 
-test('NEW-services-01: the market pages decide the guard with the pins before anything is sent', () => {
+test('NEW-services-01: the market pages check a name with the pins before anything is sent', () => {
   const lib = src('web/src/nft/lib.js');
   const buy = lib.slice(lib.indexOf('export async function buy(')).split('\nexport ')[0];
-  assert.match(buy, /const guard = await pinnedNameGuard\(marketAddr, item\.collection\);/);
-  assert.doesNotMatch(buy, /isNamesContract\(item\.collection\) \?/, 'no longer only from /api/names');
-  assert.ok(buy.indexOf('pinnedNameGuard') < buy.indexOf('send('), 'decided before the first send');
-  const pin = lib.slice(lib.indexOf('export async function pinnedNameGuard(')).split('\nexport ')[0];
-  assert.match(pin, /await loadNamesContract\(\)\.catch\(\(\) => \{\}\);/);
-  assert.match(pin, /const plan = nameBuyPlan\(\(await network\(\)\)\.chainId, collection, namesInfo, marketAddr\);/);
-  assert.match(pin, /if \(plan\.refuse\) throw new Error\(plan\.refuse\);\n\s*return plan\.guard;/);
-  assert.match(lib, /import \{ nameBuyPlan \} from '\.\/name-guard\.js';/);
+  assert.match(buy, /await loadNamesContract\(\)\.catch\(\(\) => \{\}\);\n\s*const refusal = nameBuyRefusal\(/);
+  assert.match(buy, /if \(refusal\) throw new Error\(refusal\);/);
+  assert.ok(buy.indexOf('throw new Error(refusal)') < buy.indexOf('send('), 'decided before the first send');
+  assert.match(lib, /import \{ nameBuyRefusal \} from '\.\/name-guard\.js';/);
   // the explorer's own market page buys through the same function
   assert.match(src('web/src/pages/Market.vue'), /txHash\.value = await buyItem\(info\.value\.address, l, \(\) => \{\}, expect\);/);
+});
+
+test('OYS-1172: what is left on an earlier market is only cancelled or collected, on a pinned address, and nowhere else', async () => {
+  const [now, old] = [FUNDS[69797].nftMarket, FUNDS[69797].nftMarketEarlier[0]];
+  Object.assign(MK, { chainId: 69797, api: [], sent: [] });
+  const item = { collection: '0x' + '33'.repeat(20), tokenId: '5' };
+  await nftLib.cancelEarlier(old, item);
+  await nftLib.withdrawEarlier(old);
+  assert.deepEqual(MK.sent.map((t) => [lc(t.to), decodeFunctionData({ abi: nftLib.MKT, data: t.data }).functionName, t.value]), [[old, 'cancel', 0n], [old, 'withdraw', 0n]]);
+  MK.sent = [];
+  for (const bad of [now, '0x' + '12'.repeat(20), undefined]) {
+    await assert.rejects(nftLib.cancelEarlier(bad, item), /does not know\. Nothing was sent/);
+    await assert.rejects(nftLib.withdrawEarlier(bad), /does not know\. Nothing was sent/);
+  }
+  await assert.rejects(nftLib.buy(old, { ...item, priceWei: '9', listingId: '1' }), /another NFT market contract/);
+  await assert.rejects(nftLib.list(old, item, '1', 0), /another NFT market contract/);
+  assert.deepEqual(MK.sent, []);
 });
 
 // ---------------------------------------------------------------- NEW-services-02
@@ -238,23 +242,26 @@ test('NEW-contracts-01 (2): nft/lib.js buy sends nothing for a name without the 
   const { NAMES_PINS } = guard;
   for (const id of [69797, 69798]) {
     Object.assign(MK, { chainId: id, api: [], sent: [], kind: kindOf() });
-    Object.assign(MK.names, { contract: NAMES_PINS[id], buyGuard: FUNDS[id].nameBuyGuard, buyGuardMarket: FUNDS[id].nftMarket });
-    const item = { collection: NAMES_PINS[id], tokenId: '12345', priceWei: '1000' };
+    Object.assign(MK.names, { contract: NAMES_PINS[id] });
+    const item = { collection: NAMES_PINS[id], tokenId: '12345', priceWei: '1000', listingId: '42', registration: 777 };
     for (const e of [null, undefined, {}, { mintBlock: null, permanent: false }]) {
       await assert.rejects(nftLib.buy(FUNDS[id].nftMarket, item, () => {}, e), /Open this name again: its kind was not shown, so nothing was sent\./);
     }
     assert.deepEqual(MK.sent, [], 'nothing sent');
     assert.ok(!MK.api.some((p) => p.startsWith('/names/kind')), 'no reading at the click stands in for the page');
-    // with what the page showed: through the pinned guard, exactly that registration
+    await assert.rejects(nftLib.buy(FUNDS[id].nftMarket, { ...item, registration: 900 }, () => {}, { mintBlock: 777, permanent: false }), /registered again after it was put up for sale/);
+    for (const listingId of [undefined, null, '', '0', 'x']) await assert.rejects(nftLib.buy(FUNDS[id].nftMarket, { ...item, listingId }, () => {}, { mintBlock: 777, permanent: false }), /could not be read completely, so nothing was sent/);
+    assert.deepEqual(MK.sent, [], 'nothing sent');
+    // with what the page showed: the listing the page showed, at the pinned market
     await nftLib.buy(FUNDS[id].nftMarket, item, () => {}, { mintBlock: 777, permanent: false });
     assert.equal(MK.sent.length, 1);
-    assert.equal(lc(MK.sent[0].to), FUNDS[id].nameBuyGuard);
+    assert.equal(lc(MK.sent[0].to), FUNDS[id].nftMarket);
     assert.equal(MK.sent[0].value, 1000n);
-    const d = decodeFunctionData({ abi: nftLib.GUARD, data: MK.sent[0].data });
-    assert.deepEqual([d.functionName, d.args], ['buy', [12345n, 777n, false]]);
+    const d = decodeFunctionData({ abi: nftLib.MKT, data: MK.sent[0].data });
+    assert.deepEqual([d.functionName, lc(d.args[0]), d.args[1], d.args[2]], ['buy', NAMES_PINS[id], 12345n, 42n]);
     // any other NFT: straight from the market, no kind needed
     MK.sent = [];
-    await nftLib.buy(FUNDS[id].nftMarket, { collection: '0x' + '33'.repeat(20), tokenId: '5', priceWei: '9' });
+    await nftLib.buy(FUNDS[id].nftMarket, { collection: '0x' + '33'.repeat(20), tokenId: '5', priceWei: '9', listingId: '7' });
     assert.equal(lc(MK.sent[0].to), FUNDS[id].nftMarket);
     assert.equal(decodeFunctionData({ abi: nftLib.MKT, data: MK.sent[0].data }).functionName, 'buy');
   }

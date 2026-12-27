@@ -6,7 +6,7 @@ import SearchBox from '../components/SearchBox.vue';
 import Icon from '../components/Icon.vue';
 import { appHref } from '../lib/net.js';
 import AddToWallet from '../components/AddToWallet.vue';
-import BlockRings from '../components/BlockRings.vue';
+import BlockLine from '../components/BlockLine.vue';
 import MarketStrip from '../components/MarketStrip.vue';
 import { BlockLink, TxLink } from '../components/Links.js';
 import { EmptyState } from '../components/Ui.js';
@@ -20,7 +20,7 @@ const ROWS = { blocks: 8, txs: 8, read: 40 };
 const stats = ref(null);
 const vaultWei = ref(null); // balance of the fee vault; null until read (and on a network without one)
 const blocks = ref([]);
-const last50 = ref([]); // for the numbers under the rings
+const last50 = ref([]); // for the line of blocks
 const txs = ref([]);
 // Payments and contract calls between accounts (decided 17 December 2026). Operations of the private vault are not listed here: they are in their
 // blocks, at their addresses and by their hash, and in the full list of the Transactions page.
@@ -143,7 +143,7 @@ const oys = computed(() => {
       <div class="hb-h">
         <h1>{{ chainName() }} Explorer</h1>
         <div class="hb-meta">
-          <p class="hb-net" :class="{ test: isTestnet() }"><i />{{ isTestnet() ? 'Testnet' : 'Mainnet' }}, chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</p>
+          <p class="hb-net" :class="{ test: isTestnet() }"><i /><span>{{ isTestnet() ? 'Testnet' : 'Mainnet' }}, chain ID <span class="hb-id">{{ store.stats ? store.stats.network.chainId : '…' }}</span></span></p>
           <AddToWallet compact />
         </div>
       </div>
@@ -152,7 +152,7 @@ const oys = computed(() => {
       <div v-if="error" class="notice err" style="margin-top:20px"><b>{{ error }}</b><p style="margin:6px 0 0">The explorer cannot reach the chain right now. It retries on its own; reload in a moment.</p></div>
     </section>
 
-    <BlockRings :blocks="last50" :safe="safeHead" :period="period" />
+    <BlockLine :blocks="last50" :safe="safeHead" :period="period" />
 
     <section class="wrap" aria-label="The network right now" data-test="live-seal">
       <div class="hb-box hb-sum">
@@ -217,6 +217,7 @@ html.night .hb-box { min-width: 0; border: 1px solid var(--hair-2); border-radiu
 html.night .hb-top { padding-top: 62px; }
 html.night .hb-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 24px; margin-bottom: 24px; }
 html.night .hb-net { display: inline-flex; align-items: center; gap: 9px; margin: 0; font-size: 14.5px; color: var(--t2); }
+html.night .hb-id { display: inline-block; min-width: 2.95em; } /* the place of the number, so the row does not break anew when it arrives */
 html.night .hb-net i { width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
 html.night .hb-net.test i { background: #f0d9a3; }
 html.night .hb-search { border-radius: 18px; }
@@ -302,7 +303,7 @@ html.night .hb .atw-compact .atw-ghost { margin-right: -10px; border-color: tran
 html.night .hb .atw-compact .atw-ghost:hover { border-color: var(--hair-2); background: none; color: var(--t1); }
 html.night .hb .atw-compact .atw-ghost .icon { width: 14px; height: 14px; transition: transform .2s; }
 html.night .hb .atw-compact .atw-ghost .icon.flip { transform: rotate(180deg); }
-html.night .hb .atw-compact .atw-details { position: absolute; z-index: 30; top: calc(100% + 10px); right: 0; width: min(470px, 100%); max-width: none; margin: 0; padding: 16px 18px 6px; border: 1px solid var(--hair-2); border-radius: 18px; background: #0a2925; box-shadow: 0 30px 60px -24px rgba(0, 0, 0, .8); }
+html.night .hb .atw-compact .atw-details { position: absolute; z-index: 30; top: calc(100% + 10px); right: 0; width: min(470px, 100%); max-width: none; margin: 0; padding: 16px 18px 6px; border: 1px solid var(--hair-2); border-radius: 18px; background: #0a2925; box-shadow: 0 30px 60px -24px rgba(0, 8, 7, .65); }
 html.night .hb .atw-compact .atw-details p { margin: 0 0 8px; font-size: 13px; line-height: 1.55; color: var(--t2); }
 html.night .hb .atw-compact .atw-details dl > div { grid-template-columns: 128px minmax(0, 1fr); gap: 10px; padding: 7px 0; border-top-color: var(--hair); }
 html.night .hb .atw-compact .atw-details dt { font: 500 10px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }

@@ -8,6 +8,7 @@ import NImg from '../components/NImg.vue';
 import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
 import NMark from '../components/NMark.vue';
+import NPrior from '../components/NPrior.vue';
 import Icon from '../../components/Icon.vue';
 import { PageHead, Loading } from '../../components/Ui.js';
 import { api } from '../../lib/api.js';
@@ -110,7 +111,7 @@ const listNow = () => act((s) => list(it.value.market, item(), priceIn.value, Nu
 const doCancel = () => act((s) => cancel(it.value.market, item(), s), 'No longer for sale.');
 const doApprove = () => act((s) => approveOnly(it.value.market, item(), s), 'The listing is active.');
 function openBuy() {
-  buying.value = { collection: addr.value, tokenId: id.value, price: L.value.price, priceWei: L.value.priceWei, seller: L.value.seller, name: title.value };
+  buying.value = { collection: addr.value, tokenId: id.value, price: L.value.price, priceWei: L.value.priceWei, seller: L.value.seller, listingId: L.value.listingId, registration: L.value.registration, name: title.value };
 }
 const bought = async () => { await load(); loadCollections(true); };
 const LABEL = { sale: 'Sale', list: 'Listed', cancel: 'Cancelled', mint: 'Minted', transfer: 'Transfer', burn: 'Burned' };
@@ -143,6 +144,7 @@ onBeforeUnmount(() => clearInterval(t));
         <div class="crumbs"><RouterLink to="/collections">Collections</RouterLink><span aria-hidden="true">/</span><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><span aria-hidden="true">/</span><span data-test="n-item-crumb">{{ idLabel }}</span></div>
       </div>
       <div class="wrap desk pg-wrap">
+        <NPrior v-if="mine && it.earlier && it.earlier.length" :prices="it.earlier" :coin="sym" here @done="load" />
         <div class="pg-deal n-piece">
           <figure class="card n-wall one"><NImg class="n-frame" :src="img(addr, id)" :label="idLabel" :seed="addr" :alt="title" eager /></figure>
           <div class="pg-col">

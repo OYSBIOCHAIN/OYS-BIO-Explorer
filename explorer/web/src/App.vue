@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './components/Icon.vue';
 import BrandLogo from './components/BrandLogo.vue';
-import { CODE } from './lib/code-links.js';
+import SiteFooter from './components/SiteFooter.vue';
 import SearchBox from './components/SearchBox.vue';
 import WalletButton from './components/WalletButton.vue';
 import AppWallet from './components/AppWallet.vue';
@@ -325,49 +325,7 @@ const activeFor = (name) =>
     </RouterView>
   </main>
 
-  <footer class="site">
-    <div class="wrap foot-row">
-      <div>
-        <RouterLink v-if="night" class="foot-logo" to="/" :aria-label="`${dex ? 'OysBio DEX' : app ? 'OysBio App' : 'OysBio Explorer'} home`"><BrandLogo :height="28" /></RouterLink>
-        <p class="foot-tag">{{ dex ? 'The OysBio DEX: trade, swap, bridge and add liquidity from your own wallet' : app ? (net.dexUrl ? 'The OysBio App: Chat, Mail, payments, Studio, staking, mining, multisig and Multi-Send, next to the DEX and the NFT market' : 'The OysBio DeFi app: trade, swap, bridge, NFT market and liquidity, plus Studio, staking, mining, multisig and Multi-Send') : 'Block explorer for OysBio Chain' }}</p>
-        <p v-if="isTestnet()">{{ chainName() }} is the public test network of OysBio Chain. Its coin, {{ store.stats ? store.stats.network.symbol : 'tOYS' }}, has no value and the network may be reset.</p>
-        <p v-else>OysBio Chain is an EVM-compatible Proof of Authority network. $OYS is its native coin, used for network fees and OysBio services.</p>
-      </div>
-      <div class="foot-cols">
-        <div>
-          <h4>Explore</h4>
-          <RouterLink to="/blocks">Blocks</RouterLink><RouterLink to="/txs">Transactions</RouterLink>
-          <RouterLink to="/pending">Pending transactions</RouterLink><RouterLink to="/tokens">Tokens</RouterLink>
-        </div>
-        <div>
-          <h4>Developers</h4>
-          <a :href="CODE.docs" data-test="foot-docs">Documentation</a><RouterLink to="/developers/api">Explorer API</RouterLink><RouterLink to="/verify">Verify a contract</RouterLink><RouterLink to="/contracts">Verified contracts</RouterLink>
-          <RouterLink to="/faucet">Testnet faucet</RouterLink><a :href="CODE.github">GitHub</a><a :href="CODE.npm">SDK on npm</a>
-        </div>
-        <div>
-          <h4>Network</h4>
-          <span>Chain ID {{ store.stats ? store.stats.network.chainId : '…' }}</span>
-          <a v-for="n in nets.filter((x) => x.key !== net.key)" :key="n.key" :href="(n.explorer ?? n.path) + '/'">{{ netName(n) }} explorer</a>
-          <span class="mono foot-rpc">{{ store.stats ? store.stats.network.publicRpcUrl : '' }}</span>
-          <RouterLink to="/status">Network status</RouterLink><RouterLink to="/governance">Governance</RouterLink>
-        </div>
-        <div>
-          <h4>OysBio</h4>
-          <RouterLink v-if="app" to="/chat" data-test="foot-chat">OysBio Chat</RouterLink><a v-else :href="appHref ? appHref + 'chat' : '/chat'" data-test="foot-chat">OysBio Chat</a><a :href="CODE.mail" data-test="foot-mail">OysBio Mail</a>
-          <a :href="CODE.site">oys.bio</a><a :href="CODE.docs">docs.oys.bio</a><a :href="CODE.medium" rel="noopener" data-test="foot-medium">Medium</a><a :href="CODE.site + '/announcements'">Announcements</a>
-        </div>
-      </div>
-    </div>
-    <div v-if="!night" class="wrap foot-mark">
-      <RouterLink to="/" :aria-label="dex ? 'OysBio DEX home' : app ? 'OysBio App home' : 'OysBio Explorer home'"><BrandLogo :height="64" /></RouterLink>
-      <span>{{ dex ? 'DEX' : app ? 'App' : 'Explorer' }}</span>
-    </div>
-    <div class="wrap foot-base">
-      <span>© {{ new Date().getFullYear() }} OysBio Chain</span>
-      <span class="foot-contact" data-test="foot-contact">Contact <a :href="'mailto:' + CODE.contact">{{ CODE.contact }}</a> · Security <a :href="'mailto:' + CODE.security">{{ CODE.security }}</a></span>
-      <span>Chain ID {{ store.stats ? store.stats.network.chainId : '…' }} · {{ isTestnet() ? 'Test network, coins have no value' : 'Mainnet' }}</span>
-    </div>
-  </footer>
+  <SiteFooter :site="dex ? 'dex' : app ? 'app' : 'explorer'" />
 
   <div class="toast" :class="{ show: !!store.toast }" role="status" aria-live="polite">{{ store.toast }}</div>
   <GuidedTour v-if="app" />

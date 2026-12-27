@@ -178,6 +178,19 @@ export function seedFromSignature(signature) {
   return keccak256(concatHex([toHex(r, { size: 32 }), toHex(s, { size: 32 })]));
 }
 
+// A fresh recovery key from the browser's random source. Balances of wallets other than OysBio Wallet start from one (OYS-101):
+// no signature leads to it, so a copied site gains nothing by asking for a signature.
+export function newSeed(random = (b) => globalThis.crypto.getRandomValues(b)) {
+  const b = new Uint8Array(32);
+  random(b);
+  if (b.every((x) => x === 0)) throw new Error('This browser gave no random numbers. Use another browser.');
+  return bytesToHex(b);
+}
+
+// Where the keys of a new private balance come from. OysBio Wallet signs the key request for the official page only, so its
+// signature may be the key; any other wallet signs it for every site that asks, so there the key is a random recovery key.
+export const keySource = (kind) => (kind && kind.oysbio === true ? 'wallet' : 'recovery');
+
 export function isSeed(seed) {
   return typeof seed === 'string' && /^0x[0-9a-fA-F]{64}$/.test(seed);
 }

@@ -19,31 +19,8 @@ const TERMS = [{
   ],
 }];
 
-// The server's API names the intents provider's leg of a route (info.remote, quote.remote) and each far chain's asset
-// after the provider (wire fields, unchanged); the page reads them only through this mapping, as `intents`.
-const WIRE_LEG = 'near';
-const WIRE_ASSET = 'nearAsset';
-export function fromWire(o) {
-  const r = o && typeof o === 'object' ? o.remote : null;
-  if (!r || typeof r !== 'object') return o;
-  const out = { ...r };
-  if (WIRE_LEG in out) {
-    out.intents = out[WIRE_LEG];
-    delete out[WIRE_LEG];
-  }
-  if (Array.isArray(r.chains)) {
-    out.chains = r.chains.map((x) => {
-      if (!x || typeof x !== 'object' || !(WIRE_ASSET in x)) return x;
-      const y = { ...x, intentsAsset: x[WIRE_ASSET] };
-      delete y[WIRE_ASSET];
-      return y;
-    });
-  }
-  return { ...o, remote: out };
-}
-
-export const loadIntents = () => api('/intents').then(fromWire);
-export const requestQuote = (body) => post('/intents/quote', body).then(fromWire);
+export const loadIntents = () => api('/intents');
+export const requestQuote = (body) => post('/intents/quote', body);
 export const quoteStatus = (dep) => api(`/intents/status?depositAddress=${dep}`);
 export const reportDeposit = (dep, txHash, chain) => post('/intents/deposit-tx', { depositAddress: dep, txHash, chain }).catch(() => null);
 
@@ -167,7 +144,6 @@ export function remoteDepositAddressOf(t, r) {
  * one built into this page; otherwise the reason. Only the far chains are switched off by a mismatch.
  */
 export function remotePinMismatch(info, pins = PINS) {
-  info = fromWire(info);
   const r = info && info.remote;
   if (!r) return 'no route beyond the bridge';
   const want = pins[Number(info.chainId)] && pins[Number(info.chainId)].remote;
@@ -187,7 +163,6 @@ export function remotePinMismatch(info, pins = PINS) {
 
 /** The far destinations of the Intents API that this page knows (lib/pins.js), with how to check their addresses. */
 export function knownDestinations(info, pins = PINS) {
-  info = fromWire(info);
   const r = info && info.remote;
   const want = r && pins[Number(info.chainId)] && pins[Number(info.chainId)].remote;
   if (!r || !want || remotePinMismatch(info, pins)) return [];
@@ -213,7 +188,7 @@ export function checkRemoteQuote(q, info, want, pins = PINS) {
   const id = String(want.id != null ? want.id : want.chainId);
   const far = p.chains[id];
   if (!far) throw new Error(`This page does not know the destination ${id}. Nothing was sent.`);
-  const r = fromWire(q).remote;
+  const r = q.remote;
   if (!r || !r.terms) fail('no route to the chain you chose');
   if (lc(r.deposits) !== p.deposits) throw new Error('The quote names another deposit factory on Base. Nothing was sent.');
   if (remoteDepositAddressOf(r.terms, p) !== lc(r.depositAddress)) throw new Error('The deposit address on Base does not belong to the quote. Nothing was sent.');
@@ -252,13 +227,15 @@ export const paysDeposit = (q) => Number(q && q.remote && q.remote.terms && q.re
  * deposit address must carry a quote for exactly this amount of ETH on Base, to this recipient, in the destination's
  * asset built into this page, paid back to this refund address on Base, open well past the deadline on Base, and
  * losing at most `maxLossBps` of the value on the way. Returns what the recipient gets and at least gets.
+ * The route is closed on every network and has no pins, and the page policy names no address of the provider (OYS-741), so this
+ * fails closed; before the route opens, this check has to move to the signed quote, as in lib/xchain-client.js.
  */
 export async function verifyIntentsQuote(q, info, want, { pins = PINS, fetchImpl = fetch, maxLossBps = 500 } = {}) {
   const fail = (what) => { throw new Error(`The router does not confirm the quote (${what}). Nothing was sent.`); };
   const p = pins[Number(info.chainId)] && pins[Number(info.chainId)].remote;
   const far = p && p.chains[String(want.id)];
   if (!p || !p.intents || !far || !far.intents) fail('no such route on this page');
-  const leg = fromWire(q).remote;
+  const leg = q.remote;
   const dep = leg && leg.intents && leg.intents.depositAddress;
   const res = await fetchImpl(`${p.intents.api}/v0/status?depositAddress=${encodeURIComponent(dep)}`, { headers: { accept: 'application/json' } });
   if (!res.ok) fail(`answer ${res.status}`);

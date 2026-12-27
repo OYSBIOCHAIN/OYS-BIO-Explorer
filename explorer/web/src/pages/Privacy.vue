@@ -5,7 +5,7 @@ import Icon from '../components/Icon.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { net } from '../lib/net.js';
-import { wallet, hasWallet, connect, ensureChain, restoreAccount, sendTransaction, signTypedData, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, ensureChain, restoreAccount, sendTransaction, signTypedData, waitForReceipt, walletError, walletKind } from '../lib/wallet.js';
 import { chainName, isTestnet, sym, toast, copy, now } from '../lib/store.js';
 import { short, units, ago, group } from '../lib/format.js';
 import * as P from '../lib/privacy-core.js';
@@ -59,6 +59,26 @@ const keys = ref(null);
 const seed = ref('');
 const unlockedBy = ref('');
 const unlock = reactive({ busy: false, error: '', mismatch: false, recovery: '', showRecovery: false, showSeed: false });
+// OYS-101: only OysBio Wallet keeps the key request to this site. With any other wallet a new balance starts from a random
+// recovery key, and a balance opened with a signature can be taken out but gets no new deposit.
+const source = computed(() => { void wallet.account; return P.keySource(walletKind()); });
+const fresh = reactive({ made: false, saved: false });
+const older = ref(false); // opened with the signature of a wallet that signs for any site
+const mayDeposit = computed(() => !older.value && (!fresh.made || fresh.saved));
+function createKey() {
+  unlock.error = '';
+  try {
+    const s = P.newSeed();
+    keys.value = P.masterKeys(s);
+    seed.value = s;
+    unlockedBy.value = '';
+    older.value = false;
+    Object.assign(fresh, { made: true, saved: false });
+    unlock.showSeed = true;
+  } catch (e) {
+    unlock.error = e.message;
+  }
+}
 const fpKey = (account) => `oys_privacy_fp:${info.value.chainId}:${info.value.entrypoint}:${account}`;
 const typed = () => {
   const req = P.keyRequest(info.value.chainId, info.value.entrypoint);
@@ -89,6 +109,8 @@ async function unlockWithWallet() {
     } else if (known !== k.fingerprint) {
       unlock.mismatch = true;
     }
+    older.value = P.keySource(walletKind()) !== 'wallet';
+    Object.assign(fresh, { made: false, saved: false });
     seed.value = first;
     keys.value = k;
     unlockedBy.value = account;
@@ -107,6 +129,8 @@ function unlockWithKey() {
     unlockedBy.value = '';
     unlock.recovery = '';
     unlock.showRecovery = false;
+    older.value = false;
+    Object.assign(fresh, { made: false, saved: false });
   } catch (e) {
     unlock.error = e.message;
   }
@@ -117,6 +141,8 @@ function lock() {
   unlockedBy.value = '';
   unlock.showSeed = false;
   unlock.mismatch = false;
+  older.value = false;
+  Object.assign(fresh, { made: false, saved: false });
   wd.open = '';
   back.open = '';
 }
@@ -159,6 +185,7 @@ async function deposit() {
   dep.error = '';
   dep.tx = '';
   dep.done = false;
+  if (!mayDeposit.value) return;
   let value;
   try {
     value = parseEther(dep.amount.trim());
@@ -504,6 +531,7 @@ onBeforeUnmount(() => {
                 <div><span>Ready to withdraw</span><b data-test="ready">{{ amount(ready) }} <i>{{ S }}</i></b></div>
               </div>
               <div v-if="unlock.mismatch" class="notice warn pv-inner"><b>These are not the keys this wallet gave last time.</b> If a balance is missing, the wallet signs differently now; open it with your recovery key instead.</div>
+              <div v-if="older" class="notice warn pv-inner" data-test="older-note"><b>Move this balance to a recovery key.</b> It was opened with a signature that this wallet gives to any site that asks. Withdraw it, lock this page, create a recovery key and deposit again.</div>
               <p v-if="!rows.length" class="pg-empty"><b>No deposits yet</b>Nothing was paid in with these keys. Make a deposit to start.</p>
               <ul v-else class="pv-notes">
                 <li v-for="r in rows" :key="r.key" :data-test="`note-${r.n.depositIndex}`">
@@ -584,7 +612,7 @@ onBeforeUnmount(() => {
                 <div><dt>Withdraw</dt><dd>Your browser makes a zero-knowledge proof that you own one of the approved deposits, without saying which one. A relayer sends the transaction, so the receiving address needs no gas.</dd></div>
                 <div><dt>What stays visible</dt><dd>Every deposit and every withdrawal, with amounts and times. Privacy comes from the crowd: wait a while, withdraw a different amount than you put in, and use a fresh address.</dd></div>
                 <div><dt>Flagged deposits</dt><dd>The pool's guardian can flag a deposit that comes from stolen or sanctioned funds. A flagged deposit cannot be withdrawn privately; its owner can always take it back to the address it came from. Nobody, including OysBio, can freeze or take a deposit.</dd></div>
-                <div><dt>Your keys</dt><dd>They come from your wallet's signature. If you lose the wallet, the recovery key still opens the balance; if you lose both, the coins stay in the pool for good.</dd></div>
+                <div><dt>Your keys</dt><dd>With OysBio Wallet they come from a signature that the wallet gives to this site only. With any other wallet they come from a recovery key made in your browser. If you lose the wallet and the recovery key, the coins stay in the pool for good.</dd></div>
               </dl>
               <p class="pg-cap">Pool <RouterLink class="mono" :to="`/address/${info.pool}`">{{ short(info.pool, 8, 6) }}</RouterLink>, entrypoint <RouterLink class="mono" :to="`/address/${info.entrypoint}`">{{ short(info.entrypoint, 8, 6) }}</RouterLink><template v-if="info.screen">, flag list <RouterLink class="mono" :to="`/address/${info.screen}`">{{ short(info.screen, 8, 6) }}</RouterLink></template><template v-if="info.relayer.available">, relayer <RouterLink class="mono" :to="`/address/${info.relayer.address}`">{{ short(info.relayer.address, 8, 6) }}</RouterLink> (fee {{ info.relayer.feeBPS / 100 }}%)</template>.</p>
             </section>
@@ -593,11 +621,18 @@ onBeforeUnmount(() => {
           <!-- The one action of the moment: open the balance, then deposit. -->
           <section v-if="!keys" class="card iv pg-act pv-act" aria-label="Open your private balance">
             <h2>Open your private balance</h2>
-            <p>A signature from your wallet opens it. The signature stays in this browser tab; it is never sent anywhere and it costs nothing.</p>
-            <button class="btn primary pg-cta" type="button" :disabled="unlock.busy || !hasWallet()" data-test="unlock" @click="unlockWithWallet">{{ unlock.busy ? 'Check your wallet…' : 'Unlock with my wallet' }}</button>
-            <p v-if="!hasWallet()" class="pg-small">No browser wallet found. Install the OysBio Wallet or MetaMask, or use a recovery key.</p>
-            <p class="pg-small">The first time, your wallet asks twice. That checks it always gives the same signature, so your balance can be opened again later.</p>
-            <div><button class="pv-link-b" type="button" @click="unlock.showRecovery = !unlock.showRecovery">Use a recovery key</button></div>
+            <template v-if="source === 'wallet'">
+              <p>A signature from OysBio Wallet opens it. The wallet gives that signature to this site only. It stays in this browser tab, is never sent anywhere and costs nothing.</p>
+              <button class="btn primary pg-cta" type="button" :disabled="unlock.busy" data-test="unlock" @click="unlockWithWallet">{{ unlock.busy ? 'Check your wallet…' : 'Unlock with OysBio Wallet' }}</button>
+              <p class="pg-small">The first time, your wallet asks twice. That checks it always gives the same signature, so your balance can be opened again later.</p>
+            </template>
+            <template v-else>
+              <p>A recovery key opens it. Your browser makes the key, and only you have it: save it, because nobody can restore it.</p>
+              <button class="btn primary pg-cta" type="button" :disabled="unlock.busy" data-test="create-key" @click="createKey">Create a recovery key</button>
+              <p class="pg-small">With OysBio Wallet you need no recovery key: that wallet opens your balance for this site only.</p>
+            </template>
+            <div><button class="pv-link-b" type="button" data-test="use-recovery" @click="unlock.showRecovery = !unlock.showRecovery">I have a recovery key</button></div>
+            <div v-if="source !== 'wallet' && hasWallet()"><button class="pv-link-b" type="button" :disabled="unlock.busy" data-test="unlock-older" @click="unlockWithWallet">{{ unlock.busy ? 'Check your wallet…' : 'Open an older balance with a signature' }}</button></div>
             <label v-if="unlock.showRecovery" class="field"><span>Recovery key</span>
               <div class="pv-row"><input v-model="unlock.recovery" class="mono" type="password" placeholder="0x…" spellcheck="false" autocomplete="off" data-test="recovery-input" @keydown.enter.prevent="unlockWithKey"><button class="btn" type="button" data-test="recovery-use" @click="unlockWithKey">Open</button></div>
             </label>
@@ -610,12 +645,14 @@ onBeforeUnmount(() => {
           <section v-else class="card iv pg-act pv-act" aria-label="Deposit">
             <h2>Deposit into the pool</h2>
             <label class="field"><span>Amount</span>
-              <div class="pg-amount"><input v-model="dep.amount" inputmode="decimal" autocomplete="off" placeholder="1" :disabled="dep.busy || info.dead" data-test="dep-amount" @keydown.enter.prevent="!dep.busy && deposit()"><em>{{ S }}</em></div>
+              <div class="pg-amount"><input v-model="dep.amount" inputmode="decimal" autocomplete="off" placeholder="1" :disabled="dep.busy || info.dead" data-test="dep-amount" @keydown.enter.prevent="!dep.busy && mayDeposit && deposit()"><em>{{ S }}</em></div>
             </label>
             <div class="pg-chips"><button v-for="a in ['0.1', '1', '10', '100']" :key="a" type="button" :class="{ on: dep.amount === a }" :disabled="dep.busy" @click="dep.amount = a">{{ a }}</button></div>
             <p v-if="info.vettingFeeBPS && depFee > 0n" class="pg-small" data-test="dep-fee">Deposit fee {{ info.vettingFeeBPS / 100 }}%: {{ amount(depFee) }} {{ S }}, for the OysBio vault. Your private balance gets {{ amount(depGets) }} {{ S }}; withdrawing it costs no further OysBio fee.</p>
             <p class="pg-small">Round amounts hide better.</p>
-            <button class="btn primary pg-cta" type="button" :disabled="dep.busy || info.dead" data-test="dep-go" @click="deposit">{{ dep.busy ? 'Check your wallet…' : 'Deposit' }}</button>
+            <label v-if="fresh.made" class="pv-saved"><input v-model="fresh.saved" type="checkbox" data-test="key-saved"><span>I saved my recovery key. Without it this deposit is lost.</span></label>
+            <p v-if="older" class="pg-small t-warn" data-test="older-stop">This balance takes no new deposits. Withdraw it, then start again with a recovery key.</p>
+            <button class="btn primary pg-cta" type="button" :disabled="dep.busy || info.dead || !mayDeposit" data-test="dep-go" @click="deposit">{{ dep.busy ? 'Check your wallet…' : 'Deposit' }}</button>
             <div v-if="dep.done" class="pv-ok" data-test="dep-done"><b>Deposit confirmed</b><span>Transaction <RouterLink class="mono" :to="`/tx/${dep.tx}`">{{ short(dep.tx, 10, 8) }}</RouterLink>. It can be withdrawn privately after {{ waitText }}.</span></div>
             <p v-if="dep.error" class="err-text pv-p" data-test="dep-error">{{ dep.error }}</p>
             <ul class="pv-facts">
@@ -732,6 +769,8 @@ onBeforeUnmount(() => {
 .pv-seg { align-self: start; flex-wrap: wrap; }
 .pv-step { font-size: 13.5px; color: var(--t3); }
 .pv-keys { display: grid; gap: 14px; justify-items: start; padding: 16px 26px 20px; border-top: 1px solid var(--hair); }
+.pv-saved { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: var(--t2); }
+.pv-saved input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ok); }
 .pv-seed { display: grid; gap: 10px; justify-items: start; }
 .pv-seed code { word-break: break-all; padding: 11px 14px; border-radius: 14px; background: rgba(2, 14, 13, .45); border: 1px solid var(--hair); font-size: 13px; }
 
