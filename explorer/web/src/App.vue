@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import Icon from './components/Icon.vue';
 import BrandLogo from './components/BrandLogo.vue';
+import GhaiLink from './components/GhaiLink.vue';
 import SiteFooter from './components/SiteFooter.vue';
 import SearchBox from './components/SearchBox.vue';
 import WalletButton from './components/WalletButton.vue';
@@ -17,6 +18,7 @@ import { wallet, refreshSession, addOrSwitch, walletError } from './lib/wallet.j
 import { gateReady } from './lib/appgate.js';
 import { v2, offeredV2, leavingV2, askV2 } from './lib/private-v2.js';
 import { group } from './lib/format.js';
+import { RELEASE } from './lib/release-config.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -96,7 +98,7 @@ const netEl = ref(null);
 const nets = net.list;
 const netName = (n) => n.key.charAt(0).toUpperCase() + n.key.slice(1);
 const current = computed(() => nets.find((n) => n.key === net.key) || null);
-const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats', 'chat', 'names']);
+const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'release', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats', 'chat', 'names']);
 const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/');
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
@@ -166,6 +168,7 @@ const appTools = computed(() => [
     ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],
     ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked, from the reward pool, not guaranteed' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
+    ...(RELEASE[current.value && current.value.chainId] ? [['/release', 'Token release', 'release', 'Your grant: what is released when, and payment']] : []),
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
@@ -237,6 +240,7 @@ const activeFor = (name) =>
         <BrandLogo class="bl-sym" variant="symbol" :tone="app ? 'auto' : 'on-dark'" :height="24" />
         <span class="brand-label">{{ dex ? 'DEX' : app ? 'App' : 'Explorer' }}</span>
       </RouterLink>
+      <GhaiLink />
       <div v-if="nets.length > 1 && current" ref="netEl" data-tour="network" class="net-select" :class="{ open: netOpen, test: current.testnet }">
         <button class="net-btn" type="button" aria-haspopup="true" :aria-expanded="netOpen" :title="`${current.name}, chain ID ${current.chainId}. Choose a network`" @click="netOpen = !netOpen">
           <i class="net-dot" />{{ netName(current) }}

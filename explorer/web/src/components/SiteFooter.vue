@@ -4,7 +4,7 @@
 // the network the visitor is on.
 import { computed } from 'vue';
 import BrandLogo from './BrandLogo.vue';
-import { CHAIN, HOME, ICONS, NOTE, SITES, footerGroups } from '../lib/footer-links.js';
+import { CHAIN, HOME, ICONS, NOTE, SITES, SLOGAN, footerGroups } from '../lib/footer-links.js';
 import { net } from '../lib/net.js';
 import { store, isTestnet, chainName } from '../lib/store.js';
 import '../styles/footer.css';
@@ -47,7 +47,7 @@ const year = new Date().getFullYear();
             <p v-else class="of-note">{{ NOTE.mainnet }}</p>
           </slot>
         </div>
-        <p class="of-id"><span>© {{ year }} OysBio</span><i aria-hidden="true"> · </i><span>Chain ID {{ chainId }}{{ testnet ? ' · Testnet' : '' }}</span></p>
+        <p class="of-id"><span class="of-slogan">{{ SLOGAN }}</span> <span>© {{ year }} OysBio</span><i aria-hidden="true"> · </i><span>Chain ID {{ chainId }}{{ testnet ? ' · Testnet' : '' }}</span></p>
       </div>
     </div>
   </footer>

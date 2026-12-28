@@ -228,6 +228,11 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 .ad-foot { margin: 0; padding: 14px 26px 16px; color: var(--t3); font-size: var(--fs-small); }
 .ad-foot a { color: var(--t2); }
 
+/* On a phone the Copy button has a line of its own above the code, so it never covers the command. */
+@media (max-width: 720px) {
+  .ad-doc.ad-doc :deep(pre) { padding-top: 58px; }
+  .ad-doc.ad-doc :deep(.ad-copy) { min-height: 40px; padding: 0 16px; }
+}
 @media (max-width: 900px) {
   .ad-nav { position: static; display: flex; }
   .ad-group { display: contents; }

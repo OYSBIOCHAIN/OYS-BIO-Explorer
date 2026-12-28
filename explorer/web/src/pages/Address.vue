@@ -117,7 +117,7 @@ const tabItems = computed(() => {
         <section class="card"><div class="card-b">
           <h3>Overview</h3>
           <div class="row"><span><i class="sy">{{ sym() }}</i> balance</span><div class="big"><CoinMark :size="22" /> {{ units(a.balance, 18, 6) }} <small>{{ sym() }}</small></div></div>
-          <div class="row"><span>Share of total supply</span><div>{{ a.shareOfSupply.toFixed(4) }}% <Meter :value="a.shareOfSupply" style="margin-left:8px" /></div></div>
+          <div class="row"><span>Share of total supply</span><div>{{ a.shareOfSupply < 0.0001 && a.balance !== '0' ? '< 0.0001%' : `${a.shareOfSupply.toFixed(4)}%` }} <Meter :value="a.shareOfSupply" style="margin-left:8px" /></div></div>
         </div></section>
         <section class="card"><div class="card-b">
           <h3>More info</h3>
@@ -167,21 +167,21 @@ const tabItems = computed(() => {
         </template>
 
         <template v-else-if="tabOf($route) === 'holdings'">
-          <div v-if="a.holdings.length || (a.balance && a.balance !== '0')" class="table-wrap">
+          <div v-if="a.holdings.length || (a.balance && a.balance !== '0')" class="table-wrap rows held">
             <table>
               <thead><tr><th>Token</th><th>Standard</th><th>Contract</th><th class="r">Balance</th></tr></thead>
               <tbody>
                 <tr data-test="native-row">
-                  <td><span class="addr"><CoinMark :size="22" /><b>{{ sym() }}</b></span> <span class="faint">Native coin</span></td>
-                  <td><span class="badge b-brand">Native</span></td>
-                  <td class="faint">—</td>
-                  <td class="r"><b>{{ units(a.balance, 18, 6) }}</b> {{ sym() }}</td>
+                  <td class="c-l"><span class="addr"><CoinMark :size="22" /><b>{{ sym() }}</b></span> <span class="faint">Native coin</span></td>
+                  <td class="c-r"><span class="badge b-brand">Native</span></td>
+                  <td class="faint c-x">—</td>
+                  <td class="r c-w" data-l="Balance"><b>{{ units(a.balance, 18, 6) }}</b> {{ sym() }}</td>
                 </tr>
                 <tr v-for="h in a.holdings" :key="h.token">
-                  <td><TokenLink :token="h" /> <span class="faint">{{ h.name || '' }}</span></td>
-                  <td><span class="badge b-neutral">{{ h.kind || '' }}</span></td>
-                  <td><Addr :address="h.token" no-label /></td>
-                  <td class="r"><b>{{ h.kind === 'ERC-721' ? group(h.balance) + ' NFT' : h.kind === 'ERC-1155' ? group(h.balance) + ' units, all IDs' : units(h.balance, h.decimals ?? 0) }}</b> {{ h.symbol || '' }}</td>
+                  <td class="c-l"><TokenLink :token="h" /> <span class="faint">{{ h.name || '' }}</span></td>
+                  <td class="c-r"><span class="badge b-neutral">{{ h.kind || '' }}</span></td>
+                  <td class="c-w" data-l="Contract"><Addr :address="h.token" no-label /></td>
+                  <td class="r c-w" data-l="Balance"><b>{{ h.kind === 'ERC-721' ? group(h.balance) + ' NFT' : h.kind === 'ERC-1155' ? group(h.balance) + ' units, all IDs' : units(h.balance, h.decimals ?? 0) }}</b> {{ h.symbol || '' }}</td>
                 </tr>
               </tbody>
             </table>
@@ -196,7 +196,7 @@ const tabItems = computed(() => {
         <ContractPanel v-else-if="tabOf($route) === 'contract' && a.isContract" :address="a.address" :code="a.code || ''" :code-size="a.codeSize" :verified="a.verified" />
 
         <template v-else>
-          <div class="card-h">
+          <div v-if="a.counts.txs" class="card-h">
             <span class="sub">Latest {{ Math.min(a.counts.txs, a.pageSize) }} of {{ group(a.counts.txs) }} transactions</span>
             <a class="btn sm" :href="`${apiBase()}/address/${a.address}/export.csv${a.plain ? '?plain=1' : ''}`"><Icon name="download" />Download CSV</a>
           </div>
@@ -212,6 +212,11 @@ const tabItems = computed(() => {
 <style scoped>
 .oys-title { font-weight: 600; letter-spacing: -0.01em; }
 .ad-chat { text-decoration: none; }
+/* on a phone the address keeps its two even halves, the button stands under it */
+@media (max-width: 700px) {
+  .idline:has(.ad-chat) { flex-wrap: wrap !important; gap: 8px; max-width: 262px; padding: 10px 10px 10px 16px !important; }
+  .idline .ad-chat { flex: 1 1 100%; justify-content: center; height: 40px; margin-left: -6px; }
+}
 .ad-chat :deep(.icon) { width: 14px; height: 14px; }
 .ad-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair, var(--line)); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3, var(--muted)); }
 </style>

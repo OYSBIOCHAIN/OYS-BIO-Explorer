@@ -38,9 +38,17 @@ Kv.props = ['icon', 'label'];
 
 export const KvGap = () => h('div', { class: 'gap', 'aria-hidden': 'true' });
 
+// a row of tabs that is wider than a phone opens at the chosen one
+const showActive = (v) => {
+  const nav = v.el, a = nav.querySelector('a.active');
+  if (!a || nav.shownTab === a || nav.scrollWidth <= nav.clientWidth) return; // once per chosen tab: a refresh of the page must not undo a swipe
+  nav.shownTab = a;
+  const n = nav.getBoundingClientRect(), r = a.getBoundingClientRect();
+  if (r.left < n.left || r.right > n.right - 44) nav.scrollLeft += r.left - n.left - (n.width - r.width) / 2;
+};
 export const Tabs = (props) => {
   const route = useRoute();
-  return h('nav', { class: 'tabs', 'aria-label': 'Sections' },
+  return h('nav', { class: 'tabs', 'aria-label': 'Sections', onVnodeMounted: showActive, onVnodeUpdated: showActive },
     props.items.map((t, i) =>
       h(RouterLink, {
         to: { path: route.path, query: i === 0 ? {} : { tab: t.key } },

@@ -38,6 +38,12 @@ const THING = {
     p.shade(0, 0, 2, 0.6, 0.16).box(0, 0, -0.02, 1.5, 0.66, 0.14, core, 0.12).sheet(0, 0.12, 2.2, 1.42, plate, 0.24, 0.14, 0.2);
     face(p, 0, 1.36, 0.12, 0.5, 0.11, mix(INK, plate, 0.4), 0.05); face(p, -0.62, 0.74, 0.12, 0.56, 0.56, mint, 0.18); face(p, 0.38, 0.86, 0.12, 1.02, 0.17, INK, 0.05); face(p, 0.22, 0.58, 0.12, 0.7, 0.11, line, 0.05);
   },
+  // a chest with a slot, and what has come out of it, a little more each time
+  release(p) {
+    p.shade(-0.42, -0.42, 1.4, 1.4, 0.14).box(-0.45, 0, -0.45, 1.36, 1.36, 1.06, core, 0.14).box(-0.45, 1.06, -0.45, 1.44, 1.44, 0.2, mint, 0.14);
+    face(p, -0.45, 0.62, 0.23, 0.8, 0.13, INK, 0.06);
+    [[-0.72, 1], [0, 2], [0.72, 3]].forEach(([d, n]) => p.coins(0.42 + d * 0.92, 0.56 - d * 0.92, 0.34, 0.17, n, sand));
+  },
   // a code to scan, and the coins it brings
   pay(p) {
     p.shade(-0.4, -0.35, 1.5, 0.4).sheet(-0.3, -0.3, 1.76, 1.98, plate, 0.24, 0, 0.18); const X = -0.3, Y = 1.05, z = -0.3, u = 0.2;

@@ -8,6 +8,7 @@ import NBuy from '../components/NBuy.vue';
 import NCol from '../components/NCol.vue';
 import NEvents from '../components/NEvents.vue';
 import NPrior from '../components/NPrior.vue';
+import NFault from '../components/NFault.vue';
 import { PageHead } from '../../components/Ui.js';
 import Icon from '../../components/Icon.vue';
 import { api } from '../../lib/api.js';
@@ -82,7 +83,6 @@ const bought = async () => { await load(); loadCollections(true); };
         </div></template>
       </PageHead>
       <div class="wrap desk pg-wrap">
-        <p v-if="err" class="notice err" role="alert"><b>The market did not answer.</b> {{ err }}</p>
         <section v-if="data && Number(data.credit) > 0" class="card iv n-credit">
           <p><b>{{ price(data.credit) }} {{ data.coin }}</b> from sales could not be paid out automatically and is waiting{{ own ? ' for you' : '' }}.</p>
           <button v-if="own" class="btn primary" type="button" :disabled="!!step" @click="onWithdraw">{{ step || 'Withdraw' }}</button>
@@ -94,7 +94,8 @@ const bought = async () => { await load(); loadCollections(true); };
               <button v-for="[k, l, n] in [['collected', 'Collected', data && data.collected.length], ['listed', 'For sale', data && data.listed.length], ['created', 'Created', data && data.created.length], ['activity', 'Activity', data && data.activity.length]]" :key="k" type="button" role="tab" :aria-selected="tab === k" :class="{ on: tab === k }" :data-test="`n-acct-${k}`" @click="tab = k">{{ l }}<span v-if="n != null">{{ n }}</span></button>
             </nav>
           </header>
-          <div v-if="!data" class="n-wait" aria-busy="true"><span v-for="i in 4" :key="i" class="skeleton" /></div>
+          <NFault v-if="err && !data" :message="err" @again="load" />
+          <div v-else-if="!data" class="n-wait" aria-busy="true"><span v-for="i in 4" :key="i" class="skeleton" /></div>
           <template v-else-if="tab === 'collected'">
             <p v-if="!collected.length" class="pg-empty"><Spot :k="own ? 'nft' : 'empty'" /><b>{{ own ? 'This wallet holds no NFTs on this network yet' : 'This account holds no NFTs on this network' }}</b><template v-if="own">Collect one from the market, or <a :href="appHref('/create')">make a collection in Studio</a>.</template></p>
             <div v-else class="n-grid n-pad" data-test="n-collected">

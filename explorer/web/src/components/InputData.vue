@@ -19,15 +19,15 @@ const dec = computed(() => props.decoded || decodeKnownInput(props.input));
     <div v-if="mode === 'dec'" style="display:grid;gap:10px">
       <div class="mono">Function: <b>{{ dec.signature }}</b> <span v-if="dec.verified" class="badge b-ok" style="margin-left:6px">from verified ABI</span></div>
       <div class="mono faint">MethodID: {{ input.slice(0, 10) }}</div>
-      <div v-if="dec.params.length" class="inner-table">
+      <div v-if="dec.params.length" class="inner-table rows">
         <table>
           <thead><tr><th>#</th><th>Name</th><th>Type</th><th>Data</th></tr></thead>
           <tbody>
             <tr v-for="(p, i) in dec.params" :key="i">
-              <td>{{ i }}</td>
-              <td>{{ p.name }}</td>
-              <td class="mono">{{ p.type }}</td>
-              <td class="mono">
+              <td class="c-x">{{ i }}</td>
+              <td class="c-l">{{ p.name || `#${i}` }}</td>
+              <td class="mono faint c-r">{{ p.type }}</td>
+              <td class="mono c-w">
                 <RouterLink v-if="p.type === 'address'" :to="`/address/${String(p.value).toLowerCase()}`">{{ p.value }}</RouterLink>
                 <template v-else>{{ plain(p.value) }}</template>
               </td>

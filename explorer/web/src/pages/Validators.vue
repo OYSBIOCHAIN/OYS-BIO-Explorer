@@ -134,9 +134,6 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
         <Icon name="info" />
         <div>
           <b>{{ online ? 'Every validator is online.' : 'A validator is offline.' }}</b>
-          They take turns, one block every {{ c.period ?? 3 }} seconds.
-          {{ fb ? `When too few are online for that, the chain keeps going in fallback mode (a block about every ${fb} s) instead of stopping.` : 'When too few are online for that, the chain stops until they return.' }}
-          <template v-if="c.safeQuorum"> A block becomes safe, so final, once a quorum of the validators has sealed on top of it, twice. While a validator is offline that pauses for about two minutes and then goes on with the others, as long as they are more than half.</template>
           <p class="vap"><a href="https://oys.bio/validator-application">How to become a validator</a><a href="https://docs.oys.bio/run-a-node">Run a node</a></p>
         </div>
       </div>
@@ -167,13 +164,20 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           </div>
           </article>
           <EmptyState v-else-if="!d.validators.length" title="No validators reported" sub="The node behind the explorer did not report the validator set." />
-          <p class="faint vnote">
-            <b>Lowest uptime</b>: of all validators the one with the lowest share of the window online; a validator counts as offline after
-            {{ Math.max(60, (d.validators.length || 3) * (c.period || 3) * 4) }} s without a block of its own while the others kept sealing.
-            <b>Own turns filled</b>: blocks sealed by the validator whose turn it was, leaving out turns it had to skip because it sealed one of the blocks just before.
-            <b>Fallback blocks</b>: sealed after the {{ fb ?? '—' }} s fallback pause. <b>Time offline</b>: of all validators together.
-            The set of validators is part of the chain: every block header names the validator that sealed it.
-          </p>
+          <h3 class="vh3">What the figures mean</h3>
+          <dl class="vdefs">
+            <div><dt>Lowest uptime</dt><dd>Of all validators the one with the lowest share of the window online; a validator counts as offline after {{ Math.max(60, (d.validators.length || 3) * (c.period || 3) * 4) }} s without a block of its own while the others kept sealing.</dd></div>
+            <div><dt>Own turns filled</dt><dd>Blocks sealed by the validator whose turn it was, leaving out turns it had to skip because it sealed one of the blocks just before.</dd></div>
+            <div><dt>Fallback blocks</dt><dd>Sealed after the {{ fb ?? '—' }} s fallback pause.</dd></div>
+            <div><dt>Time offline</dt><dd>Of all validators together.</dd></div>
+          </dl>
+          <h3 class="vh3">How blocks are sealed</h3>
+          <dl class="vfacts">
+            <div><dt>Normal pace</dt><dd>Validators take turns, one block every {{ c.period ?? 3 }} seconds.</dd></div>
+            <div><dt>Too few online</dt><dd>{{ fb ? `The chain keeps going in fallback mode (a block about every ${fb} s) instead of stopping.` : 'The chain stops until they return.' }}</dd></div>
+            <div v-if="c.safeQuorum"><dt>Final</dt><dd>A block becomes safe, so final, once a quorum of the validators has sealed on top of it, twice. While a validator is offline that pauses for about two minutes and then goes on with the others, as long as they are more than half.</dd></div>
+          </dl>
+          <p class="faint vnote">The set of validators is part of the chain: every block header names the validator that sealed it.</p>
         </div>
 
         <div v-if="tab === 'uptime'" class="vbody">
@@ -194,15 +198,15 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           <Loading v-else />
 
           <h3 class="vh3">Offline periods</h3>
-          <div v-if="offlineRows.length" class="table-wrap">
+          <div v-if="offlineRows.length" class="table-wrap rows">
             <table>
               <thead><tr><th>From</th><th>Until</th><th class="r">Duration</th><th class="r">Blocks sealed by others</th></tr></thead>
               <tbody>
                 <tr v-for="o in offlineRows" :key="o.address + o.from">
-                  <td class="muted">{{ when(o.from) }}</td>
-                  <td><span v-if="o.ongoing" class="badge b-bad">Still offline</span><span v-else class="muted">{{ when(o.to) }}</span></td>
-                  <td class="r">{{ dur(o.to - o.from) }}</td>
-                  <td class="r">{{ group(o.blocksMissed) }}</td>
+                  <td class="muted c-w" data-l="From">{{ when(o.from) }}</td>
+                  <td class="c-w" data-l="Until"><span v-if="o.ongoing" class="badge b-bad">Still offline</span><span v-else class="muted">{{ when(o.to) }}</span></td>
+                  <td class="r c-w" data-l="Duration">{{ dur(o.to - o.from) }}</td>
+                  <td class="r c-w" data-l="Blocks sealed by others">{{ group(o.blocksMissed) }}</td>
                 </tr>
               </tbody>
             </table>
@@ -238,14 +242,14 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           <p v-else class="faint vnote">No open proposals.</p>
 
           <h3 class="vh3">Changes to the validator set</h3>
-          <div v-if="votes && votes.changes.length" class="table-wrap">
+          <div v-if="votes && votes.changes.length" class="table-wrap rows">
             <table>
               <thead><tr><th>Block</th><th>When</th><th>Change</th></tr></thead>
               <tbody>
                 <tr v-for="ch in votes.changes" :key="ch.block">
-                  <td><BlockLink :n="ch.block" /></td>
-                  <td class="muted">{{ when(ch.timestamp) }}</td>
-                  <td>
+                  <td class="c-n" data-l="Block"><BlockLink :n="ch.block" /></td>
+                  <td class="muted c-r">{{ when(ch.timestamp) }}</td>
+                  <td class="c-w">
                     <div v-for="a in ch.added" :key="'a' + a.address"><span class="badge b-ok">Added</span> <Addr :address="a.address" /></div>
                     <div v-for="a in ch.removed" :key="'r' + a.address"><span class="badge b-bad">Removed</span> <Addr :address="a.address" /></div>
                   </td>
@@ -256,16 +260,16 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           <p v-else class="faint vnote">The validator set has not changed since genesis.</p>
 
           <h3 class="vh3">Vote history</h3>
-          <div v-if="votes && votes.votes.length" class="table-wrap">
+          <div v-if="votes && votes.votes.length" class="table-wrap rows">
             <table>
               <thead><tr><th>Block</th><th>When</th><th>Voter</th><th>Proposal</th><th>Address</th></tr></thead>
               <tbody>
                 <tr v-for="v in votes.votes" :key="v.block">
-                  <td><BlockLink :n="v.block" /></td>
-                  <td class="muted"><Ago :ts="v.timestamp" /></td>
-                  <td><Addr :address="v.voter" /></td>
-                  <td><span v-if="v.authorize" class="badge b-ok">Add</span><span v-else class="badge b-bad">Remove</span></td>
-                  <td><Addr :address="v.address" /></td>
+                  <td class="c-l" data-l="Block"><BlockLink :n="v.block" /></td>
+                  <td class="muted c-r"><Ago :ts="v.timestamp" /></td>
+                  <td class="c-l" data-l="Voter"><Addr :address="v.voter" /></td>
+                  <td class="c-r"><span v-if="v.authorize" class="badge b-ok">Add</span><span v-else class="badge b-bad">Remove</span></td>
+                  <td class="c-w" data-l="Address"><Addr :address="v.address" /></td>
                 </tr>
               </tbody>
             </table>
@@ -276,19 +280,19 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
 
         <div v-if="tab === 'lifecycle'" class="vbody">
           <h3 class="vh3" style="margin-top:0">In progress</h3>
-          <div v-if="d.pipeline && d.pipeline.length" class="table-wrap">
+          <div v-if="d.pipeline && d.pipeline.length" class="table-wrap rows">
             <table>
               <thead><tr><th>Name</th><th>Address</th><th>Status</th><th class="r">Votes</th><th>Last block</th></tr></thead>
               <tbody>
                 <tr v-for="p in d.pipeline" :key="p.address">
-                  <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:var(--fs-label)">{{ p.operator }}</div></td>
-                  <td><Addr :address="p.address" /></td>
-                  <td>
+                  <td class="c-w"><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:var(--fs-label)">{{ p.operator }}</div></td>
+                  <td class="c-w" data-l="Address"><Addr :address="p.address" /></td>
+                  <td class="c-w" data-l="Status">
                     <span :class="['badge', p.status === 'removed' ? 'b-bad' : p.status === 'candidate' ? 'b-warn' : '']">{{ statusLabel[p.status] || p.status }}</span>
                     <div v-if="p.reason" class="faint" style="font-size:var(--fs-label);margin-top:2px">{{ p.reason }}</div>
                   </td>
-                  <td class="r"><template v-if="p.status !== 'removed'">{{ Math.round((p.votes / p.needed) * 100) }}%</template><span v-else class="faint">—</span></td>
-                  <td><BlockLink v-if="p.lastBlock" :n="p.lastBlock" /><span v-else class="faint">none</span></td>
+                  <td class="r c-l" data-l="Votes"><template v-if="p.status !== 'removed'">{{ Math.round((p.votes / p.needed) * 100) }}%</template><span v-else class="faint">—</span></td>
+                  <td class="c-w" data-l="Last block"><BlockLink v-if="p.lastBlock" :n="p.lastBlock" /><span v-else class="faint">none</span></td>
                 </tr>
               </tbody>
             </table>
@@ -297,20 +301,20 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
 
           <template v-if="d.former && d.former.length">
             <h3 class="vh3">Former validators and withdrawn candidates</h3>
-            <div class="table-wrap">
+            <div class="table-wrap rows">
               <table>
                 <thead><tr><th>Name</th><th>Address</th><th>Status</th><th>Left</th><th>Last block</th></tr></thead>
                 <tbody>
                   <tr v-for="p in d.former" :key="p.address">
-                    <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:var(--fs-label)">{{ p.operator }}</div></td>
-                    <td><Addr :address="p.address" /></td>
-                    <td>
+                    <td class="c-w"><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:var(--fs-label)">{{ p.operator }}</div></td>
+                    <td class="c-w" data-l="Address"><Addr :address="p.address" /></td>
+                    <td class="c-w" data-l="Status">
                       <span :class="['badge', p.status === 'withdrawn' ? '' : 'b-bad']">{{ statusLabel[p.status] || p.status }}</span>
                       <div v-if="p.replacedBy" class="faint" style="font-size:var(--fs-label);margin-top:4px;display:flex;align-items:center;gap:6px">by <Addr :address="p.replacedBy" /></div>
                       <div v-if="p.reason" class="faint" style="font-size:var(--fs-label);margin-top:2px">{{ p.reason }}</div>
                     </td>
-                    <td class="muted"><template v-if="p.removedBlock"><BlockLink :n="p.removedBlock" /><div class="faint" style="font-size:var(--fs-label)">{{ isoDate(p.removed) }}</div></template><span v-else class="faint">—</span></td>
-                    <td><BlockLink v-if="p.lastBlock" :n="p.lastBlock" /><span v-else class="faint">none</span></td>
+                    <td class="muted c-w" data-l="Left"><template v-if="p.removedBlock"><BlockLink :n="p.removedBlock" /><div class="faint" style="font-size:var(--fs-label)">{{ isoDate(p.removed) }}</div></template><span v-else class="faint">—</span></td>
+                    <td class="c-w" data-l="Last block"><BlockLink v-if="p.lastBlock" :n="p.lastBlock" /><span v-else class="faint">none</span></td>
                   </tr>
                 </tbody>
               </table>
@@ -356,6 +360,13 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
 .vbody { padding: 18px 20px 22px; min-width: 0; }
 .vcard.inset { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
 .vnote { font-size: var(--fs-small); margin: 14px 0 0; max-width: 80ch; line-height: var(--lh-small); }
+.vfacts, .vdefs { display: grid; gap: 14px 32px; margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); }
+.vfacts { grid-template-columns: 1fr 1.2fr 2fr; }
+.vdefs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.vfacts > div, .vdefs > div { padding-top: 12px; border-top: 1px solid var(--border); }
+.vfacts dt, .vdefs dt { font-weight: 600; color: var(--text); }
+.vfacts dd, .vdefs dd { margin: 2px 0 0; color: var(--text-2); }
+@media (max-width: 860px) { .vfacts, .vdefs { grid-template-columns: minmax(0, 1fr); gap: 12px; } }
 .vap { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 8px 0 0; font-size: var(--fs-small); }
 .vap a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .vh3 { font: 600 var(--fs-small)/var(--lh-small) var(--display); margin: 26px 0 12px; }
@@ -393,4 +404,5 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
   .hrow { grid-template-columns: 1fr; gap: 4px; }
   .haxis .hlabel { display: none; }
 }
+@media (max-width: 360px) { .vcard.sum .metrics span { font-family: var(--font); letter-spacing: 0; text-transform: none; } }
 </style>

@@ -9,6 +9,8 @@ import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
 import NMark from '../components/NMark.vue';
 import NPrior from '../components/NPrior.vue';
+import NFault from '../components/NFault.vue';
+import WalletNet from '../../components/WalletNet.vue';
 import Icon from '../../components/Icon.vue';
 import { PageHead, Loading } from '../../components/Ui.js';
 import { api } from '../../lib/api.js';
@@ -25,6 +27,7 @@ const id = computed(() => String(route.params.id));
 const it = ref(null);
 const meta = ref(null);
 const err = ref('');
+const gone = ref(false); // no such NFT, as opposed to a server that did not answer
 const buying = ref(null);
 const step = ref('');
 const msg = ref('');
@@ -40,7 +43,8 @@ async function load() {
     it.value = await api(`/market/item/${addr.value}/${id.value}`);
     err.value = '';
   } catch (e) {
-    err.value = e.status === 404 ? e.message : e.message || 'Could not read this NFT.';
+    gone.value = e.status === 404;
+    err.value = gone.value ? e.message : e.message || 'Could not read this NFT.';
   }
 }
 async function loadMeta() {
@@ -139,7 +143,11 @@ onBeforeUnmount(() => clearInterval(t));
 
 <template>
 <div>
-    <PageHead v-if="err && !it" title="This NFT is not here" quiet="on this network" :sub="err"><template #after><p class="head-actions"><RouterLink class="btn primary" :to="`/collection/${addr}`">Open the collection</RouterLink></p></template></PageHead>
+    <template v-if="err && !it && !gone">
+      <PageHead :crumbs="[{ to: '/collections', label: 'Collections' }, { to: `/collection/${addr}`, label: short(addr, 6, 4) }]" title="This NFT" quiet="could not be read" />
+      <div class="wrap desk pg-wrap"><section class="card pg-win"><NFault :message="err" @again="load" /></section></div>
+    </template>
+    <PageHead v-else-if="err && !it" title="This NFT is not here" quiet="on this network" :sub="err"><template #after><p class="head-actions"><RouterLink class="btn primary" :to="`/collection/${addr}`">Open the collection</RouterLink></p></template></PageHead>
     <template v-else-if="it">
       <div class="wrap page-head n-trail">
         <div class="crumbs"><RouterLink to="/collections">Collections</RouterLink><span aria-hidden="true">/</span><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><span aria-hidden="true">/</span><span data-test="n-item-crumb">{{ idLabel }}</span></div>
@@ -157,6 +165,7 @@ onBeforeUnmount(() => clearInterval(t));
               <p v-if="meta && meta.description" class="n-item-desc">{{ meta.description }}</p>
 
               <section class="n-buybox" data-test="n-buybox">
+                <WalletNet class="n-net" />
                 <template v-if="forSale">
                   <span class="n-state on">For sale<small>{{ expiresText(L.expires) }}</small></span>
                   <p class="n-bigprice"><b>{{ price(L.price) }}</b> {{ sym }}</p>
@@ -213,7 +222,7 @@ onBeforeUnmount(() => clearInterval(t));
             <circle v-for="(p, i) in chart.pts" :key="i" :cx="p[0]" :cy="p[1]" r="3" />
           </svg>
           <ol class="n-prov" data-test="n-prov">
-            <li v-for="h in allPast ? it.history : it.history.slice(0, 8)" :key="h.tx + h.kind + h.block">
+            <li v-for="h in allPast ? it.history : it.history.slice(0, 6)" :key="h.tx + h.kind + h.block">
               <span class="n-ev" :class="h.kind">{{ LABEL[h.kind] }}</span>
               <span class="n-prov-main">
                 <template v-if="h.kind === 'sale'"><RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink> to <RouterLink class="mono" :to="`/account/${h.to}`">{{ short(h.to, 6, 4) }}</RouterLink></template>
@@ -225,7 +234,7 @@ onBeforeUnmount(() => clearInterval(t));
               <a class="n-when" :href="explorerHref(`/tx/${h.tx}`)" :title="`Block ${h.block}`">{{ h.ts ? ago(h.ts) : `block ${h.block}` }} ↗</a>
             </li>
           </ol>
-          <footer v-if="it.history.length > 8" class="card-f"><button type="button" class="n-all" @click="allPast = !allPast">{{ allPast ? 'Show the newest 8' : `Show all ${it.history.length}` }}</button></footer>
+          <footer v-if="it.history.length > 6" class="card-f"><button type="button" class="n-all" @click="allPast = !allPast">{{ allPast ? 'Show the newest 6' : `Show all ${it.history.length}` }}</button></footer>
         </section>
 
         <section v-if="traitsShown.length" class="card pg-win n-tr" aria-labelledby="n-tr-h">
@@ -242,7 +251,7 @@ onBeforeUnmount(() => clearInterval(t));
 
         <section v-if="it.more.length" class="card pg-win" aria-labelledby="n-more-h">
           <header class="card-h"><h2 id="n-more-h">More from this collection</h2><RouterLink class="n-go" :to="`/collection/${addr}`">View collection</RouterLink></header>
-          <div class="n-grid six n-pad">
+          <div class="n-grid six n-pad" :class="{ two: it.more.length < 3 }">
             <NCard v-for="m in it.more.slice(0, 6)" :key="m" :item="{ tokenId: m }" :collection="addr" :col-name="it.collection.name" :coin="sym" />
           </div>
         </section>

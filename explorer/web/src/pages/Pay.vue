@@ -67,13 +67,13 @@ function save() {
 
 <template>
   <div>
-    <PageHead :crumbs="['Payments']" title="Ask for an amount." quiet="Get paid by QR code."
+    <PageHead art="pay" :crumbs="['Payments']" title="Ask for an amount." quiet="Get paid by QR code."
       :sub="`A payment request in ${S} on ${chainName()}. It is made in this page and sent nowhere: you show the code or send the link, and the payer approves it in the wallet.`" />
     <div class="wrap desk pg-wrap">
       <div class="pg-deal py">
         <form class="card iv pg-act" aria-label="Payment request" @submit.prevent>
           <h2>What should they pay?</h2>
-          <label class="field py-sum"><span>Amount in {{ S }}</span>
+          <label class="field py-sum"><span>Amount in <i class="sy">{{ S }}</i></span>
             <input v-model="sum" inputmode="decimal" autocomplete="off" spellcheck="false" maxlength="32" placeholder="0" :aria-invalid="!!much.error" aria-describedby="py-e1" data-test="pay-amount"></label>
           <p v-if="much.error" id="py-e1" class="pg-small t-bad" role="status">{{ much.error }}</p>
           <label class="field"><span>Paid to</span>
@@ -134,4 +134,7 @@ function save() {
 .py-none b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
 .py-none svg { width: 128px; margin-bottom: 14px; fill: none; stroke: var(--mint); stroke-width: .5; stroke-linecap: round; opacity: .7; }
 @media (max-width: 640px) { .py-out { min-height: 0; padding: 28px 18px; } .py-do, .py-do .btn { width: 100%; justify-content: center; } }
+/* the colour of what is wrong or right wins over the quiet one of .pg-small */
+.pg-small:is(.t-bad, .t-bad.t-bad) { color: var(--bad); }
+
 </style>

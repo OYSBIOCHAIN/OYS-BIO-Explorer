@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CHAIN, MAIL, SITES, footerGroups } from '../web/src/lib/footer-links.js';
+import { CHAIN, MAIL, SITES, SLOGAN, footerGroups } from '../web/src/lib/footer-links.js';
 import { CODE } from '../web/src/lib/code-links.js';
 
 const at = (p) => fileURLToPath(new URL('../' + p, import.meta.url));
@@ -36,6 +36,12 @@ test('every link stays on the network of the visitor, none twice', () => {
       assert.equal(!!m[2] || m[1] === 'explorer-testnet', testnet, l.href);
     }
   }
+});
+
+test('the slogan stands once, above the year', () => {
+  assert.equal(SLOGAN, '$OYS - Powering a healthier world');
+  assert.equal(read('web/src/components/SiteFooter.vue').split('{{ SLOGAN }}').length, 2);
+  for (const s of ['explorer', 'app', 'dex', 'nft']) assert.ok(!SITES[s].say.join(' ').includes('healthier'), s);
 });
 
 test('the words about the network and the addresses stay as they are', () => {

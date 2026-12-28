@@ -134,6 +134,11 @@ onMounted(decorate);
 /* Cells wrap inside the card (the app's data tables are nowrap); a minimum width keeps short labels on one line. */
 .dv-doc :deep(th), .dv-doc :deep(td) { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; white-space: normal; min-width: 12ch; }
 .dv-doc :deep(th) { background: var(--surface-2); font-weight: 600; }
+/* On a phone the Copy button has a line of its own above the code, so it never covers the command. */
+@media (max-width: 720px) {
+  .dv-doc.dv-doc.dv-doc :deep(pre) { padding-top: 58px; }
+  .dv-doc.dv-doc.dv-doc :deep(.dv-copy) { min-height: 40px; padding: 0 16px; }
+}
 @media (max-width: 860px) {
   .dv-grid { grid-template-columns: 1fr; }
   .dv-nav { position: static; display: flex; flex-wrap: wrap; gap: 6px; }

@@ -626,7 +626,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 
 <template>
   <div>
-    <PageHead :crumbs="['Names']" title="Wallet names." quiet="Easy to remember."
+    <PageHead art="names" :crumbs="['Names']" title="Wallet names." quiet="Easy to remember."
       :sub="`Give your wallet a name of ${NAME_MIN} to ${NAME_MAX} characters, such as yourname, and share it instead of a long address. The first name is free; names are NFTs you can transfer or sell. On ${chainName()}.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
@@ -721,7 +721,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
                 <p v-if="selfFree" class="pg-small" data-test="names-self-note">This wallet had a name before. The free relay gives each wallet one name, so this one is sent from your wallet: no fee, your wallet pays only the gas.</p>
                 <p v-else-if="!paid && !hybrid && !info.relay.on" class="pg-small t-bad">The free relay is paused right now. Try again later.</p>
                 <p v-if="!held.names.length" class="pg-small">Names are optional. Your wallet works the same without one, and you can add one any time.</p>
-                <button v-if="v15" class="btn sm" type="button" :disabled="!!busy" title="Voids every name signature of this wallet that was not used yet" data-test="names-cancel-sigs" @click="cancelSignatures">Cancel unused signatures</button>
+                <button v-if="v15" class="btn sm nm-void" type="button" :disabled="!!busy" title="Voids every name signature of this wallet that was not used yet" data-test="names-cancel-sigs" @click="cancelSignatures">Cancel unused signatures</button>
               </div>
             </template>
             <p v-if="busyText" class="pg-small" role="status">{{ busyText }}</p>
@@ -756,7 +756,8 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
               <span class="pg-small">Names held:</span>
               <span v-for="n in found.names" :key="n.name"><b class="mono">{{ n.name }}</b><span v-if="n.primary" class="badge b-ok">Primary</span><span v-if="forever(n)" class="badge b-neutral">Never expires</span><span v-else-if="n.grace" class="badge b-warn">Grace</span></span>
             </div>
-            <p v-if="lookMsg" class="pg-small">{{ lookMsg }}</p>
+            <p v-if="lookMsg" class="pg-small nm-hint" role="status">{{ lookMsg }}</p>
+            <p v-else-if="!found" class="pg-small nm-hint">Type a name to see the full address behind it and its history, or an address to see its names. It needs no wallet and signs nothing.</p>
             <div v-if="history && history.events.length" class="nm-hist" data-test="names-history">
               <h3>History of {{ history.name }}</h3>
               <ol>
@@ -772,26 +773,26 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
         <section class="card pg-help">
           <div>
             <h3>How names work</h3>
-            <ul>
-              <li>{{ NAME_MIN }} to {{ NAME_MAX }} characters: a-z and 0-9 only. Never starting with 0x.</li>
-              <li>The first name of a wallet is free. Extra names cost {{ price }} once; no yearly fee. It is paid from the wallet to the fee vault.</li>
-              <li>A free name lasts {{ info.periodDays }} days and renews free once a year for the wallet that registered it (one free renewal per wallet each period). After a free name ends, that wallet has {{ info.graceDays }} more days to renew it before anyone else can take it. A free name received from someone else does not renew free: its holder keeps it by paying {{ price }} once to make it permanent before it expires, or it runs out. A bought name never expires and needs no renewal.</li>
-              <li>Every name is an NFT: transfer it, or sell it on the NFT market. Payments sent to a name always go to its current holder, so check the address after a name changes hands.</li>
-              <li>Shorter names take more work in your browser to register and to renew: {{ Object.entries(info.difficultyByLength || {}).map(([n, b]) => `${n} characters ${b} bits`).join(', ') }}.</li>
-              <li>Registering is two steps: a hidden reservation, then the name itself a few seconds later, so nobody who sees your request can take the name first.</li>
-              <li>Names that look alike (0 and o, 1, i and l, 5 and s, 8 and b) count as the same name, so nobody can take a twin of yours. Pairs that are only close (nn and m, uu and w, 9, g and q, 6 and b, 2 and z, 7 and t, j and i) can both be taken: the look-up and the send screens warn about them, so always compare the full address.</li>
-            </ul>
+            <ol>
+              <li><b>Characters</b>{{ NAME_MIN }} to {{ NAME_MAX }} characters: a-z and 0-9 only. Never starting with 0x.</li>
+              <li><b>Price</b>The first name of a wallet is free. Extra names cost {{ price }} once; no yearly fee. It is paid from the wallet to the fee vault.</li>
+              <li><b>How long</b>A free name lasts {{ info.periodDays }} days and renews free once a year for the wallet that registered it (one free renewal per wallet each period). After a free name ends, that wallet has {{ info.graceDays }} more days to renew it before anyone else can take it. A free name received from someone else does not renew free: its holder keeps it by paying {{ price }} once to make it permanent before it expires, or it runs out. A bought name never expires and needs no renewal.</li>
+              <li><b>Yours</b>Every name is an NFT: transfer it, or sell it on the NFT market. Payments sent to a name always go to its current holder, so check the address after a name changes hands.</li>
+              <li><b>Look-alikes</b>Names that look alike (0 and o, 1, i and l, 5 and s, 8 and b) count as the same name, so nobody can take a twin of yours. Pairs that are only close (nn and m, uu and w, 9, g and q, 6 and b, 2 and z, 7 and t, j and i) can both be taken: the look-up and the send screens warn about them, so always compare the full address.</li>
+            </ol>
           </div>
           <div>
-            <h3>Limits of the free relay</h3>
-            <ul>
-              <li>Free actions (the first name, free renewals, releasing) are signed by your wallet; the relay sends them and pays the gas. It can never take or move a name without your signature.</li>
-              <li>{{ info.relay.perIpPerDay }} requests per connection (IP address) and {{ info.relay.perWalletPerDay }} per wallet a day; a registration counts as two. Paid names, transfers and a new primary name are sent by your wallet.</li>
-              <li v-if="info.relay.oneFreePerWallet">The relay registers one name per wallet<template v-if="info.relay.registrationsPerIpPerWeek"> and {{ info.relay.registrationsPerIpPerWeek }} per connection a week</template>. A wallet that had a name before registers from the wallet itself: still no fee while it has no primary name, it pays only the gas.</li>
-              <li v-if="info.relay.revertPause">A wallet whose relayed requests fail on the chain twice in a day, or a connection with three, waits a day before the relay sends for it again.</li>
-            </ul>
+            <h3>Registering, and the free relay</h3>
+            <ol>
+              <li><b>Two steps</b>Registering is two steps: a hidden reservation, then the name itself a few seconds later, so nobody who sees your request can take the name first.</li>
+              <li><b>Your browser</b>Shorter names take more work in your browser to register and to renew: {{ Object.entries(info.difficultyByLength || {}).map(([n, b]) => `${n} characters ${b} bits`).join(', ') }}.</li>
+              <li><b>The relay</b>Free actions (the first name, free renewals, releasing) are signed by your wallet; the relay sends them and pays the gas. It can never take or move a name without your signature.</li>
+              <li><b>Limits</b>{{ info.relay.perIpPerDay }} requests per connection (IP address) and {{ info.relay.perWalletPerDay }} per wallet a day; a registration counts as two. Paid names, transfers and a new primary name are sent by your wallet.</li>
+              <li v-if="info.relay.oneFreePerWallet"><b>One each</b>The relay registers one name per wallet<template v-if="info.relay.registrationsPerIpPerWeek"> and {{ info.relay.registrationsPerIpPerWeek }} per connection a week</template>. A wallet that had a name before registers from the wallet itself: still no fee while it has no primary name, it pays only the gas.</li>
+              <li v-if="info.relay.revertPause"><b>If it fails</b>A wallet whose relayed requests fail on the chain twice in a day, or a connection with three, waits a day before the relay sends for it again.</li>
+            </ol>
           </div>
-          <p class="pg-foot">Names contract <RouterLink class="mono" :to="`/address/${info.contract}`">{{ short(info.contract, 8, 6) }}</RouterLink><template v-if="info.standard"> · {{ info.standard }}</template> · Search an OysBio name in the explorer search box too.</p>
+          <p class="pg-foot">Names contract <RouterLink class="mono" :to="`/address/${info.contract}`">{{ short(info.contract, 8, 6) }}</RouterLink><template v-if="info.standard"> · {{ info.standard }}</template>. The search box of the explorer finds names too.</p>
         </section>
       </template>
     </div>
@@ -799,17 +800,14 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 </template>
 
 <style scoped>
-.pg-deal { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 12px; }
-.pg-act { display: flex; flex-direction: column; gap: 14px; padding: 24px 26px; }
 .pg-win { padding: 24px 26px; }
-@media (max-width: 860px) { .pg-deal { grid-template-columns: 1fr; } }
 .fc-ok { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--ok-soft); font-size: var(--fs-small); line-height: var(--lh-small); }
 .fc-ok b { font-weight: 600; color: var(--ok); }
 .t-ok { color: var(--ok); }
 .t-bad { color: var(--bad); }
 .t-warn { color: var(--warn); }
 .nm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.nm-item { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); }
+.nm-item { display: grid; gap: 10px; padding: 14px 0 16px; border-bottom: 1px solid var(--hair); }
 .nm-id { display: flex; flex-direction: column; gap: 2px; }
 .nm-big { font-size: var(--fs-h3); font-weight: 600; letter-spacing: var(--ls-h3); color: var(--ink, inherit); }
 .nm-mid { font-size: var(--fs-h3); font-weight: 600; letter-spacing: var(--ls-h3); color: var(--ink, inherit); }
@@ -817,16 +815,26 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 .nm-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .nm-ask { display: grid; gap: 8px; padding: 15px 17px; border-radius: 16px; background: var(--warn-soft); font-size: var(--fs-small); line-height: var(--lh-small); }
 .nm-ask b { font-weight: 600; color: var(--warn); }
-.nm-warn { margin: 0; font-weight: 600; color: var(--warn); word-break: break-all; }
+.nm-warn { margin: 0; font-weight: 600; color: var(--warn); overflow-wrap: anywhere; }
 .nm-price { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); }
 .nm-alts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
-.nm-form { display: flex; gap: 8px; }
+.nm-form { display: flex; gap: 8px; margin-top: 16px; }
+.nm-form .btn { height: 52px; padding: 0 20px; }
+.nm-void { justify-self: start; }
+.pg-small.nm-hint { margin: 14px 0 0; }
 .nm-form .field { flex: 1; min-width: 0; margin: 0; }
 .nm-form input { width: 100%; min-width: 0; }
-.nm-found { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; word-break: break-all; }
+.nm-found { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; overflow-wrap: anywhere; }
 .nm-found .badge { margin-left: 6px; }
 .nm-hist { margin-top: 16px; }
 .nm-hist h3 { font-size: var(--fs-small); margin: 0 0 8px; }
 .nm-hist ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .nm-hist li { display: grid; gap: 2px; font-size: var(--fs-small); }
+/* the colour of what is wrong or right wins over the quiet one of .pg-small */
+.pg-small:is(.t-bad, .t-bad.t-bad) { color: var(--bad); }
+.pg-small:is(.t-ok, .t-ok.t-ok) { color: var(--ok); }
+@media (max-width: 720px) {
+  .btn.sm { height: 40px; padding: 0 15px; }
+  .pg-win { padding: 14px 18px 22px; }
+}
 </style>

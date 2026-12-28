@@ -50,7 +50,8 @@ const coin = (v) => (v > 0 && v < 1e-6 ? `<\u00a00.000001 ${sym()}` : `${sig(v)}
 const gw = (v) => (v == null ? '—' : v > 0 && v < 0.001 ? `${group(Math.round(v * 1e9))} wei` : `${sig(v, 3)} gwei`);
 const big = (v) => (v >= 1e12 ? `${(v / 1e12).toFixed(2)}T` : v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(2)}M` : group(Math.round(v)));
 const chg = (k) => (s.value && s.value.change ? s.value.change[k] : null);
-const chgText = (v) => (v == null ? '' : `${v > 0 ? '▲' : v < 0 ? '▼' : ''} ${Math.abs(v) >= 1000 ? group(Math.round(Math.abs(v))) : Math.abs(v).toFixed(1)}%`);
+// from ten times on, the change is a factor: 17 times is read faster than 1,643%
+const chgText = (v) => (v == null ? '' : v >= 900 ? `▲ ${group(Math.round(v / 100 + 1))}×` : `${v > 0 ? '▲' : v < 0 ? '▼' : ''} ${Math.abs(v).toFixed(1)}%`);
 const tone = (v, inverse = false) => (v == null || v === 0 ? '' : (v > 0) !== inverse ? 'up' : 'down');
 const winText = computed(() => (win.value === 'all' ? 'since the first block' : `last ${WINDOWS.find(([k]) => k === win.value)[1]}`));
 const blockTimeText = computed(() => (s.value && s.value.now.blockTime != null ? `${sig(s.value.now.blockTime, 2)} s` : '—'));
@@ -282,7 +283,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
 .st-body { display: grid; gap: 16px; padding-top: 22px; padding-bottom: 40px; }
 .st-quiet a { margin-left: 6px; font-weight: 600; }
 .st-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); overflow: hidden; scroll-margin-top: 70px; }
-.st-tile { display: grid; gap: 4px; padding: 18px 20px; border-left: 1px solid var(--border); min-width: 0; }
+.st-tile { display: grid; align-content: start; gap: 4px; padding: 18px 20px; border-left: 1px solid var(--border); min-width: 0; }
 .st-tile:first-child { border-left: 0; }
 .st-tile span { color: var(--text-3); font: 600 var(--fs-small) var(--font); }
 .st-tile b { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }

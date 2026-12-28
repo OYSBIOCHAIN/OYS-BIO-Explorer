@@ -17,31 +17,47 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
 </script>
 
 <template>
-  <div v-if="rows.length" class="table-wrap">
+  <div v-if="rows.length" class="table-wrap rows trt" :class="{ mine: me }">
     <table>
       <thead>
         <tr><th>Txn hash</th><th>Age</th><th>From</th><th></th><th>To</th><th class="r">Amount</th><th>Token</th></tr>
       </thead>
       <tbody>
         <tr v-for="x in rows" :key="x.tx + ':' + x.logIndex">
-          <td><TxLink :hash="x.tx" /></td>
-          <td class="muted"><Ago :ts="x.timestamp" /></td>
-          <td><Addr :address="x.from" /></td>
-          <td>
+          <td class="c-l t-h"><TxLink :hash="x.tx" /></td>
+          <td class="c-r t-a muted"><Ago :ts="x.timestamp" /></td>
+          <td class="c-l t-f" data-l="From"><Addr :address="x.from" /></td>
+          <td class="c-l t-d">
             <span v-if="me" class="dir" :class="dir(x, me)">{{ dir(x, me).toUpperCase() }}</span>
             <Icon v-else name="arrowRight" class="arrow" />
           </td>
-          <td><Addr :address="x.to" /></td>
-          <td class="r">
+          <td class="c-l t-t" data-l="To"><Addr :address="x.to" /></td>
+          <td class="r c-w t-v" data-l="Amount">
             <template v-if="x.kind === 'ERC-1155'">{{ group(x.value) }} × ID <span class="mono">{{ short(x.tokenId, 12, 6) }}</span></template>
             <template v-else-if="nameOf(x)">Name <RouterLink class="mono" :to="{ path: '/names', query: { name: nameOf(x) } }" :title="`Token ID ${x.tokenId}`" data-test="transfer-name">{{ nameOf(x) }}</RouterLink></template>
             <template v-else-if="x.tokenId != null">Token ID <span class="mono">{{ short(x.tokenId, 12, 6) }}</span></template>
             <template v-else>{{ x.decimals != null ? units(x.value, x.decimals) : group(x.value) }}</template>
           </td>
-          <td><TokenLink :token="x" /></td>
+          <td class="c-r t-k"><TokenLink :token="x" /></td>
         </tr>
       </tbody>
     </table>
   </div>
   <EmptyState v-else title="No token transfers" sub="ERC-20, ERC-721 and ERC-1155 transfers show up here." />
 </template>
+
+<style scoped>
+@media (max-width: 720px) {
+  /* four lines: the transaction and its age, from, to, and what moved */
+  .t-d { order: 1; flex: none !important; }
+  .t-h { order: 2; }
+  .t-a { order: 3; }
+  .t-f { order: 4; flex: 1 1 100% !important; }
+  .t-t { order: 5; flex: 1 1 100% !important; }
+  .t-v { order: 6; flex: 1 1 52% !important; overflow-wrap: anywhere; }
+  .t-k { order: 7; }
+  .trt.mine .t-h { flex-basis: 40% !important; }
+  .trt td:is(.t-f, .t-t, .t-v)::before { width: 52px; }
+  .trt:not(.mine) .t-d { display: none !important; }
+}
+</style>

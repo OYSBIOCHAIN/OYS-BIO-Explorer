@@ -8,6 +8,8 @@ import { chainName } from '../lib/store.js';
 import { group, short } from '../lib/format.js';
 
 const s = ref(null);
+const everyReorg = ref(false); // the table opens with the newest eight
+const reorgRows = computed(() => (s.value ? (everyReorg.value ? s.value.reorgs.recent : s.value.reorgs.recent.slice(0, 8)) : []));
 const error = ref(null);
 const updated = ref(null);
 let timer = null;
@@ -95,23 +97,23 @@ const v = computed(() => (s.value ? s.value.validators : null));
 
       <section class="card">
         <div class="card-h"><h2><Icon name="clock" />Block time and throughput</h2><span class="sub">From the explorer's index</span></div>
-        <div class="table-wrap">
+        <div class="table-wrap rows">
           <table>
             <thead><tr><th>Window</th><th class="r">Blocks</th><th class="r">Average block time</th><th class="r">Transactions</th><th class="r">TPS</th></tr></thead>
             <tbody>
               <tr>
-                <td>Last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks <span v-if="s.blockTime.last100" class="faint st-rng">(#{{ group(s.blockTime.last100.fromBlock) }} to #{{ group(s.blockTime.last100.toBlock) }}, {{ dur(s.blockTime.last100.seconds) }})</span></td>
-                <td class="r">{{ s.blockTime.last100 ? group(s.blockTime.last100.blocks) : '—' }}</td>
-                <td class="r">{{ s.blockTime.last100 ? secs(s.blockTime.last100.avgBlockTime, 2) : '—' }}</td>
-                <td class="r">{{ s.blockTime.last100 ? group(s.blockTime.last100.txs) : '—' }}</td>
-                <td class="r">{{ s.blockTime.last100 ? tps(s.blockTime.last100.tps) : '—' }}</td>
+                <td class="c-w">Last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks <span v-if="s.blockTime.last100" class="faint st-rng">(#{{ group(s.blockTime.last100.fromBlock) }} to #{{ group(s.blockTime.last100.toBlock) }}, {{ dur(s.blockTime.last100.seconds) }})</span></td>
+                <td class="r c-l" data-l="Blocks">{{ s.blockTime.last100 ? group(s.blockTime.last100.blocks) : '—' }}</td>
+                <td class="r c-r" data-l="Average">{{ s.blockTime.last100 ? secs(s.blockTime.last100.avgBlockTime, 2) : '—' }}</td>
+                <td class="r c-l" data-l="Transactions">{{ s.blockTime.last100 ? group(s.blockTime.last100.txs) : '—' }}</td>
+                <td class="r c-r" data-l="TPS">{{ s.blockTime.last100 ? tps(s.blockTime.last100.tps) : '—' }}</td>
               </tr>
               <tr>
-                <td>Last 24 hours <span v-if="s.blockTime.last24h && s.blockTime.last24h.seconds < 86000" class="faint">(index covers {{ dur(s.blockTime.last24h.seconds) }})</span></td>
-                <td class="r">{{ s.blockTime.last24h ? group(s.blockTime.last24h.blocks) : '—' }}</td>
-                <td class="r">{{ s.blockTime.last24h ? secs(s.blockTime.last24h.avgBlockTime, 2) : '—' }}</td>
-                <td class="r">{{ s.blockTime.last24h ? group(s.blockTime.last24h.txs) : '—' }}</td>
-                <td class="r">{{ s.blockTime.last24h ? tps(s.blockTime.last24h.tps) : '—' }}</td>
+                <td class="c-w">Last 24 hours <span v-if="s.blockTime.last24h && s.blockTime.last24h.seconds < 86000" class="faint">(index covers {{ dur(s.blockTime.last24h.seconds) }})</span></td>
+                <td class="r c-l" data-l="Blocks">{{ s.blockTime.last24h ? group(s.blockTime.last24h.blocks) : '—' }}</td>
+                <td class="r c-r" data-l="Average">{{ s.blockTime.last24h ? secs(s.blockTime.last24h.avgBlockTime, 2) : '—' }}</td>
+                <td class="r c-l" data-l="Transactions">{{ s.blockTime.last24h ? group(s.blockTime.last24h.txs) : '—' }}</td>
+                <td class="r c-r" data-l="TPS">{{ s.blockTime.last24h ? tps(s.blockTime.last24h.tps) : '—' }}</td>
               </tr>
             </tbody>
           </table>
@@ -151,39 +153,40 @@ const v = computed(() => (s.value ? s.value.validators : null));
           <div><span>Last 7 days</span><b>{{ s.reorgs.last7d.count }}</b><small v-if="s.reorgs.last7d.count">deepest {{ s.reorgs.last7d.deepest }} {{ s.reorgs.last7d.deepest === 1 ? 'block' : 'blocks' }}</small></div>
           <div><span>Safe blocks undone</span><b :class="s.reorgs.all.safeReverted ? 't-bad' : 't-ok'">{{ s.reorgs.all.safeReverted }}</b><small>since {{ when(s.measuredSince) }}</small></div>
         </div>
-        <div v-if="s.reorgs.recent.length" class="table-wrap">
+        <div v-if="s.reorgs.recent.length" class="table-wrap rows">
           <table>
             <thead><tr><th>When</th><th class="r">Blocks replaced</th><th>Old head</th><th>Common block</th><th>New branch starts</th><th>Safe block undone</th></tr></thead>
             <tbody>
-              <tr v-for="r in s.reorgs.recent" :key="r.at + ':' + r.old_head">
-                <td>{{ when(r.at) }}</td>
-                <td class="r">{{ r.depth }}</td>
-                <td>#{{ group(r.old_head) }} <span class="mono faint">{{ short(r.old_hash, 10, 6) }}</span></td>
-                <td><BlockLink :n="r.ancestor" /></td>
-                <td><span class="mono">{{ r.new_hash ? short(r.new_hash, 10, 6) : '—' }}</span></td>
-                <td><span :class="['badge', r.safe_reverted ? 'b-bad' : 'b-ok']">{{ r.safe_reverted ? 'Yes' : 'No' }}</span></td>
+              <tr v-for="r in reorgRows" :key="r.at + ':' + r.old_head">
+                <td class="c-l">{{ when(r.at) }}</td>
+                <td class="r c-r" data-l="Blocks replaced">{{ r.depth }}</td>
+                <td class="c-w" data-l="Old head">#{{ group(r.old_head) }} <span class="mono faint">{{ short(r.old_hash, 10, 6) }}</span></td>
+                <td class="c-w" data-l="Common block"><BlockLink :n="r.ancestor" /></td>
+                <td class="c-w" data-l="New branch starts"><span class="mono">{{ r.new_hash ? short(r.new_hash, 10, 6) : '—' }}</span></td>
+                <td class="c-w" data-l="Safe block undone"><span :class="['badge', r.safe_reverted ? 'b-bad' : 'b-ok']">{{ r.safe_reverted ? 'Yes' : 'No' }}</span></td>
               </tr>
             </tbody>
           </table>
         </div>
         <EmptyState v-else title="No reorganizations recorded" :sub="`None since ${when(s.measuredSince)}.`" />
+        <button v-if="s.reorgs.recent.length > 8" class="st-more" type="button" :aria-expanded="everyReorg" @click="everyReorg = !everyReorg">{{ everyReorg ? 'Show the newest 8' : `Show all ${s.reorgs.recent.length}` }}</button>
         <p class="st-note faint">{{ s.notes.reorgs }}</p>
       </section>
 
       <section class="card">
         <div class="card-h"><h2><Icon name="globe" />RPC availability</h2><span class="sub">Public endpoints, probed every 60 seconds</span></div>
-        <div class="table-wrap">
+        <div class="table-wrap rows">
           <table>
             <thead><tr><th>Endpoint</th><th>Now</th><th class="r">Latency</th><th class="r">Block</th><th class="r">Last 24 hours</th><th class="r">Last 7 days</th><th>Last failure</th></tr></thead>
             <tbody>
               <tr v-for="r in s.rpc" :key="r.url">
-                <td class="mono st-url">{{ r.url }}</td>
-                <td><span :class="['badge', stateBadge[r.state][0]]"><Icon :name="stateBadge[r.state][1]" />{{ stateBadge[r.state][2] }}</span><div v-if="r.error" class="faint st-err">{{ r.error }}</div></td>
-                <td class="r">{{ ms(r.latencyMs) }}</td>
-                <td class="r">{{ r.head != null ? `#${group(r.head)}` : '—' }}<div v-if="r.behind" class="faint">{{ r.behind }} behind at that check</div></td>
-                <td class="r">{{ avail(r.day) }} <div class="faint">{{ r.day.ok }} of {{ r.day.checks }} checks</div></td>
-                <td class="r">{{ avail(r.week) }} <div class="faint">{{ r.week.ok }} of {{ r.week.checks }} checks</div></td>
-                <td>{{ r.lastFailure ? when(r.lastFailure.at) : 'none recorded' }}<div v-if="r.lastFailure" class="faint st-err">{{ r.lastFailure.error }}</div></td>
+                <td class="mono st-url c-l">{{ r.url }}</td>
+                <td class="c-r"><span :class="['badge', stateBadge[r.state][0]]"><Icon :name="stateBadge[r.state][1]" />{{ stateBadge[r.state][2] }}</span><div v-if="r.error" class="faint st-err">{{ r.error }}</div></td>
+                <td class="r c-w" data-l="Latency">{{ ms(r.latencyMs) }}</td>
+                <td class="r c-w" data-l="Block">{{ r.head != null ? `#${group(r.head)}` : '—' }}<div v-if="r.behind" class="faint">{{ r.behind }} behind at that check</div></td>
+                <td class="r c-w" data-l="Last 24 hours">{{ avail(r.day) }} <div class="faint">{{ r.day.ok }} of {{ r.day.checks }} checks</div></td>
+                <td class="r c-w" data-l="Last 7 days">{{ avail(r.week) }} <div class="faint">{{ r.week.ok }} of {{ r.week.checks }} checks</div></td>
+                <td class="c-w" data-l="Last failure">{{ r.lastFailure ? when(r.lastFailure.at) : 'none recorded' }}<div v-if="r.lastFailure" class="faint st-err">{{ r.lastFailure.error }}</div></td>
               </tr>
             </tbody>
           </table>
@@ -208,7 +211,13 @@ const v = computed(() => (s.value ? s.value.validators : null));
 .st-url { word-break: break-all; }
 .st-err { font-size: var(--fs-small); margin-top: 3px; }
 .st-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
-.st-sum > div { background: var(--surface); padding: 14px 20px; display: grid; gap: 2px; }
+.st-sum > div { background: var(--surface); padding: 14px 20px; display: grid; align-content: start; gap: 2px; }
+.st-more { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text-2); font: 500 var(--fs-small) var(--font); cursor: pointer; transition: color .2s; }
+.st-more:hover { color: var(--text); }
+@media (max-width: 720px) {
+  .st-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-sum > div:last-child { grid-column: 1 / -1; }
+}
 .st-sum span { color: var(--text-2); font-size: var(--fs-small); }
 .st-sum b { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); font-variant-numeric: tabular-nums; }
 .st-sum small { color: var(--text-3); font-size: var(--fs-small); }

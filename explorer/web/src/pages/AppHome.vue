@@ -662,7 +662,8 @@ onBeforeUnmount(() => { gone = true; offBlock(); if (floor) floor.remove(); if (
 }
 @media (max-width: 640px) {
   .ah-top { padding-top: 58px; padding-bottom: 28px; }
-  .ah-kick { font-size: var(--fs-small); }
+  .ah-kick { display: block; text-align: center; text-wrap: balance; }
+  .ah-kick i { display: inline-block; margin-right: 9px; vertical-align: 1px; }
   .ah-door { gap: 22px; padding: 26px 20px 22px; border-radius: 22px; }
   .ah-say h2 { font-size: var(--fs-h2); }
   .ah-wl { grid-template-columns: minmax(0, 1fr); }

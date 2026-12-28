@@ -7,11 +7,12 @@ import SwapTicket from '../components/SwapTicket.vue';
 import PriceChart from '../components/PriceChart.vue';
 import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
+import DexFault from '../components/DexFault.vue';
 import Icon from '../components/Icon.vue';
 import PoolPiles from '../components/PoolPiles.vue';
 import PoolTake from '../components/PoolTake.vue';
 import '../styles/dexdesk.css';
-import { PageHead, Loading, ErrorState } from '../components/Ui.js';
+import { PageHead } from '../components/Ui.js';
 import { dex, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, fromUnits, lpFee, tokenOf, isTrustedPool } from '../lib/dex.js';
 import { pickPool } from '../lib/dex-guard.js';
 import { api } from '../lib/api.js';
@@ -62,9 +63,16 @@ async function loadMarket() {
   if (c) candles.value = c.candles;
   if (t) trades.value = t.trades;
 }
+let placed = false; // the market is chosen once, when the exchange first answers
 async function refresh() {
   await loadDex();
+  const first = !placed && !!dex.info;
+  if (first) {
+    placed = true;
+    pickDefault();
+  }
   await loadMarket();
+  if (first) await loadAccount().catch(() => {});
 }
 async function afterTrade() {
   await loadMarket();
@@ -72,10 +80,7 @@ async function afterTrade() {
 let timer;
 onMounted(async () => {
   await restoreAccount().catch(() => {});
-  await loadDex();
-  pickDefault();
-  await loadMarket();
-  await loadAccount().catch(() => {});
+  await refresh();
   timer = setInterval(refresh, 10000);
 });
 onBeforeUnmount(() => clearInterval(timer));
@@ -92,8 +97,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
       <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Trade']" title="Trade" quiet="at the live pool price." sub="Every order fills at once against the pool. The chart and the trades are read from the chain.">
         <template #after><p v-if="isTestnet()" class="dq-test"><b>Testnet.</b> Test assets with no value; prices come from the test pools only.</p></template>
       </PageHead>
-      <Loading v-if="!dex.info && !dex.error" />
-      <ErrorState v-else-if="dex.error" :message="dex.error" />
+      <div v-if="!dex.info && !dex.error" class="pg-deal tr-deal" aria-busy="true">
+        <section class="card pg-win tr-hold"><i class="skeleton"></i><i class="skeleton"></i></section>
+        <section class="card iv pg-act dx-ticket dq-wait" aria-hidden="true"><i></i><i></i><i></i><i></i></section>
+      </div>
+      <div v-else-if="dex.error" class="pg-deal tr-deal">
+        <section class="card pg-win dx-win tr-none"><p class="dq-say"><b>How a pool sets its price.</b> Move the slider to see it on an example.</p><PoolTake /></section>
+        <DexFault :message="dex.error" :read="refresh" />
+      </div>
       <DexClosed v-else-if="!dex.info.enabled" what="Trading" page="trade" />
       <template v-else-if="pool">
         <section class="card tr-top" aria-label="Market">
@@ -141,14 +152,14 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
             <div class="card-h"><h2>Recent trades</h2><span class="sub">{{ pairLabel(pool) }}, newest first</span></div>
             <p v-if="!trades.length" class="pg-empty"><Spot k="empty" /><b>No trades yet</b>The first swap through this pool shows here.</p>
             <template v-else>
-              <div class="table-wrap"><table data-test="trades">
-                <thead><tr><th>Time</th><th>Side</th><th class="r">Price</th><th class="r">Amount</th><th class="r hide-s hide-m">Total</th><th class="r hide-s">Transaction</th></tr></thead>
+              <div class="table-wrap"><table class="tr-last" data-test="trades">
+                <thead><tr><th>Time</th><th>Side</th><th class="r">Price</th><th class="r">Amount<span class="tr-u">, {{ bSym }}</span></th><th class="r hide-s hide-m">Total</th><th class="r hide-s">Transaction</th></tr></thead>
                 <tbody>
                   <tr v-for="t in allTrades ? trades : trades.slice(0, 10)" :key="t.tx + t.block + t.price">
                     <td>{{ t.ts ? ago(t.ts) : '—' }}</td>
                     <td :class="t.side === 'buy' ? 'up' : 'down'">{{ t.side === 'buy' ? 'Buy' : 'Sell' }}</td>
                     <td class="r mono">{{ num(t.price) }}</td>
-                    <td class="r mono">{{ num(t.base) }} {{ bSym }}</td>
+                    <td class="r mono">{{ num(t.base) }}<span class="hide-s">&nbsp;{{ bSym }}</span></td>
                     <td class="r mono hide-s hide-m">{{ num(t.quote) }} {{ qSym }}</td>
                     <td class="r hide-s"><a class="mono" :href="explorerHref(`/tx/${t.tx}`)">{{ short(t.tx, 6, 4) }}</a></td>
                   </tr>
@@ -244,6 +255,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 .tr-plot { display: flex; flex: 1; min-width: 0; padding: 18px 16px 14px 24px; }
 .tr-no { margin: 0; padding: 26px 28px 0; max-width: 40em; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); } .tr-no b { display: block; margin-bottom: 4px; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
 .tr-piles { display: grid; place-items: center; flex: 1; padding: 20px 24px 8px; } .tr-piles > * { max-width: 330px; }
+.tr-u { display: none; text-transform: none; }
+.card.pg-win.tr-hold { display: grid; grid-template-rows: 44px minmax(0, 1fr); gap: 14px; min-height: 520px; padding: 20px 22px 22px; } .tr-hold i { display: block; height: auto; margin: 0; border-radius: 16px; background: rgba(232, 246, 236, .07) !important; } .tr-hold i:first-child { width: 46%; border-radius: 22px; }
 /* the order beside the chart is as wide as the ticket on Swap */
 html.night .tr-deal { grid-template-columns: minmax(0, 1fr) minmax(0, 468px); }
 @media (max-width: 1180px) { html.night .tr-deal { grid-template-columns: minmax(0, 1fr) minmax(0, 430px); } }
@@ -267,7 +280,7 @@ html.night .tr-deal { grid-template-columns: minmax(0, 1fr) minmax(0, 468px); }
   .tr-stats > div { padding: 14px 18px 15px; gap: 5px; }
   .tr-stats > div:nth-child(odd) { border-left: 0; }
   .tr-stats > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
-  .tr-plot { padding: 14px 12px 10px 18px; }
+  .tr-plot { padding: 14px 12px 10px 18px; } .tr-u { display: inline; } .card.pg-win.tr-hold { min-height: 260px; padding: 16px; }
   .tr-no { padding: 20px 18px 0; } .tr-iv button { height: 44px; }
 }
 </style>

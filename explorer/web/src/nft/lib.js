@@ -55,7 +55,11 @@ export function loadCollections(force = false) {
   return loading;
 }
 export const collectionOf = (a) => (market.collections || []).find((c) => c.address === String(a || '').toLowerCase()) || null;
-export const coin = () => (market.info && market.info.coin) || 'OYS';
+/** Another collection of this network has the same name: its address is then shown beside it. */
+export const hasTwin = (c) => (market.collections || []).some((x) => x.name === c.name && x.address !== c.address);
+/** One line of a list of events or sales: an official name as itself, any other NFT as its collection and number. */
+export const eventName = (e, withCollection = true) => (isNamesContract(e.collection) && nameOfToken(e.tokenId)) || `${withCollection && e.name ? `${e.name} ` : ''}#${idText(e.tokenId)}`;
+export const coin = (testnet = false) => (market.info && market.info.coin) || (testnet ? 'tOYS' : 'OYS');
 
 /** A token ID as a label: a very long one is cut in the middle (the item page still shows it whole). */
 export const idText = (id) => { const s = String(id); return s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s; };

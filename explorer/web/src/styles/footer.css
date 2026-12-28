@@ -53,7 +53,7 @@
   .of .of-g a { padding: 10px 0; }
   .of .of-end { flex-direction: column; padding: 20px 25px 12px; }
   .of .of-id { text-align: left; }
-  .of .of-id > span, .of .of-id i { display: inline; }
+  .of .of-id > span:not(.of-slogan), .of .of-id i { display: inline; }
 }
 @media (max-width: 379px) { .of[data-site="wallet"] .of-card { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
 @media (max-width: 359px) { .of .of-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

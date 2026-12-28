@@ -7,6 +7,7 @@ import NImg from '../components/NImg.vue';
 import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
 import NEvents from '../components/NEvents.vue';
+import NFault from '../components/NFault.vue';
 import NMark from '../components/NMark.vue';
 import Icon from '../../components/Icon.vue';
 import { PageHead, Loading } from '../../components/Ui.js';
@@ -21,6 +22,7 @@ const router = useRouter();
 const addr = computed(() => String(route.params.addr).toLowerCase());
 const col = ref(null);
 const err = ref('');
+const gone = ref(false); // no collection at this address, as opposed to a server that did not answer
 const tab = ref(['activity', 'about'].includes(route.query.tab) ? route.query.tab : 'items');
 
 // items, filters, sort, paging
@@ -29,6 +31,7 @@ const total = ref(0);
 const page = ref(1);
 const more = ref(false);
 const loadingItems = ref(false);
+const itemsErr = ref('');
 const f = reactive({
   status: route.query.status === 'listed' ? 'listed' : 'all',
   sort: String(route.query.sort || ''),
@@ -64,8 +67,10 @@ async function loadItems(reset = true) {
     page.value = j.page;
     total.value = j.total;
     more.value = j.page * j.pageSize < j.total;
+    itemsErr.value = '';
   } catch (e) {
-    err.value = e.message;
+    itemsErr.value = e.message;
+    if (reset) { items.value = []; total.value = 0; more.value = false; }
   } finally {
     loadingItems.value = false;
   }
@@ -95,24 +100,29 @@ const anyFilter = computed(() => f.status === 'listed' || f.q.trim() || f.min ||
 
 // traits are read from every item's metadata on the server; poll until they are all in
 let tt;
+const traitsErr = ref(false);
 async function loadTraits() {
+  traitsErr.value = false;
   try {
     traits.value = await api(`/market/collection/${addr.value}/traits`);
     if (!traits.value.ready && !traits.value.tooLarge) tt = setTimeout(loadTraits, 3000);
     else if (f.traits.length || sortNow.value === 'rarity') loadItems(true);
   } catch {
+    traitsErr.value = true;
   }
 }
 
 // activity
 const acts = ref(null);
+const actsErr = ref('');
 const kind = ref('');
 async function loadActs() {
   acts.value = null;
+  actsErr.value = '';
   try {
     acts.value = (await api(`/market/activity?collection=${addr.value}${kind.value ? `&kind=${kind.value}` : ''}`)).events;
   } catch (e) {
-    acts.value = [];
+    actsErr.value = e.message;
   }
 }
 watch(kind, loadActs);
@@ -123,7 +133,8 @@ async function load() {
   try {
     col.value = await api(`/market/collection/${addr.value}`);
   } catch (e) {
-    err.value = e.status === 404 ? 'This address is not an NFT collection on this network.' : e.message;
+    gone.value = e.status === 404;
+    err.value = gone.value ? 'This address is not an NFT collection on this network.' : e.message;
     return;
   }
   await loadItems(true);
@@ -138,7 +149,11 @@ const descOpen = ref(false);
 
 <template>
 <div>
-    <template v-if="err && !col">
+    <template v-if="err && !col && !gone">
+      <PageHead :crumbs="[{ to: '/collections', label: 'Collections' }]" title="This collection" quiet="could not be read" />
+      <div class="wrap desk pg-wrap"><section class="card pg-win"><NFault :message="err" @again="load" /></section></div>
+    </template>
+    <template v-else-if="err && !col">
       <PageHead title="Not an NFT collection" quiet="on this network" :sub="err"><template #after><p class="head-actions"><RouterLink class="btn primary" to="/collections">See all collections</RouterLink></p></template></PageHead>
     </template>
     <template v-else-if="col">
@@ -200,7 +215,8 @@ const descOpen = ref(false);
               </fieldset>
               <fieldset class="n-traits">
                 <legend>Traits</legend>
-                <p v-if="!traits">Reading…</p>
+                <p v-if="traitsErr">The traits could not be read. <button class="pg-link" type="button" @click="loadTraits">Try again</button></p>
+                <p v-else-if="!traits">Reading…</p>
                 <p v-else-if="traits.tooLarge">This collection is too large to read every item’s traits here.</p>
                 <p v-else-if="!traits.ready" aria-live="polite">Reading the metadata of every item: {{ traits.done }} of {{ traits.total }}</p>
                 <p v-else-if="!traits.traits.length">The metadata of these items lists no traits.</p>
@@ -221,16 +237,19 @@ const descOpen = ref(false);
                 <button class="pg-link" type="button" @click="clearAll">Clear all</button>
               </p>
               <div v-if="loadingItems && !items.length" class="n-grid" aria-busy="true"><span v-for="i in 8" :key="i" class="skeleton n-hold" /></div>
+              <NFault v-else-if="itemsErr && !items.length" :message="itemsErr" :busy="loadingItems" @again="loadItems(true)" />
               <p v-else-if="!items.length" class="pg-empty"><Spot k="empty" /><b>{{ anyFilter ? 'No item matches these filters' : 'This collection has no items yet' }}</b></p>
               <div v-else class="n-grid" data-test="n-items">
                 <NCard v-for="x in items" :key="x.tokenId" :item="x" :collection="col.address" :col-name="col.name" :coin="col.coin" @buy="buying = $event" />
               </div>
+              <p v-if="itemsErr && items.length" class="n-err n-late" role="alert">The next items could not be read. {{ itemsErr }}</p>
               <footer v-if="more" class="n-more"><button class="btn" type="button" :disabled="loadingItems" @click="loadItems(false)">{{ loadingItems ? 'Loading…' : `Show more, ${items.length} of ${total} shown` }}</button></footer>
             </div>
           </div>
 
           <template v-else-if="tab === 'activity'">
-            <div v-if="!acts" class="n-wait" aria-busy="true"><span v-for="i in 4" :key="i" class="skeleton" /></div>
+            <NFault v-if="actsErr" :message="actsErr" @again="loadActs" />
+            <div v-else-if="!acts" class="n-wait" aria-busy="true"><span v-for="i in 4" :key="i" class="skeleton" /></div>
             <p v-else-if="!acts.length" class="pg-empty"><Spot k="empty" /><b>Nothing here yet</b>Listings, sales and cancellations of this collection show here.</p>
             <NEvents v-else :events="acts" :coin="col.coin" :names="false" />
           </template>

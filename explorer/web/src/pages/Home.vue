@@ -266,10 +266,13 @@ html.night .hb-blocks ul { height: 544px; overflow: hidden; }
 html.night .hb-blocks .f { font-size: var(--fs-small); color: var(--t3); transition: color .8s; }
 html.night .hb-blocks .f.ok { color: var(--mint); }
 html.night .hb-blocks li a { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; }
-html.night .hb-txs li { grid-template-columns: minmax(0, 1fr) 200px 120px; }
+html.night .hb-txs li { grid-template-columns: minmax(150px, max-content) minmax(0, 1fr) auto; }
+html.night .hb-txs li > div:first-child a { white-space: nowrap; }
 html.night .hb-txs li > div:last-child small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.night .hb-txs li .p { display: grid; gap: 3px; font-size: var(--fs-small); }
 html.night .hb-txs li .p > span { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html.night .hb-txs .p .addr { flex: 1; min-width: 0; }
+html.night .hb-txs .p .addr a { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 html.night .hb-txs em { flex: none; width: 34px; font-style: normal; color: var(--t3); }
 html.night .hb-txs b { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* a new row lights up and fades: the light is a layer of its own that only changes its opacity, so the fade costs no repaint */
@@ -342,7 +345,7 @@ html.night .hb .atw-compact .atw-others button { color: var(--t1); font-weight: 
   html.night .hb-lists li + li::before { left: 18px; right: 18px; }
   html.night .hb-blocks li { grid-template-columns: 92px minmax(0, 1fr) auto; gap: 6px 12px; font-size: var(--fs-small); }
   html.night .hb-blocks .f { max-width: 66px; line-height: 1.3; }
-  html.night .hb-txs li { grid-template-columns: minmax(0, 1fr) auto; height: auto; padding: 14px 18px; }
+  html.night .hb-txs li { grid-template-columns: max-content minmax(0, 1fr); height: auto; padding: 14px 18px; }
   html.night .hb-txs li .p { grid-row: 2; grid-column: 1 / -1; }
   html.night .hb-low { padding-top: 14px; }
   html.night .hb-h { align-items: flex-start; flex-direction: column; }
@@ -355,4 +358,8 @@ html.night .hb .atw-compact .atw-others button { color: var(--t1); font-weight: 
   html.night .hb .atw-compact .atw-others button { padding: 12px 0; }
 }
 @media (prefers-reduced-motion: reduce) { html.night .hb-tick { display: none; } }
+@media (max-width: 360px) {
+  html.night .hb-blocks li { grid-template-columns: 82px minmax(0, 1fr) auto; column-gap: 6px; padding: 0 14px; white-space: nowrap; }
+  html.night .hb-blocks .f { white-space: normal; }
+}
 </style>

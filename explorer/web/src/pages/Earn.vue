@@ -140,6 +140,7 @@ watch(() => wallet.account, () => loadMine());
             <div><dt>Other holders</dt><dd>Can put {{ S }} in at any time once it is open</dd></div>
             <div><dt>Rewards</dt><dd>Counted every second, from the Holder staking allocation of 10,000,000 {{ S }}; no new coins</dd></div>
             <div><dt>Taking it out</dt><dd>Ask at any time. It leaves when the market has room, buyers of the sales first</dd></div>
+            <div><dt>Your grant</dt><dd>What is released when, and payment, on the page <RouterLink to="/release">Token release</RouterLink></dd></div>
           </dl>
           <p class="pg-small">The rate is a target paid from the reward pool, not guaranteed.</p>
         </div>

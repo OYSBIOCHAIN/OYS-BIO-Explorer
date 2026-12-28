@@ -109,7 +109,7 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
 
 <template>
   <div>
-    <PageHead :crumbs="['Token approvals']" title="Token approvals." quiet="See them, take them back."
+    <PageHead art="revoke" :crumbs="['Token approvals']" title="Token approvals." quiet="See them, take them back."
       sub="What an address lets contracts spend on its behalf, and a Revoke button for each. Check any address; only its owner can revoke." />
     <div class="wrap rv-wrap desk">
       <section class="card rv-top iv">
@@ -151,7 +151,7 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
             <h2><Icon name="shield" />Approvals of <span class="mono">{{ short(who, 8, 6) }}</span></h2>
             <label class="rv-toggle"><input v-model="showAll" type="checkbox" data-test="rv-all" /> Show revoked too</label>
           </div>
-          <p v-if="!shown.length" class="rv-empty" data-test="rv-none">{{ list.length ? 'No active approvals: nothing can spend for this address right now.' : 'This address has never approved a contract on ' + chainName() + '.' }}</p>
+          <p v-if="!shown.length" class="pg-empty" data-test="rv-none"><Spot k="empty" />{{ list.length ? 'No active approvals: nothing can spend for this address right now.' : 'This address has never approved a contract on ' + chainName() + '.' }}</p>
           <div v-else class="rv-table" role="table" data-test="rv-list">
             <div class="rv-row rv-head" role="row"><span role="columnheader">Asset</span><span role="columnheader">Approved spender</span><span role="columnheader">Allowed</span><span role="columnheader">Last changed</span><span role="columnheader"></span></div>
             <div v-for="a in shown" :key="keyOf(a)" class="rv-row" role="row" :class="{ off: !a.active }" :data-approval="keyOf(a)">
@@ -219,12 +219,13 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
 .rv-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; color: var(--text-2); font-size: var(--fs-small); }
 .rv-msg { grid-column: 1 / -1; margin: 0; color: var(--bad); font-size: var(--fs-small); }
 .rv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 359px) { .rv-input { flex-wrap: wrap; } .rv-input input { flex: 1 1 100%; } .rv-input .btn { flex: 1; justify-content: center; } }
 .rv-stats > div { display: grid; gap: 4px; padding: 18px 20px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); }
 .rv-stats span { color: var(--text-3); font: 600 var(--fs-small) var(--font); }
 .rv-stats b { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
 .rv-stats .warn b { color: var(--bad); }
 .rv-toggle { display: inline-flex; gap: 8px; align-items: center; color: var(--text-2); font-size: var(--fs-small); cursor: pointer; }
-.rv-empty { margin: 0; padding: 4px 26px 26px; color: var(--text-3); font-size: var(--fs-small); }
+.rv-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--ok); }
 .rv-table { display: grid; }
 .rv-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .9fr) 150px; gap: 12px; align-items: center; padding: 14px 26px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
 .rv-row.off { opacity: .6; }
@@ -251,5 +252,12 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
   .rv-row { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 18px; }
   .rv-spender, .rv-when { grid-column: 1 / -1; }
   .rv-act { grid-column: 2; grid-row: 1; }
+}
+@media (max-width: 720px) {
+  .btn.sm { height: 40px; padding: 0 15px; }
+  .rv-toggle { min-height: 40px; }
+  .rv-foot.rv-foot { padding: 14px 18px; }
+  /* three figures, one line each: what is counted, then the number */
+  .rv-stats.rv-stats > div { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 13px 18px; }
 }
 </style>

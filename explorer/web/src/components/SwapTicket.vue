@@ -5,6 +5,7 @@ import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import TokenIcon from './TokenIcon.vue';
 import TokenPicker from './TokenPicker.vue';
 import Icon from './Icon.vue';
+import WalletNet from './WalletNet.vue';
 import {
   dex, NATIVE, showToken, symbolOf, decimalsOf, balanceOf, toUnits, fromUnits, num, percent, quoteRoute, executeSwap,
   allowance, loadDex, loadAccount, prefs, setSlippage, poolSide, isListed, lpFee, tokenOf,
@@ -14,6 +15,7 @@ import { nativeShort, slippageFromPercent, NATIVE_RESERVE, WARN_SLIPPAGE_BPS, ex
 import { wallet, hasWallet, connect, walletError } from '../lib/wallet.js';
 import { explorerHref } from '../lib/net.js';
 import { api } from '../lib/api.js';
+import { useBalanceState } from '../lib/dex-wait.js';
 
 const props = defineProps({
   from: { type: String, default: NATIVE },
@@ -75,6 +77,7 @@ const balOut = computed(() => balanceOf(toT.value));
 // refunds what it does not use), so that is what the balance is checked against (DN4).
 const spendIn = computed(() => (exact.value === 'out' && route.value && !route.value.wrap ? withSlippage(inWei.value, prefs.slippageBps, true) : inWei.value));
 const short = computed(() => wallet.account && (fromT.value === NATIVE ? nativeShort(spendIn.value, balIn.value) : spendIn.value > balIn.value));
+const { known, late, again } = useBalanceState();
 const impact = computed(() => (route.value ? route.value.impact : 0));
 // AK-2: the price impact is said in words from 3%, not only by the colour of the number
 const impactWarn = computed(() => !!route.value && !route.value.wrap && impact.value > 0.03);
@@ -141,6 +144,7 @@ const action = computed(() => {
   if (!fromT.value || !toT.value) return { label: 'Choose a token', ok: false };
   if (inWei.value === 0n && outWei.value === 0n) return { label: 'Enter an amount', ok: false };
   if (!route.value) return { label: poolSide(fromT.value) === poolSide(toT.value) ? 'Choose another token' : 'No pool for this pair yet', ok: false };
+  if (short.value && !known.value) return { label: late.value ? 'Your balance could not be read' : 'Reading your balance…', ok: false };
   if (short.value) return { label: fromT.value === NATIVE ? `Not enough ${T(fromT.value).symbol} (keep 0.05 for fees)` : `Not enough ${T(fromT.value).symbol}`, ok: false };
   if (impact.value > 0.15) return { label: 'Price impact above 15%', ok: false };
   if (exactOutBlocked.value) return { label: 'Type the amount you pay', ok: false };
@@ -231,9 +235,10 @@ const noWallet = computed(() => !wallet.account && !hasWallet());
       <span v-if="prefs.slippageBps > WARN_SLIPPAGE_BPS" class="st-slip-warn" data-test="slip-warn">Above 5%: another trader can push the price against you by up to {{ prefs.slippageBps / 100 }}% and your swap still goes through.</span>
     </div>
 
+    <WalletNet />
     <div class="st-leg">
       <div class="st-row"><span>{{ mode === 'trade' ? (side === 'buy' ? 'You spend' : 'You sell') : 'You pay' }}</span>
-        <span v-if="wallet.account" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balIn, decIn)) }}</b><button v-if="balIn > 0n" type="button" class="st-link" data-test="max" @click="useMax">Max</button></span>
+        <span v-if="wallet.account" class="st-bal">Balance <b class="mono">{{ known ? num(fromUnits(balIn, decIn)) : late ? 'not read' : '…' }}</b><button v-if="late" type="button" class="st-link" data-test="bal-again" @click="again">Read again</button><button v-if="known && balIn > 0n" type="button" class="st-link" data-test="max" @click="useMax">Max</button></span>
       </div>
       <div class="st-in">
         <input v-model="amountIn" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount you pay" :style="{ '--n': amountIn.length || 1 }" data-test="amount-in" @input="typeIn">
@@ -246,7 +251,7 @@ const noWallet = computed(() => !wallet.account && !hasWallet());
 
     <div class="st-leg">
       <div class="st-row"><span>You get{{ exact === 'in' && route && !route.wrap ? ' about' : '' }}</span>
-        <span v-if="wallet.account && toT" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balOut, decOut)) }}</b></span>
+        <span v-if="wallet.account && toT" class="st-bal">Balance <b class="mono">{{ known ? num(fromUnits(balOut, decOut)) : late ? 'not read' : '…' }}</b></span>
       </div>
       <div class="st-in">
         <input v-model="amountOut" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount you get" :style="{ '--n': amountOut.length || 1 }" data-test="amount-out" @input="typeOut">
@@ -272,7 +277,7 @@ const noWallet = computed(() => !wallet.account && !hasWallet());
       <p><b>Ready for the first pool.</b> Until then {{ T(NATIVE).symbol }} can be wrapped into WOYS and back, 1&nbsp;to&nbsp;1.</p>
       <button type="button" class="btn" @click="picking = 'to'; pick(dex.info.woys)">Wrap {{ T(NATIVE).symbol }}</button>
     </div>
-    <p v-if="impactWarn" class="st-warn" :class="{ bad: impact > 0.1 }" role="status" data-test="impact-warn"><b>{{ impact > 0.1 ? 'High price impact' : 'Price impact' }}: {{ percent(impact) }}.</b> This swap moves the pool's price against you: you get about {{ percent(impact) }} less than the current rate. {{ impact > 0.15 ? 'Above 15% the page does not send a swap; ' : '' }}A smaller amount costs less.</p>
+    <p v-if="impactWarn" class="st-warn" :class="{ bad: impact > 0.1 }" role="status" data-test="impact-warn"><b>{{ impact > 0.1 ? 'High price impact' : 'Price impact' }}: {{ percent(impact) }}.</b> This swap moves the pool's price against you: you get about {{ percent(impact) }} less than the current rate. {{ impact > 0.15 ? 'Above 15% the page does not send a swap. ' : '' }}A smaller amount costs less.</p>
     <p v-if="exactOutBlocked" class="st-warn" data-test="exact-out-blocked"><b>Type the amount you pay instead.</b> A token on this route is not on the OysBio list and may keep part of every transfer, so an exact amount to receive cannot be guaranteed. A swap from the amount you pay stops on its own when less than "Minimum received" would arrive.</p>
     <p v-if="dex.stale" class="st-warn" data-test="stale"><b>The prices may be old.</b> The pools could not be read again; what you see was read at {{ new Date(dex.readAt).toLocaleTimeString() }}. A swap reads the pools again before it is sent.</p>
     <p v-for="t in hopsUnlisted" :key="'hop' + t.address" class="st-warn" data-test="unlisted-hop"><b>This route passes through {{ t.symbol }}, which is not on the OysBio list.</b> No route through listed tokens exists for this pair. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>

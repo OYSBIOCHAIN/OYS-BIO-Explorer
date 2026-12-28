@@ -6,10 +6,13 @@ import { useRoute } from 'vue-router';
 import TokenIcon from '../components/TokenIcon.vue';
 import TokenPicker from '../components/TokenPicker.vue';
 import DexClosed from '../components/DexClosed.vue';
+import DexFault from '../components/DexFault.vue';
+import PoolTake from '../components/PoolTake.vue';
 import Icon from '../components/Icon.vue';
 import PoolPiles from '../components/PoolPiles.vue';
+import WalletNet from '../components/WalletNet.vue';
 import '../styles/dexdesk.css';
-import { PageHead, Loading, ErrorState } from '../components/Ui.js';
+import { PageHead, Loading } from '../components/Ui.js';
 import {
   dex, NATIVE, loadDex, loadAccount, showToken, symbolOf, decimalsOf, balanceOf, pairLabel, toUnits, fromUnits, num, money, percent,
   poolFor, reservesFrom, addLiquidity, removeLiquidity, prefs, lpFee, feeText,
@@ -20,6 +23,7 @@ import { wallet, hasWallet, connect, restoreAccount, walletError } from '../lib/
 import { isTestnet } from '../lib/store.js';
 import { short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
+import { useBalanceState } from '../lib/dex-wait.js';
 
 const route = useRoute();
 const a = ref(NATIVE);
@@ -32,6 +36,8 @@ const busy = ref('');
 const msg = ref('');
 const txHash = ref('');
 const removing = ref('');
+const taking = ref(false); // the message belongs to a withdrawal: it is shown beside the positions, not in the deposit ticket
+const { known, late, again } = useBalanceState();
 const removePct = ref(100);
 
 const T = (x) => showToken(x) || { symbol: '???', decimals: 18 };
@@ -80,11 +86,13 @@ const action = computed(() => {
   // the native coin keeps 0.05 for the network fee (DN10)
   const lacks = (t, w) => (t === NATIVE ? nativeShort(w, balanceOf(t)) : w > balanceOf(t));
   const notEnough = (t) => `Not enough ${T(t).symbol}${t === NATIVE ? ' (keep 0.05 for fees)' : ''}`;
+  if (!known.value && (lacks(a.value, weiA.value) || lacks(b.value, weiB.value))) return { label: late.value ? 'Your balances could not be read' : 'Reading your balances…', ok: false };
   if (lacks(a.value, weiA.value)) return { label: notEnough(a.value), ok: false };
   if (lacks(b.value, weiB.value)) return { label: notEnough(b.value), ok: false };
   return { label: isNew.value ? 'Create the pool and add' : 'Add liquidity', ok: true };
 });
 async function add() {
+  taking.value = false;
   msg.value = '';
   txHash.value = '';
   if (!wallet.account) {
@@ -130,6 +138,7 @@ const positions = computed(() => (dex.info && dex.info.enabled ? dex.positions.m
 const posAmount = (x, which) => fromUnits(x.p[which] === x.p.token0 ? x.amount0 : x.amount1, decimalsOf(x.p[which]));
 const posValue = (x) => (x.p.liquidityUsd == null ? null : x.p.liquidityUsd * x.share);
 async function remove(x) {
+  taking.value = true;
   msg.value = '';
   txHash.value = '';
   const lp = (BigInt(x.lp) * BigInt(removePct.value)) / 100n;
@@ -160,14 +169,20 @@ const drawn = computed(() => {
 const reserveOf = (p, x) => num(fromUnits(x === p.token0 ? p.reserve0 : p.reserve1, x === p.token0 ? p.token0Decimals : p.token1Decimals), 2);
 
 let t;
-onMounted(async () => {
-  await restoreAccount().catch(() => {});
+let placed = false; // the pair is chosen once, when the exchange first answers
+async function read() {
   await loadDex();
+  if (placed || !dex.info) return;
+  placed = true;
   const q = String(route.query.pool || '').toLowerCase();
   const hit = pools.value.find((p) => p.address === q) || pools.value[0];
   if (hit) { a.value = side(hit.base); b.value = side(hit.quote); }
   await loadAccount().catch(() => {});
-  t = setInterval(loadDex, 15000);
+}
+onMounted(async () => {
+  await restoreAccount().catch(() => {});
+  await read();
+  t = setInterval(read, 15000);
 });
 onBeforeUnmount(() => clearInterval(t));
 watch(() => wallet.account, () => loadAccount().catch(() => {}));
@@ -187,8 +202,9 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
         <template v-else-if="dex.info && dex.info.enabled && !dex.error">
         <section class="card iv pg-act dx-ticket" aria-labelledby="add-h">
           <div class="st-top"><h2 id="add-h" class="lq-h">Add liquidity</h2></div>
+          <WalletNet />
           <div class="st-leg">
-            <div class="st-row lq-row"><span>First token</span><span v-if="wallet.account" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balanceOf(a), decimalsOf(a))) }}</b></span></div>
+            <div class="st-row lq-row"><span>First token</span><span v-if="wallet.account" class="st-bal">Balance <b class="mono">{{ known ? num(fromUnits(balanceOf(a), decimalsOf(a))) : late ? 'not read' : '…' }}</b><button v-if="late" type="button" class="st-link" data-test="bal-again" @click="again">Read again</button></span></div>
             <div class="st-in">
               <input v-model="amtA" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount of the first token" :style="{ '--n': amtA.length || 1 }" data-test="amount-a" @input="last = 'a'">
               <button type="button" class="st-tok" data-test="pick-a" @click="picking = 'a'"><TokenIcon :token="T(a)" :size="26" /><b>{{ T(a).symbol }}</b><Icon name="chevD" /></button>
@@ -196,7 +212,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
           </div>
           <div class="st-mid" aria-hidden="true"><span class="st-flip">+</span></div>
           <div class="st-leg">
-            <div class="st-row lq-row"><span>Second token</span><span v-if="wallet.account && b" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balanceOf(b), decimalsOf(b))) }}</b></span></div>
+            <div class="st-row lq-row"><span>Second token</span><span v-if="wallet.account && b" class="st-bal">Balance <b class="mono">{{ known ? num(fromUnits(balanceOf(b), decimalsOf(b))) : late ? 'not read' : '…' }}</b></span></div>
             <div class="st-in">
               <input v-model="amtB" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount of the second token" :style="{ '--n': amtB.length || 1 }" data-test="amount-b" @input="last = 'b'">
               <button type="button" class="st-tok" :class="{ blank: !b }" data-test="pick-b" @click="picking = 'b'"><template v-if="b"><TokenIcon :token="T(b)" :size="26" /><b>{{ T(b).symbol }}</b></template><b v-else>Choose</b><Icon name="chevD" /></button>
@@ -215,9 +231,9 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
               <li :class="{ on: /^Approving/.test(busy), done: adding && !/^Approving/.test(busy) }"><b>Approve</b>only what this deposit needs</li>
               <li :class="{ on: adding && !/^Approving/.test(busy) }"><b>{{ isNew ? 'Open the pool' : 'Deposit' }}</b>both tokens go in together</li>
             </ol>
-            <button class="btn primary st-go" type="button" :class="{ busy: adding }" :disabled="!!busy || !action.ok" data-test="add-go" @click="add">{{ busy || action.label }}</button>
+            <button class="btn primary st-go" type="button" :class="{ busy: adding }" :disabled="!!busy || !action.ok" data-test="add-go" @click="add">{{ adding ? busy : action.label }}</button>
             <p v-if="!wallet.account && !msg" class="st-hint">{{ hasWallet() ? 'Connecting shows your balances. Nothing is signed until you confirm it in your wallet.' : 'No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload.' }}</p>
-            <p v-if="msg" class="st-msg" :class="txHash ? 'ok' : 'no'" role="status" data-test="lq-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
+            <p v-if="msg && !taking" class="st-msg" :class="txHash ? 'ok' : 'no'" role="status" data-test="lq-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
           </div>
         </section>
 
@@ -237,13 +253,18 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
           </div>
         </section>
         </template>
+        <template v-else-if="dex.error">
+          <DexFault :message="dex.error" :read="read" />
+          <section class="card pg-win dq-pic" aria-label="How a pool sets its price"><p class="dq-say"><b>How a pool sets its price.</b> Move the slider to see it on an example.</p><PoolTake /></section>
+        </template>
       </div>
-      <ErrorState v-if="dex.error" :message="dex.error" />
-      <DexClosed v-else-if="dex.info && !dex.info.enabled" what="Liquidity" page="liquidity" />
+      <DexClosed v-if="dex.info && !dex.info.enabled" what="Liquidity" page="liquidity" />
       <template v-else-if="dex.info">
         <section v-if="wallet.account" class="card pg-win dx-win lq-pos">
           <div class="card-h"><h2>Your positions</h2><span class="sub mono">{{ short(wallet.account, 6, 4) }}</span></div>
-          <p v-if="!positions.length" class="pg-empty"><Spot k="empty" /><b>Nothing in a pool yet</b>Your share of each pool shows here once you have added some.</p>
+          <p v-if="msg && taking" class="lq-took" :class="txHash ? 'ok' : 'no'" role="status" data-test="lq-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
+          <div v-if="!known" class="lq-read"><template v-if="late">Your positions could not be read. <button type="button" class="dx-link" @click="again">Read again</button></template><template v-else>Reading your positions…</template></div>
+          <p v-else-if="!positions.length" class="pg-empty"><Spot k="empty" /><b>Nothing in a pool yet</b>Your share of each pool shows here once you have added some.</p>
           <ul v-else class="lq-mine" data-test="positions">
             <li v-for="x in positions" :key="x.pair" :class="{ open: removing === x.pair }">
               <div class="lq-p">
@@ -267,12 +288,12 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
         <section v-if="pools.length" class="card pg-win dx-win lq-pools" aria-labelledby="pools-h">
           <div class="card-h"><h2 id="pools-h">Pools</h2><span class="sub">{{ pools.length }} {{ pools.length === 1 ? 'pool' : 'pools' }}, deepest first</span></div>
           <div class="table-wrap"><table>
-            <thead><tr><th>Pool</th><th class="r hide-s">In the pool</th><th class="r">Liquidity</th><th class="r hide-s hide-m">24h volume</th><th class="r hide-s">24h fees to LPs</th><th class="r"></th></tr></thead>
+            <thead><tr><th>Pool</th><th class="r hide-s">In the pool</th><th class="r hide-s">Liquidity</th><th class="r hide-s hide-m">24h volume</th><th class="r hide-s">24h fees to LPs</th><th class="r"></th></tr></thead>
             <tbody>
               <tr v-for="p in pools" :key="p.address" :data-pool="pairLabel(p)" :class="{ on: pool && p.address === pool.address }">
-                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><b>{{ pairLabel(p) }}</b></span></td>
+                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><span class="dq-nm"><b>{{ pairLabel(p) }}</b><small class="only-s">{{ money(p.liquidityUsd, valueUnit) }}<i> in the pool</i></small></span></span></td>
                 <td class="r hide-s"><span class="dq-in">{{ reserveOf(p, p.base) }} {{ symbolOf(p.base) }}</span><span class="dq-in">{{ reserveOf(p, p.quote) }} {{ symbolOf(p.quote) }}</span></td>
-                <td class="r mono">{{ money(p.liquidityUsd, valueUnit) }}</td>
+                <td class="r mono hide-s">{{ money(p.liquidityUsd, valueUnit) }}</td>
                 <td class="r mono hide-s hide-m">{{ money(p.volume24hUsd, valueUnit) }}</td>
                 <td class="r mono hide-s">{{ money(p.volume24hUsd == null ? null : p.volume24hUsd * (dex.info.protocolFee === 'on' ? 0.0025 : 0.003), valueUnit) }}</td>
                 <td class="r"><button class="btn sm" type="button" :aria-label="`Add to ${pairLabel(p)}`" @click="prefill(p)">Add</button></td>
@@ -301,18 +322,20 @@ html.night .dq .lq-pic { display: grid; grid-template-columns: minmax(0, 1.12fr)
 
 .lq-mine { list-style: none; margin: 0; padding: 0; }
 .lq-mine li + li { border-top: 1px solid var(--hair); }
+.lq-took { margin: 14px 14px 0; padding: 14px 18px; border-radius: 16px; background: rgba(232, 246, 236, .06); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t1); overflow-wrap: anywhere; }
+.lq-took.ok { box-shadow: inset 0 0 0 1px rgba(169, 232, 203, .34); } .lq-took.no { box-shadow: inset 0 0 0 1px rgba(255, 155, 147, .34); } .lq-took a { color: inherit; font-weight: 500; text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }
+.lq-read { padding: 26px 24px 28px; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
 .lq-p { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) auto; align-items: center; gap: 16px 24px; padding: 18px 24px; }
 .dq .lq-p .dx-pair > b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); }
 .lq-p dl { margin: 0; display: grid; grid-template-columns: 1.5fr 1fr .8fr; gap: 0 20px; }
 .lq-p dt { font-size: var(--fs-small); color: var(--t3); } .lq-p dd { margin: 3px 0 0; font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.lq-p .btn { height: 44px; min-width: 94px; padding: 0 20px; border-radius: 999px; }
+.lq-p .btn { height: 44px; min-width: 94px; justify-content: center; padding: 0 20px; border-radius: 999px; }
 .lq-rm { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 16px 34px; margin: 0 14px 14px; padding: 18px 18px 18px 20px; border-radius: 20px; background: rgba(232, 246, 236, .05); }
 .lq-rm-a { display: grid; gap: 10px; font-size: var(--fs-small); color: var(--t3); } .lq-rm .pg-chips { gap: 6px; } html.night .lq-rm .pg-chips button { height: 44px; }
 .lq-rm-get { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); } .lq-rm-get span { display: block; font-size: var(--fs-small); color: var(--t3); } .lq-rm-get b { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; }
 .lq-rm .btn { height: 48px; padding: 0 24px; border-radius: 999px; justify-content: center; }
 html.night .lq-pools tr.on td { background: rgba(232, 246, 236, .05); }
 @media (max-width: 1020px) { .lq-pools .hide-m { display: none; } }
-@media (max-width: 374px) { .lq-pools .dx-icons { display: none; } }
 .lq-foot { margin: 0; padding: 14px 24px 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); text-wrap: pretty; }
 @media (max-width: 720px) {
   html.night .dq .lq-pic { grid-template-columns: minmax(0, 1fr); padding: 16px 18px 20px; } .lq-pic > :first-child { max-width: 360px; margin: 0 auto; }

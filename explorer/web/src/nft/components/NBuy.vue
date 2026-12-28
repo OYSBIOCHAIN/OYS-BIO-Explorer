@@ -14,11 +14,13 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import NImg from './NImg.vue';
 import NMark from './NMark.vue';
+import WalletNet from '../../components/WalletNet.vue';
 import { img, idText, buy, marketError, collectionOf, exactPrice, loadCollections, nameOfToken, isNamesContract, loadNamesContract } from '../lib.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
 import { explorerHref } from '../../lib/net.js';
 import { short } from '../../lib/format.js';
 import { api } from '../../lib/api.js';
+import { useDialog } from '../dialog.js';
 
 const props = defineProps({ item: { type: Object, required: true }, market: { type: String, required: true }, coin: { type: String, default: 'OYS' }, feeBps: { type: Number, default: 200 }, colName: { type: String, default: '' } });
 const emit = defineEmits(['close', 'done']);
@@ -26,6 +28,7 @@ const step = ref('');
 const err = ref('');
 const tx = ref('');
 const box = ref(null);
+useDialog(box);
 // the exact amount the transaction sends, every digit, not a rounded copy (DN5)
 const pay = computed(() => (props.item.priceWei != null ? exactPrice(props.item.priceWei) : '—'));
 // who made the contract: the verified mark and its address, since anyone can copy a collection's name (DN6)
@@ -129,6 +132,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
       <p v-if="!tx" class="pg-small">{{ feeBps / 100 }}% goes to the market, the creator’s royalty to the creator and the rest to the seller, in the same transaction as the NFT.</p>
       <p v-if="tx" class="n-ok-msg" data-test="n-bought">Bought. The NFT is in your wallet. <a :href="explorerHref(`/tx/${tx}`)" target="_blank" rel="noopener">View the transaction ↗</a></p>
       <p v-if="err" class="n-err" role="alert">{{ err }}</p>
+      <WalletNet v-if="!tx" class="n-net" />
       <footer class="n-modal-f">
         <template v-if="tx"><RouterLink class="btn primary pg-cta" to="/account" @click="emit('close')">See your NFTs</RouterLink></template>
         <button v-else class="btn primary pg-cta" type="button" :disabled="!!step || (wallet.account && risky && !ack)" data-test="n-confirm-buy" @click="go">{{ step || (wallet.account ? `Buy for ${pay} ${coin}` : 'Connect wallet to buy') }}</button>
@@ -138,6 +142,8 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 </template>
 
 <style scoped>
-.n-name-kind { margin: 0.5rem 0; }
-.n-ack { display: flex; gap: 0.5rem; align-items: center; margin: 0.5rem 0; font-size: 0.9rem; }
+.n-name-kind { display: grid; gap: 12px; }
+.n-name-kind > * { margin: 0; }
+.n-ack { display: flex; gap: 12px; align-items: center; min-height: 44px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t1); cursor: pointer; }
+.n-ack input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #0c5f5a; }
 </style>

@@ -24,20 +24,20 @@ const burnt = (b) => (feeVaultAt(b.number) ? '0' : (BigInt(b.baseFee || 0) * Big
     <PageHead :crumbs="['Blocks']" title="Blocks" :sub="`Block ${group(d.head)} is the latest. Each block is sealed by a validator about every ${store.stats ? store.stats.network.blockPeriod : 3} seconds.`" />
     <div class="wrap desk">
       <section class="card">
-        <div class="table-wrap">
+        <div class="table-wrap rows">
           <table>
             <thead>
               <tr><th>Block</th><th>Age</th><th class="r">Txn</th><th class="r">Gas used</th><th class="r">Gas limit</th><th class="r">Base fee</th><th class="r">Burnt fees</th></tr>
             </thead>
             <tbody>
               <tr v-for="b in d.blocks" :key="b.hash">
-                <td><BlockLink :n="b.number" /></td>
-                <td class="muted"><Ago :ts="b.timestamp" /></td>
-                <td class="r">{{ b.txCount }}</td>
-                <td class="r">{{ group(b.gasUsed) }} <span class="faint">({{ pct(b.gasUsed, b.gasLimit, 2) }})</span></td>
-                <td class="r">{{ group(b.gasLimit) }}</td>
-                <td class="r">{{ gwei(b.baseFee) }}</td>
-                <td class="r faint">{{ units(burnt(b), 18, 10) }} {{ sym() }}</td>
+                <td class="c-l"><BlockLink :n="b.number" /></td>
+                <td class="c-r muted"><Ago :ts="b.timestamp" /></td>
+                <td class="r c-l" data-l="Transactions">{{ b.txCount }}</td>
+                <td class="r c-r" data-l="Gas used">{{ group(b.gasUsed) }} <span class="faint">({{ pct(b.gasUsed, b.gasLimit, 2) }})</span></td>
+                <td class="r c-l" data-l="Gas limit">{{ group(b.gasLimit) }}</td>
+                <td class="r c-r" data-l="Base fee">{{ gwei(b.baseFee) }}</td>
+                <td class="r faint" :class="feeVaultAt(b.number) ? 'c-x' : 'c-w'" data-l="Burnt fees">{{ units(burnt(b), 18, 10) }} {{ sym() }}</td>
               </tr>
             </tbody>
           </table>

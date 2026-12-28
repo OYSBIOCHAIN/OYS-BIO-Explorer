@@ -16,7 +16,7 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
 </script>
 
 <template>
-  <div v-if="rows.length" class="table-wrap">
+  <div v-if="rows.length" class="table-wrap rows int" :class="{ mine: me, tx: !showParent }">
     <table>
       <thead>
         <tr>
@@ -28,25 +28,44 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
       <tbody>
         <tr v-for="c in rows" :key="c.tx + ':' + c.index">
           <template v-if="showParent">
-            <td><TxLink :hash="c.tx" /></td>
-            <td><BlockLink :n="c.block" /></td>
-            <td class="muted"><Ago :ts="c.timestamp" /></td>
+            <td class="c-l t-h"><TxLink :hash="c.tx" /></td>
+            <td class="c-l t-b" data-l="Block"><BlockLink :n="c.block" /></td>
+            <td class="c-r t-a muted"><Ago :ts="c.timestamp" /></td>
           </template>
-          <td v-else class="tree">{{ '  '.repeat(Math.max(0, c.depth - 1)) }}└ {{ c.depth }}</td>
-          <td>
+          <td v-else class="tree c-l t-h">{{ '  '.repeat(Math.max(0, c.depth - 1)) }}└ {{ c.depth }}</td>
+          <td class="c-r t-m">
             <span class="badge b-neutral">{{ c.type.toLowerCase() }}</span>
             <span v-if="c.error" class="badge b-bad" style="margin-left:4px">reverted</span>
           </td>
-          <td><Addr :address="c.from" /></td>
-          <td>
+          <td class="c-l t-f" data-l="From"><Addr :address="c.from" /></td>
+          <td class="c-l t-d">
             <span v-if="me" class="dir" :class="dir(c, me)">{{ dir(c, me).toUpperCase() }}</span>
             <Icon v-else name="arrowRight" class="arrow" />
           </td>
-          <td><Addr :address="c.to" /></td>
-          <td class="r">{{ units(c.value) }} <span class="faint">{{ sym() }}</span></td>
+          <td class="c-l t-t" data-l="To"><Addr :address="c.to" /></td>
+          <td class="r c-r t-v" data-l="Value">{{ units(c.value) }} <span class="faint">{{ sym() }}</span></td>
         </tr>
       </tbody>
     </table>
   </div>
   <EmptyState v-else title="No internal transactions" sub="Value moved by contracts during a transaction is listed here." />
 </template>
+
+<style scoped>
+@media (max-width: 720px) {
+  .t-d { order: 1; flex: none !important; }
+  .t-h { order: 2; flex-basis: 40% !important; }
+  .t-a { order: 3; }
+  .t-f { order: 4; }
+  .t-m { order: 5; }
+  .t-t { order: 6; flex: 1 1 100% !important; }
+  .t-b { order: 7; }
+  .t-v { order: 8; }
+  .int td:is(.t-f, .t-t, .t-b)::before { width: 40px; }
+  .int:not(.tx) .t-v::before { display: none; }
+  .int.tx .t-m { order: 3; }
+  .int.tx .t-v { flex: 1 1 100% !important; justify-content: flex-start !important; }
+  .int.tx .t-v::before { width: 40px; }
+  .int:not(.mine) .t-d { display: none !important; }
+}
+</style>

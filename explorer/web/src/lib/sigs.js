@@ -24,6 +24,7 @@ export const SIGS = {
   '0x4e71d92d': ['claim', []],
   '0xd09de08a': ['increment', []],
   '0xac9650d8': ['multicall', ['bytes[] data']],
+  '0x6a761202': ['execTransaction', ['address to', 'uint256 value', 'bytes data', 'uint8 operation', 'uint256 safeTxGas', 'uint256 baseGas', 'uint256 gasPrice', 'address gasToken', 'address refundReceiver', 'bytes signatures']],
   // PV1 (22 Dec 2026): the private vault's own operations get no name here (shown as a plain contract call)
 };
 

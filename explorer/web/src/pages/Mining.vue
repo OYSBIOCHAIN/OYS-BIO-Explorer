@@ -359,13 +359,13 @@ onBeforeUnmount(() => {
 
         <section v-if="found.length" class="card">
           <div class="pg-h"><h2>This session</h2><span class="sub">{{ group(session.solutions) }} paid · {{ group(session.refused) }} refused</span></div>
-          <div class="table-wrap"><table>
+          <div class="table-wrap rows"><table>
             <thead><tr><th>Solution</th><th>Result</th><th>Transaction</th></tr></thead>
             <tbody>
               <tr v-for="f in found" :key="f.nonce" data-test="found" :data-status="f.status">
-                <td class="mono">{{ short(f.nonce, 8, 6) }}</td>
-                <td :class="{ 't-ok': f.status === 'paid', 't-bad': f.status === 'refused' }">{{ f.status === 'sending' ? 'Sending…' : f.status === 'paid' ? `Paid ${f.note}` : f.note }}</td>
-                <td><RouterLink v-if="f.tx" class="mono" :to="`/tx/${f.tx}`">{{ short(f.tx, 10, 6) }}</RouterLink></td>
+                <td class="mono c-l">{{ short(f.nonce, 8, 6) }}</td>
+                <td class="c-r" :class="{ 't-ok': f.status === 'paid', 't-bad': f.status === 'refused' }">{{ f.status === 'sending' ? 'Sending…' : f.status === 'paid' ? `Paid ${f.note}` : f.note }}</td>
+                <td class="c-w"><RouterLink v-if="f.tx" class="mono" :to="`/tx/${f.tx}`">{{ short(f.tx, 10, 6) }}</RouterLink></td>
               </tr>
             </tbody>
           </table></div>
@@ -374,7 +374,7 @@ onBeforeUnmount(() => {
         <div class="card pg-stats">
           <div class="pg-stat"><span>Network hash rate</span><b>{{ rateText(info.stats.hashrate) }}</b><small>last hour</small></div>
           <div class="pg-stat"><span>Difficulty</span><b>{{ bigText(info.work.hashesPerSolution) }}</b><small>hashes per solution on average</small></div>
-          <div class="pg-stat"><span>This round</span><b>{{ fmt(info.work.solved, 1) }} <i>/ {{ info.params.targetPerEpoch }}</i></b><span class="pg-meter" aria-hidden="true"><i :style="{ width: `${roundShare * 100}%` }"></i></span><small>{{ blocksLeft }} blocks left · round {{ group(info.work.epoch) }}</small></div>
+          <div class="pg-stat"><span>This round</span><b>{{ fmt(info.work.solved, 1) }} <i>/ {{ info.params.targetPerEpoch }}</i></b><span class="pg-meter" aria-hidden="true"><i :style="{ width: `${roundShare * 100}%` }"></i></span><small>{{ blocksLeft }} blocks left in round {{ group(info.work.epoch) }}</small></div>
           <div class="pg-stat"><span>Reward per solution</span><b>{{ fmt(info.work.reward, 4) }} <i>{{ S }}</i></b><small>fixed until mining ends</small></div>
           <div class="pg-stat"><span>Paid per day, all miners</span><b>{{ group(Math.round(info.params.rewardPerDay)) }} <i>{{ S }}</i></b><small>the same however many miners join</small></div>
           <div class="pg-stat"><span>Mining pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.params.durationDays > 36500 ? `about ${fmt(info.pool.daysLeft, 0)} days at the full daily rate; mining runs until it is used up` : info.ended ? 'mining has ended' : `ends at block ${group(info.params.endBlock)}, about ${fmt(info.params.durationDays / 365, 1)} years` }}</small></div>
@@ -406,15 +406,15 @@ onBeforeUnmount(() => {
           <section class="card">
             <div class="pg-h"><h2>Top miners</h2><span class="sub">last 24 hours · {{ info.stats.miners24h }} miners</span></div>
             <p v-if="!recent || !recent.leaders.length" class="pg-empty"><b>No rewards in the last 24 hours</b>The first solution takes the top line.</p>
-            <div v-else class="table-wrap"><table>
+            <div v-else class="table-wrap rows"><table>
               <thead><tr><th>#</th><th>Miner</th><th class="r">Rewards</th><th class="r">Share</th><th class="r">{{ S }}</th></tr></thead>
               <tbody>
                 <tr v-for="(l, i) in recent.leaders" :key="l.address">
-                  <td><span class="mono faint">{{ i + 1 }}</span></td>
-                  <td><Addr :address="l.address" /></td>
-                  <td class="r">{{ group(l.solutions) }}</td>
-                  <td class="r">{{ fmt(l.share * 100, 1) }}%</td>
-                  <td class="r">{{ fmt(l.reward, 2) }}</td>
+                  <td class="c-x"><span class="mono faint">{{ i + 1 }}</span></td>
+                  <td class="c-l"><Addr :address="l.address" /></td>
+                  <td class="r c-r" data-l="Rewards">{{ group(l.solutions) }}</td>
+                  <td class="r c-l" data-l="Share">{{ fmt(l.share * 100, 1) }}%</td>
+                  <td class="r c-r" :data-l="S">{{ fmt(l.reward, 2) }}</td>
                 </tr>
               </tbody>
             </table></div>
@@ -424,14 +424,14 @@ onBeforeUnmount(() => {
             <div class="pg-h"><h2>Latest rewards</h2><span class="sub">{{ fmt(info.pool.totalPaid, 2) }} {{ S }} paid in {{ group(info.pool.totalSolutions) }} rewards</span></div>
             <p v-if="!recent || !recent.items.length" class="pg-empty"><b>No rewards yet</b>Every paid solution shows here.</p>
             <template v-else>
-              <div class="table-wrap"><table>
+              <div class="table-wrap rows"><table>
                 <thead><tr><th>Block</th><th>Miner</th><th class="r">Reward</th><th>Transaction</th></tr></thead>
                 <tbody>
                   <tr v-for="x in latest" :key="x.tx">
-                    <td><RouterLink :to="`/block/${x.block}`">{{ group(x.block) }}</RouterLink></td>
-                    <td><Addr :address="x.beneficiary" /></td>
-                    <td class="r" :title="x.relayed ? 'Sent by the relayer' : 'Sent from the miner’s own address'">{{ fmt(x.reward, 4) }} {{ S }}</td>
-                    <td><RouterLink class="mono" :to="`/tx/${x.tx}`">{{ short(x.tx, 8, 6) }}</RouterLink></td>
+                    <td class="c-r" data-l="Block"><RouterLink :to="`/block/${x.block}`">{{ group(x.block) }}</RouterLink></td>
+                    <td class="c-l mn-who"><Addr :address="x.beneficiary" /></td>
+                    <td class="r c-l" :title="x.relayed ? 'Sent by the relayer' : 'Sent from the miner’s own address'">{{ fmt(x.reward, 4) }} {{ S }}</td>
+                    <td class="c-r"><RouterLink class="mono" :to="`/tx/${x.tx}`">{{ short(x.tx, 8, 6) }}</RouterLink></td>
                   </tr>
                 </tbody>
               </table></div>
@@ -495,7 +495,7 @@ onBeforeUnmount(() => {
 .mn-band .pg-meter { flex: 0 0 100%; margin: 6px 0 0; }
 .mn-mine { align-self: flex-start; height: 40px; margin-top: -6px; }
 .mn-threads > span b { float: right; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--t1); }
-.mn-act input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; min-height: 0 !important; margin: 14px 0 10px; padding: 0 !important; border: 0 !important; border-radius: 4px !important; background: linear-gradient(90deg, #072e2b var(--fill, 50%), #dbe4d4 var(--fill, 50%)) !important; box-shadow: none; cursor: pointer; }
+.mn-act input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; min-height: 0 !important; margin: -4px 0 -8px; padding: 0 !important; border: 0 !important; border-radius: 4px !important; background: linear-gradient(90deg, #072e2b var(--fill, 50%), #dbe4d4 var(--fill, 50%)) center / 100% 4px no-repeat !important; box-shadow: none; cursor: pointer; }
 .mn-act input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; border: 6px solid #072e2b; background: #fff; box-shadow: 0 3px 8px rgba(7, 46, 43, .22); }
 .mn-act input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 6px solid #072e2b; background: #fff; }
 .mn-warn { color: var(--bad); }
@@ -523,6 +523,7 @@ onBeforeUnmount(() => {
 .t-bad { color: var(--bad); }
 @media (max-width: 1100px) { .mn-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) {
+  .mn-who { order: -1; }
   .mn-when { padding: 24px 18px 0; }
   .mn-when h3 { font-size: var(--fs-h3); }
   .mn-count { padding-top: 26px; }
@@ -539,5 +540,9 @@ onBeforeUnmount(() => {
   .mn-tier > b { font-size: var(--fs-h2); }
   .mn-buymsg { margin: 0 18px 16px; }
   .mn-grid { gap: 6px; }
+}
+.pg-small:is(.mn-warn, .mn-warn.mn-warn) { color: var(--bad); }
+@media (max-width: 720px) {
+  .mn-tier:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 </style>

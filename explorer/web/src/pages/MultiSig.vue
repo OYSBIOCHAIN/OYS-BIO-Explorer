@@ -670,11 +670,11 @@ onBeforeUnmount(() => clearInterval(timer));
                 </template>
                 <template v-else>
                   <div class="pg-chips" role="tablist" aria-label="Transaction type">
-                    <button type="button" :class="{ on: kind === 'send' }" @click="kind = 'send'">Send {{ symbol }}</button>
-                    <button type="button" :class="{ on: kind === 'token' }" @click="kind = 'token'">Send token</button>
-                    <button type="button" :class="{ on: kind === 'owners' }" @click="kind = 'owners'">Owners and threshold</button>
-                    <button type="button" :class="{ on: kind === 'custom' }" @click="kind = 'custom'">Contract call</button>
-                    <button v-if="govRole" type="button" :class="{ on: kind === 'governance' }" @click="kind = 'governance'">Governance</button>
+                    <button type="button" role="tab" :aria-selected="kind === 'send'" :class="{ on: kind === 'send' }" @click="kind = 'send'">Send {{ symbol }}</button>
+                    <button type="button" role="tab" :aria-selected="kind === 'token'" :class="{ on: kind === 'token' }" @click="kind = 'token'">Send token</button>
+                    <button type="button" role="tab" :aria-selected="kind === 'owners'" :class="{ on: kind === 'owners' }" @click="kind = 'owners'">Owners and threshold</button>
+                    <button type="button" role="tab" :aria-selected="kind === 'custom'" :class="{ on: kind === 'custom' }" @click="kind = 'custom'">Contract call</button>
+                    <button v-if="govRole" type="button" role="tab" :aria-selected="kind === 'governance'" :class="{ on: kind === 'governance' }" @click="kind = 'governance'">Governance</button>
                   </div>
                   <template v-if="kind === 'governance'">
                     <label class="field"><span>Action</span>
@@ -783,14 +783,14 @@ onBeforeUnmount(() => clearInterval(timer));
             <section class="card">
               <div class="card-h"><h2>History</h2></div>
               <p v-if="!safe.history.length" class="pg-empty"><b>No transactions executed yet</b>Every executed transaction shows here with its result.</p>
-                <div v-else class="table-wrap"><table>
+                <div v-else class="table-wrap rows mg-past"><table>
                   <thead><tr><th>Nonce</th><th>Transaction</th><th>Result</th><th>Tx</th></tr></thead>
                   <tbody>
                     <tr v-for="h in safe.history" :key="h.txHash">
-                      <td>{{ h.nonce }}</td>
-                      <td>{{ h.to ? describe({ to: h.to, value: h.value, data: h.data, nonce: h.nonce }) : '' }}</td>
-                      <td><span :class="h.success ? 't-ok' : 't-bad'">{{ h.success ? 'Executed' : 'Failed' }}</span></td>
-                      <td><RouterLink class="mono" :to="`/tx/${h.txHash}`">{{ short(h.txHash, 10, 6) }}</RouterLink></td>
+                      <td class="c-l" data-l="Nonce">{{ h.nonce }}</td>
+                      <td class="c-w">{{ h.to ? describe({ to: h.to, value: h.value, data: h.data, nonce: h.nonce }) : '' }}</td>
+                      <td class="c-r"><span :class="h.success ? 't-ok' : 't-bad'">{{ h.success ? 'Executed' : 'Failed' }}</span></td>
+                      <td class="c-w"><RouterLink class="mono" :to="`/tx/${h.txHash}`">{{ short(h.txHash, 10, 6) }}</RouterLink></td>
                     </tr>
                   </tbody>
                 </table></div>
@@ -900,5 +900,17 @@ onBeforeUnmount(() => clearInterval(timer));
   .mg-tokens li, .mg-owners li { padding-inline: 18px; }
   .mg-facts > div { padding: 14px 10px 16px 18px; }
   .mg-queue li { padding: 18px; }
+}
+/* the colour of what is wrong or right wins over the quiet one of .pg-small */
+.pg-small:is(.t-bad, .t-bad.t-bad) { color: var(--bad); }
+/* The text of a call has whole addresses in it: it wraps, so the result and the transaction stay on the page. */
+.mg-past.mg-past td:nth-child(2) { min-width: 0; white-space: normal; overflow-wrap: anywhere; line-height: var(--lh-small); }
+@media (max-width: 720px) {
+  .btn.sm { height: 40px; padding: 0 15px; }
+  .mg-ctr > div { flex-wrap: wrap; }
+  .mg-ctr dd { margin-left: auto; white-space: nowrap; }
+  /* a line of the history: number and result, then what it did */
+  .mg-past td:is(:nth-child(1), :nth-child(3)) { order: -1; }
+  .mg-past.mg-past td:nth-child(2) { display: block; }
 }
 </style>

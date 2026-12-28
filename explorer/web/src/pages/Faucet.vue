@@ -107,7 +107,7 @@ onMounted(async () => {
 
 <template>
 <div>
-    <PageHead :crumbs="['Faucet']" title="Testnet faucet" quiet="for free test coins."
+    <PageHead art="faucet" :crumbs="['Faucet']" title="Testnet faucet" quiet="for free test coins."
       :sub="isTestnet() ? `Free ${info && info.symbol ? info.symbol : 'test coins'} for building and testing on ${chainName()}. Test coins have no value.` : 'Test coins for the OysBio testnet.'" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
@@ -206,5 +206,10 @@ onMounted(async () => {
 @media (max-width: 720px) {
   .fc-coins { grid-template-columns: minmax(0, 1fr); }
   .fc-coins li { min-height: 66px; padding: 11px 18px; }
+}
+/* the colour of what is wrong or right wins over the quiet one of .pg-small */
+.pg-small:is(.t-bad, .t-bad.t-bad) { color: var(--bad); }
+@media (max-width: 720px) {
+  .btn.sm { height: 40px; padding: 0 15px; }
 }
 </style>

@@ -496,7 +496,7 @@ onMounted(async () => {
 
 <template>
   <div>
-    <PageHead :crumbs="['Multi-Send']" title="Multi-Send." quiet="One list, everyone paid."
+    <PageHead art="multisend" :crumbs="['Multi-Send']" title="Multi-Send." quiet="One list, everyone paid."
       :sub="`Send ${symbol} or an ERC-20 token to many addresses on ${chainName()}. Long lists are split into several transactions by their real gas cost, and your wallet asks you to confirm each one.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="infoError" :message="infoError" />
@@ -517,11 +517,11 @@ onMounted(async () => {
         <div class="pg-deal">
           <div class="pg-col">
             <section class="card" aria-label="What to send">
-              <div class="card-h"><h2>What to send</h2><span v-if="wallet.account && chainOk" class="tag-r ms-bal">{{ fmt(nativeBalance, 18) }} {{ symbol }} held</span></div>
+              <div class="card-h"><h2>What to send</h2><span v-if="wallet.account && chainOk && nativeBalance != null" class="tag-r ms-bal">{{ fmt(nativeBalance, 18) }} {{ symbol }} held</span></div>
               <div class="card-b stack-sm">
                 <div class="pg-chips" role="tablist" aria-label="Asset">
-                  <button type="button" :class="{ on: native }" @click="asset = 'native'">{{ symbol }}, the coin</button>
-                  <button type="button" :class="{ on: !native }" @click="asset = 'token'">ERC-20 token</button>
+                  <button type="button" role="tab" :aria-selected="native" :class="{ on: native }" @click="asset = 'native'">{{ symbol }}, the coin</button>
+                  <button type="button" role="tab" :aria-selected="!native" :class="{ on: !native }" @click="asset = 'token'">ERC-20 token</button>
                 </div>
               <div v-if="!native" class="stack-sm">
                 <label class="field">
@@ -547,8 +547,8 @@ onMounted(async () => {
               <div class="card-h"><h2>Who gets it</h2><span class="tag-r">{{ rows.length ? `${group(checked.count)} recipients` : 'One per line' }}</span></div>
               <div class="card-b stack-sm">
                 <div class="pg-chips" role="tablist" aria-label="Distribution">
-                  <button type="button" :class="{ on: mode === 'equal' }" @click="mode = 'equal'">Same amount for everyone</button>
-                  <button type="button" :class="{ on: mode === 'custom' }" @click="mode = 'custom'">Amount per recipient</button>
+                  <button type="button" role="tab" :aria-selected="mode === 'equal'" :class="{ on: mode === 'equal' }" @click="mode = 'equal'">Same amount for everyone</button>
+                  <button type="button" role="tab" :aria-selected="mode === 'custom'" :class="{ on: mode === 'custom' }" @click="mode = 'custom'">Amount per recipient</button>
                 </div>
                 <div v-if="mode === 'equal'" class="field">
                   <span>Amount for each</span>
@@ -585,23 +585,23 @@ onMounted(async () => {
                   <button class="btn sm" type="button" @click="download('multisend-list.csv', toCsv(checked.rows, decimals))">Export</button>
                   <button class="btn sm" type="button" @click="rows = []; rowErrors = {}">Clear</button>
                 </div>
-                <div class="table-wrap">
+                <div class="table-wrap rows ms-list">
                   <table class="ms-table">
                     <thead><tr><th class="r">#</th><th>Address</th><th>Amount <i v-if="unit" class="sy">({{ unit }})</i></th><th>Check</th><th /></tr></thead>
                     <tbody>
                       <tr v-for="r in shown.list" :key="r.i" :class="{ bad: r.errors.length, warn: !r.errors.length && r.warnings.length }">
-                        <td class="r faint">{{ r.i + 1 }}</td>
-                        <td><input v-model="rows[r.i].address" class="mono ms-cell" spellcheck="false" autocomplete="off" :aria-invalid="!!r.errors.length" :aria-label="`Address ${r.i + 1}`"></td>
-                        <td>
+                        <td class="r faint c-l" data-l="Row">{{ r.i + 1 }}</td>
+                        <td class="c-w"><input v-model="rows[r.i].address" class="mono ms-cell" spellcheck="false" autocomplete="off" :aria-invalid="!!r.errors.length" :aria-label="`Address ${r.i + 1}`"></td>
+                        <td class="c-l">
                           <input v-if="mode === 'custom'" v-model="rows[r.i].amount" class="ms-cell ms-num" inputmode="decimal" :aria-label="`Amount ${r.i + 1}`">
                           <span v-else class="faint">{{ r.value != null ? fmt(r.value) : '—' }}</span>
                         </td>
-                        <td class="ms-msg">
+                        <td class="ms-msg c-r">
                           <span v-for="e in r.errors" :key="e" class="t-bad">{{ e }}</span>
                           <span v-for="w in r.warnings" :key="w" class="t-warn">{{ w }}</span>
                           <span v-if="!r.errors.length && !r.warnings.length" class="t-ok"><Icon name="check" />OK</span>
                         </td>
-                        <td><button class="btn sm icon-only" type="button" :aria-label="`Remove row ${r.i + 1}`" @click="removeRow(r.i)"><Icon name="x" /></button></td>
+                        <td class="c-r"><button class="btn sm icon-only" type="button" :aria-label="`Remove row ${r.i + 1}`" @click="removeRow(r.i)"><Icon name="x" /></button></td>
                       </tr>
                     </tbody>
                   </table>
@@ -665,16 +665,16 @@ onMounted(async () => {
                 <span>{{ job.batches.filter((b) => b.status === 'confirmed').length }} of {{ job.batches.length }} transactions confirmed</span>
                 <span v-if="jobFinished" class="t-ok"><Icon name="check" />Done</span>
               </div>
-              <div class="table-wrap">
+              <div class="table-wrap rows">
                 <table>
                   <thead><tr><th>Batch</th><th>Recipients</th><th>Status</th><th>Transaction</th><th class="r">Gas used</th></tr></thead>
                   <tbody>
                     <tr v-for="b in job.batches" :key="b.index">
-                      <td>{{ b.index + 1 }}</td>
-                      <td>{{ group(b.start + 1) }}–{{ group(b.end) }}</td>
-                      <td><span :class="['badge', STATUS[b.status][1]]">{{ STATUS[b.status][0] }}</span><div v-if="b.error" class="faint ms-err">{{ b.error }}</div></td>
-                      <td><RouterLink v-if="b.hash" class="mono" :to="txLink(b.hash)">{{ b.hash.slice(0, 12) }}…</RouterLink><span v-else class="faint">—</span><span v-if="b.block" class="faint"> · block {{ group(b.block) }}</span></td>
-                      <td class="r mono">{{ b.gasUsed ? group(b.gasUsed) : '—' }}</td>
+                      <td class="c-l" data-l="Batch">{{ b.index + 1 }}</td>
+                      <td class="c-r" data-l="Recipients">{{ group(b.start + 1) }}–{{ group(b.end) }}</td>
+                      <td class="c-w"><span :class="['badge', STATUS[b.status][1]]">{{ STATUS[b.status][0] }}</span><div v-if="b.error" class="faint ms-err">{{ b.error }}</div></td>
+                      <td class="c-w"><RouterLink v-if="b.hash" class="mono" :to="txLink(b.hash)">{{ b.hash.slice(0, 12) }}…</RouterLink><span v-else class="faint">—</span><span v-if="b.block" class="faint"> · block {{ group(b.block) }}</span></td>
+                      <td class="r mono c-w" data-l="Gas used">{{ b.gasUsed ? group(b.gasUsed) : '—' }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -702,13 +702,13 @@ onMounted(async () => {
                   <div><dt>Network fee</dt><dd>≈ {{ fmt(plan.feeEstimate, 18) }} {{ symbol }} <span class="faint">(at most {{ fmt(plan.feeMax, 18) }} if every batch used its full gas limit)</span></dd></div>
                   <div v-if="native"><dt>Balance after</dt><dd>≈ {{ fmt(nativeBalance - total - plan.feeEstimate, 18) }} {{ symbol }}</dd></div>
                 </dl>
-                <div class="table-wrap">
+                <div class="table-wrap rows">
                   <table>
                     <thead><tr><th>Batch</th><th>Recipients</th><th class="r">Gas estimate</th><th class="r">Gas limit</th><th class="r">Fee ≈</th></tr></thead>
                     <tbody>
                       <tr v-for="b in plan.batches" :key="b.index">
-                        <td>{{ b.index + 1 }}</td><td>{{ group(b.start + 1) }}–{{ group(b.end) }} <span class="faint">({{ b.end - b.start }})</span></td>
-                        <td class="r mono">{{ group(b.gasEstimate) }}</td><td class="r mono">{{ group(b.gasLimit) }}</td><td class="r">{{ fmt(b.gasEstimate * plan.gasPrice, 18) }}</td>
+                        <td class="c-l" data-l="Batch">{{ b.index + 1 }}</td><td class="c-r" data-l="Recipients">{{ group(b.start + 1) }}–{{ group(b.end) }} <span class="faint">({{ b.end - b.start }})</span></td>
+                        <td class="r mono c-w" data-l="Gas estimate">{{ group(b.gasEstimate) }}</td><td class="r mono c-w" data-l="Gas limit">{{ group(b.gasLimit) }}</td><td class="r c-w" data-l="Fee ≈">{{ fmt(b.gasEstimate * plan.gasPrice, 18) }}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -799,11 +799,29 @@ tr.bad .ms-cell[aria-invalid="true"] { border-color: rgba(255, 155, 147, .5); ba
 .t-warn { color: var(--warn); }
 .t-bad { color: var(--bad); }
 @media (max-width: 1020px) { .ms-go.long { position: static; } }
+/* where the card has the room, the whole address is in sight: it is what the person checks before paying */
+@media (min-width: 1300px), (min-width: 760px) and (max-width: 1020px) {
+  .ms-list .ms-cell.mono { min-width: calc(42ch + 11px); padding: 0 9px; font-size: var(--fs-label); letter-spacing: -.02em; }
+  .ms-list.ms-list.ms-list :is(th, td) { padding-inline: 7px; }
+  .ms-list.ms-list.ms-list :is(th, td):first-child { padding-left: 20px; }
+  .ms-list.ms-list.ms-list :is(th, td):last-child { padding-right: 18px; }
+  .ms-list .ms-msg { min-width: 84px; white-space: normal; }
+}
 @media (max-width: 720px) {
   .ms-preview { grid-template-columns: 1fr; }
   .ms-preview div { padding: 14px 18px 15px; }
   .ms-who .table-wrap { margin: 0 -18px -18px; }
   .ms-total > b { font-size: var(--fs-h2); }
   .ms-hist li { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 18px; }
+}
+@media (max-width: 720px) {
+  .btn.sm { height: 40px; padding: 0 15px; }
+  .btn.sm.icon-only { width: 40px; padding: 0; }
+  /* a row of the list: its number and the cross, the whole address on one line, then the amount and the check */
+  .ms-list td:is(:nth-child(1), :nth-child(5)) { order: -1; }
+  .ms-list .ms-cell { height: 44px; }
+  .ms-list .ms-cell.mono { min-width: 0; padding: 0 8px; font-size: var(--fs-label); letter-spacing: -.02em; }
+  .ms-list .ms-num { max-width: 150px; text-align: left; }
+  .ms-list .ms-msg { min-width: 0; max-width: 170px; }
 }
 </style>

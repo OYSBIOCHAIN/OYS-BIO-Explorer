@@ -24,18 +24,18 @@ const { data: d, error } = useLoad((route) => api('/contracts?page=' + page(rout
     </PageHead>
     <div class="wrap desk">
       <section class="card">
-        <div v-if="d.contracts.length" class="table-wrap">
+        <div v-if="d.contracts.length" class="table-wrap rows">
           <table>
             <thead><tr><th>Contract</th><th>Name</th><th>Compiler</th><th>Match</th><th>License</th><th>Verified by</th><th>Verified</th></tr></thead>
             <tbody>
               <tr v-for="c in d.contracts" :key="c.address">
-                <td><Addr :address="c.address" no-label /></td>
-                <td><RouterLink :to="{ path: `/address/${c.address}`, query: { tab: 'contract' } }"><b>{{ c.name }}</b></RouterLink></td>
-                <td class="mono">{{ c.compiler.split('+')[0] }}</td>
-                <td><MatchBadge :match="c.match" /></td>
-                <td>{{ c.license || '—' }}</td>
-                <td><Addr :address="c.verifiedBy" /></td>
-                <td class="muted"><Ago :ts="c.verifiedAt" /></td>
+                <td class="c-l c-2"><Addr :address="c.address" no-label /></td>
+                <td class="c-l c-1"><RouterLink :to="{ path: `/address/${c.address}`, query: { tab: 'contract' } }"><b>{{ c.name }}</b></RouterLink></td>
+                <td class="mono c-r c-2">{{ c.compiler.split('+')[0] }}</td>
+                <td class="c-l c-3"><MatchBadge :match="c.match" /></td>
+                <td class="c-r c-3">{{ c.license || '—' }}</td>
+                <td class="c-w c-4" data-l="Verified by"><Addr v-if="/^0x[0-9a-f]{40}$/i.test(c.verifiedBy || '')" :address="c.verifiedBy" /><span v-else class="faint">{{ c.verifiedBy === 'sourcify-api' ? 'Sourcify API' : c.verifiedBy || '—' }}</span></td>
+                <td class="muted c-r c-1"><Ago :ts="c.verifiedAt" /></td>
               </tr>
             </tbody>
           </table>
@@ -46,3 +46,12 @@ const { data: d, error } = useLoad((route) => api('/contracts?page=' + page(rout
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 720px) {
+  .c-1 { order: 1; }
+  .c-2 { order: 2; }
+  .c-3 { order: 3; }
+  .c-4 { order: 4; }
+}
+</style>

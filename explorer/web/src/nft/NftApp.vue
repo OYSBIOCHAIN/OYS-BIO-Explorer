@@ -6,6 +6,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import BrandLogo from '../components/BrandLogo.vue';
+import GhaiLink from '../components/GhaiLink.vue';
 import SiteFooter from '../components/SiteFooter.vue';
 import AppWallet from '../components/AppWallet.vue';
 import WalletChooser from '../components/WalletChooser.vue';
@@ -72,6 +73,7 @@ const sym = () => (store.stats ? store.stats.network.symbol : isTestnet() ? 'tOY
         <BrandLogo class="bl-sym" variant="symbol" tone="auto" :height="24" />
         <span class="brand-label">NFT</span>
       </RouterLink>
+      <GhaiLink />
       <div v-if="nets.length > 1 && current" ref="netEl" class="net-select" :class="{ open: netOpen, test: current.testnet }">
         <button class="net-btn" type="button" aria-haspopup="true" :aria-expanded="netOpen" :title="`${current.name}, chain ID ${current.chainId}. Choose a network`" @click="netOpen = !netOpen">
           <i class="net-dot" />{{ netName(current) }}

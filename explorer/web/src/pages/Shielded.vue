@@ -744,7 +744,7 @@ async function move(kind) {
       if (!proving.value) return;
       if (m.progress === 'download') Object.assign(proving.value, { stage: 'download', got: m.got, total: m.total, name: m.name });
       else Object.assign(proving.value, { stage: 'prove', t0: performance.now() });
-    });
+    }, info.value?.circuits?.[p.shape]);
     if (keys !== k) return;
     proving.value = null;
     const text = sc.toBase64url(c.encodeOrder(c.withProof(built.order, proof)));

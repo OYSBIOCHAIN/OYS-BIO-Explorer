@@ -52,6 +52,7 @@ onMounted(() => input.value && input.value.focus());
           </RouterLink>
         </li>
       </ul>
+      <p v-else-if="q.trim() && market.collections && !RE.test(q.trim())" class="n-hits n-nohit" role="status">No collection has “{{ q.trim() }}” in its name.</p>
       <p class="skp-hint">A collection’s name, the address of a collection or a wallet, or one NFT as “address #id”. <kbd>Esc</kbd> closes.</p>
     </div>
   </div>

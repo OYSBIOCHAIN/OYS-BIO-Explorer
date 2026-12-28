@@ -75,7 +75,8 @@ watch(() => [props.token, route.query.id], () => {
 <style scoped>
 .nv { margin-bottom: 20px; }
 .nv-b { display: grid; gap: 14px; }
-.nv-form { display: flex; gap: 10px; flex-wrap: wrap; }
+.nv-form { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
+.nv-form .btn { height: auto; min-height: 40px; }
 .nv-form input { flex: 1 1 200px; min-width: 0; max-width: 360px; }
 .nv-p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); }
 .nv-item { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 18px; align-items: start; }

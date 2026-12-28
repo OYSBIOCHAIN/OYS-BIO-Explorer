@@ -4,6 +4,7 @@
 // S.<the first 16 letters of its SHA-256>.zkey, as scripts/setup.mjs export names it.
 // The list must match the SHA-256 values built into this script (shielded-pins.js, OYS-932); the worker checks the bytes against them too.
 import { pinned } from './shielded-pins.js';
+import { SHIELDED_NEXT, setOf } from './shielded-pins.js';
 
 let worker = null, seq = 0, manifest = null;
 const waiting = new Map();
@@ -43,9 +44,11 @@ export async function circuits() {
 }
 const at = (f) => ({ url: new URL(`/vendor/shielded/${f.file}`, location.origin).href, bytes: f.bytes, sha256: f.sha256 });
 
-// input: of buildOrder. onProgress({ progress: 'download', name, got, total } | { progress: 'prove' }). Returns { proof, ms }.
-export async function prove(shape, input, onProgress = () => {}) {
-  const c = (await circuits()).circuits[shape];
+// told: the hash of the verification key that the service checks this shape with (/info circuits). input: of buildOrder. onProgress({ progress: 'download', name, got, total } | { progress: 'prove' }). Returns { proof, ms }.
+export async function prove(shape, input, onProgress = () => {}, told = null) {
+  const set = setOf(shape, told);
+  if (!set) throw new Error('The service uses newer proving keys than this page. Load the page again. Nothing was sent.');
+  const c = set === 'next' ? SHIELDED_NEXT[shape] : (await circuits()).circuits[shape];
   return new Promise((resolve, reject) => {
     const id = ++seq;
     waiting.set(id, { resolve, reject, onProgress });

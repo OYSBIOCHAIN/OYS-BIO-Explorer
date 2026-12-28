@@ -1,0 +1,19 @@
+/* The GHAI logo in the bar of every OysBio site, and its heartbeat (decided 28 December 2026). One look and one rhythm everywhere: this file is
+   website/src/site/ghai/button.css, explorer/web/src/styles/ghai-button.css is a copy, and the wallet page carries the same lines.
+   The beat: 60 a minute, two quick pulses (lub, dub), then a rest. Only the gate moves; the word, the button and the bar stand still. */
+.gh-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; height: 40px; padding: 0 13px; border-radius: 999px; border: 1px solid rgba(232, 246, 236, .16); background: rgba(232, 246, 236, .05); color: #f3f7ee; transition: border-color .2s, background .2s; }
+.gh-btn:hover, .gh-btn[aria-busy] { border-color: rgba(232, 246, 236, .42); background: rgba(232, 246, 236, .1); color: #fff; }
+.gh-btn[aria-current] { border-color: rgba(232, 246, 236, .42); }
+.gh-btn::after { content: ""; position: absolute; inset: -3px 0; } /* a 44 px tap area */
+.gh-btn::before { content: ""; position: absolute; inset: -1px; border-radius: inherit; border: 1px solid #b9f055; opacity: 0; pointer-events: none; }
+.gh-mark, .gh-word { display: block; flex: none; }
+.gh-btn .gh-spark { fill: #b9f055; }
+@media (max-width: 1100px) { .gh-btn { padding: 0 10px; } }
+@media (prefers-reduced-motion: no-preference) {
+  .gh-mark { animation: gh-beat 1s ease-in-out infinite; }
+  .gh-btn::before { animation: gh-ring 1s ease-out infinite; }
+  .gh-btn:focus-visible .gh-mark, .gh-btn:focus-visible::before { animation: none; }
+  @media (hover: hover) { .gh-btn:hover .gh-mark, .gh-btn:hover::before { animation: none; } }
+}
+@keyframes gh-beat { 0%, 24%, 50%, 100% { transform: scale(1); } 10% { transform: scale(1.22); } 34% { transform: scale(1.13); } }
+@keyframes gh-ring { 0% { transform: scale(1); opacity: 0; } 10% { opacity: .5; } 60%, 100% { transform: scale(1.1, 1.24); opacity: 0; } }

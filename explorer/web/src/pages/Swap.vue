@@ -5,9 +5,10 @@ import { useRoute, useRouter } from 'vue-router';
 import SwapTicket from '../components/SwapTicket.vue';
 import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
+import DexFault from '../components/DexFault.vue';
 import PoolTake from '../components/PoolTake.vue';
 import PairLine from '../components/PairLine.vue';
-import { PageHead, Loading, ErrorState } from '../components/Ui.js';
+import { PageHead, Loading } from '../components/Ui.js';
 import '../styles/dexdesk.css';
 import { dex, NATIVE, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, lpFee, prefs, isTrustedPool, quoteRoute, decimalsOf, fromUnits } from '../lib/dex.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
@@ -58,12 +59,18 @@ const reserveOf = (p, a) => num(fromUnits(a === p.token0 ? p.reserve0 : p.reserv
 const all = ref(false);
 
 let t;
-onMounted(async () => {
-  await restoreAccount().catch(() => {});
+let placed = false; // the pair is chosen once, when the exchange first answers
+async function read() {
   await loadDex();
+  if (placed || !dex.info) return;
+  placed = true;
   fromQuery();
   await loadAccount().catch(() => {});
-  t = setInterval(async () => { await loadDex(); }, 15000);
+}
+onMounted(async () => {
+  await restoreAccount().catch(() => {});
+  await read();
+  t = setInterval(read, 15000);
 });
 onBeforeUnmount(() => clearInterval(t));
 watch(() => wallet.account, () => loadAccount().catch(() => {}));
@@ -91,9 +98,12 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
             </template>
           </section>
         </template>
+        <template v-else-if="dex.error">
+          <DexFault :message="dex.error" :read="read" />
+          <section class="card pg-win dq-pic" aria-label="How a pool sets its price"><p class="dq-say"><b>How a pool sets its price.</b> Move the slider to see it on an example.</p><PoolTake /></section>
+        </template>
       </div>
-      <ErrorState v-if="dex.error" :message="dex.error" />
-      <DexClosed v-else-if="dex.info && !dex.info.enabled" what="Swap" page="swap" />
+      <DexClosed v-if="dex.info && !dex.info.enabled" what="Swap" page="swap" />
       <template v-else-if="dex.info">
         <section v-if="markets.length" class="card pg-win dx-win" aria-labelledby="mk-h">
           <div class="card-h"><h2 id="mk-h">Markets</h2><span class="sub">{{ markets.length }} {{ markets.length === 1 ? 'pool' : 'pools' }}, deepest first</span></div>
@@ -101,7 +111,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
             <thead><tr><th>Pool</th><th class="r">Price</th><th class="r">24h</th><th class="r hide-s">In the pool</th><th class="r">Liquidity</th></tr></thead>
             <tbody>
               <tr v-for="p in all ? markets : markets.slice(0, 10)" :key="p.address" class="dx-row" :class="{ on: isOn(p) }" tabindex="0" :data-pool="pairLabel(p)" @click="openMarket(p)" @keydown.enter="openMarket(p)">
-                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><b>{{ pairLabel(p) }}</b></span></td>
+                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><span class="dq-nm"><b>{{ pairLabel(p) }}</b><small class="only-s">{{ money(p.liquidityUsd, valueUnit) }}<i> in the pool</i></small></span></span></td>
                 <td class="r mono">{{ num(p.price) }}</td>
                 <td class="r mono" :class="!p.trades24h ? 'faint' : p.change24h > 0 ? 'up' : p.change24h < 0 ? 'down' : 'faint'">{{ p.change24h == null || !p.trades24h ? '—' : (p.change24h > 0 ? '+' : '') + percent(p.change24h) }}</td>
                 <td class="r hide-s"><span class="dq-in">{{ reserveOf(p, p.base) }} {{ symbolOf(p.base) }}</span><span class="dq-in">{{ reserveOf(p, p.quote) }} {{ symbolOf(p.quote) }}</span></td>
@@ -136,11 +146,10 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
   .sw-none { padding: 18px 18px 4px; }
   /* two lines a row: name and price, below them the depth and the day */
   .sw-mk, .sw-mk tbody { display: block; } .sw-mk thead { display: none; }
-  .sw-mk tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0 12px; padding: 13px 8px; border-bottom: 1px solid var(--hair); }
+  .sw-mk tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; min-height: 68px; padding: 11px 8px; border-bottom: 1px solid var(--hair); }
   .sw-mk tr:last-child { border-bottom: 0; }
   html.night .dq .sw-mk td { height: auto; padding: 0 !important; border: 0; background: none; }
-  .sw-mk td:nth-child(1) { grid-area: 1 / 1 / 3 / 2; } .sw-mk td:nth-child(2) { grid-area: 1 / 2; font-size: var(--fs-small) !important; } .sw-mk td:nth-child(3) { grid-area: 2 / 2; font-size: var(--fs-small) !important; margin-top: 2px; }
-  .sw-mk td:nth-child(5) { grid-area: 2 / 1; padding-left: 64px !important; text-align: left; font: 400 var(--fs-small)/var(--lh-small) var(--font) !important; color: var(--t3) !important; }
-  .sw-mk td:nth-child(1) { grid-area: 1 / 1; } .sw-mk .dx-icons { margin-bottom: -20px; } .sw-mk .dx-depth { display: none; }
+  .sw-mk td:nth-child(1) { grid-area: 1 / 1 / 3 / 2; } .sw-mk td:nth-child(2) { grid-area: 1 / 2; align-self: end; font-size: var(--fs-small) !important; } .sw-mk td:nth-child(3) { grid-area: 2 / 2; align-self: start; font-size: var(--fs-small) !important; }
+  html.night .dq .sw-mk td:nth-child(5) { display: none; }
 }
 </style>

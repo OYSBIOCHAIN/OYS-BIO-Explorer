@@ -510,3 +510,42 @@ html.night .page-head:not(.n-open):not(.n-trail) { padding-block: 46px 34px; }
 }
 @media (prefers-reduced-motion: reduce) { .n-show > a.n-wall:hover .n-img.loaded img { transform: none; } }
 html.night .crumbs span[aria-hidden] { color: var(--t3); }
+
+/* the server did not answer: what happened and the same request again; a row of its own in every window */
+.n-fault { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 18px 30px; padding: 26px 24px 28px; }
+.n-fault p { flex: 1 1 260px; margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); overflow-wrap: anywhere; } .n-fault b { display: block; margin-bottom: 3px; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
+html.night .n-fault .btn { flex: none; height: 46px; padding: 0 22px; border-radius: 999px; justify-content: center; }
+.n-late { padding: 16px 24px 0; text-align: center; }
+html.night .n-hits.n-nohit { margin: 0; padding: 18px 24px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); overflow-wrap: anywhere; }
+.n-buybox > .n-net, .n-modal-box > .n-net { margin: 0; }
+@media (max-width: 720px) { .n-fault { padding: 20px 18px 22px; } html.night .n-fault .btn { flex: 1 1 100%; } }
+
+/* the number of a card is never cut; two collections of one name carry their address */
+.n-card-name { display: flex; min-width: 0; } .n-card-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .n-card-name > i { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.n-tw { margin-left: 10px; font-style: normal; font-weight: 400; color: var(--t3); }
+.n-col-cap .n-twin .mono { font-size: var(--fs-mono); }
+/* one or two more of a collection: the picture and its plate side by side, the row is full */
+html.night .n-grid.six.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.n-grid.two .n-card-link { flex-direction: row; align-items: center; gap: 14px; } .n-grid.two .n-card-img { flex: none; width: 176px; } .n-grid.two .n-card-cap { flex: 1; min-width: 0; } .n-grid.two .n-card-name { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+/* the facts of an NFT fill the height of its history */
+@media (min-width: 1021px) { .n-piece:not(.plain) > .n-det > dl { flex: 1; display: grid; grid-auto-rows: minmax(min-content, 1fr); } .n-piece:not(.plain) > .n-det > dl > div { align-items: center; } }
+@media (max-width: 720px) {
+  .n-tw { display: block; margin: 1px 0 0; font-size: var(--fs-mono); }
+  html.night .n-grid.six.two { grid-template-columns: minmax(0, 1fr); } .n-grid.two .n-card-img { width: 104px; }
+}
+/* the large card of a row: the picture gives way, "Buy now" keeps its height */
+.n-grid.lead > :first-child .n-card-link { min-height: 0; } .n-grid.lead > :first-child .n-card-buy { flex: none; }
+.n-chg { margin-left: 7px; }
+@media (max-width: 720px) {
+  /* four tabs of an account, and the search of a collection, fit without being cut */
+  html.night .n-tabs:has(> :nth-child(4)) button { padding: 0 9px; gap: 5px; } .n-bar > .n-tabs:has(> :nth-child(4)) { flex: 1 1 100%; justify-content: space-between; gap: 0; }
+  .n-bar > .n-tabs ~ .n-find { padding: 0 14px; } .n-bar > .n-tabs ~ .n-find > .icon { display: none; }
+  .n-chips { gap: 0 16px; margin-top: 10px; }
+  html.night .card.pg-win > .card-h:not(.n-bar) { padding-block: 10px; }
+}
+@media (max-width: 360px) { html.night .n-tabs:has(> :nth-child(4)) button { padding: 0 6px; } html.night .n-tabs:has(> :nth-child(4)) button span { display: none; } }
+@media (max-width: 900px) { .n-bar > .n-tabs ~ .n-find > .icon { display: none; } }
+@media (max-width: 374px) {
+  .n-card .n-rank { display: none; } .n-card .badge { height: auto; white-space: normal; }
+  .n-bar > .n-ftoggle ~ .n-sort { flex: 1 1 92px; }
+}

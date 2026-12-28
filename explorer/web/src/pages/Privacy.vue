@@ -712,15 +712,15 @@ onBeforeUnmount(() => {
         <section class="card">
           <div class="card-h"><h2>Latest pool activity</h2><span class="tag-r">Public, like every transaction</span></div>
           <p v-if="!recent.length" class="pg-empty">Nothing yet.</p>
-          <div v-else class="table-wrap"><table>
+          <div v-else class="table-wrap rows pv-last"><table>
             <thead><tr><th>What</th><th>Address</th><th class="r">Amount</th><th>Block</th><th>Transaction</th></tr></thead>
             <tbody>
               <tr v-for="x in recent" :key="x.tx + x.i">
-                <td>{{ x.type }}</td>
-                <td><RouterLink class="mono" :to="`/address/${x.who}`">{{ short(x.who, 8, 6) }}</RouterLink></td>
-                <td class="r num">{{ amount(x.value) }} {{ S }}</td>
-                <td><RouterLink :to="`/block/${x.block}`">{{ group(x.block) }}</RouterLink></td>
-                <td><RouterLink class="mono" :to="`/tx/${x.tx}`">{{ short(x.tx, 10, 8) }}</RouterLink></td>
+                <td class="c-l">{{ x.type }}</td>
+                <td class="c-l"><RouterLink class="mono" :to="`/address/${x.who}`">{{ short(x.who, 8, 6) }}</RouterLink></td>
+                <td class="r num c-r">{{ amount(x.value) }} {{ S }}</td>
+                <td class="c-r" data-l="Block"><RouterLink :to="`/block/${x.block}`">{{ group(x.block) }}</RouterLink></td>
+                <td class="c-w" data-l="Transaction"><RouterLink class="mono" :to="`/tx/${x.tx}`">{{ short(x.tx, 10, 8) }}</RouterLink></td>
               </tr>
             </tbody>
           </table></div>
@@ -731,7 +731,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.pv-link-b { display: inline-flex; border: 0; background: none; padding: 0; color: var(--t2); font: 500 var(--fs-small) var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
+.pv-link-b { display: inline-flex; border: 0; background: none; padding: 0; text-align: left; color: var(--t2); font: 500 var(--fs-small) var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
 .pv-link-b:hover { color: var(--t1); }
 .pv-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .pv-row input { flex: 1 1 200px; min-width: 0; }
@@ -797,12 +797,13 @@ onBeforeUnmount(() => {
 .pv-link { padding: 14px 0 0; border-top: 1px solid var(--hair); display: grid; gap: 6px; font-size: var(--fs-small); color: var(--t2); }
 .pv-link b { font-weight: 500; color: var(--t1); }
 .pv-sub { padding-left: 14px; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
-.t-warn { color: var(--warn); }
+.t-warn, .pg-small.t-warn { color: var(--warn); }
 
 @media (max-width: 1020px) {
   .pv-act { position: static; order: -1; }
 }
 @media (max-width: 720px) {
+  .pv-last td:is(:nth-child(1), :nth-child(3)) { order: -1; }
   .pv-total { grid-template-columns: minmax(0, 1fr); }
   .pv-total > div { padding: 18px 18px 20px; }
   .pv-total > div + div { border-left: 0; border-top: 1px solid var(--hair); }

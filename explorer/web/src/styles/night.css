@@ -1198,3 +1198,43 @@ html.night .page-head.has-art:has(+ :is(.desk-search, .n-door)), html.night .pag
   html.night .page-head.has-art ~ * :is(.pg-na, .pg-empty, .cr-done) > .spot { display: none; }
   html.night .page-head.has-art > .spot { top: 0; right: -8px; width: 140px; height: 92px; margin: 0; }
 }
+
+/* a full address beside a long name keeps its width; the name goes to the next line */
+@media (max-width: 1000px) { html.night :is(.kv, .log) .addr:has(> .lbl) { flex-wrap: wrap; } }
+
+/* ---------- a long table on a phone (28 December 2026) ---------- */
+/* .rows on a .table-wrap: up to 720 px every row of the table is a block of its own, nothing has to be dragged sideways. The cells
+   stand two to a line: .c-l left, .c-r right, .c-w the whole line, .c-n as wide as its words, .c-x not shown there; order puts them in line; data-l is the label in front of the value. */
+@media (max-width: 720px) {
+  html.night .rows { position: relative; overflow: visible; -webkit-mask-image: none; mask-image: none; animation: none !important; }
+  html.night .rows :is(table, tbody) { display: block; }
+  html.night .rows thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html.night .rows tbody tr { display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; padding: 15px 18px; border-bottom: 1px solid var(--hair); }
+  html.night .rows tbody tr:last-child { border-bottom: 0; }
+  html.night .rows tbody td { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 0; border: 0 !important; white-space: normal; text-align: left; }
+  html.night .rows tbody td.c-l { flex: 1 1 52%; }
+  html.night .rows tbody td.c-n { flex: 0 1 auto; }
+  html.night .rows tbody td.c-r { flex: 0 0 auto; margin-left: auto; justify-content: flex-end; text-align: right; }
+  html.night .rows tbody td.c-w { flex: 1 1 100%; flex-wrap: wrap; }
+  html.night .rows tbody td:is(.c-x, :empty) { display: none; }
+  html.night .rows tbody td[data-l]::before { content: attr(data-l); flex: none; color: var(--t3); }
+  html.night .rows .addr { min-width: 0; }
+  html.night .rows .addr a { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* the summary of an address or a token: the label left, the value right, one line each */
+  html.night .ov .card-b { gap: 12px; }
+  html.night .ov .row { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+  html.night .ov .row > span:first-child { flex: none; }
+  html.night .ov .row > div { min-width: 0; text-align: right; justify-items: end; overflow-wrap: anywhere; }
+  html.night .ov .row .meter { display: none; }
+  html.night .ov .row[data-test="token-studio"] { display: grid; }
+  html.night .ov .row[data-test="token-studio"] > div { text-align: left; }
+  /* on a phone the full address stands in two halves */
+  html.night :is(.kv, .log) .addr > a:not(.as-label):has(~ .lbl) { flex: 0 0 auto; width: 21.5ch; }
+  /* decoded values: the name and the type on one line, the value on its own */
+  html.night .inner-table.rows tbody tr { gap: 3px 14px; padding: 11px 14px; }
+  html.night .inner-table.rows tbody td { min-height: 0; }
+  html.night .inner-table.rows tbody td.c-w { word-break: break-all; }
+  /* a copy button is small to the eye, not to the finger */
+  html.night .copy { position: relative; }
+  html.night .copy::after { content: ""; position: absolute; inset: -6px; }
+}

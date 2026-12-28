@@ -3,6 +3,7 @@
 // collections and the latest sales, every collection, and how a sale works.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import NImg from '../components/NImg.vue';
+import NFault from '../components/NFault.vue';
 import NCard from '../components/NCard.vue';
 import NBuy from '../components/NBuy.vue';
 import NCol from '../components/NCol.vue';
@@ -65,6 +66,7 @@ async function load() {
     err.value = e.message;
   }
 }
+const again = () => Promise.all([loadCollections(true), load()]);
 let t;
 let auto;
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -76,7 +78,7 @@ function go(i) {
   slide.value = (i + featured.value.length) % featured.value.length;
 }
 onMounted(async () => {
-  await Promise.all([loadCollections(true), load()]);
+  await again();
   t = setInterval(() => { load(); loadCollections(true); }, 30000);
   // the next collection comes only while the stage is on the screen: a change of picture out of sight would move the page under the reader
   if (!reduce) auto = setInterval(() => { if (!hold.value && !document.hidden && onScreen()) go(slide.value + 1); }, 8000);
@@ -89,7 +91,7 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
 <div class="n-home">
     <div class="wrap page-head n-open">
       <h1>Collect and sell NFTs <em>on OysBio Chain</em></h1>
-      <p>The NFT marketplace of OysBio Chain. The seller is paid and the NFT is yours in the same transaction. Prices are in {{ coin() }}.</p>
+      <p>The NFT marketplace of OysBio Chain. The seller is paid and the NFT is yours in the same transaction. Prices are in {{ coin(isTestnet()) }}.</p>
     </div>
     <div class="wrap desk pg-wrap">
       <section v-if="cur" ref="stage" class="pg-deal n-show" data-test="n-hero" @mouseenter="hold = true" @mouseleave="hold = false" @focusin="hold = true" @focusout="hold = false">
@@ -125,15 +127,16 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
         <div class="card n-wall" aria-hidden="true"><NShells /></div>
         <article class="card iv pg-act n-label">
           <header class="n-label-h"><span>{{ market.collections ? 'The first collection' : 'Collections' }}</span></header>
-          <div class="n-label-t"><h2>{{ market.collections ? 'The first one could be yours' : 'Reading the collections…' }}</h2></div>
+          <div class="n-label-t"><h2>{{ market.collections ? 'The first one could be yours' : market.error ? 'The collections could not be read' : 'Reading the collections…' }}</h2></div>
           <p v-if="market.collections">Make it in OysBio Studio: your pictures, their traits and a royalty. Its source is verified on the explorer the moment it is made.</p>
           <p v-if="market.collections">Until then the frames show shells. The chain draws them: each one grows from the hash of a new block. They are pictures only, not NFTs.</p>
           <div class="pg-do"><a class="btn primary pg-cta" :href="appHref('/create')">Make a collection <span aria-hidden="true">↗</span></a></div>
         </article>
       </section>
 
-      <p v-if="isTestnet()" class="notice warn"><b>Test network.</b> NFTs and {{ coin() }} here have no value. Make a test collection in <a :href="appHref('/create')">Studio</a> to try selling.</p>
-      <p v-if="err" class="notice err"><b>The market did not answer.</b> {{ err }}</p>
+      <p v-if="isTestnet()" class="notice warn"><b>Test network.</b> NFTs and {{ coin(isTestnet()) }} here have no value. Make a test collection in <a :href="appHref('/create')">Studio</a> to try selling.</p>
+      <section v-if="err && !info" class="card pg-win"><NFault :message="err" @again="again" /></section>
+      <p v-else-if="err" class="notice err"><b>The market did not answer.</b> {{ err }}</p>
 
       <section v-if="any" class="card pg-win" aria-labelledby="n-sale-h">
         <header class="card-h"><h2 id="n-sale-h">For sale now</h2><RouterLink class="n-go" to="/activity?kind=list">All listings</RouterLink></header>
@@ -173,7 +176,7 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
           <ul v-if="sales.length" class="n-rows">
             <li v-for="s in sales" :key="s.tx + s.tokenId">
               <RouterLink :to="`/item/${s.collection}/${s.tokenId}`">
-                <NImg class="n-av" :src="img(s.collection, s.tokenId)" :seed="s.collection" />
+                <NImg class="n-av" :src="img(s.collection, s.tokenId)" :label="String(s.name || '#').slice(0, 1)" :seed="s.collection" />
                 <span><b>{{ itemName({ ...s, itemName: null }, s.name) }}</b><small>{{ s.ts ? ago(s.ts) : '' }}, to <span class="mono">{{ short(s.buyer, 6, 4) }}</span></small></span>
                 <span class="n-num">{{ price(s.price) }} <small>{{ coin() }}</small></span>
               </RouterLink>

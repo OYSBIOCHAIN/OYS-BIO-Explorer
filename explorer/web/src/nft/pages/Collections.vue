@@ -3,10 +3,13 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import NImg from '../components/NImg.vue';
+import NFault from '../components/NFault.vue';
 import Icon from '../../components/Icon.vue';
 import { PageHead } from '../../components/Ui.js';
 import { appHref } from '../../lib/net.js';
-import { market, loadCollections, avatar, price, pctOf, coin } from '../lib.js';
+import { isTestnet } from '../../lib/store.js';
+import { short } from '../../lib/format.js';
+import { market, loadCollections, avatar, price, pctOf, coin, hasTwin } from '../lib.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -40,15 +43,16 @@ onMounted(() => loadCollections(true));
 
 <template>
 <div>
-    <PageHead :crumbs="['Collections']" title="Every collection," quiet="ranked by volume" :sub="`Floor prices and sales through the OysBio NFT market, in ${coin()}.`" />
+    <PageHead :crumbs="['Collections']" title="Every collection," quiet="ranked by volume" :sub="`Floor prices and sales through the OysBio NFT market, in ${coin(isTestnet())}.`" />
     <div class="wrap desk pg-wrap">
       <section class="card pg-win">
         <header class="card-h n-bar">
           <label class="n-find"><Icon name="search" /><input v-model="q" type="search" placeholder="Name or address" aria-label="Filter collections"></label>
-          <span class="tag-r">{{ rows.length }} {{ rows.length === 1 ? 'collection' : 'collections' }}</span>
+          <span v-if="market.collections" class="tag-r">{{ rows.length }} {{ rows.length === 1 ? 'collection' : 'collections' }}</span>
           <label class="n-sort"><span>Sort</span><select v-model="sort" aria-label="Sort collections"><option v-for="[k, l] in SORTS" :key="k" :value="k">{{ l }}</option></select></label>
         </header>
-        <div v-if="!market.collections" class="n-wait" aria-busy="true"><span v-for="i in 6" :key="i" class="skeleton" /></div>
+        <NFault v-if="market.error && !market.collections" :message="market.error" @again="loadCollections(true)" />
+        <div v-else-if="!market.collections" class="n-wait" aria-busy="true"><span v-for="i in 6" :key="i" class="skeleton" /></div>
         <p v-else-if="!rows.length" class="pg-empty"><Spot k="empty" /><b>{{ q ? 'No collection matches that name' : 'No NFT collections on this network yet' }}</b><a v-if="!q" :href="appHref('/create')">Make the first one in Studio ↗</a></p>
         <div v-else class="table-wrap">
           <table class="n-table n-rankings" data-test="n-rankings">
@@ -58,11 +62,11 @@ onMounted(() => loadCollections(true));
                 <td>
                   <RouterLink class="n-who" :to="`/collection/${c.address}`">
                     <NImg class="n-av" :src="avatar(c)" :label="c.name.slice(0, 1)" :seed="c.address" />
-                    <span><b>{{ c.name }}</b><small v-if="c.studio" class="n-ver">Made with OysBio Studio</small><small v-else-if="c.verified" class="n-ver">Source verified</small><small v-else class="n-unv" title="Anyone can deploy a contract with any name. Check the address before you buy.">Unverified contract</small></span>
+                    <span><b>{{ c.name }}<i v-if="hasTwin(c)" class="n-tw mono">{{ short(c.address, 6, 4) }}</i></b><small v-if="c.studio" class="n-ver">Made with OysBio Studio</small><small v-else-if="c.verified" class="n-ver">Source verified</small><small v-else class="n-unv" title="Anyone can deploy a contract with any name. Check the address before you buy.">Unverified contract</small></span>
                   </RouterLink>
                 </td>
                 <td class="r"><b class="n-num">{{ price(c.floor) }}</b> <small v-if="c.floor">{{ coin() }}</small></td>
-                <td class="r"><span class="n-num">{{ price(c.volume24h) }}</span><small v-if="change(c) != null" :class="change(c) >= 0 ? 'n-up' : 'n-down'"> {{ change(c) >= 0 ? '+' : '' }}{{ change(c) }}%</small></td>
+                <td class="r"><span class="n-num">{{ price(c.volume24h) }}</span><small v-if="change(c) != null" class="n-chg" :class="change(c) >= 0 ? 'n-up' : 'n-down'"> {{ change(c) >= 0 ? '+' : '' }}{{ change(c) }}%</small></td>
                 <td class="r n-hide-m n-num">{{ price(c.volume7d) }}</td>
                 <td class="r n-hide-m n-num">{{ price(c.volume) }}</td>
                 <td class="r n-hide-s n-num">{{ c.sales }}</td>

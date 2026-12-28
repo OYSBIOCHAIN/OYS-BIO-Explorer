@@ -58,15 +58,15 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
       <section class="card">
         <Tabs :items="[{ key: 'transfers', label: 'Transfers', count: t.transferCount }, { key: 'holders', label: 'Holders', count: t.holderCount }]" :active="tabOf($route)" />
         <template v-if="tabOf($route) === 'holders'">
-          <div v-if="t.holders.length" class="table-wrap">
+          <div v-if="t.holders.length" class="table-wrap rows hold">
             <table>
               <thead><tr><th>Rank</th><th>Address</th><th class="r">Quantity</th><th class="r">Percentage</th></tr></thead>
               <tbody>
                 <tr v-for="h in t.holders" :key="h.address">
-                  <td class="faint">{{ h.rank }}</td>
-                  <td><Addr :address="h.address" show-hex /> <span v-if="h.label" class="lbl">{{ h.label }}</span></td>
-                  <td class="r">{{ amount(h.balance) }}</td>
-                  <td class="r"><Meter :value="h.share" width="80px" style="margin-right:8px" />{{ h.share.toFixed(4) }}%</td>
+                  <td class="faint c-l h-n">{{ h.rank }}</td>
+                  <td class="c-l h-a"><Addr :address="h.address" show-hex /> <span v-if="h.label" class="lbl">{{ h.label }}</span></td>
+                  <td class="r c-w h-q" data-l="Quantity">{{ amount(h.balance) }}</td>
+                  <td class="r c-r h-s"><Meter :value="h.share" width="80px" style="margin-right:8px" />{{ h.share < 0.0001 && h.balance !== '0' ? '< 0.0001%' : `${h.share.toFixed(4)}%` }}</td>
                 </tr>
               </tbody>
             </table>
@@ -82,3 +82,13 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (max-width: 720px) {
+  .h-n { order: 1; flex: 0 0 24px !important; }
+  .h-a { order: 2; flex-basis: 45% !important; flex-wrap: wrap; }
+  .h-s { order: 3; }
+  .h-q { order: 4; }
+  .h-s :deep(.meter) { display: none; }
+}
+</style>

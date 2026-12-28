@@ -16,6 +16,16 @@ html.night .dq .page-head .dq-test { max-width: 40em; margin-top: 14px; font-siz
 .dq-pic { display: flex; flex-direction: column; min-height: 372px; overflow: hidden; }
 .dq-wait { display: grid; gap: 10px; align-content: start; min-height: 520px; }
 .dq-wait i { display: block; height: 116px; border-radius: 20px; background: #f1f5eb; } .dq-wait i:first-child { height: 30px; width: 40%; border-radius: 10px; margin-bottom: 8px; } .dq-wait i:last-child { height: 56px; border-radius: 999px; margin-top: 60px; }
+html.night .dq .dq-wait { gap: 10px; }
+/* the server did not answer: the ticket's place holds what happened and one button */
+html.night .dq .dx-ticket.pg-act.dq-fault { justify-content: center; align-self: stretch; gap: 0; padding: 34px 30px 32px; }
+html.night .dq .dx-ticket.pg-act.dq-fault h2 { margin: 0 0 12px; }
+html.night .dq .dx-ticket.pg-act.dq-fault > p { margin: 0 0 12px; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); overflow-wrap: anywhere; text-wrap: pretty; }
+.dq .dq-fault .pg-cta { width: 100%; margin-top: 14px; justify-content: center; }
+@media (max-width: 720px) { html.night .dq .dx-ticket.pg-act.dq-fault { min-height: 0; padding: 24px 20px 22px; } }
+@media (max-width: 1020px) { .dq .tr-deal > .dq-fault { order: -1; } }
+.dq .dq-say { margin: 0; padding: 22px 28px 4px; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); text-wrap: pretty; } .dq .dq-say b { font-weight: 600; color: var(--t1); }
+@media (max-width: 720px) { .dq .dq-say { padding: 18px 18px 4px; } }
 
 /* ---------- the ticket ---------- */
 html.night .dq .dx-ticket.pg-act { padding: 22px 22px 22px; }
@@ -57,9 +67,13 @@ html.night .dq .dx-win .card-h h2, html.night .dq .dq-h { font: 500 var(--fs-h3)
 html.night .dq .dx-win .card-h { min-height: 64px; }
 html.night .dq .dx-win td { height: 64px; }
 .dq .dq-in { display: block; white-space: nowrap; color: var(--t2); font-size: var(--fs-small); font-variant-numeric: tabular-nums; }
-.dq .dx-pair > b { font-size: var(--fs-body); } .dq .dx-pair .dx-icons b { font-weight: 600; } .dq .dx-depth { height: 3px; width: 110px; }
+.dq :is(.dx-pair, .dq-nm) > b { font-size: var(--fs-body); } .dq .dx-pair .dx-icons b { font-weight: 600; } .dq .dx-depth { height: 3px; width: 110px; }
 html.night .dq .dx-win .btn.sm { height: 40px; padding: 0 18px; border-radius: 999px; }
 .dq .dx-more { min-height: 50px; }
+
+/* the two marks stand side by side: laid over each other, the letters of the first one were cut */
+.dq .dx-pair { vertical-align: middle; } .dq .dx-icons { gap: 3px; } .dq .dx-icons > :nth-child(2) { margin-left: 0; box-shadow: inset 0 0 0 1px var(--border); }
+.dq-nm { display: block; min-width: 0; }
 
 /* what is worth knowing, folded */
 .dq-how > summary { display: flex; align-items: baseline; gap: 4px 16px; flex-wrap: wrap; padding: 20px 60px 20px 24px; position: relative; cursor: pointer; list-style: none; border-radius: inherit; }
@@ -96,3 +110,13 @@ html.night .dq .dx-win .btn.sm { height: 40px; padding: 0 18px; border-radius: 9
 
 /* phones: everything that is pressed is 44 px high */
 @media (max-width: 720px) { html.night .dq .dx-ticket .st-side button { height: 44px; } .dq .dx-ticket .st-facts .st-link { padding: 13px 0; margin: -13px 0; } .dq .dx-rows dd a { display: inline-block; padding: 12px 0; margin: -12px 0; } }
+/* a long amount is smaller, never cut under the token button */
+.dq .dx-ticket .st-in { --tok: 152px; }
+.dq .dx-ticket .st-in input { font-size: clamp(16px, calc((100cqw - var(--tok)) / (var(--n, 1) * .6)), 40px); }
+@media (max-width: 720px) { .dq .dx-ticket .st-in input { font-size: clamp(16px, calc((100cqw - var(--tok)) / (var(--n, 1) * .6)), 32px); } }
+.dq .dq-nm i { font-style: normal; }
+@media (max-width: 374px) {
+  .dq .dq-nm i, .dq .lq-p .dx-icons, .dq .dx-ticket .st-tok > .icon:last-child { display: none; }
+  .dq .dx-ticket .st-in { --tok: 124px; } .dq .dx-ticket .st-tok { gap: 6px; padding: 0 12px 0 7px; }
+  html.night .dq .tr-last :is(th, td) { padding-inline: 5px; } html.night .dq .tr-last :is(th, td):first-child { padding-left: 16px; white-space: normal; } html.night .dq .tr-last :is(th, td):last-child { padding-right: 16px; } .dq .tr-last .tr-u { display: none; }
+}

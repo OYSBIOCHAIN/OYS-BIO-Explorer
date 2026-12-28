@@ -41,6 +41,7 @@ const { createTokenLogos } = require('./lib/tokenlogo.js');
 const { createStaking } = require('./lib/staking.js');
 const { feeVaultOf, paysVault, burnedWei } = require('./lib/feevault.js');
 const { createEarn } = require('./lib/earn.js');
+const { createRelease } = require('./lib/release.js');
 const { createSwap } = require('./lib/swap.js');
 const { createMarket } = require('./lib/market.js');
 const { createHeavy } = require('./lib/heavy.js');
@@ -124,7 +125,7 @@ const APP_HOST = APP_URL ? new URL(APP_URL).host.toLowerCase() : '';
 const APP_ORIGIN = APP_URL ? new URL(APP_URL).origin : '';
 const EXPLORER_BASE = EXPLORER_URL.replace(/\/+$/, '');
 // Tools served on the app host. Verify contract, network status and governance stay on the explorer.
-const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|staking|faucet|privacy|private|shielded|chat|supply|create|docs|team|portfolio|revoke|names|pay)(\/|$)/;
+const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|release|staking|faucet|privacy|private|shielded|chat|supply|create|docs|team|portfolio|revoke|names|pay)(\/|$)/;
 // Remote networks whose tools this app host also serves, under /<key>/ (APP_REMOTE=testnet). Their pages
 // call the remote explorer's API directly, so the CSP allows it.
 const APP_REMOTE = new Set(String(process.env.APP_REMOTE || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -665,6 +666,8 @@ function createNetwork(NETWORK, prefix) {
   const chat = createChat({ NETWORK, network, ROOT, rpc, db, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r, max = 16 * 1024) => readJson(r, max), log, clientKey: (req) => ipKey(clientIp(req)) });
   const staking = createStaking({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError, getSigners: () => getSigners(), log });
   const earn = createEarn({ NETWORK, network, rpc, systemContracts: () => systemContracts(), envFor, httpError });
+  // the release contract: what a grant releases when, and its requests (which contract: web/src/lib/release-config.js)
+  const release = createRelease({ db, rpc, rpcBatch, network, httpError, log });
   const swap = createSwap({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, logos, httpError, log });
   const market = createMarket({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, httpError, log, nftMedia, heavy });
   // an NFT's picture (or the collection's, id "collection") as bytes and type, or null when there is none
@@ -2226,6 +2229,7 @@ function createNetwork(NETWORK, prefix) {
       return staking.apiInfo();
     }
     if (p === '/earn') return earn.apiInfo();
+    if (p === '/release') return release.apiInfo();
     if (p === '/swap') return swap.apiInfo();
     if (p === '/swap/trades') return swap.apiTrades(params);
     if (p === '/swap/candles') return swap.apiCandles(params);
@@ -2313,6 +2317,10 @@ function createNetwork(NETWORK, prefix) {
     if ((m = p.match(/^\/earn\/account\/([^/]+)$/))) {
       rateLimit(req, 'earn-account', 60, 60); // continuous audit 22 Dec 2026, M8
       return earn.apiAccount(m[1]);
+    }
+    if ((m = p.match(/^\/release\/account\/([^/]+)$/))) {
+      rateLimit(req, 'release-account', 60, 60);
+      return release.apiAccount(m[1]);
     }
     if ((m = p.match(/^\/staking\/operator\/([^/]+)$/))) {
       rateLimit(req, 'staking-operator', 60, 60); // continuous audit 22 Dec 2026, M8

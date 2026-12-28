@@ -29,6 +29,12 @@ const typeName = computed(() => (!t.value ? '' : txTypeName(t.value.type)));
 const pqNote = computed(() => (!t.value ? null : pqTxNote(t.value.type, t.value.hybrid)));
 // coins that really moved: a call that was rolled back (or inside one, or in a failed transaction) moved nothing (internal review, 21 Dec 2026, M6)
 const valueMoves = computed(() => (t.value && t.value.status !== 0 ? t.value.internals.filter((c) => BigInt(c.value) > 0n && !c.error) : []));
+// what "Failed" means for the sender; all of the gas limit used is the mark of a call that ran out of gas
+const failNote = computed(() => {
+  if (!t.value || t.value.status !== 0) return '';
+  const out = t.value.gasUsed != null && BigInt(t.value.gasUsed) >= BigInt(t.value.gasLimit);
+  return `Everything this transaction did was undone, only the fee was paid.${out ? ' It used its whole gas limit, so it most likely ran out of gas.' : ''}`;
+});
 const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(x.tokenId, 12, 6)}` : x.tokenId != null ? `Token ID ${short(x.tokenId, 12, 6)}` : x.decimals != null ? units(x.value, x.decimals) : group(x.value));
 </script>
 
@@ -91,7 +97,7 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
 
         <dl v-else class="kv">
           <Kv icon="hash" label="Transaction hash"><span class="mono">{{ t.hash }}</span><CopyBtn :text="t.hash" /></Kv>
-          <Kv icon="shield" label="Status"><StatusBadge :status="t.status" /></Kv>
+          <Kv icon="shield" label="Status"><StatusBadge :status="t.status" /><span v-if="t.status === 0" class="faint" data-test="tx-failed">{{ failNote }}</span></Kv>
           <Kv icon="cube" label="Block">
             <template v-if="t.block != null">
               <BlockLink :n="t.block" />
@@ -110,22 +116,22 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
           </Kv>
           <Kv v-else icon="file" label="To"><span class="badge b-brand">Contract created</span> <Addr :address="t.contract" full copy /></Kv>
           <Kv v-if="valueMoves.length" icon="layers" label="Internal transfers">
-            <div style="display:grid;gap:6px">
-              <div v-for="(c, i) in valueMoves.slice(0, 6)" :key="i" class="addr" style="flex-wrap:wrap">
-                <Icon name="arrowRight" class="arrow" /> Transfer <b>{{ units(c.value) }} {{ sym() }}</b> from <Addr :address="c.from" /> to <Addr :address="c.to" />
+            <div class="mv">
+              <div v-for="(c, i) in valueMoves.slice(0, 6)" :key="i">
+                <b>{{ units(c.value) }} {{ sym() }}</b><span><i>From</i><Addr :address="c.from" /></span><span><i>To</i><Addr :address="c.to" /></span>
               </div>
               <RouterLink v-if="valueMoves.length > 6" :to="{ query: { tab: 'internal' } }">View all {{ valueMoves.length }}</RouterLink>
             </div>
           </Kv>
           <Kv v-if="t.transfers.length" icon="coins" :label="`Tokens transferred (${t.transfers.length})`">
-            <div style="display:grid;gap:8px">
-              <div v-for="(x, i) in t.transfers" :key="i" class="addr" style="flex-wrap:wrap">
-                <Icon name="arrowRight" class="arrow" /> From <Addr :address="x.from" /> to <Addr :address="x.to" /> for <b>{{ amount(x) }}</b> <TokenLink :token="x" />
+            <div class="mv">
+              <div v-for="(x, i) in t.transfers" :key="i">
+                <span><b>{{ amount(x) }}</b> <TokenLink :token="x" /></span><span><i>From</i><Addr :address="x.from" /></span><span><i>To</i><Addr :address="x.to" /></span>
               </div>
             </div>
           </Kv>
           <KvGap />
-          <Kv icon="coins" label="Value"><CoinMark /> <b>{{ units(t.value, 18, 18) }}</b> {{ sym() }}</Kv>
+          <Kv icon="coins" label="Value"><CoinMark /> <b>{{ units(t.value, 18, 18) }}</b> {{ sym() }}<span v-if="t.status === 0 && t.value !== '0'" class="faint">(not moved, the transaction failed)</span></Kv>
           <Kv icon="coins" label="Transaction fee">{{ t.fee != null ? `${units(t.fee, 18, 18)} ${sym()}` : '—' }}</Kv>
           <Kv icon="fuel" label="Gas price">{{ gwei(t.gasPrice) }}</Kv>
           <KvGap />
@@ -154,3 +160,15 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
     </div>
   </div>
 </template>
+
+<style scoped>
+.mv { display: grid; gap: 8px; min-width: 0; }
+.mv > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+.mv span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.mv i { font-style: normal; color: var(--text-3); }
+@media (max-width: 720px) {
+  .mv { gap: 14px; width: 100%; }
+  .mv > div { display: grid; gap: 4px; }
+  .mv i { width: 36px; }
+}
+</style>

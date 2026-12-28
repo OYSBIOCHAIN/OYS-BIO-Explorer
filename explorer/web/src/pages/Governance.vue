@@ -181,17 +181,17 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
           </div>
 
           <div v-else-if="tab === 'votes'">
-            <div v-if="g.votes.length" class="table-wrap">
+            <div v-if="g.votes.length" class="table-wrap rows gv-votes">
               <table>
                 <thead><tr><th>Date</th><th>Safe</th><th>Action</th><th>Signed by</th><th>Result</th><th>Transaction</th></tr></thead>
                 <tbody>
                   <tr v-for="v in g.votes" :key="v.tx + v.safe">
-                    <td>{{ when(v.timestamp) }}<div class="faint">block <BlockLink :n="v.block" /></div></td>
-                    <td>{{ v.safeLabel }}<div class="faint">nonce {{ v.nonce }}</div></td>
-                    <td class="gv-action" :title="v.text">{{ shortAddrs(v.text) }}</td>
-                    <td><div class="gv-signers"><span v-for="s in v.signers" :key="s.owner" class="gv-sig on" :title="s.how"><Icon name="check" />{{ s.label || short(s.owner, 6, 4) }}</span></div><div class="faint">{{ v.signers.length }} signature{{ v.signers.length === 1 ? '' : 's' }}, {{ v.threshold }} required</div></td>
-                    <td><span :class="['badge', v.result === 'executed' ? 'b-ok' : 'b-bad']">{{ v.result === 'executed' ? 'Executed' : 'Failed' }}</span></td>
-                    <td><TxLink :hash="v.tx" /></td>
+                    <td class="c-l">{{ when(v.timestamp) }}<div class="faint">block <BlockLink :n="v.block" /></div></td>
+                    <td class="c-w">{{ v.safeLabel }}<div class="faint">nonce {{ v.nonce }}</div></td>
+                    <td class="gv-action c-w" :title="v.text">{{ shortAddrs(v.text) }}</td>
+                    <td class="c-w"><div class="gv-signers"><span v-for="s in v.signers" :key="s.owner" class="gv-sig on" :title="s.how"><Icon name="check" />{{ s.label || short(s.owner, 6, 4) }}</span></div><div class="faint">{{ v.signers.length }} signature{{ v.signers.length === 1 ? '' : 's' }}, {{ v.threshold }} required</div></td>
+                    <td class="c-r"><span :class="['badge', v.result === 'executed' ? 'b-ok' : 'b-bad']">{{ v.result === 'executed' ? 'Executed' : 'Failed' }}</span></td>
+                    <td class="c-w"><TxLink :hash="v.tx" /></td>
                   </tr>
                 </tbody>
               </table>
@@ -208,14 +208,14 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
                 <div><dt>Minimum delay</dt><dd><b>{{ delayText(t.minDelay) }}</b> <span class="faint">for every operation; changing it is itself an operation that waits the full delay</span></dd></div>
                 <div><dt>Holds</dt><dd><b>{{ oys(t.balance) }} {{ g.symbol }}</b><span v-for="k in t.tokens" :key="k.token" class="faint"> · {{ units(k.balance, k.decimals ?? 18, 4) }} {{ k.symbol }}</span></dd></div>
               </dl>
-              <div class="table-wrap">
+              <div class="table-wrap rows gv-roles">
                 <table>
                   <thead><tr><th>Role</th><th>Who</th><th>Can</th></tr></thead>
                   <tbody>
-                    <tr><td>Proposer</td><td><div v-for="x in t.roles.PROPOSER" :key="x.address"><Addr :address="x.address" /></div></td><td>Queue operations</td></tr>
-                    <tr><td>Canceller</td><td><div v-for="x in t.roles.CANCELLER" :key="x.address"><Addr :address="x.address" /></div></td><td>Cancel queued operations, nothing else</td></tr>
-                    <tr><td>Executor</td><td><div v-for="x in t.roles.EXECUTOR" :key="x.address">{{ x.label === 'Anyone' ? 'Anyone' : '' }}<Addr v-if="x.label !== 'Anyone'" :address="x.address" /></div></td><td>Run operations after the delay</td></tr>
-                    <tr><td>Admin</td><td><div v-for="x in t.roles.DEFAULT_ADMIN" :key="x.address">{{ x.label }}</div></td><td>Change roles (only through a queued operation)</td></tr>
+                    <tr><td class="c-l">Proposer</td><td class="c-r"><div v-for="x in t.roles.PROPOSER" :key="x.address"><Addr :address="x.address" /></div></td><td class="c-w">Queue operations</td></tr>
+                    <tr><td class="c-l">Canceller</td><td class="c-r"><div v-for="x in t.roles.CANCELLER" :key="x.address"><Addr :address="x.address" /></div></td><td class="c-w">Cancel queued operations, nothing else</td></tr>
+                    <tr><td class="c-l">Executor</td><td class="c-r"><div v-for="x in t.roles.EXECUTOR" :key="x.address">{{ x.label === 'Anyone' ? 'Anyone' : '' }}<Addr v-if="x.label !== 'Anyone'" :address="x.address" /></div></td><td class="c-w">Run operations after the delay</td></tr>
+                    <tr><td class="c-l">Admin</td><td class="c-r"><div v-for="x in t.roles.DEFAULT_ADMIN" :key="x.address">{{ x.label }}</div></td><td class="c-w">Change roles (only through a queued operation)</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -244,15 +244,15 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
           </div>
 
           <div v-else-if="tab === 'treasury'">
-            <div class="table-wrap">
+            <div class="table-wrap rows gv-funds">
               <table>
                 <thead><tr><th>Address</th><th>Kind</th><th class="r">{{ g.symbol }}</th><th>Tokens</th></tr></thead>
                 <tbody>
                   <tr v-for="t in g.treasury" :key="t.address">
-                    <td><Addr :address="t.address" /></td>
-                    <td>{{ t.kind === 'timelock' ? 'Timelock (48 h)' : t.kind === 'vesting' ? 'Vesting' : 'Safe multisig' }}</td>
-                    <td class="r"><b>{{ oys(t.balance) }}</b></td>
-                    <td><span v-for="k in t.tokens" :key="k.token" class="gv-tok">{{ units(k.balance, k.decimals ?? 18, 4) }} {{ k.symbol }}</span><span v-if="!t.tokens.length" class="faint">—</span></td>
+                    <td class="c-l"><Addr :address="t.address" /></td>
+                    <td class="c-r">{{ t.kind === 'timelock' ? 'Timelock (48 h)' : t.kind === 'vesting' ? 'Vesting' : 'Safe multisig' }}</td>
+                    <td class="r c-w" :data-l="g.symbol"><b>{{ oys(t.balance) }}</b></td>
+                    <td :class="t.tokens.length ? 'c-w' : 'c-x'" data-l="Tokens"><span v-for="k in t.tokens" :key="k.token" class="gv-tok">{{ units(k.balance, k.decimals ?? 18, 4) }} {{ k.symbol }}</span><span v-if="!t.tokens.length" class="faint">—</span></td>
                   </tr>
                 </tbody>
               </table>
@@ -260,17 +260,17 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
             <h3 class="gv-sub">Transaction history</h3>
             <Loading v-if="!th" />
             <template v-else-if="th.rows && th.rows.length">
-              <div class="table-wrap">
+              <div class="table-wrap rows">
                 <table>
                   <thead><tr><th>Date</th><th>Direction</th><th>From</th><th>To</th><th class="r">Amount</th><th>Transaction</th></tr></thead>
                   <tbody>
                     <tr v-for="r in th.rows" :key="r.tx + r.kind + r.from + r.to + r.value">
-                      <td>{{ when(r.timestamp) }}<div class="faint">block <BlockLink :n="r.block" /></div></td>
-                      <td><span :class="['badge', r.direction === 'in' ? 'b-ok' : r.direction === 'out' ? 'b-warn' : '']">{{ r.direction === 'in' ? 'In' : r.direction === 'out' ? 'Out' : 'Between treasury addresses' }}</span><div class="faint">{{ r.kind === 'internal' ? 'contract payment' : r.kind === 'token' ? 'token transfer' : 'transaction' }}</div></td>
-                      <td><Addr :address="r.from" /></td>
-                      <td><Addr :address="r.to" /></td>
-                      <td class="r"><b>{{ units(r.value, r.decimals ?? 18, 4) }}</b> {{ r.symbol || '' }}<div v-if="r.unknown" class="faint">token not on the OysBio list: <Addr :address="r.token" /></div></td>
-                      <td><TxLink :hash="r.tx" /></td>
+                      <td class="c-l">{{ when(r.timestamp) }}<div class="faint">block <BlockLink :n="r.block" /></div></td>
+                      <td class="c-r"><span :class="['badge', r.direction === 'in' ? 'b-ok' : r.direction === 'out' ? 'b-warn' : '']">{{ r.direction === 'in' ? 'In' : r.direction === 'out' ? 'Out' : 'Between treasury addresses' }}</span><div class="faint">{{ r.kind === 'internal' ? 'contract payment' : r.kind === 'token' ? 'token transfer' : 'transaction' }}</div></td>
+                      <td class="c-w" data-l="From"><Addr :address="r.from" /></td>
+                      <td class="c-w" data-l="To"><Addr :address="r.to" /></td>
+                      <td class="r c-l"><b>{{ units(r.value, r.decimals ?? 18, 4) }}</b> {{ r.symbol || '' }}<div v-if="r.unknown" class="faint">token not on the OysBio list: <Addr :address="r.token" /></div></td>
+                      <td class="c-r"><TxLink :hash="r.tx" /></td>
                     </tr>
                   </tbody>
                 </table>
@@ -339,5 +339,14 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
   .gv-flow { grid-template-columns: 1fr; }
   .gv-arrow { transform: rotate(90deg); justify-self: center; }
   .gv-dl > div { grid-template-columns: 1fr; gap: 2px; }
+}
+@media (max-width: 720px) {
+  .gv-votes td:is(:nth-child(1), :nth-child(5)) { order: -1; }
+  .gv-votes td, .gv-roles td { flex-wrap: wrap; }
+  .gv-action { max-width: none; }
+  .gv-signers { min-width: 0; }
+  .gv-roles .c-w { color: var(--t2); }
+  /* the whole name of a treasury address: it ends with what the address is */
+  .rows.gv-funds :deep(.addr a) { white-space: normal; }
 }
 </style>

@@ -10,6 +10,9 @@ export const CHAIN = {
 
 export const MAIL = { contact: 'admin@oys.bio', security: 'security@oys.bio' };
 
+// The main slogan (decided 28 December 2026), always in exactly these words. The other places take it from here.
+export const SLOGAN = '$OYS - Powering a healthier world';
+
 // the logo in the footer leads here, on every site
 export const HOME = 'https://oys.bio/';
 
@@ -57,9 +60,10 @@ const GROUPS = {
 // one line under the login of email.oys.bio
 export const LINE = ['oys.bio', 'explorer.oys.bio', 'docs.oys.bio'];
 
-// apps: the first group; say: the sentence below the logo, in two lines
+// apps: the first group; say: the sentence below the logo, in two lines. On oys.bio that sentence is the slogan; the other
+// sites say there what they are and carry the slogan once, quietly, above the year.
 export const SITES = {
-  site: { apps: 'apps', say: ['Personal health intelligence,', 'on its own network.'] },
+  site: { apps: 'apps', say: ['$OYS - Powering a', 'healthier world'] },
   wallet: { apps: 'walletPage', say: ['Approve only', 'what you understand.'], note: 'The browser wallet for OysBio Chain and other EVM networks, made by the OysBio team.' },
   docs: { apps: 'apps', say: ['Documentation', 'for OysBio Chain.'] },
   faucet: { apps: 'apps', say: ['Test coins', 'for OysBio Chain Testnet.'], testnet: true },

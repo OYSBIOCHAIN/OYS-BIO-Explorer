@@ -408,6 +408,14 @@
     "guide": "earn",
     "index": false
    },
+   "/release": {
+    "t": "Token Release: Your OYS Grant, Day by Day",
+    "d": "What your wallet holds in the OYS release contract, what is released when, and how to ask for payment. Read from the contract itself.",
+    "h": "Token release",
+    "x": "Connect the wallet that holds your grant to see what is released when and to ask for payment. Requests are paid in order, while the contract has room. How long that takes cannot be said in advance.",
+    "guide": "earn",
+    "index": false
+   },
    "/staking": {
     "t": "Validator Staking on OysBio Chain",
     "d": "Bond OYS and run a validator node on OysBio Chain: the terms, the locks and the target rewards from the reward pool, not guaranteed.",

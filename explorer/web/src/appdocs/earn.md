@@ -21,6 +21,9 @@ planned for 1 July 2027:
 - You can ask to take your {{SYMBOL}} out at any time. It leaves when the market has room for it,
   buyers of the sales first; until then it keeps earning.
 
+The page [Token release](/release) shows what your wallet holds in the release contract, what is released on which day,
+and the state of every request for payment. It opens together with the contract.
+
 The rules are in the tokenomics: `https://oys.bio/tokenomics`.
 
 ## Plans on the testnet

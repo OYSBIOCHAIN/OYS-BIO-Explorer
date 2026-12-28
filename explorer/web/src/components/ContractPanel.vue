@@ -82,7 +82,7 @@ async function doConnect() {
     <div v-if="view === 'code'" class="card-b stack-sm">
       <div class="verified-head">
         <MatchBadge :match="c.match" />
-        <span class="faint">Verified <Ago :ts="c.verifiedAt" /> by <Addr :address="c.verifiedBy" /></span>
+        <span class="faint">Verified <Ago :ts="c.verifiedAt" /> by <Addr v-if="/^0x[0-9a-f]{40}$/i.test(c.verifiedBy || '')" :address="c.verifiedBy" /><template v-else>{{ c.verifiedBy === 'sourcify-api' ? 'the Sourcify API' : c.verifiedBy || '—' }}</template></span>
       </div>
       <div class="ci-grid">
         <div><span>Contract name</span><b>{{ c.name }}</b></div>
@@ -95,13 +95,13 @@ async function doConnect() {
 
       <div v-if="c.constructorDecoded && c.constructorDecoded.length">
         <h3 class="sec-h">Constructor arguments</h3>
-        <div class="inner-table">
+        <div class="inner-table rows">
           <table>
             <thead><tr><th>Name</th><th>Type</th><th>Value</th></tr></thead>
             <tbody>
               <tr v-for="(a, i) in c.constructorDecoded" :key="i">
-                <td>{{ a.name || `arg${i}` }}</td><td class="mono">{{ a.type }}</td>
-                <td class="mono">
+                <td class="c-l">{{ a.name || `arg${i}` }}</td><td class="mono faint c-r">{{ a.type }}</td>
+                <td class="mono c-w">
                   <RouterLink v-if="a.type === 'address'" :to="`/address/${String(a.value).toLowerCase()}`">{{ a.value }}</RouterLink>
                   <template v-else>{{ plain(a.value) }}</template>
                 </td>

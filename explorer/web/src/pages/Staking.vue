@@ -238,17 +238,17 @@ watch(() => wallet.account, () => loadMine());
         <section class="card">
           <div class="pg-h"><h2>Staked validators</h2><span class="sub">Signing keys checked against the live validator set</span></div>
           <p v-if="!info.validators.length" class="pg-empty"><Spot k="empty" /><b>No validator has registered yet</b>The number of slots is limited.</p>
-          <div v-else class="table-wrap"><table>
+          <div v-else class="table-wrap rows sk-set"><table>
             <thead><tr><th>Validator</th><th>Operator, signing key</th><th>Status</th><th>Lock</th><th class="r">Stake</th><th class="r">Earned</th><th>In the set</th></tr></thead>
             <tbody>
               <tr v-for="v in info.validators" :key="v.operator">
-                <td><b>{{ validatorName(v.name) }}</b></td>
-                <td class="sk-keys"><Addr :address="v.operator" /><Addr :address="v.signer" /></td>
-                <td><span class="pg-badge" :class="statusClass(v.status)">{{ STATUS_TEXT[v.status] || v.status }}</span></td>
-                <td>{{ v.termDays ? termText({ days: v.termDays }) : '—' }} · {{ v.aprBps / 100 }}%<br><small class="faint" v-if="v.lockUntil">until {{ dateText(v.lockUntil) }}</small></td>
-                <td class="r">{{ fmt(v.stake, 0) }} {{ S }}</td>
-                <td class="r">{{ fmt(Number(v.pendingRewards) + Number(v.claimed), 2) }} {{ S }}</td>
-                <td>{{ v.inSignerSet == null ? '—' : v.inSignerSet ? 'Yes' : 'No' }}</td>
+                <td class="c-l"><b>{{ validatorName(v.name) }}</b></td>
+                <td class="sk-keys c-w"><Addr :address="v.operator" /><Addr :address="v.signer" /></td>
+                <td class="c-r"><span class="pg-badge" :class="statusClass(v.status)">{{ STATUS_TEXT[v.status] || v.status }}</span></td>
+                <td class="c-w" data-l="Lock">{{ v.termDays ? termText({ days: v.termDays }) : '—' }} · {{ v.aprBps / 100 }}%<br><small class="faint" v-if="v.lockUntil">until {{ dateText(v.lockUntil) }}</small></td>
+                <td class="r c-w" data-l="Stake">{{ fmt(v.stake, 0) }} {{ S }}</td>
+                <td class="r c-w" data-l="Earned">{{ fmt(Number(v.pendingRewards) + Number(v.claimed), 2) }} {{ S }}</td>
+                <td class="c-w" data-l="In the set">{{ v.inSignerSet == null ? '—' : v.inSignerSet ? 'Yes' : 'No' }}</td>
               </tr>
             </tbody>
           </table></div>
@@ -315,4 +315,12 @@ watch(() => wallet.account, () => loadMine());
 }
 .sk-keys :deep(.addr) { display: flex; }
 .sk-keys :deep(.addr + .addr) { margin-top: 5px; }
+@media (max-width: 720px) {
+  .sk-set td:is(:nth-child(1), :nth-child(3)) { order: -1; }
+  .sk-set br { display: none; }
+  /* each address on a line with its own name, in the place of the column heading a phone does not show */
+  .sk-set .sk-keys :deep(.addr) { width: 100%; margin-top: 0; }
+  .sk-set .sk-keys :deep(.addr)::before { content: 'Operator'; flex: none; margin-right: auto; color: var(--t3); }
+  .sk-set .sk-keys :deep(.addr + .addr)::before { content: 'Signing key'; }
+}
 </style>

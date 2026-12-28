@@ -871,7 +871,7 @@ onMounted(() => {
         <div>
           <h3>How it works</h3>
           <ol>
-            <li><b>Fill in</b>Pick what to make and give the details. The panel beside the form shows what you will get.</li>
+            <li><b>Fill in</b>Pick what to make and give the details. The light panel shows what you will get.</li>
             <li><b>Confirm</b>Your wallet asks you to sign. A token lock also sends the tokens, a meme coin also gives up ownership, and a large NFT set is minted in a few batches.</li>
             <li><b>It is yours</b>The contract is yours from the first block. The explorer recognises the template and shows its source as verified.</li>
           </ol>
@@ -979,7 +979,7 @@ onMounted(() => {
 .cr-problems { display: grid; gap: 0; margin: 0; padding: 4px 18px; border-radius: 16px; background: #f3ecd9; color: #6d4d08; list-style: none; font-size: var(--fs-small); line-height: var(--lh-small); }
 .cr-problems li { padding: 9px 0; }
 .cr-problems li + li { border-top: 1px solid rgba(109, 77, 8, .14); }
-.cr-err { color: var(--bad); }
+.pg-msg.cr-err { background: var(--bad-soft); color: var(--bad); }
 
 /* made */
 .cr-done { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px 30px; align-items: center; padding: 28px 30px; }
