@@ -14,7 +14,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import NImg from './NImg.vue';
 import NMark from './NMark.vue';
-import { img, buy, marketError, collectionOf, exactPrice, loadCollections, nameOfToken, isNamesContract, loadNamesContract } from '../lib.js';
+import { img, idText, buy, marketError, collectionOf, exactPrice, loadCollections, nameOfToken, isNamesContract, loadNamesContract } from '../lib.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
 import { explorerHref } from '../../lib/net.js';
 import { short } from '../../lib/format.js';
@@ -96,7 +96,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
     <div ref="box" class="card iv pg-act n-modal-box" data-test="n-checkout">
       <header class="n-modal-h"><h2 id="n-buy-h">{{ tx ? 'It is yours' : 'Buy this NFT' }}</h2><button class="n-x" type="button" aria-label="Close" :disabled="!!step" @click="emit('close')">×</button></header>
       <div class="n-co-item">
-        <NImg :src="img(item.collection, item.tokenId)" :label="`#${item.tokenId}`" :seed="item.collection" eager />
+        <NImg :src="img(item.collection, item.tokenId)" :label="`#${idText(item.tokenId)}`" :seed="item.collection" eager />
         <div><small>{{ colName }} <NMark :c="col" short /></small><b>{{ item.name }}</b><small>Contract <a class="mono" :href="explorerHref(`/address/${item.collection}`)" target="_blank" rel="noopener" data-test="n-co-contract">{{ short(item.collection, 6, 4) }}</a> · from <span class="mono">{{ short(item.seller, 6, 4) }}</span></small></div>
       </div>
       <dl class="pg-rows">

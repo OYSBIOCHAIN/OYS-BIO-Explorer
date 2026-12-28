@@ -40,7 +40,7 @@ const title = computed(() => (oys.value ? `${props.address} · OysBio name ${oys
 </template>
 
 <style scoped>
-.as-ens { font-family: var(--font); font-size: 13px; font-weight: 500; display: inline-block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.as-ens { font-family: var(--font); font-size: var(--fs-small); font-weight: 500; display: inline-block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 .oys-grace { text-decoration: line-through; text-decoration-thickness: 1px; opacity: .75; }
 .lbl.ens { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; display: inline-block; vertical-align: middle; }
 </style>

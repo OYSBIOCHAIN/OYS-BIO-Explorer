@@ -53,7 +53,7 @@ onMounted(() => { loadCollections(); load(true); });
           <label class="n-sort"><select v-model="col" aria-label="Collection"><option value="">All collections</option><option v-for="c in cols" :key="c.address" :value="c.address">{{ c.name }}</option></select></label>
         </header>
         <div v-if="!events" class="n-wait" aria-busy="true"><span v-for="i in 6" :key="i" class="skeleton" /></div>
-        <p v-else-if="!events.length" class="pg-empty"><b>Nothing here yet</b>Sales, listings and cancellations show the moment their block is sealed.</p>
+        <p v-else-if="!events.length" class="pg-empty"><Spot k="empty" /><b>Nothing here yet</b>Sales, listings and cancellations show the moment their block is sealed.</p>
         <NEvents v-else :events="events" :coin="coin()" data-test="n-activity" />
         <footer v-if="more" class="n-more"><button class="btn" type="button" :disabled="busy" @click="load(false)">{{ busy ? 'Loading…' : 'Show more' }}</button></footer>
       </section>

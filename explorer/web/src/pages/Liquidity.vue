@@ -7,6 +7,8 @@ import TokenIcon from '../components/TokenIcon.vue';
 import TokenPicker from '../components/TokenPicker.vue';
 import DexClosed from '../components/DexClosed.vue';
 import Icon from '../components/Icon.vue';
+import PoolPiles from '../components/PoolPiles.vue';
+import '../styles/dexdesk.css';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import {
   dex, NATIVE, loadDex, loadAccount, showToken, symbolOf, decimalsOf, balanceOf, pairLabel, toUnits, fromUnits, num, money, percent,
@@ -146,6 +148,17 @@ async function remove(x) {
   }
 }
 
+// the picture: 100 blocks are the pool, after the deposit that is being typed; the visitor's own share stands out
+const adding = computed(() => !!busy.value && !removing.value);
+const pile = 100;
+const held0 = computed(() => { const x = pool.value && positions.value.find((p) => p.pair === pool.value.address); return x ? x.share : 0; });
+const drawn = computed(() => {
+  const s = isNew.value ? (weiA.value > 0n && weiB.value > 0n ? 1 : 0) : weiA.value > 0n ? held0.value * (1 - share.value) + share.value : held0.value;
+  const what = pool.value ? `The pool holds ${num(held(a.value), 2)} ${T(a.value).symbol} and ${num(held(b.value), 2)} ${T(b.value).symbol}` : 'A pool is two piles of the same worth';
+  return { share: s, mine: s * 100, label: s ? `${what}; ${percent(s)} of it is yours` : what };
+});
+const reserveOf = (p, x) => num(fromUnits(x === p.token0 ? p.reserve0 : p.reserve1, x === p.token0 ? p.token0Decimals : p.token1Decimals), 2);
+
 let t;
 onMounted(async () => {
   await restoreAccount().catch(() => {});
@@ -161,94 +174,113 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 </script>
 
 <template>
-<div class="dx">
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Liquidity']" title="Liquidity" quiet="and a share of every swap." :sub="`Put two tokens into a pool and earn ${lpFee()} of every swap through it, in proportion to your share.`" />
-    <div class="wrap desk pg-wrap">
-      <Loading v-if="!dex.info && !dex.error" />
-      <ErrorState v-else-if="dex.error" :message="dex.error" />
-      <DexClosed v-else-if="!dex.info.enabled" what="Liquidity" page="liquidity" />
-      <template v-else>
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Test assets with no value. Fees earned here are test coins too.</div>
+<div class="dx dq">
+    <div class="wrap desk pg-wrap dq-desk">
+      <div class="dq-bench">
+        <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Liquidity']" title="Liquidity" quiet="and a share of every swap." :sub="`Put two tokens into a pool and earn ${lpFee()} of every swap through it, in proportion to your share.`">
+          <template #after><p v-if="isTestnet()" class="dq-test"><b>Testnet.</b> Test assets with no value. Fees earned here are test coins too.</p></template>
+        </PageHead>
+        <template v-if="!dex.info && !dex.error">
+          <section class="card iv pg-act dx-ticket dq-wait" aria-hidden="true"><i></i><i></i><i></i><i></i></section>
+          <section class="card dq-pic"><Loading /></section>
+        </template>
+        <template v-else-if="dex.info && dex.info.enabled && !dex.error">
+        <section class="card iv pg-act dx-ticket" aria-labelledby="add-h">
+          <div class="st-top"><h2 id="add-h" class="lq-h">Add liquidity</h2></div>
+          <div class="st-leg">
+            <div class="st-row lq-row"><span>First token</span><span v-if="wallet.account" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balanceOf(a), decimalsOf(a))) }}</b></span></div>
+            <div class="st-in">
+              <input v-model="amtA" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount of the first token" :style="{ '--n': amtA.length || 1 }" data-test="amount-a" @input="last = 'a'">
+              <button type="button" class="st-tok" data-test="pick-a" @click="picking = 'a'"><TokenIcon :token="T(a)" :size="26" /><b>{{ T(a).symbol }}</b><Icon name="chevD" /></button>
+            </div>
+          </div>
+          <div class="st-mid" aria-hidden="true"><span class="st-flip">+</span></div>
+          <div class="st-leg">
+            <div class="st-row lq-row"><span>Second token</span><span v-if="wallet.account && b" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balanceOf(b), decimalsOf(b))) }}</b></span></div>
+            <div class="st-in">
+              <input v-model="amtB" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount of the second token" :style="{ '--n': amtB.length || 1 }" data-test="amount-b" @input="last = 'b'">
+              <button type="button" class="st-tok" :class="{ blank: !b }" data-test="pick-b" @click="picking = 'b'"><template v-if="b"><TokenIcon :token="T(b)" :size="26" /><b>{{ T(b).symbol }}</b></template><b v-else>Choose</b><Icon name="chevD" /></button>
+            </div>
+          </div>
+          <p v-if="isNew" class="lq-new"><b>New pool.</b> No pool exists for {{ T(a).symbol }} and {{ T(b).symbol }}. Your two amounts set its starting price<template v-if="startPrice"> ({{ startPrice }})</template>; if that is far from the price elsewhere, others can buy from you at that price.</p>
+          <dl v-else-if="pool" class="st-facts">
+            <div><dt>Pool price</dt><dd>1 {{ symbolOf(pool.base) }} = {{ num(pool.price) }} {{ symbolOf(pool.quote) }}</dd></div>
+            <div class="st-min"><dt>Share of this deposit</dt><dd>{{ weiA > 0n ? percent(share) : '—' }}</dd></div>
+            <div><dt>Fee you earn</dt><dd>{{ lpFee() }} of every swap, by share</dd></div>
+            <div><dt>Taking it out</dt><dd>any time, both tokens</dd></div>
+          </dl>
+          <div class="st-end">
+            <p class="st-note lq-risk">The two tokens you deposit move with the price: when one rises against the other, the pool holds less of it than you put in. Your share of the pool, and of its fees, stays the same.</p>
+            <ol v-if="(action.ok && wallet.account) || adding" class="st-steps">
+              <li :class="{ on: /^Approving/.test(busy), done: adding && !/^Approving/.test(busy) }"><b>Approve</b>only what this deposit needs</li>
+              <li :class="{ on: adding && !/^Approving/.test(busy) }"><b>{{ isNew ? 'Open the pool' : 'Deposit' }}</b>both tokens go in together</li>
+            </ol>
+            <button class="btn primary st-go" type="button" :class="{ busy: adding }" :disabled="!!busy || !action.ok" data-test="add-go" @click="add">{{ busy || action.label }}</button>
+            <p v-if="!wallet.account && !msg" class="st-hint">{{ hasWallet() ? 'Connecting shows your balances. Nothing is signed until you confirm it in your wallet.' : 'No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload.' }}</p>
+            <p v-if="msg" class="st-msg" :class="txHash ? 'ok' : 'no'" role="status" data-test="lq-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
+          </div>
+        </section>
 
-        <div class="dx-deal lq-deal">
-          <section class="card iv pg-act dx-ticket" aria-labelledby="add-h">
-            <h2 id="add-h" class="lq-h">Add liquidity</h2>
-            <div class="st-leg">
-              <div class="st-row lq-row"><span>First token</span><span v-if="wallet.account" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balanceOf(a), decimalsOf(a))) }}</b></span></div>
-              <div class="st-in">
-                <input v-model="amtA" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount of the first token" :style="{ '--n': amtA.length || 1 }" data-test="amount-a" @input="last = 'a'">
-                <button type="button" class="st-tok" data-test="pick-a" @click="picking = 'a'"><TokenIcon :token="T(a)" :size="26" /><b>{{ T(a).symbol }}</b><Icon name="chevD" /></button>
+        <section class="card pg-win dq-pic lq-pic" aria-label="What the pool holds">
+          <PoolPiles :a="pile" :b="pile" :mine-a="drawn.mine" :mine-b="drawn.mine" :label="drawn.label" />
+          <div class="lq-say">
+            <p v-if="!pools.length" data-test="no-pools"><b>No pools yet</b>Choose two tokens in the form: your deposit creates the first pool and sets its starting price.</p>
+            <template v-else-if="pool">
+              <dl>
+                <div><dt><i class="lq-a"></i>{{ T(a).symbol }} in the pool</dt><dd>{{ num(held(a), 2) }}</dd></div>
+                <div><dt><i class="lq-b"></i>{{ T(b).symbol }} in the pool</dt><dd>{{ num(held(b), 2) }}</dd></div>
+                <div><dt><i class="lq-m"></i>{{ weiA > 0n ? 'Yours, with this deposit' : 'Yours now' }}</dt><dd>{{ drawn.share ? (drawn.share < 0.0001 ? '< 0.01%' : percent(drawn.share)) : '—' }}</dd></div>
+              </dl>
+              <p>Both piles are always worth the same. One block is 1% of the pool.</p>
+            </template>
+            <p v-else><b>{{ b ? 'Your deposit fills this pool' : 'Two tokens, two piles' }}</b>{{ b ? `All of it is yours until others add. Your two amounts say what one ${T(a).symbol} is worth.` : 'Choose the second token to see what its pool holds.' }}</p>
+          </div>
+        </section>
+        </template>
+      </div>
+      <ErrorState v-if="dex.error" :message="dex.error" />
+      <DexClosed v-else-if="dex.info && !dex.info.enabled" what="Liquidity" page="liquidity" />
+      <template v-else-if="dex.info">
+        <section v-if="wallet.account" class="card pg-win dx-win lq-pos">
+          <div class="card-h"><h2>Your positions</h2><span class="sub mono">{{ short(wallet.account, 6, 4) }}</span></div>
+          <p v-if="!positions.length" class="pg-empty"><Spot k="empty" /><b>Nothing in a pool yet</b>Your share of each pool shows here once you have added some.</p>
+          <ul v-else class="lq-mine" data-test="positions">
+            <li v-for="x in positions" :key="x.pair" :class="{ open: removing === x.pair }">
+              <div class="lq-p">
+                <span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(x.p.base)" :size="34" /><TokenIcon :token="showToken(x.p.quote)" :size="34" /></span><b>{{ pairLabel(x.p) }}</b></span>
+                <dl>
+                  <div><dt>You hold</dt><dd>{{ num(posAmount(x, 'base')) }} {{ symbolOf(x.p.base) }}<br>{{ num(posAmount(x, 'quote')) }} {{ symbolOf(x.p.quote) }}</dd></div>
+                  <div><dt>Value</dt><dd>{{ money(posValue(x), valueUnit) }}</dd></div>
+                  <div><dt>Your share</dt><dd>{{ x.share < 0.0001 ? '< 0.01%' : percent(x.share) }}</dd></div>
+                </dl>
+                <button class="btn" type="button" :aria-expanded="removing === x.pair" :data-remove="pairLabel(x.p)" @click="removing = removing === x.pair ? '' : x.pair">{{ removing === x.pair ? 'Close' : 'Remove' }}</button>
               </div>
-            </div>
-            <div class="st-mid" aria-hidden="true"><span class="st-flip">+</span></div>
-            <div class="st-leg">
-              <div class="st-row lq-row"><span>Second token</span><span v-if="wallet.account && b" class="st-bal">Balance <b class="mono">{{ num(fromUnits(balanceOf(b), decimalsOf(b))) }}</b></span></div>
-              <div class="st-in">
-                <input v-model="amtB" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount of the second token" :style="{ '--n': amtB.length || 1 }" data-test="amount-b" @input="last = 'b'">
-                <button type="button" class="st-tok" :class="{ blank: !b }" data-test="pick-b" @click="picking = 'b'"><template v-if="b"><TokenIcon :token="T(b)" :size="26" /><b>{{ T(b).symbol }}</b></template><b v-else>Choose</b><Icon name="chevD" /></button>
+              <div v-if="removing === x.pair" class="lq-rm">
+                <div class="lq-rm-a"><span>How much to take out</span><span class="pg-chips"><button v-for="v in [25, 50, 75, 100]" :key="v" type="button" :class="{ on: removePct === v }" :aria-pressed="removePct === v" @click="removePct = v">{{ v }}%</button></span></div>
+                <p class="lq-rm-get"><span>You get about</span><b>{{ num(Number(posAmount(x, 'base')) * removePct / 100) }} {{ symbolOf(x.p.base) }}</b> and <b>{{ num(Number(posAmount(x, 'quote')) * removePct / 100) }} {{ symbolOf(x.p.quote) }}</b></p>
+                <button class="btn primary" type="button" :disabled="!!busy" data-test="remove-go" @click="remove(x)">{{ busy || `Withdraw ${removePct}%` }}</button>
               </div>
-            </div>
-            <p v-if="isNew" class="lq-new"><b>New pool.</b> No pool exists for {{ T(a).symbol }} and {{ T(b).symbol }}. Your two amounts set its starting price<template v-if="startPrice"> ({{ startPrice }})</template>; if that is far from the price elsewhere, others can buy from you at that price.</p>
-            <dl v-else-if="pool" class="st-facts">
-              <div><dt>Pool price</dt><dd>1 {{ symbolOf(pool.base) }} = {{ num(pool.price) }} {{ symbolOf(pool.quote) }}</dd></div>
-              <div><dt>In the pool</dt><dd>{{ num(held(pool.base)) }} {{ symbolOf(pool.base) }}<small>{{ num(held(pool.quote)) }} {{ symbolOf(pool.quote) }}</small></dd></div>
-              <div><dt>Your share after this</dt><dd :class="{ none: weiA === 0n }">{{ weiA > 0n ? percent(share) : '—' }}</dd></div>
-              <div><dt>Fee you earn</dt><dd>{{ lpFee() }} of every swap, by share</dd></div>
-              <div><dt>Taking it out</dt><dd>any time, both tokens</dd></div>
-            </dl>
-            <div class="st-end">
-              <p class="st-note lq-risk">The two tokens you deposit move with the price: when one rises against the other, the pool holds less of it than you put in. Your share of the pool, and of its fees, stays the same.</p>
-              <button class="btn primary st-go" type="button" :disabled="!!busy || !action.ok" data-test="add-go" @click="add">{{ busy || action.label }}</button>
-              <p v-if="msg" class="st-msg" data-test="lq-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
-            </div>
-          </section>
+            </li>
+          </ul>
+        </section>
 
-            <section v-if="wallet.account" class="card pg-win dx-win lq-pos">
-              <div class="card-h"><h2>Your positions</h2><span class="sub mono">{{ short(wallet.account, 6, 4) }}</span></div>
-              <p v-if="!positions.length" class="pg-empty"><b>Nothing in a pool yet</b>Your share of each pool shows here once you have added some.</p>
-              <div v-else class="table-wrap"><table data-test="positions">
-                <thead><tr><th>Pool</th><th class="r hide-s">Your share</th><th class="r hide-s">You hold</th><th class="r hide-s">Value</th><th class="r"></th></tr></thead>
-                <tbody>
-                  <template v-for="x in positions" :key="x.pair">
-                    <tr>
-                      <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(x.p.base)" :size="24" /><TokenIcon :token="showToken(x.p.quote)" :size="24" /></span><b>{{ pairLabel(x.p) }}</b></span><span class="only-s lq-held">{{ num(posAmount(x, 'base')) }} {{ symbolOf(x.p.base) }}<br>{{ num(posAmount(x, 'quote')) }} {{ symbolOf(x.p.quote) }}</span></td>
-                      <td class="r mono hide-s">{{ x.share < 0.0001 ? '< 0.01%' : percent(x.share) }}</td>
-                      <td class="r mono hide-s">{{ num(posAmount(x, 'base')) }} {{ symbolOf(x.p.base) }}<br>{{ num(posAmount(x, 'quote')) }} {{ symbolOf(x.p.quote) }}</td>
-                      <td class="r mono hide-s">{{ money(posValue(x), valueUnit) }}</td>
-                      <td class="r"><button class="btn sm" type="button" :data-remove="pairLabel(x.p)" @click="removing = removing === x.pair ? '' : x.pair">{{ removing === x.pair ? 'Close' : 'Remove' }}</button></td>
-                    </tr>
-                    <tr v-if="removing === x.pair" class="lq-rm">
-                      <td colspan="5">
-                        <div class="lq-rm-in">
-                          <span class="pg-chips"><button v-for="v in [25, 50, 75, 100]" :key="v" type="button" :class="{ on: removePct === v }" @click="removePct = v">{{ v }}%</button></span>
-                          <span class="lq-rm-get">You get about {{ num(Number(posAmount(x, 'base')) * removePct / 100) }} {{ symbolOf(x.p.base) }} and {{ num(Number(posAmount(x, 'quote')) * removePct / 100) }} {{ symbolOf(x.p.quote) }}</span>
-                          <button class="btn primary" type="button" :disabled="!!busy" data-test="remove-go" @click="remove(x)">{{ busy || `Withdraw ${removePct}%` }}</button>
-                        </div>
-                      </td>
-                    </tr>
-                  </template>
-                </tbody>
-              </table></div>
-            </section>
-
-            <section class="card pg-win dx-win lq-pools" aria-labelledby="pools-h">
-              <div class="card-h"><h2 id="pools-h">Pools</h2><span class="sub">{{ pools.length }} {{ pools.length === 1 ? 'pool' : 'pools' }}<template v-if="pools.length">, deepest first</template></span></div>
-              <p v-if="!pools.length" class="pg-empty" data-test="no-pools"><b>No pools yet</b>Choose two tokens in the form: your deposit creates the first pool and sets its starting price.</p>
-              <div v-else class="table-wrap"><table>
-                <thead><tr><th>Pool</th><th class="r">Liquidity</th><th class="r hide-s hide-m">24h volume</th><th class="r hide-s">24h fees to LPs</th><th class="r"></th></tr></thead>
-                <tbody>
-                  <tr v-for="p in pools" :key="p.address" :data-pool="pairLabel(p)">
-                    <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="24" /><TokenIcon :token="showToken(p.quote)" :size="24" /></span><b>{{ pairLabel(p) }}</b></span></td>
-                    <td class="r mono">{{ money(p.liquidityUsd, valueUnit) }}</td>
-                    <td class="r mono hide-s hide-m">{{ money(p.volume24hUsd, valueUnit) }}</td>
-                    <td class="r mono hide-s">{{ money(p.volume24hUsd == null ? null : p.volume24hUsd * (dex.info.protocolFee === 'on' ? 0.0025 : 0.003), valueUnit) }}</td>
-                    <td class="r"><button class="btn sm" type="button" @click="prefill(p)">Add</button></td>
-                  </tr>
-                </tbody>
-              </table></div>
-              <p class="pg-cap">Fee: {{ feeText() }}. Pool tokens are called {{ dex.info.lp ? `${dex.info.lp.name} (${dex.info.lp.symbol})` : 'LP tokens' }}: they are your claim on the pool and can be moved like any token.</p>
-            </section>
-        </div>
+        <section v-if="pools.length" class="card pg-win dx-win lq-pools" aria-labelledby="pools-h">
+          <div class="card-h"><h2 id="pools-h">Pools</h2><span class="sub">{{ pools.length }} {{ pools.length === 1 ? 'pool' : 'pools' }}, deepest first</span></div>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Pool</th><th class="r hide-s">In the pool</th><th class="r">Liquidity</th><th class="r hide-s hide-m">24h volume</th><th class="r hide-s">24h fees to LPs</th><th class="r"></th></tr></thead>
+            <tbody>
+              <tr v-for="p in pools" :key="p.address" :data-pool="pairLabel(p)" :class="{ on: pool && p.address === pool.address }">
+                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><b>{{ pairLabel(p) }}</b></span></td>
+                <td class="r hide-s"><span class="dq-in">{{ reserveOf(p, p.base) }} {{ symbolOf(p.base) }}</span><span class="dq-in">{{ reserveOf(p, p.quote) }} {{ symbolOf(p.quote) }}</span></td>
+                <td class="r mono">{{ money(p.liquidityUsd, valueUnit) }}</td>
+                <td class="r mono hide-s hide-m">{{ money(p.volume24hUsd, valueUnit) }}</td>
+                <td class="r mono hide-s">{{ money(p.volume24hUsd == null ? null : p.volume24hUsd * (dex.info.protocolFee === 'on' ? 0.0025 : 0.003), valueUnit) }}</td>
+                <td class="r"><button class="btn sm" type="button" :aria-label="`Add to ${pairLabel(p)}`" @click="prefill(p)">Add</button></td>
+              </tr>
+            </tbody>
+          </table></div>
+        </section>
+        <p class="lq-foot">Fee: {{ feeText() }}. Pool tokens are called {{ dex.info.lp ? `${dex.info.lp.name} (${dex.info.lp.symbol})` : 'LP tokens' }}: they are your claim on the pool and can be moved like any token.</p>
         <TokenPicker v-if="picking" :exclude="picking === 'a' ? b : a" @pick="pick" @close="picking = ''" />
       </template>
     </div>
@@ -256,21 +288,37 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 </template>
 
 <style scoped>
-.lq-h { margin-bottom: 18px !important; scroll-margin-top: 110px; }
-/* the form beside the pools, your positions under both; on one column your positions come before the pools */
-.lq-deal > :nth-child(1) { grid-area: 1 / 1; }
-.lq-pools { grid-area: 1 / 2; }
-.lq-pos { grid-area: 2 / 1 / 3 / 3; }
-.lq-held { padding-left: 54px; }
-@media (max-width: 1020px) { .lq-deal > *, .lq-deal > :nth-child(1) { grid-area: auto; } }
-.lq-risk { margin: 0 0 18px !important; }
-.lq-rm td { padding: 16px 24px 18px !important; background: rgba(232, 246, 236, .04); }
-.lq-rm-in { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-.lq-rm-in .pg-chips { gap: 6px; }
-.lq-rm-get { flex: 1; min-width: 190px; white-space: normal; color: var(--t2); font-size: 13.5px; line-height: 1.5; text-align: left; }
-.lq-rm-in .btn { height: 42px; padding: 0 20px; border-radius: 999px; }
+.lq-h { scroll-margin-top: 130px; }
+html.night .dq .dx-ticket .lq-risk { margin: 0 6px 18px; }
+/* the piles, and beside them what they are */
+html.night .dq .lq-pic { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: 10px 30px; padding: 22px 30px 24px 24px; }
+.lq-say dl { margin: 0; display: grid; gap: 14px; }
+.lq-say dt { display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); color: var(--t2); }
+.lq-say dt i { flex: none; width: 10px; height: 10px; border-radius: 3px; } .lq-a { background: #2f9384; } .lq-b { background: #1d5f56; box-shadow: inset 0 0 0 1px rgba(169, 232, 203, .4); } .lq-m { background: #eef4e4; }
+.lq-say dd { margin: 3px 0 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
+.lq-say p { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); text-wrap: pretty; } .lq-say dl + p { margin-top: 18px; font-size: var(--fs-small); color: var(--t3); }
+.lq-say p b { display: block; margin-bottom: 6px; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); text-wrap: balance; }
+
+.lq-mine { list-style: none; margin: 0; padding: 0; }
+.lq-mine li + li { border-top: 1px solid var(--hair); }
+.lq-p { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr) auto; align-items: center; gap: 16px 24px; padding: 18px 24px; }
+.dq .lq-p .dx-pair > b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); }
+.lq-p dl { margin: 0; display: grid; grid-template-columns: 1.5fr 1fr .8fr; gap: 0 20px; }
+.lq-p dt { font-size: var(--fs-small); color: var(--t3); } .lq-p dd { margin: 3px 0 0; font-size: var(--fs-small); line-height: var(--lh-small); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.lq-p .btn { height: 44px; min-width: 94px; padding: 0 20px; border-radius: 999px; }
+.lq-rm { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 16px 34px; margin: 0 14px 14px; padding: 18px 18px 18px 20px; border-radius: 20px; background: rgba(232, 246, 236, .05); }
+.lq-rm-a { display: grid; gap: 10px; font-size: var(--fs-small); color: var(--t3); } .lq-rm .pg-chips { gap: 6px; } html.night .lq-rm .pg-chips button { height: 44px; }
+.lq-rm-get { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); } .lq-rm-get span { display: block; font-size: var(--fs-small); color: var(--t3); } .lq-rm-get b { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; }
+.lq-rm .btn { height: 48px; padding: 0 24px; border-radius: 999px; justify-content: center; }
+html.night .lq-pools tr.on td { background: rgba(232, 246, 236, .05); }
+@media (max-width: 1020px) { .lq-pools .hide-m { display: none; } }
+@media (max-width: 374px) { .lq-pools .dx-icons { display: none; } }
+.lq-foot { margin: 0; padding: 14px 24px 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); text-wrap: pretty; }
 @media (max-width: 720px) {
-  .lq-rm td { padding: 14px 18px 16px !important; }
-  .lq-rm-in .btn { width: 100%; justify-content: center; }
+  html.night .dq .lq-pic { grid-template-columns: minmax(0, 1fr); padding: 16px 18px 20px; } .lq-pic > :first-child { max-width: 360px; margin: 0 auto; }
+  .lq-say dl { grid-template-columns: 1fr 1fr; gap: 16px 14px; } .lq-say dd { font-size: var(--fs-h3); } .lq-say dl > :last-child { grid-column: 1 / -1; }
+  .lq-p { grid-template-columns: minmax(0, 1fr) auto; padding: 16px 18px; } .lq-p dl { grid-column: 1 / -1; grid-row: 2; }
+  .lq-rm { grid-template-columns: minmax(0, 1fr); margin: 0 8px 10px; padding: 16px; } .lq-rm .pg-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); } html.night .lq-rm .pg-chips button { padding: 0; display: grid; place-items: center; }
+  .lq-foot { padding: 12px 18px 14px; }
 }
 </style>

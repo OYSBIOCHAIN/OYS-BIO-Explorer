@@ -196,20 +196,20 @@ const v = computed(() => (s.value ? s.value.validators : null));
 
 <style scoped>
 .st-wrap { display: grid; gap: 20px; }
-.st-upd { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.st-upd { margin: 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); }
 .st-upd .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .st-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
 .st-tile { padding: 16px 18px; display: grid; gap: 6px; align-content: start; min-width: 0; }
-.st-k { color: var(--text-2); font-size: 12.5px; }
-.st-v { font: 600 26px/1.15 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.st-v small { font-size: 14px; color: var(--text-3); font-weight: 500; }
-.st-tile .badge, .st-tile .faint { justify-self: start; font-size: 12px; }
-.st-note { margin: 0; padding: 12px 20px 16px; font-size: 12.5px; line-height: 1.5; }
+.st-k { color: var(--text-2); font-size: var(--fs-small); }
+.st-v { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
+.st-v small { font-size: var(--fs-small); color: var(--text-3); font-weight: 500; }
+.st-tile .badge, .st-tile .faint { justify-self: start; font-size: var(--fs-label); }
+.st-note { margin: 0; padding: 12px 20px 16px; font-size: var(--fs-small); line-height: var(--lh-small); }
 .st-url { word-break: break-all; }
-.st-err { font-size: 11.5px; margin-top: 3px; }
+.st-err { font-size: var(--fs-small); margin-top: 3px; }
 .st-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: 1px; background: var(--border); border-bottom: 1px solid var(--border); }
 .st-sum > div { background: var(--surface); padding: 14px 20px; display: grid; gap: 2px; }
-.st-sum span { color: var(--text-2); font-size: 12.5px; }
-.st-sum b { font: 600 22px/1.2 var(--display); font-variant-numeric: tabular-nums; }
-.st-sum small { color: var(--text-3); font-size: 12px; }
+.st-sum span { color: var(--text-2); font-size: var(--fs-small); }
+.st-sum b { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); font-variant-numeric: tabular-nums; }
+.st-sum small { color: var(--text-3); font-size: var(--fs-small); }
 </style>

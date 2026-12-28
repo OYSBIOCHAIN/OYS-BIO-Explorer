@@ -1,15 +1,21 @@
-import { h } from 'vue';
+import { defineAsyncComponent, h } from 'vue';
 import { RouterLink, useRoute } from 'vue-router';
 import Icon from './Icon.vue';
 import SearchBox from './SearchBox.vue';
 import { group } from '../lib/format.js';
+
+// One isometric object, for the eye only. The file of the objects comes after the page, its place is kept by the styles (night.css).
+const AppSpot = defineAsyncComponent(() => import('./AppSpot.vue'));
+/** k: which object (lib/spot-objects.js); sm: beside a line that says "done"; floor: with the lines of the floor under it. */
+export const Spot = (props) => h('span', { class: ['spot', { sm: props.sm, big: props.floor }], 'aria-hidden': 'true' }, [h(AppSpot, { k: props.k, floor: props.floor })]);
+Spot.props = { k: String, sm: Boolean, floor: Boolean };
 
 export const EmptyState = (props) =>
   h('div', { class: 'empty' }, [h(Icon, { name: 'layers' }), h('b', props.title), props.sub || '']);
 EmptyState.props = ['title', 'sub'];
 
 export const PageHead = (props, { slots }) =>
-  h('div', { class: 'wrap page-head' }, [
+  h('div', { class: ['wrap page-head', { 'has-art': props.art }] }, [
     h('div', { class: 'crumbs' }, [
       h(RouterLink, { to: '/' }, () => 'Home'),
       ...(props.crumbs || []).flatMap((c) => [
@@ -20,8 +26,9 @@ export const PageHead = (props, { slots }) =>
     slots.default ? slots.default() : h('h1', props.quiet ? [props.title + ' ', h('em', props.quiet)] : props.title),
     props.sub ? h('p', props.sub) : null,
     slots.after ? slots.after() : null,
+    props.art ? h(Spot, { k: props.art, floor: true, key: props.art }) : null,
   ]);
-PageHead.props = ['crumbs', 'title', 'quiet', 'sub'];
+PageHead.props = ['crumbs', 'title', 'quiet', 'sub', 'art'];
 
 export const Kv = (props, { slots }) => [
   h('dt', [h(Icon, { name: props.icon || 'info' }), props.label, slots.label ? slots.label() : null]),
@@ -77,10 +84,11 @@ export const Loading = () =>
 export const ErrorState = (props) => {
   if (document.documentElement.classList.contains('night') && document.documentElement.dataset.site !== 'tool')
     return h('div', [
-      h('div', { class: 'wrap page-head' }, [
+      h('div', { class: ['wrap page-head', { 'has-art': props.art }] }, [
         h('div', { class: 'crumbs' }, [h(RouterLink, { to: '/' }, () => 'Home'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', props.title ? 'Not found' : 'Error')]),
         h('h1', props.title || 'Nothing to show'),
         h('p', { class: 'err-msg', role: 'alert' }, [props.title ? '' : props.message + ' ', 'Check the address, hash or block number and search again, or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.']),
+        props.art ? h(Spot, { k: props.art, floor: true }) : null,
       ]),
       h('div', { class: 'wrap desk desk-search' }, [h('div', { class: 'iv hx-search' }, [h(SearchBox, { id: 'err-q', hint: 'Address, ENS name, transaction hash, block or token', short: 'Address, tx hash or block' })])]),
     ]);
@@ -92,4 +100,4 @@ export const ErrorState = (props) => {
     ]),
   ]);
 };
-ErrorState.props = ['message', 'title'];
+ErrorState.props = ['message', 'title', 'art'];

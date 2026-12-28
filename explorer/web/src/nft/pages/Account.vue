@@ -64,7 +64,7 @@ const bought = async () => { await load(); loadCollections(true); };
 <template>
 <div>
     <template v-if="!who">
-      <PageHead :crumbs="['Your NFTs']" title="Your NFTs," quiet="read from your wallet’s address" />
+      <PageHead art="wallet" :crumbs="['Your NFTs']" title="Your NFTs," quiet="read from your wallet’s address" />
       <div class="wrap desk pg-wrap n-door">
         <section class="card iv pg-act">
           <h2>Connect a wallet to see what it holds</h2>
@@ -96,7 +96,7 @@ const bought = async () => { await load(); loadCollections(true); };
           </header>
           <div v-if="!data" class="n-wait" aria-busy="true"><span v-for="i in 4" :key="i" class="skeleton" /></div>
           <template v-else-if="tab === 'collected'">
-            <p v-if="!collected.length" class="pg-empty"><b>{{ own ? 'This wallet holds no NFTs on this network yet' : 'This account holds no NFTs on this network' }}</b><template v-if="own">Collect one from the market, or <a :href="appHref('/create')">make a collection in Studio</a>.</template></p>
+            <p v-if="!collected.length" class="pg-empty"><Spot :k="own ? 'nft' : 'empty'" /><b>{{ own ? 'This wallet holds no NFTs on this network yet' : 'This account holds no NFTs on this network' }}</b><template v-if="own">Collect one from the market, or <a :href="appHref('/create')">make a collection in Studio</a>.</template></p>
             <div v-else class="n-grid n-pad" data-test="n-collected">
               <div v-for="n in collected" :key="n.collection + n.tokenId" class="n-cardwrap">
                 <NCard :item="n" :collection="n.collection" :col-name="n.name" :coin="data.coin" show-collection @buy="buying = { ...$event }" />
@@ -105,19 +105,19 @@ const bought = async () => { await load(); loadCollections(true); };
             </div>
           </template>
           <template v-else-if="tab === 'listed'">
-            <p v-if="!data.listed.length" class="pg-empty"><b>Nothing for sale from this account</b></p>
+            <p v-if="!data.listed.length" class="pg-empty"><Spot k="empty" /><b>Nothing for sale from this account</b></p>
             <div v-else class="n-grid n-pad">
               <NCard v-for="l in data.listed" :key="l.collection + l.tokenId" :item="l" :col-name="l.name" :coin="data.coin" show-collection @buy="buying = $event" />
             </div>
           </template>
           <template v-else-if="tab === 'created'">
-            <p v-if="!data.created.length" class="pg-empty"><b>No collections made by this account</b><a v-if="own" :href="appHref('/create')">Open Studio ↗</a></p>
+            <p v-if="!data.created.length" class="pg-empty"><Spot k="empty" /><b>No collections made by this account</b><a v-if="own" :href="appHref('/create')">Open Studio ↗</a></p>
             <div v-else class="n-cols n-pad">
               <NCol v-for="c in data.created" :key="c.address" :c="c"><span>{{ c.studio ? 'Made with OysBio Studio' : c.verified ? 'Source verified' : 'Unverified contract' }}</span></NCol>
             </div>
           </template>
           <template v-else>
-            <p v-if="!data.activity.length" class="pg-empty"><b>No market activity yet</b></p>
+            <p v-if="!data.activity.length" class="pg-empty"><Spot k="empty" /><b>No market activity yet</b></p>
             <NEvents v-else :events="data.activity" :coin="data.coin" />
           </template>
         </section>

@@ -74,6 +74,26 @@ function checkPow({ bits, chainId, address, pow, now }) {
   return zeroBits(h) >= bits ? null : 'The proof of work is not valid; reload the page and try again.';
 }
 
+// 28 Dec 2026 (owner: strict, without a limit on how many people): FAUCET_POW_ALGORITHM=scrypt asks for a proof of work that
+// needs memory (8 MB a try), so a fast machine gains little over a phone. pow = { alg: 'scrypt', ts, nonce } and
+// scrypt(powMessage, SCRYPT.salt, N, r, p, 32 bytes) must start with the asked number of zero bits. The number rises by 2
+// (four times the work) for every request the connection made in the waiting time, and by 1 for every FAUCET_POW_STEP
+// requests of everybody in the hour before ts; at most 6 above FAUCET_POW_BITS.
+const SCRYPT = { salt: 'oysbio-faucet-v2', N: 8192, r: 8, p: 1 };
+const SCRYPT_WINDOW = 1800;
+const POW_RELOAD = 'reload the page and try again.';
+function scryptPowForm(pow, now) {
+  if (!pow || typeof pow !== 'object') return `This faucet asks your browser for a proof of work; ${POW_RELOAD}`;
+  if (pow.alg !== 'scrypt') return `This faucet asks for a newer proof of work (scrypt). In a browser ${POW_RELOAD} With the SDK, update @oysbio/sdk.`;
+  if (!Number.isInteger(pow.ts) || typeof pow.nonce !== 'string' || !/^[0-9]{1,16}$/.test(pow.nonce)) return `The proof of work is not valid; ${POW_RELOAD}`;
+  if (pow.ts > now + 60 || now - pow.ts > SCRYPT_WINDOW) return `The proof of work is too old; ${POW_RELOAD}`;
+  return null;
+}
+const scryptPowBits = (chainId, address, pow) => new Promise((ok, no) => {
+  const { salt, N, r, p } = SCRYPT;
+  crypto.scrypt(powMessage(chainId, address, pow.ts, pow.nonce), salt, 32, { N, r, p, maxmem: 32 * 1024 * 1024 }, (e, h) => (e ? no(e) : ok(zeroBits(h.toString('hex')))));
+});
+
 function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, clientIp, log, logos }) {
   const off = { apiInfo: () => ({ available: false, reason: network.testnet ? 'The faucet is not set up on this server.' : 'The faucet is for the testnet only.' }), apiDrip: () => { throw httpError(404, 'The faucet is for the testnet only.'); }, metrics: () => ({ faucet: false, balance: null }) };
   if (!network.testnet || String(envFor('FAUCET', NETWORK) || '').toLowerCase() === 'off') return off;
@@ -97,11 +117,19 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
   const TOKEN_AMOUNT = num('FAUCET_TOKEN_AMOUNT', 1000);
   const MAX_BALANCE = parseEther(String(num('FAUCET_MAX_BALANCE', 100)));
   const PER_IP = num('FAUCET_PER_IP', 1);
-  const DAILY = num('FAUCET_DAILY', 1000);
+  // FAUCET_DAILY=off: no limit on the requests of a day (the proof of work gets harder instead)
+  const DAILY = String(envFor('FAUCET_DAILY', NETWORK) || '').toLowerCase() === 'off' ? Infinity : num('FAUCET_DAILY', 1000);
+  // 28 Dec 2026: how long an address and a connection wait between two drips, in hours (24 = once a day). The daily limit
+  // of the whole faucet always counts 24 hours
+  const WAIT_HOURS = Math.min(24 * 90, Math.max(1, Math.round(num('FAUCET_WAIT_HOURS', 24))));
+  const WAIT = WAIT_HOURS * 3600;
+  const LAST = WAIT_HOURS >= 48 && WAIT_HOURS % 24 === 0 ? `${WAIT_HOURS / 24} days` : `${WAIT_HOURS} hour${WAIT_HOURS > 1 ? 's' : ''}`;
   // AC-1: drips per network (IPv6 /48) per 24 hours. Before, 1000 requests from 1000 /64s of one /48 took the whole daily
   // limit: the faucet was closed for everyone for a day and 2000 tOYS were gone
   const PER_NET = Math.max(PER_IP, num('FAUCET_PER_NET', 10));
-  const POW_BITS = Math.min(28, Math.floor(num('FAUCET_POW_BITS', 0)));
+  const POW_SCRYPT = String(envFor('FAUCET_POW_ALGORITHM', NETWORK) || '').toLowerCase() === 'scrypt';
+  const POW_BITS = Math.min(POW_SCRYPT ? 14 : 28, Math.floor(num('FAUCET_POW_BITS', 0)));
+  const POW_STEP = num('FAUCET_POW_STEP', 100);
   // continuous audit 25 Dec 2026 (W-7): above this price of gas the faucet sends nothing (the drip is not counted), and no
   // transfer or mint is given more than FAUCET_MAX_GAS gas
   const MAX_FEE = BigInt(Math.round(num('FAUCET_MAX_GWEI', 50) * 1e9));
@@ -123,12 +151,14 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     byIp: db.prepare('SELECT COUNT(*) AS n, MIN(at) AS first FROM faucet_drips WHERE ip = ? AND at > ?'),
     byNet: db.prepare('SELECT COUNT(*) AS n, MIN(at) AS first FROM faucet_drips WHERE net = ? AND at > ?'),
     day: db.prepare('SELECT COUNT(*) AS n FROM faucet_drips WHERE at > ?'),
+    ipThen: db.prepare('SELECT COUNT(*) AS n FROM faucet_drips WHERE ip = ? AND at > ? AND at <= ?'),
+    allThen: db.prepare('SELECT COUNT(*) AS n FROM faucet_drips WHERE at > ? AND at <= ?'),
     add: db.prepare('INSERT INTO faucet_drips (address, ip, net, at, tx, token_tx) VALUES (?, ?, ?, ?, ?, ?)'),
     done: db.prepare('UPDATE faucet_drips SET tx = ?, token_tx = ? WHERE id = ?'),
     release: db.prepare('DELETE FROM faucet_drips WHERE id = ?'),
   };
   const now = () => Math.floor(Date.now() / 1000);
-  log(`Faucet on: ${account.address}, ${formatEther(AMOUNT)} ${network.symbol} per address per 24 hours`);
+  log(`Faucet on: ${account.address}, ${formatEther(AMOUNT)} ${network.symbol} per address per ${LAST}`);
 
   // The test tokens the faucet hands out: tUSD (FAUCET_TOKEN_AMOUNT) and every test coin stand-in (tUSDC,
   // tUSDT, tETH, tBNB, tSOL, tBTC) at the amount the registry gives it. All are testnet-only and have no value.
@@ -141,6 +171,20 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
       if (amount && Number(amount) > 0) list.push({ key, address: t.address.toLowerCase(), symbol: t.symbol, name: t.name, decimals: t.decimals, amount });
     }
     return list;
+  }
+
+  // the zero bits a scrypt proof made at the time ts needs for this connection. It is counted at ts, so a request of somebody
+  // else while the browser works does not make finished work worthless
+  const bitsFor = (ip, ts) => Math.min(POW_BITS + 6, POW_BITS + 2 * Q.ipThen.get(ip, ts - WAIT, ts).n + Math.floor(Q.allThen.get(ts - 3600, ts).n / POW_STEP));
+  let checking = 0;
+  async function checkScrypt(ip, addr, pow) {
+    if (checking >= 8) throw httpError(503, 'The faucet is busy. Try again in a minute.');
+    checking++;
+    try {
+      if ((await scryptPowBits(network.chainId, addr, pow)) < bitsFor(ip, pow.ts)) throw httpError(400, `The proof of work is not valid; ${POW_RELOAD}`);
+    } finally {
+      checking--;
+    }
   }
 
   let chain = Promise.resolve();
@@ -219,7 +263,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
   let lastBalAt = 0;
   const seen = (v) => { lastBal = v; lastBalAt = Date.now(); return v; };
 
-  async function apiInfo() {
+  async function apiInfo(req) {
     const bal = seen(BigInt(await rpc('eth_getBalance', [account.address, 'latest'])));
     const tokens = testTokens();
     const t = tokens.find((x) => x.key === 'TUSD') || null;
@@ -230,24 +274,26 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
       amount: formatEther(AMOUNT), balance: formatEther(bal), low: bal < AMOUNT * 20n,
       token: t ? { address: t.address, symbol: t.symbol, decimals: t.decimals, amount: t.amount } : null,
       tokens: tokens.map(({ key, ...x }) => x),
-      limits: { perAddressHours: 24, perIpPerDay: PER_IP, perNetworkPerDay: PER_NET, dailyTotal: DAILY, maxBalance: formatEther(MAX_BALANCE) },
-      ...(POW_BITS > 0 ? { pow: { algorithm: 'sha256', bits: POW_BITS, windowSeconds: POW_WINDOW, chainId: network.chainId, message: 'oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>', serverTime: now() } } : {}),
+      // perIpPerDay and perNetworkPerDay keep their names for older clients; they count over perAddressHours
+      limits: { perAddressHours: WAIT_HOURS, perIpPerDay: PER_IP, perNetworkPerDay: PER_NET, dailyTotal: Number.isFinite(DAILY) ? DAILY : null, maxBalance: formatEther(MAX_BALANCE) },
+      ...(POW_BITS > 0 && POW_SCRYPT ? { pow: { algorithm: 'scrypt', bits: req ? bitsFor(ipHash(clientIp(req)), now()) : POW_BITS, ...SCRYPT, windowSeconds: SCRYPT_WINDOW, chainId: network.chainId, message: 'oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>', serverTime: now() } }
+        : POW_BITS > 0 ? { pow: { algorithm: 'sha256', bits: POW_BITS, windowSeconds: POW_WINDOW, chainId: network.chainId, message: 'oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>', serverTime: now() } } : {}),
     };
   }
 
-  const hoursUntil = (at) => Math.max(1, Math.ceil((at + DAY - now()) / 3600));
-  const plural = (h) => `${h} hour${h > 1 ? 's' : ''}`;
+  const hoursUntil = (at) => Math.max(1, Math.ceil((at + WAIT - now()) / 3600));
+  const plural = (h) => (h >= 48 ? `${Math.ceil(h / 24)} days` : `${h} hour${h > 1 ? 's' : ''}`);
   function checkIp(ip) {
-    const r = Q.byIp.get(ip, now() - DAY);
+    const r = Q.byIp.get(ip, now() - WAIT);
     if (r.n < PER_IP) return;
     throw httpError(429, PER_IP === 1
-      ? `This connection (IP address) already received ${network.symbol} in the last 24 hours. Try again in about ${plural(hoursUntil(r.first))}.`
-      : `This connection (IP address) already used the faucet ${PER_IP} times in the last 24 hours. Try again in about ${plural(hoursUntil(r.first))}.`);
+      ? `This connection (IP address) already received ${network.symbol} in the last ${LAST}. Try again in about ${plural(hoursUntil(r.first))}.`
+      : `This connection (IP address) already used the faucet ${PER_IP} times in the last ${LAST}. Try again in about ${plural(hoursUntil(r.first))}.`);
   }
   function checkNet(net) {
-    const r = Q.byNet.get(net, now() - DAY);
+    const r = Q.byNet.get(net, now() - WAIT);
     if (r.n < PER_NET) return;
-    throw httpError(429, `Your network (your provider's block of addresses) already used the faucet ${PER_NET} times in the last 24 hours. Try again in about ${plural(hoursUntil(r.first))}.`);
+    throw httpError(429, `Your network (your provider's block of addresses) already used the faucet ${PER_NET} times in the last ${LAST}. Try again in about ${plural(hoursUntil(r.first))}.`);
   }
 
   async function apiDrip(req) {
@@ -258,21 +304,23 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     const addr = to.toLowerCase();
     if (addr === account.address.toLowerCase()) throw httpError(400, 'That is the faucet itself.');
     const t0 = now();
-    const powError = checkPow({ bits: POW_BITS, chainId: network.chainId, address: addr, pow: body.pow, now: t0 });
+    const powError = POW_BITS > 0 && POW_SCRYPT ? scryptPowForm(body.pow, t0) : checkPow({ bits: POW_BITS, chainId: network.chainId, address: addr, pow: body.pow, now: t0 });
     if (powError) throw httpError(400, powError);
-    const last = Q.byAddr.get(addr, t0 - DAY);
+    const last = Q.byAddr.get(addr, t0 - WAIT);
     if (last) {
-      throw httpError(429, `This address already received ${network.symbol} in the last 24 hours. Try again in about ${plural(hoursUntil(last.at))}.`);
+      throw httpError(429, `This address already received ${network.symbol} in the last ${LAST}. Try again in about ${plural(hoursUntil(last.at))}.`);
     }
     const ip = ipHash(clientIp(req));
     const net = netHash(clientIp(req));
     checkIp(ip);
     checkNet(net);
     if (Q.day.get(t0 - DAY).n >= DAILY) throw httpError(503, 'The faucet reached its daily limit. Try again tomorrow.');
+    // the heavy check comes last: only for an address and a connection that may still ask
+    if (POW_BITS > 0 && POW_SCRYPT) await checkScrypt(ip, addr, body.pow);
     const has = BigInt(await rpc('eth_getBalance', [addr, 'latest']));
     if (has >= MAX_BALANCE) throw httpError(400, `This address already holds ${formatEther(has)} ${network.symbol}, which is enough for testing.`);
     return serial(async () => {
-      if (Q.byAddr.get(addr, now() - DAY)) throw httpError(429, `This address already received ${network.symbol} in the last 24 hours.`);
+      if (Q.byAddr.get(addr, now() - WAIT)) throw httpError(429, `This address already received ${network.symbol} in the last ${LAST}.`);
       checkIp(ip);
       checkNet(net);
       if (Q.day.get(now() - DAY).n >= DAILY) throw httpError(503, 'The faucet reached its daily limit. Try again tomorrow.');
@@ -314,10 +362,10 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     if (Date.now() - lastBalAt > 60_000) rpc('eth_getBalance', [account.address, 'latest']).then((v) => seen(BigInt(v)), () => {});
     let drips = null;
     try { drips = Q.day.get(now() - DAY).n; } catch { /* the next scrape */ }
-    return { faucet: true, balance: lastBal == null ? null : Number(formatEther(lastBal)), amount: Number(formatEther(AMOUNT)), drips24h: drips, dailyLimit: DAILY };
+    return { faucet: true, balance: lastBal == null ? null : Number(formatEther(lastBal)), amount: Number(formatEther(AMOUNT)), drips24h: drips, dailyLimit: Number.isFinite(DAILY) ? DAILY : null };
   }
 
   return { apiInfo, apiDrip, metrics, address: account.address };
 }
 
-module.exports = { createFaucet, decryptKeystore, ipKey, netKey, checkPow, powMessage, zeroBits };
+module.exports = { createFaucet, decryptKeystore, ipKey, netKey, checkPow, powMessage, zeroBits, SCRYPT };

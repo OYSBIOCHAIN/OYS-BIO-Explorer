@@ -98,5 +98,5 @@ onBeforeUnmount(() => { gone = true; clearInterval(timer); if (watcher) watcher.
 .n-shells > i { position: relative; overflow: hidden; padding: 0 !important; background: rgba(2, 18, 16, .5) !important; }
 .n-shells canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .n-shells > i > span { position: relative; padding: 12px 14px; font: 500 12.5px/1 var(--font); color: rgba(232, 246, 236, .62); font-variant-numeric: tabular-nums; white-space: nowrap; }
-@media (max-width: 640px) { .n-shells > i > span { padding: 8px 10px; font-size: 11.5px; } }
+@media (max-width: 640px) { .n-shells > i > span { padding: 8px 10px; font-size:var(--fs-label); } }
 </style>

@@ -317,44 +317,44 @@ watch(() => wallet.account, () => { loadHeld(); loadKinds().catch(() => {}); });
 
 <style scoped>
 .mk-stats { margin: 0 0 26px; display: grid; grid-template-columns: repeat(5, minmax(0, auto)); justify-content: start; gap: 8px 40px; padding-bottom: 18px; border-bottom: 1px solid var(--border-strong); }
-.mk-stats dt { color: var(--text-3); font-size: 12px; }
-.mk-stats dd { margin: 3px 0 0; font-size: 15px; }
-.mk-credit { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 20px; padding: 12px 16px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; }
+.mk-stats dt { color: var(--text-3); font-size: var(--fs-small); }
+.mk-stats dd { margin: 3px 0 0; font-size: var(--fs-body); }
+.mk-credit { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 20px; padding: 12px 16px; border-radius: 12px; background: var(--surface-2); font-size: var(--fs-small); }
 .mk-tabs { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-bottom: 18px; }
-.mk-tabs button { height: 36px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--text-2); font: 600 13.5px var(--font); cursor: pointer; }
+.mk-tabs button { height: 36px; padding: 0 14px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--text-2); font: 600 var(--fs-small) var(--font); cursor: pointer; }
 .mk-tabs button span { margin-left: 6px; color: var(--text-3); font-weight: 500; }
 .mk-tabs button.on { border-color: var(--border); background: var(--surface); color: var(--text); }
-.mk-filter { margin-left: auto; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 13px var(--font); }
-.mk-msg { margin: 0 0 16px; font-size: 13.5px; color: var(--text-2); }
+.mk-filter { margin-left: auto; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 var(--fs-small) var(--font); }
+.mk-msg { margin: 0 0 16px; font-size: var(--fs-small); color: var(--text-2); }
 .mk-msg a { color: var(--brand); font-weight: 600; }
 .mk-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 22px; }
 .mk-card { display: grid; gap: 10px; align-content: start; min-width: 0; }
 .mk-img { display: grid; place-items: center; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--surface-2); border: 1px solid var(--border); }
 .mk-img img { width: 100%; height: 100%; object-fit: cover; image-rendering: auto; }
-.mk-noimg { color: var(--text-3); font: 600 15px var(--mono); }
+.mk-noimg { color: var(--text-3); font: 600 var(--fs-body) var(--mono); }
 .mk-meta { display: grid; gap: 2px; min-width: 0; }
-.mk-meta b { font: 600 15px/1.3 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mk-meta small { color: var(--text-3); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-meta b { font: 600 var(--fs-body)/var(--lh-body) var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mk-meta small { color: var(--text-3); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mk-meta small.mk-ok { color: var(--ok); }
 .mk-meta small.mk-unv { color: var(--warn); white-space: normal; }
 .mk-name { display: grid; gap: 3px; min-width: 0; }
-.mk-name small { color: var(--text-3); font-size: 12px; line-height: 1.45; }
+.mk-name small { color: var(--text-3); font-size: var(--fs-small); line-height: var(--lh-small); }
 .mk-name small.mk-unv { color: var(--warn); }
-.mk-ack { display: flex; align-items: flex-start; gap: 6px; color: var(--text-2); font-size: 12px; line-height: 1.4; cursor: pointer; }
+.mk-ack { display: flex; align-items: flex-start; gap: 6px; color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); cursor: pointer; }
 .mk-ack input { margin-top: 2px; }
 .mk-buy { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
-.mk-price { font-size: 13px; color: var(--text-3); }
-.mk-price b { font-size: 15px; color: var(--text); font-weight: 600; }
+.mk-price { font-size: var(--fs-small); color: var(--text-3); }
+.mk-price b { font-size: var(--fs-body); color: var(--text); font-weight: 600; }
 .mk-list { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
-.mk-list small { grid-column: 1 / -1; color: var(--text-3); font-size: 12px; }
+.mk-list small { grid-column: 1 / -1; color: var(--text-3); font-size: var(--fs-small); }
 .mk-list small.mk-wait { color: var(--warn); line-height: 1.5; }
 .mk-x { border: 0; background: none; padding: 0; color: var(--brand); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .mk-pin { display: flex; align-items: center; height: 30px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); }
-.mk-pin input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font: 500 13px var(--font); }
-.mk-pin em { font-style: normal; color: var(--text-3); font-size: 12px; }
+.mk-pin input { flex: 1; min-width: 0; border: 0; background: none; outline: none; color: var(--text); font: 500 var(--fs-body) var(--font); }
+.mk-pin em { font-style: normal; color: var(--text-3); font-size: var(--fs-small); }
 .mk-how { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 40px; padding-top: 22px; border-top: 1px solid var(--border-strong); }
-.mk-how h3 { margin: 0 0 6px; font: 600 16px var(--display); letter-spacing: -0.01em; }
-.mk-how p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.6; }
+.mk-how h3 { margin: 0 0 6px; font: 600 var(--fs-body) var(--display); letter-spacing: var(--ls-body); }
+.mk-how p { margin: 0; color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); }
 .mk-how .dx-foot { grid-column: 1 / -1; }
 @media (max-width: 800px) {
   .mk-stats { grid-template-columns: repeat(3, minmax(0, auto)); }

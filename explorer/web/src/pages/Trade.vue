@@ -8,6 +8,9 @@ import PriceChart from '../components/PriceChart.vue';
 import TokenIcon from '../components/TokenIcon.vue';
 import DexClosed from '../components/DexClosed.vue';
 import Icon from '../components/Icon.vue';
+import PoolPiles from '../components/PoolPiles.vue';
+import PoolTake from '../components/PoolTake.vue';
+import '../styles/dexdesk.css';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { dex, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, fromUnits, lpFee, tokenOf, isTrustedPool } from '../lib/dex.js';
 import { pickPool } from '../lib/dex-guard.js';
@@ -84,15 +87,15 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 </script>
 
 <template>
-<div class="dx">
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Trade']" title="Trade" quiet="at the live pool price." sub="Every order fills at once against the pool. The chart and the trades are read from the chain." />
-    <div class="wrap desk pg-wrap">
+<div class="dx dq">
+    <div class="wrap desk pg-wrap dq-desk">
+      <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Trade']" title="Trade" quiet="at the live pool price." sub="Every order fills at once against the pool. The chart and the trades are read from the chain.">
+        <template #after><p v-if="isTestnet()" class="dq-test"><b>Testnet.</b> Test assets with no value; prices come from the test pools only.</p></template>
+      </PageHead>
       <Loading v-if="!dex.info && !dex.error" />
       <ErrorState v-else-if="dex.error" :message="dex.error" />
       <DexClosed v-else-if="!dex.info.enabled" what="Trading" page="trade" />
       <template v-else-if="pool">
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Test assets with no value; prices come from the test pools only.</div>
-
         <section class="card tr-top" aria-label="Market">
           <div class="tr-mk">
             <div class="tr-pick">
@@ -109,7 +112,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
             </div>
             <div class="tr-price">
               <p><b data-test="price">{{ num(pool.price) }}</b> <span>{{ qSym }}</span></p>
-              <em :class="pool.change24h > 0 ? 'up' : pool.change24h < 0 ? 'down' : ''">{{ pool.change24h == null ? 'no trades 24h ago' : (pool.change24h > 0 ? '+' : '') + percent(pool.change24h) + ' in 24h' }}</em>
+              <em :class="!pool.trades24h ? '' : pool.change24h > 0 ? 'up' : pool.change24h < 0 ? 'down' : ''">{{ !pool.trades24h ? '— in 24h' : pool.change24h == null ? 'no trades 24h ago' : (pool.change24h > 0 ? '+' : '') + percent(pool.change24h) + ' in 24h' }}</em>
             </div>
           </div>
           <dl class="tr-stats">
@@ -120,7 +123,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
           </dl>
         </section>
 
-        <div class="pg-deal">
+        <div class="pg-deal tr-deal">
           <section class="card pg-win tr-chart" aria-label="Price chart">
             <div class="card-h">
               <div class="tr-iv" role="tablist" aria-label="Candle interval">
@@ -133,10 +136,10 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
           <section class="card iv pg-act dx-ticket" aria-label="Order"><SwapTicket mode="trade" :base="pool.base" :quote="pool.quote" @done="afterTrade" /></section>
         </div>
 
-        <div class="pg-deal">
+        <div class="pg-deal tr-deal">
           <section class="card pg-win dx-win">
             <div class="card-h"><h2>Recent trades</h2><span class="sub">{{ pairLabel(pool) }}, newest first</span></div>
-            <p v-if="!trades.length" class="pg-empty"><b>No trades yet</b>The first swap through this pool shows here.</p>
+            <p v-if="!trades.length" class="pg-empty"><Spot k="empty" /><b>No trades yet</b>The first swap through this pool shows here.</p>
             <template v-else>
               <div class="table-wrap"><table data-test="trades">
                 <thead><tr><th>Time</th><th>Side</th><th class="r">Price</th><th class="r">Amount</th><th class="r hide-s hide-m">Total</th><th class="r hide-s">Transaction</th></tr></thead>
@@ -157,6 +160,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 
           <section class="card pg-win dx-win">
             <div class="card-h"><h2>This pool</h2><span class="sub mono">x · y = k</span></div>
+            <div class="tr-piles"><PoolPiles :label="`Two piles of the same worth: ${num(reserveOf(pool, pool.base), 2)} ${bSym} and ${num(reserveOf(pool, pool.quote), 2)} ${qSym}`" /></div>
             <dl class="pg-rows dx-rows">
               <div><dt>{{ symbolOf(pool.base) }} in the pool</dt><dd>{{ num(reserveOf(pool, pool.base)) }}</dd></div>
               <div><dt>{{ symbolOf(pool.quote) }} in the pool</dt><dd>{{ num(reserveOf(pool, pool.quote)) }}</dd></div>
@@ -182,8 +186,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 
       <div v-else class="pg-deal">
         <section class="card pg-win dx-win tr-none">
-          <div class="card-h"><h2>Markets</h2><span class="sub">0 pools</span></div>
-          <p class="pg-empty" data-test="no-pools"><b>No market yet</b>A market opens when someone makes the first deposit for two tokens. Its price, chart and trades then show here.</p>
+          <p class="tr-no" data-test="no-pools"><b>No market yet</b>A market opens when someone makes the first deposit for two tokens. Its price, chart and trades then show here.</p>
+          <PoolTake />
         </section>
         <section class="card iv pg-act tr-first" aria-label="Open the first market">
           <h2>Open the first market.</h2>
@@ -204,7 +208,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 </template>
 
 <style scoped>
-.tr-unl { margin-left: 8px; font-size: 11px; color: var(--warn, #e8b04b); }
+.tr-unl { margin-left: 8px; font-size: var(--fs-label); color: var(--warn, #e8b04b); }
 .tr-choose-note { padding: 0 22px; }
 .tr-choose { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px 22px 22px; }
 .tr-choose .btn { display: inline-flex; align-items: center; gap: 8px; }
@@ -214,31 +218,36 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
 .tr-pick { position: relative; flex: none; }
 .tr-pair { display: inline-flex; align-items: center; gap: 13px; height: 58px; padding: 0 20px 0 14px; border-radius: 29px; border: 1px solid var(--hair-2); background: var(--fill); color: var(--t1); cursor: pointer; transition: border-color .2s, background-color .2s; }
 .tr-pair:hover, .tr-pair[aria-expanded="true"] { border-color: rgba(232, 246, 236, .34); background: var(--fill-2); }
-.tr-pair b { font: 500 21px var(--display); letter-spacing: -.03em; white-space: nowrap; }
+.tr-pair b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); white-space: nowrap; }
 .tr-pair .icon { width: 15px; height: 15px; color: var(--t3); transition: transform .2s; }
 .tr-pair[aria-expanded="true"] .icon { transform: rotate(180deg); }
 .tr-list { position: absolute; z-index: 20; top: calc(100% + 8px); left: 0; width: 330px; max-width: calc(100vw - 48px); max-height: 400px; overflow: auto; padding: 8px; border: 1px solid var(--hair-2); border-radius: 24px; background: var(--pop); box-shadow: 0 40px 80px -24px #000; }
-.tr-list button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 12px; border: 0; border-radius: 16px; background: none; color: var(--t1); font-size: 14.5px; cursor: pointer; }
-.tr-list .mono { font-size: 13px; color: var(--t2); }
+.tr-list button { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 11px 12px; border: 0; border-radius: 16px; background: none; color: var(--t1); font-size: var(--fs-small); cursor: pointer; }
+.tr-list .mono { font-size: var(--fs-mono); color: var(--t2); }
 .tr-list button:hover, .tr-list button[aria-selected="true"] { background: var(--fill-2); }
 .tr-price p { margin: 0; white-space: nowrap; }
-.tr-price b { font: 500 42px/1 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; color: var(--t1); }
-.tr-price span { margin-left: 3px; color: var(--t3); font: 500 13px var(--mono); }
-.tr-price em { display: block; margin-top: 7px; font: 500 13.5px var(--font); color: var(--t3); }
+.tr-price b { font: 500 var(--fs-h2)/1 var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; color: var(--t1); }
+.tr-price span { margin-left: 3px; color: var(--t3); font: 500 var(--fs-mono) var(--mono); }
+.tr-price em { display: block; margin-top: 7px; font: 500 var(--fs-small) var(--font); color: var(--t3); }
 .tr-price em.up { color: var(--ok); }
 .tr-price em.down { color: var(--bad); }
 .tr-stats { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tr-stats > div { display: grid; align-content: center; gap: 8px; padding: 18px 20px; border-left: 1px solid var(--hair); }
-.tr-stats dt { font: 500 10.5px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.tr-stats dd { margin: 0; font: 500 20px/1.15 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; color: var(--t1); }
-.tr-stats i { font: 500 11.5px var(--mono); letter-spacing: 0; color: var(--t3); }
+.tr-stats dt { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.tr-stats dd { margin: 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; color: var(--t1); }
+.tr-stats i { font: 500 var(--fs-mono) var(--mono); letter-spacing: 0; color: var(--t3); }
 
 .tr-iv { display: flex; gap: 2px; margin-left: -10px; }
-.tr-iv button { height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: none; color: var(--t3); font: 500 13px var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
+.tr-iv button { height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: none; color: var(--t3); font: 500 var(--fs-small) var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
 .tr-iv button:hover { color: var(--t1); }
 .tr-iv button.on { background: var(--fill-2); color: var(--t1); }
 .tr-plot { display: flex; flex: 1; min-width: 0; padding: 18px 16px 14px 24px; }
-.tr-none { min-height: 380px; }
+.tr-no { margin: 0; padding: 26px 28px 0; max-width: 40em; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); } .tr-no b { display: block; margin-bottom: 4px; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
+.tr-piles { display: grid; place-items: center; flex: 1; padding: 20px 24px 8px; } .tr-piles > * { max-width: 330px; }
+/* the order beside the chart is as wide as the ticket on Swap */
+html.night .tr-deal { grid-template-columns: minmax(0, 1fr) minmax(0, 468px); }
+@media (max-width: 1180px) { html.night .tr-deal { grid-template-columns: minmax(0, 1fr) minmax(0, 430px); } }
+@media (max-width: 1020px) { html.night .tr-deal { grid-template-columns: minmax(0, 1fr); } }
 .tr-first .btn { text-decoration: none; }
 @media (max-width: 1100px) {
   .tr-top { grid-template-columns: minmax(0, 1fr); }
@@ -252,13 +261,13 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
   .tr-pair .icon { margin-left: auto; }
   .tr-list { width: 100%; max-width: none; }
   .tr-price { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; width: 100%; flex-wrap: wrap; }
-  .tr-price b { font-size: 36px; }
+  .tr-price b { font-size: var(--fs-h2); }
   .tr-price em { margin: 0; }
   .tr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tr-stats > div { padding: 14px 18px 15px; gap: 5px; }
   .tr-stats > div:nth-child(odd) { border-left: 0; }
   .tr-stats > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
   .tr-plot { padding: 14px 12px 10px 18px; }
-  .tr-none { min-height: 0; }
+  .tr-no { padding: 20px 18px 0; } .tr-iv button { height: 44px; }
 }
 </style>

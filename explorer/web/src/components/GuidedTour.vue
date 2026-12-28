@@ -112,18 +112,18 @@ onBeforeUnmount(() => {
 .gt-spot { position: fixed; border-radius: 22px; box-shadow: 0 0 0 9999px rgba(3, 18, 16, .62), 0 0 0 2px var(--lime); pointer-events: none; transition: top .35s cubic-bezier(.2, .7, .2, 1), left .35s cubic-bezier(.2, .7, .2, 1), width .35s cubic-bezier(.2, .7, .2, 1), height .35s cubic-bezier(.2, .7, .2, 1); }
 .gt-card { position: fixed; padding: 18px 18px 16px; border-radius: 22px; background: var(--surface); color: var(--text); box-shadow: 0 30px 70px -28px rgba(0, 0, 0, .6); outline: none; transition: top .35s cubic-bezier(.2, .7, .2, 1), left .35s cubic-bezier(.2, .7, .2, 1); }
 .gt-top { display: flex; justify-content: space-between; align-items: center; }
-.gt-count { color: var(--text-3); font: 600 12.5px var(--font); }
+.gt-count { color: var(--text-3); font: 600 var(--fs-small) var(--font); }
 .gt-x { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 10px; background: none; color: var(--text-3); cursor: pointer; }
 .gt-x:hover { background: var(--surface-2); color: var(--text); }
 .gt-x :deep(.icon) { width: 16px; height: 16px; }
-.gt-card h3 { margin: 4px 0 6px; font: 600 19px/1.25 var(--display); letter-spacing: -0.03em; }
-.gt-card p { margin: 0; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+.gt-card h3 { margin: 4px 0 6px; font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+.gt-card p { margin: 0; color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); }
 .gt-dots { display: flex; gap: 5px; margin: 14px 0 12px; }
 .gt-dots i { width: 6px; height: 6px; border-radius: 6px; background: var(--border-strong); transition: width .25s, background-color .25s; }
 .gt-dots i.done { background: var(--teal); }
 .gt-dots i.on { width: 20px; background: var(--chip-on); }
 .gt-b { display: flex; justify-content: flex-end; gap: 8px; }
-.gt-back, .gt-next { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border-radius: 999px; font: 600 14px var(--font); cursor: pointer; }
+.gt-back, .gt-next { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 16px; border-radius: 999px; font: 600 var(--fs-small) var(--font); cursor: pointer; }
 .gt-back { border: 1px solid var(--border); background: none; color: var(--text); }
 .gt-next { border: 0; background: var(--ink-btn, var(--deep)); color: var(--ink-btn-fg, #fff); }
 .gt-next:hover { background: var(--lime); color: var(--lime-ink); }

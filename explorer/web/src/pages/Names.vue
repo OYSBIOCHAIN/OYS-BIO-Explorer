@@ -803,7 +803,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 .pg-act { display: flex; flex-direction: column; gap: 14px; padding: 24px 26px; }
 .pg-win { padding: 24px 26px; }
 @media (max-width: 860px) { .pg-deal { grid-template-columns: 1fr; } }
-.fc-ok { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--ok-soft); font-size: 13.5px; line-height: 1.5; }
+.fc-ok { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--ok-soft); font-size: var(--fs-small); line-height: var(--lh-small); }
 .fc-ok b { font-weight: 600; color: var(--ok); }
 .t-ok { color: var(--ok); }
 .t-bad { color: var(--bad); }
@@ -811,14 +811,14 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 .nm-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .nm-item { display: grid; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line, rgba(0,0,0,.08)); }
 .nm-id { display: flex; flex-direction: column; gap: 2px; }
-.nm-big { font-size: 30px; font-weight: 650; letter-spacing: -0.02em; color: var(--ink, inherit); }
-.nm-mid { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: var(--ink, inherit); }
+.nm-big { font-size: var(--fs-h3); font-weight: 600; letter-spacing: var(--ls-h3); color: var(--ink, inherit); }
+.nm-mid { font-size: var(--fs-h3); font-weight: 600; letter-spacing: var(--ls-h3); color: var(--ink, inherit); }
 .nm-tags { display: flex; gap: 6px; }
 .nm-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.nm-ask { display: grid; gap: 8px; padding: 15px 17px; border-radius: 16px; background: var(--warn-soft); font-size: 13.5px; line-height: 1.5; }
+.nm-ask { display: grid; gap: 8px; padding: 15px 17px; border-radius: 16px; background: var(--warn-soft); font-size: var(--fs-small); line-height: var(--lh-small); }
 .nm-ask b { font-weight: 600; color: var(--warn); }
 .nm-warn { margin: 0; font-weight: 600; color: var(--warn); word-break: break-all; }
-.nm-price { margin: 0; font-size: 13.5px; line-height: 1.5; }
+.nm-price { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); }
 .nm-alts { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 4px 0 8px; }
 .nm-form { display: flex; gap: 8px; }
 .nm-form .field { flex: 1; min-width: 0; margin: 0; }
@@ -826,7 +826,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
 .nm-found { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; word-break: break-all; }
 .nm-found .badge { margin-left: 6px; }
 .nm-hist { margin-top: 16px; }
-.nm-hist h3 { font-size: 14px; margin: 0 0 8px; }
+.nm-hist h3 { font-size: var(--fs-small); margin: 0 0 8px; }
 .nm-hist ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.nm-hist li { display: grid; gap: 2px; font-size: 13.5px; }
+.nm-hist li { display: grid; gap: 2px; font-size: var(--fs-small); }
 </style>

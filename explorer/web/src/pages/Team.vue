@@ -27,7 +27,7 @@ const LINK = { linkedin: 'LinkedIn', x: 'X', github: 'GitHub', web: 'Website' };
 
 <template>
   <div>
-    <PageHead :crumbs="['Team']" title="The work behind OysBio," quiet="open to check." sub="OysBio publishes what it builds and how it is run: the code, the contracts, the reviews and every change." />
+    <PageHead art="team" :crumbs="['Team']" title="The work behind OysBio," quiet="open to check." sub="OysBio publishes what it builds and how it is run: the code, the contracts, the reviews and every change." />
     <div class="wrap desk tm-wrap">
       <section v-if="!members.length" class="card tm-list" data-test="team-empty">
         <a href="https://oys.bio/security"><b>Security review</b><span>Every finding of the internal review, with its fix and its test.</span><Icon name="external" /></a>
@@ -61,20 +61,20 @@ const LINK = { linkedin: 'LinkedIn', x: 'X', github: 'GitHub', web: 'Website' };
 .tm-list > a { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr) 16px; align-items: center; gap: 6px 28px; min-height: 92px; padding: 18px 28px; border-top: 1px solid var(--hair); color: var(--t1); transition: background .2s; }
 .tm-list > a:first-child { border-top: 0; }
 .tm-list > a:hover { background: rgba(232, 246, 236, .035); }
-.tm-list b { font: 500 21px/1.2 var(--display); letter-spacing: -.03em; }
-.tm-list span { font-size: 15px; line-height: 1.55; color: var(--t2); }
+.tm-list b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+.tm-list span { font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
 .tm-list :deep(.icon) { width: 15px; height: 15px; color: var(--t3); }
-.tm-group h2 { margin: 14px 20px 16px; font: 500 24px var(--display); letter-spacing: -.035em; }
+.tm-group h2 { margin: 14px 20px 16px; font: 500 var(--fs-h2) var(--display); letter-spacing: var(--ls-h2); }
 .tm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 9px; }
 .tm-card { display: grid; justify-items: start; gap: 6px; padding: 24px; }
 .tm-photo { display: grid; place-items: center; width: 84px; height: 84px; margin-bottom: 10px; overflow: hidden; border-radius: 26px; }
 .tm-photo img { width: 100%; height: 100%; object-fit: cover; }
-.tm-photo b { padding: 3px 8px; border-radius: 8px; background: rgba(4, 30, 27, .55); color: #fff; font: 500 18px var(--display); }
-.tm-card h3 { margin: 0; font: 500 19px var(--display); letter-spacing: -.03em; }
-.tm-role { font-size: 13.5px; color: var(--t2); }
-.tm-card p { margin: 4px 0 0; color: var(--t2); font-size: 14px; line-height: 1.55; }
+.tm-photo b { padding: 3px 8px; border-radius: 8px; background: rgba(4, 30, 27, .55); color: #fff; font: 500 var(--fs-h3) var(--display); }
+.tm-card h3 { margin: 0; font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); }
+.tm-role { font-size: var(--fs-small); color: var(--t2); }
+.tm-card p { margin: 4px 0 0; color: var(--t2); font-size: var(--fs-small); line-height: var(--lh-small); }
 .tm-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.tm-links a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--hair-2); font-size: 12.5px; color: var(--t2); }
+.tm-links a { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--hair-2); font-size: var(--fs-small); color: var(--t2); }
 .tm-links a:hover { color: var(--t1); }
 @media (max-width: 720px) { .tm-list > a { grid-template-columns: minmax(0, 1fr) 16px; padding: 18px; } .tm-list span { grid-row: 2; grid-column: 1 / -1; } }
 </style>

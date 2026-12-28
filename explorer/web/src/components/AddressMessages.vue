@@ -265,33 +265,33 @@ watch(me, () => { if (keys.value) { keys.value = null; keyMsg.value = ''; reset(
 <style scoped>
 .am { display: grid; gap: 14px; padding: 18px 24px 22px; }
 .am-write { display: grid; gap: 8px; }
-.am-write label { font: 600 13px var(--font); }
+.am-write label { font: 600 var(--fs-small) var(--font); }
 .am-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .am-seg { display: inline-flex; padding: 3px; border-radius: 999px; border: 1px solid var(--border-strong, var(--line)); }
-.am-seg button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 14px; border: 0; border-radius: 999px; background: none; color: var(--t2, var(--text)); font: 600 12.5px var(--font); cursor: pointer; }
+.am-seg button { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 4px 14px; border: 0; border-radius: 999px; background: none; color: var(--t2, var(--text)); font: 600 var(--fs-small) var(--font); cursor: pointer; }
 .am-seg button.on { background: var(--surface-2, rgba(255, 255, 255, .08)); color: var(--text); }
 .am-seg :deep(.icon) { width: 12px; height: 12px; }
-.am-write textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-strong, var(--line)); background: var(--surface, transparent); color: var(--text); font: 14px/1.5 var(--font); }
+.am-write textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-strong, var(--line)); background: var(--surface, transparent); color: var(--text); font: var(--fs-body)/var(--lh-body) var(--font); }
 .am-row, .am-keys { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
 .am-row .btn :deep(.icon), .am-keys .btn :deep(.icon) { width: 14px; height: 14px; }
 .am-keys .am-err { flex-basis: 100%; }
-.am-count { margin-left: auto; font: 12px var(--mono, monospace); color: var(--t3, var(--muted)); }
+.am-count { margin-left: auto; font: var(--fs-mono) var(--mono, monospace); color: var(--t3, var(--muted)); }
 .am-count.over { color: var(--bad); }
-.am-busy { color: var(--t3, var(--muted)); font-size: 12.5px; }
-.am-ok { color: var(--ok); font-size: 13px; font-weight: 600; }
-.am-how, .am-caution { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--t3, var(--muted)); }
+.am-busy { color: var(--t3, var(--muted)); font-size: var(--fs-small); }
+.am-ok { color: var(--ok); font-size: var(--fs-small); font-weight: 600; }
+.am-how, .am-caution { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3, var(--muted)); }
 .am-caution { padding: 10px 12px; border-radius: 10px; background: var(--warn-soft, rgba(255, 196, 0, .08)); color: var(--text); }
-.am-err { margin: 0; color: var(--bad); font-size: 13px; line-height: 1.5; }
-.am-again { margin: 0; color: var(--text-3); font-size: 12px; }
+.am-err { margin: 0; color: var(--bad); font-size: var(--fs-small); line-height: var(--lh-small); }
+.am-again { margin: 0; color: var(--text-3); font-size: var(--fs-small); }
 .am-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .am-msg { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--hair, var(--line)); }
 .am-msg.locked { opacity: .85; }
 .am-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
 /* audit AH-1 (26 Dec 2026): stacked combining marks stay inside the message box (layout unchanged) */
-.am-text { margin: -3px 0; padding: 3px 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; line-height: 1.55; }
-.am-locked { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--t3, var(--muted)); }
+.am-text { margin: -3px 0; padding: 3px 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-small); line-height: var(--lh-small); }
+.am-locked { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--t3, var(--muted)); }
 .am-locked :deep(.icon), .am-tag :deep(.icon) { width: 12px; height: 12px; }
-.am-msg footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 12px; color: var(--t3, var(--muted)); }
+.am-msg footer { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--fs-small); color: var(--t3, var(--muted)); }
 .am-tag { display: inline-flex; align-items: center; gap: 4px; }
 .am-pay { color: var(--ok); }
 .am-older { justify-self: start; }

@@ -133,13 +133,12 @@ watch(() => wallet.account, () => loadMine());
 
 <template>
 <div>
-    <PageHead :crumbs="['Staking']" title="Validator staking" quiet="with your own node."
+    <PageHead art="staking" :crumbs="['Staking']" title="Validator staking" quiet="with your own node."
       :sub="`Bond ${info && info.enabled ? group(minStake) : '1,000,000'} ${S}, choose how long to lock it, pass the OysBio check and the validator vote, and earn a target ${terms.length ? terms.map((t) => t.aprBps / 100 + '%').join(', ') : 'reward rate'} a year on your stake, paid from the reward pool, not guaranteed.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
-      <section v-else-if="!info.enabled" class="card pg-na">
-        <Icon name="shield" />
+      <section v-else-if="!info.enabled" class="card pg-na"><Spot k="lock" />
         <div>
           <h3>{{ isTestnet() ? 'Validator staking is not running on this server' : 'Validator staking runs on the testnet for now' }}</h3>
           <p>{{ isTestnet() ? info.reason : 'The staking contract is audited internally. Validator staking on Mainnet opens after an external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released (planned for December 2028). The rules are the same on the testnet.' }}</p>
@@ -223,12 +222,12 @@ watch(() => wallet.account, () => loadMine());
           </section>
         </div>
 
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available.</div>
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available. The rewards paid here also feed a <a href="https://foundation.oys.bio/health">trial of a health programme</a> with test coins; your own reward stays whole.</div>
 
         <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> The staking contract is audited internally. Validator staking on Mainnet opens after an external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released (planned for December 2028). The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
 
         <div class="card pg-stats six">
-          <div class="pg-stat"><span>Validator slots</span><b>{{ info.totals.active }} <i>/ {{ info.params.maxValidators }}</i></b><small>{{ info.totals.pending }} waiting for approval</small></div>
+          <div class="pg-stat"><span>Validator slots</span><b>{{ info.paused ? (isTestnet() ? 'Paused' : 'Not open yet') : info.totals.active < info.params.maxValidators ? 'Open' : 'Full' }}</b><small>limited; {{ info.totals.pending }} waiting for approval</small></div>
           <div class="pg-stat"><span>Minimum stake</span><b>{{ group(minStake) }} <i>{{ S }}</i></b><small>locked as bond</small></div>
           <div class="pg-stat"><span>Target reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>from the reward pool, by lock term; not guaranteed</small></div>
           <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totals.staked, 0) }} <i>{{ S }}</i></b><small>bonded by validators</small></div>
@@ -238,7 +237,7 @@ watch(() => wallet.account, () => loadMine());
 
         <section class="card">
           <div class="pg-h"><h2>Staked validators</h2><span class="sub">Signing keys checked against the live validator set</span></div>
-          <p v-if="!info.validators.length" class="pg-empty"><b>No validator has registered yet</b>The first {{ info.params.maxValidators }} approved validators fill the slots.</p>
+          <p v-if="!info.validators.length" class="pg-empty"><Spot k="empty" /><b>No validator has registered yet</b>The number of slots is limited.</p>
           <div v-else class="table-wrap"><table>
             <thead><tr><th>Validator</th><th>Operator, signing key</th><th>Status</th><th>Lock</th><th class="r">Stake</th><th class="r">Earned</th><th>In the set</th></tr></thead>
             <tbody>
@@ -259,8 +258,9 @@ watch(() => wallet.account, () => loadMine());
           <div>
             <h3>How it works</h3>
             <ol>
+              <li><b>Apply first</b><a href="https://oys.bio/validator-application">How to become a validator</a> shows every step, from the public form to the first block.</li>
               <li><b>Register and bond</b>Lock at least {{ group(minStake) }} {{ S }} with the signing key of your validator node.</li>
-              <li><b>OysBio checks you</b>Validators seal blocks, so OysBio checks the operator's identity and agreement first. If not accepted, the stake can be withdrawn at once.</li>
+              <li><b>OysBio checks you</b>Validators seal blocks, so OysBio checks the operator's identity and agreement first, and the node runs on the Testnet for 30 days. If not accepted, the stake can be withdrawn at once.</li>
               <li><b>Validators vote</b>The existing validators vote your key into the validator set; then OysBio activates your stake.</li>
               <li><b>Earn</b>While active, your stake earns the target rate of your lock term, paid from the reward pool and not guaranteed ({{ terms.map((t) => `${termText(t)} ${t.aprBps / 100}%`).join(', ') }}), counted to the second and claimable at any time.</li>
               <li><b>Leave</b>When your lock term has ended, ask to leave; rewards stop, and the stake can be withdrawn after {{ fmt(info.params.unbondingDays, 0) }} more days. You can relock for a longer term at any time to move to its rate.</li>
@@ -269,7 +269,7 @@ watch(() => wallet.account, () => loadMine());
           <div>
             <h3>Rules</h3>
             <ul>
-              <li>At most {{ info.params.maxValidators }} staked validators; candidates wait for a free slot.</li>
+              <li>The number of slots is limited; candidates wait for a free one.</li>
               <li>A validator that is down is jailed and earns nothing until it is back.</li>
               <li>Misconduct, such as sealing two different blocks, can cost part of the stake (slashing). A slash goes through the public 48-hour timelock and the stake goes to the treasury.</li>
               <li v-if="rewardCap !== Infinity">Rewards count at most {{ group(rewardCap) }} {{ S }} of a stake, so the reward budget covers every slot; a larger bond earns no more.</li>
@@ -287,31 +287,31 @@ watch(() => wallet.account, () => loadMine());
 .sk-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--hair); }
 .sk-sum > div { display: grid; align-content: start; gap: 7px; min-width: 0; padding: 18px 14px 18px 20px; border-left: 1px solid var(--hair); }
 .sk-sum > div:first-child { padding-left: 26px; border-left: 0; }
-.sk-sum span { font-size: 12.5px; color: var(--t3); }
-.sk-sum b { font: 500 20px/1.2 var(--display); letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
-.sk-sum b i { display: block; margin-top: 3px; font: 400 12.5px var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.sk-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--hair); font: 500 11px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.sk-h .mono { letter-spacing: 0; text-transform: none; font-size: 12px; color: var(--t2); }
+.sk-sum span { font-size: var(--fs-small); color: var(--t3); }
+.sk-sum b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
+.sk-sum b i { display: block; margin-top: 3px; font: 400 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.sk-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--hair); font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.sk-h .mono { letter-spacing: 0; text-transform: none; font-size: var(--fs-mono); color: var(--t2); }
 .sk-tip { margin-top: -8px; }
 .sk-owed { display: grid; gap: 4px; }
-.sk-owed > span { font-size: 13.5px; color: var(--t2); }
-.sk-owed > b { font: 500 42px/1.04 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.sk-owed > b i { font: 500 14px var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.sk-p { font-size: 14px !important; }
+.sk-owed > span { font-size: var(--fs-small); color: var(--t2); }
+.sk-owed > b { font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sk-owed > b i { font: 500 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.sk-p { font-size: var(--fs-small) !important; }
 .t-warn { color: var(--warn) !important; }
 .sk-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .sk-row .btn, .sk-leave { height: 48px; justify-content: center; }
 .sk-top.pg-amount { flex: 1 1 130px; height: 48px !important; padding: 0 14px 0 4px; border-radius: 14px; }
-.sk-top.pg-amount input[type] { font-size: 18px !important; letter-spacing: -.02em; }
+.sk-top.pg-amount input[type] { font-size: var(--fs-h3) !important; letter-spacing: var(--ls-h3); }
 .sk-relock { display: grid; gap: 12px; padding-top: 18px; border-top: 1px solid var(--hair); }
-.sk-relock > span { font-size: 13.5px; color: var(--t2); }
+.sk-relock > span { font-size: var(--fs-small); color: var(--t2); }
 @media (max-width: 1180px) and (min-width: 1021px) { .sk-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sk-sum > div:nth-child(odd) { padding-left: 26px; border-left: 0; } .sk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--hair); } }
 @media (max-width: 720px) {
   .sk-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sk-sum > div, .sk-sum > div:first-child { padding: 14px 18px; }
   .sk-sum > div:nth-child(odd) { border-left: 0; }
   .sk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
-  .sk-owed > b { font-size: 36px; }
+  .sk-owed > b { font-size: var(--fs-h2); }
 }
 .sk-keys :deep(.addr) { display: flex; }
 .sk-keys :deep(.addr + .addr) { margin-top: 5px; }

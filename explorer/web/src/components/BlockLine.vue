@@ -139,8 +139,8 @@ onBeforeUnmount(() => { off(); clearTimeout(wait); if (eye) eye.disconnect(); if
 a.bl-b { pointer-events: auto; }
 a.bl-b:hover .bl-svg { transform: translateY(-4px); }
 .bl-l { position: absolute; left: -20px; right: -20px; bottom: 4px; display: grid; gap: 1px; text-align: center; white-space: nowrap; }
-.bl-l b { font: 500 14px/1.35 var(--mono); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
-.bl-l small { font-size: 12.5px; line-height: 1.35; color: var(--t3); }
+.bl-l b { font: 500 var(--fs-small)/var(--lh-small) var(--mono); letter-spacing: var(--ls-body); font-variant-numeric: tabular-nums; }
+.bl-l small { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 a.bl-b:hover, .now .bl-b { color: var(--t1); }
 .now small { color: var(--t2); }
 .next .bl-b { color: var(--t3); }
@@ -175,7 +175,7 @@ a.bl-b:hover, .now .bl-b { color: var(--t1); }
 @keyframes bl-drop { from { opacity: 0; transform: translateY(-34px); } }
 .rest * { animation-play-state: paused !important; }
 
-.bl-key { position: absolute; left: max(var(--g, 20px), calc(50% - 600px)); top: 12px; display: grid; gap: 7px; font-size: 13px; line-height: 20px; color: var(--t3); }
+.bl-key { position: absolute; left: max(var(--g, 20px), calc(50% - 600px)); top: 12px; display: grid; gap: 7px; font-size: var(--fs-small); line-height: 20px; color: var(--t3); }
 .bl-key li { display: flex; align-items: center; gap: 9px; }
 .bl-key i { font-style: normal; }
 .bl-key svg { flex: none; width: 20px; height: 20px; }
@@ -187,9 +187,9 @@ a.bl-b:hover, .now .bl-b { color: var(--t1); }
 @media (max-width: 640px) {
   .bl-w { -webkit-mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .146) calc(22px * .25), rgba(0, 0, 0, .5) calc(22px * .5), rgba(0, 0, 0, .854) calc(22px * .75), #000 22px); mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0), rgba(0, 0, 0, .146) calc(22px * .25), rgba(0, 0, 0, .5) calc(22px * .5), rgba(0, 0, 0, .854) calc(22px * .75), #000 22px); }
   .bl { --older: 1.6; height: calc(118px + var(--k) * (3.81 + .451 * var(--older))); margin: 10px 0 6px; }
-  .bl-l b { font-size: 13px; }
-  .bl-l small { font-size: 12px; }
-  .bl-key { left: 0; right: 0; top: auto; bottom: 8px; display: flex; justify-content: center; gap: 16px; font-size: 12.5px; }
+  .bl-l b { font-size: var(--fs-small); }
+  .bl-l small { font-size: var(--fs-small); }
+  .bl-key { left: 0; right: 0; top: auto; bottom: 8px; display: flex; justify-content: center; gap: 16px; font-size: var(--fs-small); }
   .bl-key li { gap: 7px; }
   .bl-key svg { width: 18px; height: 18px; }
   .bl-key i { display: none; }

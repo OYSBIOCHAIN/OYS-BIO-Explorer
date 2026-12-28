@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { OBJECTS, objectOf, plan } from '../web/src/lib/app-objects.js';
+import { SPOTS, spotOf } from '../web/src/lib/spot-objects.js';
 const src = (p) => fs.readFileSync(new URL('../web/src/' + p, import.meta.url), 'utf8');
 const home = src('pages/AppHome.vue'), platform = src('components/AppPlatform.vue'), sign = src('components/AppSign.vue');
 const ROWS = ['trade', 'swap', 'bridge', 'liquidity', 'market', 'earn', 'mining', 'staking', 'multisig', 'multisend', 'token', 'meme', 'nft', 'lock', 'portfolio', 'revoke', 'supply', 'faucet', 'private', 'private-pool', 'privacy'];
@@ -34,4 +35,30 @@ test('the drawing is for the eye only and stands still by itself; the list is wh
 test('a page that needs no wallet opens at once from the app home, the others connect first', () => {
   assert.match(home, /if \(acct\.value \|\| !needsWallet\(a\.to\.split\(\/\[\/\?#\]\/\)\[1\]\)\) return router\.push\(a\.to\);/);
   assert.equal('/bridge?x=1'.split(/[/?#]/)[1], 'bridge');
+});
+
+// The drawings beside page titles and in quiet states (web/src/components/AppSpot.vue, lib/spot-objects.js).
+const root = new URL('../web/src/', import.meta.url);
+const files = fs.readdirSync(root, { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.vue'));
+
+test('every drawing a page asks for exists', () => {
+  const asked = new Set();
+  for (const f of files) for (const [tag] of src(f).matchAll(/<(?:Spot|PageHead|ErrorState)\s[^>]*/g)) {
+    for (const [, k] of tag.matchAll(/\s(?:k|art)="([a-z-]+)"/g)) asked.add(k);
+    for (const [, x] of tag.matchAll(/\s:(?:k|art)="([^"]*)"/g)) for (const [, k] of x.matchAll(/[?:] '([a-z-]+)'/g)) asked.add(k);
+  }
+  assert.ok(asked.size > 15);
+  for (const k of asked) assert.ok(SPOTS.includes(k), k);
+  for (const k of ['token', 'meme', 'nft', 'lock']) assert.ok(SPOTS.includes(k), `Studio shows ${k} when it is made`);
+});
+test('an object is made of plain paths, once', () => {
+  for (const k of SPOTS) { const o = spotOf(k); assert.ok(o.thing.length > 3, k); assert.doesNotMatch(JSON.stringify(o), /NaN|undefined|Infinity/); assert.equal(spotOf(k), o); }
+});
+test('it is for the eye only, holds no word, and stands still for a visitor who asked for less motion', () => {
+  const v = src('components/AppSpot.vue'), all = v + src('lib/spot-objects.js');
+  assert.match(v, /aria-hidden="true" focusable="false"/);
+  assert.doesNotMatch(all, /requestAnimationFrame|setInterval|<text|v-html|fetch\(/);
+  const [still, moving] = v.split('@media (prefers-reduced-motion: no-preference)');
+  assert.doesNotMatch(still.slice(still.indexOf('<style')), /animation:/);
+  assert.match(moving, /animation: as-round/);
 });

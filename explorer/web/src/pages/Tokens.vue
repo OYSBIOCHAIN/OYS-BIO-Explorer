@@ -58,6 +58,6 @@ const { data: d, error } = useLoad(() => api('/tokens'));
 .tk-native { margin-bottom: 16px; }
 .tk-native .card-b { display: flex; align-items: center; gap: 14px; }
 .tk-n { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.tk-n b { font: 600 16px var(--display); }
-.tk-n small { color: var(--text-2); font-size: 13px; }
+.tk-n b { font: 600 var(--fs-body) var(--display); }
+.tk-n small { color: var(--text-2); font-size: var(--fs-small); }
 </style>

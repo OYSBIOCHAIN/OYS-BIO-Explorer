@@ -5,7 +5,7 @@ OysBio Explorer has a public JSON API over HTTPS, the same API its website uses.
 - Without a key, programs may make **2 requests per second** per IP (bursts of up to 10). With an API key, **10 requests per second** per key (bursts of up to 40). Send the key in the `X-API-Key` header or as `?apikey=`. Keys are issued by the OysBio team on request. The explorer's own pages and OysBio Wallet are not counted against these limits.
 - Responses are JSON; amounts are strings in the smallest unit (wei, token units); timestamps are Unix seconds; addresses are lowercase.
 - `POST` requests take a JSON body (`content-type: application/json`) and are accepted from the explorer itself and from servers (browsers on other sites are refused, as protection against cross-site requests).
-- Heavy endpoints (`/call`, `/verify`, `/faucet`) have their own lower limits. On HTTP 429, wait and retry.
+- Heavy endpoints (`/call`, `/verify`, `/faucet`) have their own lower limits. `/governance`, `/staking`, `/staking/operator` and `/earn/account` take at most 60 requests a minute from one connection (an IPv6 /64 counts as one). On HTTP 429, wait and retry.
 - Copying the website pages with download tools or scrapers is refused (HTTP 403), and so is crawling for AI training. Use this API instead.
 - Errors: `{ "error": "message" }` with HTTP 400 (bad input), 401/403 (sign-in needed or refused), 404 (not found), 409 (conflict), 429 (too many requests), 503 (the network's node is not ready).
 - For anything the API does not cover, use [JSON-RPC](rpc). The [SDK](sdk) wraps every endpoint below (`createExplorerClient`).
@@ -25,7 +25,7 @@ curl -s -H "X-API-Key: <your key>" {{API}}/stats
 | `GET /governance/treasury?page=N` | Treasury transaction history, 25 per page, newest first: native coin (transactions and contract payments such as timelock executions) and token transfers in or out of the treasury addresses |
 | `GET /charts` | Daily transactions, active addresses and fees for the charts on the home page |
 | `GET /validators` | Validator set with names, sealing performance, uptime, consensus mode, Safe head, next epoch |
-| `GET /validators/performance?window=24h` | Per-validator blocks sealed, in-turn share, missed turns (`1h`, `24h`, `7d`) |
+| `GET /validators/performance?window=24h` | Per-validator blocks sealed, in-turn share, missed turns (`24h`, `7d`, `30d`) |
 | `GET /validators/votes?page=1` | Votes to add or remove validators, and past validator set changes |
 | `GET /networks` | Networks served by this explorer and their paths (at the explorer root: `/api/networks`) |
 
@@ -48,17 +48,17 @@ curl -s -H "X-API-Key: <your key>" {{API}}/stats
 }
 ```
 
-`finality` also carries `required` (the safe quorum) and `validators` (the size of the validator set) for the block. Credit a deposit only when `finality.safe` is `true`.
+Credit a deposit only when `finality.safe` is `true`.
 
 ## Addresses and tokens
 
 | Endpoint | Returns |
 |---|---|
-| `GET /address/{address}?tab=txs&page=1` | Balance, share of supply, nonce, contract or not, verification, creator, token holdings, counts, and the page of the chosen tab: `txs`, `internal`, `transfers`, `holdings`, `code` |
+| `GET /address/{address}?tab=txs&page=1` | Balance, share of supply, nonce, contract or not, verification, creator, token holdings, counts, and the page of the chosen tab: `txs`, `internal`, `transfers`, `holdings`, `code`. Token holdings list at most 500 tokens per address, the first it received |
 | `GET /accounts?page=1` | Top accounts by balance |
 | `GET /tokens` | ERC-20 and ERC-721 tokens seen on the chain, with transfers and holders |
 | `GET /token/{address}?tab=transfers&page=1` | Token metadata, supply, and `transfers` or `holders` |
-| `GET /search?q=` | `{ type, id }` for a block number, transaction hash, address or token symbol |
+| `GET /search?q=` | `{ type, id }` for a block number, transaction hash, address or token symbol. `409` when two tokens share the symbol or name: search by the contract address then |
 
 ## Contracts
 
@@ -101,38 +101,38 @@ The answer is `{ ok, match: "exact" | "partial", name, file }`; HTTP 409 if the 
 
 The multisig endpoints accept only signatures of current owners, only plain calls (no delegatecall) and no gas refunds. The SDK's `@oysbio/sdk/multisig` builds the typed data and the `execTransaction` call.
 
-## OysBio Names
-
-Short names for wallets, such as `yourname` (5 to 10 characters, `a-z` and `0-9`). Both networks run `OysBioNames` 1.6.0: Mainnet at `0xa459cb73a9b8d8d8201b989647585eea740c9245`, the testnet at `0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd`. The first name of a wallet is free and gasless through the relay below; each extra name costs 1,000 {{SYMBOL}} one time, is paid from the wallet itself and never expires. A free name renews free only for the address that registered it; a received one is kept with `makePermanent(name)` for the same fee, once. Rules, signatures and the contract calls: [docs.oys.bio/names](https://docs.oys.bio/names).
-
-| Endpoint | Returns |
-|---|---|
-| `GET /names` | Contract, version, fee, settings (term, grace, proof-of-work bits by length, commit window), and the relay's state and daily limits |
-| `GET /names/resolve?name=` | `{ name, address }`; 404 when not registered or expired |
-| `GET /names/of?addresses=` | Primary name and expiry of up to 20 addresses (`name: ""` when none, `permanent: true` for a bought name or one made permanent) |
-| `GET /names/status?names=` | Status of up to 12 names: `available`, `active`, `grace`, `reserved`, `lookalike` or `invalid` |
-| `GET /names/held?address=` | The names an address holds, its primary name and when its free renewal opens |
-| `GET /names/history?name=` | Registrations, renewals, transfers, primary changes and releases of a name |
-| `GET /names/nonce?owner=` | The signature counter for the next signed request |
-| `POST /names/commit` `{ owner, commitment, deadline?, sig? }` | Sends the hidden commitment through the relay |
-| `POST /names/relay` `{ action, name, owner, deadline, powNonce, secret, sig }` | Sends a signed `register`, `renew` or `release` through the relay |
-
-Always show the address a name resolves to before sending to it; a free name can expire, and any name can move to another holder.
-
 ## Faucet (testnet)
 
 | Endpoint | Returns |
 |---|---|
 | `GET /faucet` | Amount per request, test token, limits, faucet balance, and `pow` when the faucet asks for a proof of work; `available: false` on mainnet |
-| `POST /faucet` `{ address, pow }` | `{ ok, txHash, amount, symbol, token: { symbol, amount, txHash } }`. One request per address and one per IP address (IPv6: per /64, at most `perNetworkPerDay` per /48) every 24 hours; otherwise 429 with the time to wait |
+| `POST /faucet` `{ address, pow }` | `{ ok, txHash, amount, symbol, token: { symbol, amount, txHash } }`. One request per address every `limits.perAddressHours` hours (7 days) and at most `limits.perIpPerDay` per IP address in that time (IPv6: per /64, and `perNetworkPerDay` per /48); otherwise 429 with the time to wait |
 
-Proof of work: when `GET /faucet` shows `pow`, send `pow: { ts, nonce }` with the request. sha256(`oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>`) must start with `pow.bits` zero bits, and `ts` (Unix seconds) must be within `pow.windowSeconds` of the server clock (`pow.serverTime`); without it the answer is 400. The faucet page and the SDK (`requestFaucet`, 0.4.9 and later) do this for you; 16 bits take well under a second.
+Proof of work: when `GET /faucet` shows `pow`, send `pow: { alg: 'scrypt', ts, nonce }` with the request. scrypt of `oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>` with `pow.salt`, `pow.N`, `pow.r`, `pow.p` and 32 bytes must start with `pow.bits` zero bits; `ts` (Unix seconds) is at most `pow.windowSeconds` behind the server clock (`pow.serverTime`). `pow.bits` rises by 2 for each earlier request of your connection. The faucet page and the SDK (`requestFaucet`, 0.5.1 and later) do this for you.
+
+## OysBio Names
+
+Short names for wallets, such as `yourname`, on both networks: `OysBioNames` 1.6.0 at `0xa459cb73a9b8d8d8201b989647585eea740c9245` on Mainnet and at `0x6983f4c0054bb241ff9fa9460a9633c3bbad5bfd` on Testnet. Rules, signatures, the gasless relay and every field: [docs.oys.bio/names](https://docs.oys.bio/names#from-the-explorer-api).
+
+| Endpoint | Returns |
+|---|---|
+| `GET /names` | Contract, version, settings and the relay's state and daily limits; `available: false` on a network without names |
+| `GET /names/resolve?name=` | `{ name, address }`; 404 when not registered or expired |
+| `GET /names/of?addresses=` | Primary name and expiry of up to 20 addresses (`name: ""` when none, `permanent: true` for a bought name or one made permanent) |
+| `GET /names/status?names=` | Status of up to 12 names: `available`, `active`, `grace`, `reserved`, `lookalike` or `invalid` |
+| `GET /names/held?address=` | The names an address holds, its primary name and when its free renewal opens |
+| `GET /names/history?name=` | Registrations, renewals, transfers, primary changes and releases of a name |
+| `GET /names/kind?name=&buyer=` | A name's holder, kind (`Free` or `Bought`, also for a name made permanent) and expiry, read live, with the buyer's free renewal date (a bought free name renews free only for the address that registered it; the buyer keeps it with `makePermanent`) |
+| `GET /names/nonce?owner=` | The signature counter for the next signed request |
+| `POST /names/commit`, `POST /names/relay` | The two gasless steps of a free registration, and free renewals and releases |
+
+Resolve a name when the user sends, show the address next to it, and treat a 404 as "no such name": a free name can expire, and any name can move to another holder.
 
 ## NFT pictures
 
 `GET /nft/<contract>/<tokenId>` reads `tokenURI` (ERC-721) or `uri` (ERC-1155, `{id}` replaced) and returns `{ standard, name, description, image, imageType, metadataUrl, imageUrl, sources, error }`. `image` is a `data:` URI (PNG, JPEG, GIF, WebP or SVG, at most 1 MB), recognised by its bytes. Metadata and pictures stored outside the chain are fetched by the explorer: `https` on port 443, `ipfs://` and `ar://` (through public gateways) only; private, loopback and reserved addresses are refused, also after redirects. When a picture cannot be shown, `error` says why and the links are still given. Results are cached (6 hours, failures 10 minutes); 120 requests per minute per IP.
 
-## Private transactions (testnet preview)
+## Privacy Pools (testnet preview)
 
 A Privacy Pools deployment: deposits are public, withdrawals are proven in zero knowledge against the list of approved deposits. Everything these endpoints return is already public on the chain; secrets and proofs are made in the user's browser.
 
@@ -141,11 +141,13 @@ A Privacy Pools deployment: deposits are public, withdrawals are proven in zero 
 | `GET /privacy` | Addresses (`entrypoint`, `pool`, `screen`), `scope`, limits and fees, pool balance, counts, the approved list on the chain (`approval.root`, `approval.cid`, `approval.waitSeconds`), the relayer (`address`, `feeBPS`); `available: false` where it is not deployed |
 | `GET /privacy/events` | Every deposit (`depositor`, `label`, `commitment`, `value`, `status`: `waiting`, `approved` or `flagged`), every withdrawal (`recipient`, `value`, `spentNullifier`, `newCommitment`, `relayed`), every return to a depositor, and the state tree `leaves` in order |
 | `GET /privacy/set` | The approved list as published: `body` (JSON with the deposit labels), its `root` and content identifier `cid`. The root of `body` and the CIDv1 (raw, sha2-256) of `body` are the ones stored on the chain, so anyone can check the list |
-| `POST /privacy/relay` `{ withdrawal: { processooor, data }, proof, scope }` | `{ ok, txHash, block }`. The relayer sends a withdrawal addressed to the Entrypoint whose relay data pays this relayer at least its fee. It simulates first and sends nothing the pool would refuse. 409: the approved list or the pool changed while the proof was being made, make the proof again. At most 12 per IP address per hour |
+| `POST /privacy/relay` `{ withdrawal: { processooor, data }, proof, scope }` | `{ ok, txHash, block }`. The relayer sends a withdrawal addressed to the Entrypoint whose relay data pays this relayer at least its fee. It simulates first and sends nothing the pool would refuse. It takes withdrawals of at least 1 tOYS (`relayer.minAmount` of `GET /privacy`), and only when the fee on the amount covers the gas of the withdrawal; otherwise 400: withdraw more, or from your own address. 409: the approved list or the pool changed while the proof was being made, make the proof again. At most 12 per IP address per hour |
 
 Flagged deposits are recorded in the `screen` contract (`OysBioDepositScreen`: `isFlagged(label, depositor)`); a flagged deposit is left out of the approved list and can only be returned to its depositor (`ragequit` on the pool).
 
-## Mining (testnet)
+## Mining
+
+Runs on the Testnet. The Mainnet contract is deployed and pays from Network Launch on; until then `GET /mining` answers `notStarted: true` with `startBlock`.
 
 `OysBioMining` pays a fixed reward from a pool for each proof-of-work solution: a nonce such that `keccak256(abi.encodePacked(challenge, beneficiary, feeRecipient, uint16 feeBps, uint256 nonce))` is at or below the target. The challenge changes every epoch (100 blocks). The beneficiary, relayer and fee are part of the hash, so a solution cannot be redirected. The reference miner is `oysbio-miner.mjs` (download from oys.bio/miner); its core (`mining-core.js`) is plain JavaScript without dependencies.
 
@@ -158,9 +160,11 @@ Flagged deposits are recorded in the `screen` contract (`OysBioDepositScreen`: `
 
 A miner with gas can also call `submit(epoch, beneficiary, feeRecipient, feeBps, nonce)` on the contract directly, with `feeRecipient` zero and `feeBps` 0. Boosters are sold by `OysBioBoosterShop` (`tiers()`, `quote(account, tier)`, `buy(tier, account)` after approving the payment token).
 
-## Validator staking (testnet)
+## Validator staking
 
-`OysBioValidatorStaking`: a validator bonds at least 1,000,000 OYS with a lock term (`register(signer, name, term)` with the stake as value; `terms()` lists the lengths and rates: 6 months 15%, 1 year 17%, 3 years 20%), is checked by the company (registrar) and voted into the signer set, then earns its term's rate on its stake while active (`claim()`). After the lock ends, `requestExit()` stops rewards and `withdraw()` returns the stake after the unbonding period; `relock(term)` moves to a longer term and its rate.
+Open on the Testnet. The Mainnet contract is deployed and closed (`paused: true`).
+
+`OysBioValidatorStaking`: a validator bonds at least 1,000,000 OYS with a lock term (`register(signer, name, term, minAprBps)` with the stake as value; the call reverts when the rate of the term is below `minAprBps`; `terms()` lists the lengths and rates: 6 months 15%, 1 year 17%, 3 years 20%; targets from the reward pool, not guaranteed), is checked by the company (registrar) and voted into the signer set, then earns its term's rate on its stake while active (`claim()`). After the lock ends, `requestExit()` stops rewards and `withdraw()` returns the stake after the unbonding period; `relock(term)` moves to a longer term and its rate.
 
 | Endpoint | Returns |
 |---|---|
@@ -172,7 +176,7 @@ A miner with gas can also call `submit(epoch, beneficiary, feeRecipient, feeBps,
 
 ## OysBio DeFi
 
-The token exchange and the NFT market of app.oys.bio. The exchange is Uniswap V2 with the standard interfaces (`IUniswapV2Router02`, `IUniswapV2Factory`, `IUniswapV2Pair`); the wrapped coin is WOYS. The swap fee is 0.30%, of which 0.05% goes to the OysBio FeeVault as pool tokens. Compute pool addresses with the init code hash `0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb`, or ask the factory (`getPair`).
+The token exchange ([dex.oys.bio](https://dex.oys.bio)) and the NFT market ([nft.oys.bio](https://nft.oys.bio)), on both networks. The exchange is Uniswap V2 with the standard interfaces (`IUniswapV2Router02`, `IUniswapV2Factory`, `IUniswapV2Pair`); the wrapped coin is WOYS. The swap fee is 0.30%, of which 0.05% goes to the OysBio FeeVault as pool tokens. Compute pool addresses with the init code hash `0xf892ce409450d289d9c10b45a438dbddc03da33da8bd86b60e44b71ae98f18eb`, or ask the factory (`getPair`).
 
 | Contract | Mainnet (69797) | Testnet (69798) |
 |---|---|---|
@@ -195,7 +199,7 @@ The token exchange and the NFT market of app.oys.bio. The exchange is Uniswap V2
 | `GET /market/activity?kind=&collection=&page=` | Sales, listings and cancellations, 50 per page; `kind` is `sale`, `list` or `cancel` |
 | `GET /market/held/<address>` | `nfts` the address holds with their listing state, and `credit` (payments waiting for the address in the market) |
 
-`listed` is true for tokens OysBio has checked; anyone can create a token and a pool, so show the contract address of every other token. Prices in dollars come from the pools and are for display only. The market sells ERC-721 tokens for the native coin: `list(collection, tokenId, price, expires)`, then `approve(market, tokenId)` on the collection (an approval for the whole collection does not count), `buy(collection, tokenId)` with the exact price as value, `cancel`, and `withdraw()` for a credit. `listings(collection, tokenId)` returns `seller`, `expires`, `feeBps`, `royaltyBps` and `price`; the fee and the royalty are those of the moment of listing, and the sale never pays more. Since 13 December 2026 the market is version 2: if you read `listings` of version 1 (`seller`, `price`, `expires`), change the order and the address. The events are the same. `enabled: false` on a network without OysBio DeFi.
+`listed` is true for tokens OysBio has checked; anyone can create a token and a pool, so show the contract address of every other token. Prices in dollars come from the pools and are for display only. The market sells ERC-721 tokens for the native coin: `list(collection, tokenId, price, expires)`, then `approve(market, tokenId)` on the collection (an approval for the whole collection does not count), `buy(collection, tokenId, listingId)` with the exact price as value, `cancel`, and `withdraw()` for a credit. `listings(collection, tokenId)` returns `seller`, `expires`, `feeBps`, `royaltyBps`, `price`, `id` (the `listingId`) and `registration` (for an OysBio name, the block it was registered in); the fee and the royalty are those of the moment of listing, and the sale never pays more. Every new listing has a new `id`, so a purchase cannot meet a price or a name the buyer has not seen. The market is version 3 since 27 December 2026; earlier versions stay readable, and their prices are under `earlier`. `enabled: false` on a network without OysBio DeFi.
 
 ## Bridge (testnet)
 
@@ -220,7 +224,7 @@ Test funds only: since 24 December 2026 each message needs the signatures of sev
 
 ## OysBio Intents (testnet)
 
-OysBio Intents works through a quote API: ask for a quote, send the tokens to the deposit address that comes with it, and follow its status. Since 30 November 2026 it runs in router mode. The deposit address is a contract made from the quote's terms (CREATE2 of `OysBioRouterDeposits`), known before it exists. It can only swap what it receives through the OysBio DeFi pools at or above `minAmountOut` and deliver as the terms say, in one transaction, or send everything to `refundTo` after `deadline`, so check the terms and the address before you send. Nobody holds an inventory: the price is the pools' price when the deposit is executed, and `spreadBps` is 0.
+OysBio Intents works in three steps: ask for a quote, send the tokens to the deposit address that comes with it, and follow its status. It runs in router mode only: solver mode is switched off on the server. The deposit address is a contract made from the quote's terms (CREATE2 of `OysBioRouterDeposits`), known before it exists. It can only swap what it receives through the OysBio DeFi pools at or above `minAmountOut` and deliver as the terms say, in one transaction, or send everything to `refundTo` after `deadline`, so check the terms and the address before you send. Nobody holds an inventory: the price is the pools' price when the deposit is executed, and `spreadBps` is 0.
 
 | Contract | OysBio testnet (69798) |
 |---|---|
@@ -250,6 +254,41 @@ const q = await (await fetch('{{API}}/intents/quote', {
 ```
 
 One OysBio key (`relayer()` of the factory, the `solver` of `GET /intents`) executes the deposit addresses and pays their gas; since 12 December 2026 the factory accepts no one else, so nobody can settle your deposit through a pool of their own and keep the difference to the market. The key chooses the pool path and the least it accepts at that moment, 0.5% below the pools' price and never below `minAmountOut`; it cannot change where a deposit goes. If it does not act, anyone can call `refund(terms)` on the factory after `deadline`, which pays `refundTo`. A quote made under the retired contracts is only refunded after its deadline. Test funds only; `enabled: false` on the mainnet.
+
+## Holder staking
+
+Open on the Testnet; on the Mainnet nothing can be staked yet.
+
+| Endpoint | Returns |
+|---|---|
+| `GET /earn` | `address`, `paused`, `plans` (`lockDays`, `aprBps`: targets from the reward pool, not guaranteed), limits and the reward pool |
+| `GET /earn/account/{address}` | `positions` of an address |
+
+## Supply, prices and statistics
+
+| Endpoint | Returns |
+|---|---|
+| `GET /supply` | Total supply and where it is: `buckets` (`circulating`, `locked`, `company`, `burned`) and every allocation with its contract |
+| `GET /prices` | Market prices of the main coins and exchange rates for nine currencies. `referenceUsd` of OYS is the OysBio reference price, not a market price. For display only |
+| `GET /chainstats?days=7` | Blocks, transactions, fees, gas, addresses, contracts and tokens per UTC day (`days`: 7, 30, 90, 365 or `all`), as on the [Statistics](/stats) page |
+| `GET /portfolio?address=` | What an address holds on OysBio Chain and other EVM chains, at market prices. Mainnet only |
+
+## Accounts
+
+| Endpoint | Returns |
+|---|---|
+| `GET /address/{address}/approvals` | Contracts that may spend the tokens and NFTs of an address, as on the [Token approvals](/revoke) page |
+| `GET /address/{address}/export.csv` | The transactions of an address as a CSV file |
+| `GET /pq-account/{address}` | Whether the account is a [hybrid account](sdk#hybrid-accounts): `active` (on this network), `enrolled`, `sinceBlock`, `keyHash` |
+| `GET /ens/names?addresses=`, `GET /ens/resolve?name=` | ENS names from Ethereum. An ENS name can point to a contract that does not exist here, so read `contract` and `note` before you send |
+
+## Studio, Chat and private transactions
+
+| Endpoint | Returns |
+|---|---|
+| `GET /studio`, `GET /studio/created?by={address}` | The templates of [Create](/create), and the contracts an address made with them |
+| `GET /chat` and the paths below it | Public messages, chat keys and sealed messages: [docs.oys.bio/chat](https://docs.oys.bio/chat#http-api) |
+| `GET /shielded/info` and the paths below it | The optional private transactions: [docs.oys.bio/private-transactions](https://docs.oys.bio/private-transactions) |
 
 ## Live updates
 

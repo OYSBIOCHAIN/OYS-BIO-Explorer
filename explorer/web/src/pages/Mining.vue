@@ -269,13 +269,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <PageHead :crumbs="['Mining']" title="Mining" quiet="in this browser tab."
+    <PageHead art="mining" :crumbs="['Mining']" title="Mining" quiet="in this browser tab."
       :sub="`Earn ${S} with your device's computing power. Every hash is a lottery ticket: the faster your device, the more rewards it wins.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
-      <section v-else-if="!info.enabled" class="card pg-na">
-        <Icon name="zap" />
+      <section v-else-if="!info.enabled" class="card pg-na"><Spot k="lock" />
         <div>
           <h3>{{ isTestnet() ? 'Mining is not running on this server' : 'Mining runs on the testnet for now' }}</h3>
           <p>{{ isTestnet() ? info.reason : 'Mainnet mining opens at Network Launch, planned for 1 July 2027, after an external audit of the mining contract. The contract is audited internally; the external audit will be commissioned once funding is available. Try it now on the testnet: the rules are the same, the coins are test coins.' }}</p>
@@ -470,27 +469,27 @@ onBeforeUnmount(() => {
 <style scoped>
 /* before the start: the time left */
 .mn-when { padding: 30px 28px 0; }
-.mn-when h3 { margin: 0; font: 500 32px/1.1 var(--display); letter-spacing: -.045em; text-wrap: balance; }
-.mn-when p { margin: 10px 0 0; max-width: 46ch; font-size: 14.5px; line-height: 1.62; color: var(--t2); }
+.mn-when h3 { margin: 0; font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); text-wrap: balance; }
+.mn-when p { margin: 10px 0 0; max-width: 46ch; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
 .mn-count { display: grid; grid-template-columns: 1.35fr 1fr 1fr; margin-top: auto; padding-top: 34px; }
 .mn-count div { display: grid; gap: 10px; padding: 22px 26px 26px; border-top: 1px solid var(--hair); border-left: 1px solid var(--hair); }
 .mn-count div:first-child { padding-left: 28px; border-left: 0; }
-.mn-count b { font: 500 clamp(44px, 5.6vw, 76px)/.9 var(--display); letter-spacing: -.06em; font-variant-numeric: tabular-nums; }
-.mn-count span { font-size: 13.5px; color: var(--t3); }
-.mn-ct a { font-size: 19px; letter-spacing: -.02em; border-bottom: 1px solid var(--link); }
+.mn-count b { font: 500 var(--fs-h1)/var(--lh-h1) var(--display); letter-spacing: var(--ls-h1); font-variant-numeric: tabular-nums; }
+.mn-count span { font-size: var(--fs-small); color: var(--t3); }
+.mn-ct a { font-size: var(--fs-h3); letter-spacing: var(--ls-h3); border-bottom: 1px solid var(--link); }
 
 /* the miner */
 .mn-big { display: grid; gap: 6px; padding: 30px 28px 32px; margin-block: auto; }
-.mn-big span, .mn-read span { font-size: 13.5px; color: var(--t3); }
-.mn-big b { font: 500 clamp(52px, 6.4vw, 88px)/.94 var(--display); letter-spacing: -.062em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.mn-big small { margin-top: 6px; font-size: 14px; color: var(--t2); }
+.mn-big span, .mn-read span { font-size: var(--fs-small); color: var(--t3); }
+.mn-big b { font: 500 var(--fs-h1)/var(--lh-h1) var(--display); letter-spacing: var(--ls-h1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mn-big small { margin-top: 6px; font-size: var(--fs-small); color: var(--t2); }
 .mn-read { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--hair); }
 .mn-read > div { display: grid; align-content: start; gap: 6px; min-width: 0; padding: 18px 16px 20px 22px; border-left: 1px solid var(--hair); }
 .mn-read > div:first-child { padding-left: 28px; border-left: 0; }
-.mn-read b { font: 500 23px/1.1 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.mn-read b i { font: 500 12px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.mn-read small { font-size: 12.5px; line-height: 1.4; color: var(--t3); }
-.mn-band { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 18px; padding: 15px 28px 18px; border-top: 1px solid var(--hair); font-size: 13.5px; color: var(--t2); }
+.mn-read b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mn-read b i { font: 500 var(--fs-mono) var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.mn-read small { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
+.mn-band { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 18px; padding: 15px 28px 18px; border-top: 1px solid var(--hair); font-size: var(--fs-small); color: var(--t2); }
 .mn-band b { font-weight: 500; color: var(--t1); }
 .mn-band > span:nth-child(2) { color: var(--t3); }
 .mn-band .pg-meter { flex: 0 0 100%; margin: 6px 0 0; }
@@ -503,41 +502,41 @@ onBeforeUnmount(() => {
 
 /* boosters */
 .mn-shop { overflow: hidden; }
-.mn-lead { margin: 0; padding: 20px 26px; font-size: 15px; line-height: 1.6; color: var(--t2); }
+.mn-lead { margin: 0; padding: 20px 26px; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
 .mn-tiers { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); overflow: hidden; border-top: 1px solid var(--hair); }
 .mn-tier { display: grid; align-content: start; min-width: 0; padding: 22px 24px 24px; box-shadow: -1px 0 0 var(--hair), 0 -1px 0 var(--hair); }
 .mn-tier.on { background: rgba(232, 246, 236, .06); }
-.mn-tier > b { font: 500 46px/.95 var(--display); letter-spacing: -.055em; }
-.mn-tier > b em { margin-left: 2px; font: 500 26px var(--display); font-style: normal; color: var(--t3); }
+.mn-tier > b { font: 500 var(--fs-h2)/.95 var(--display); letter-spacing: var(--ls-h2); }
+.mn-tier > b em { margin-left: 2px; font: 500 var(--fs-h3) var(--display); font-style: normal; color: var(--t3); }
 .mn-tier .pg-meter { margin: 18px 0 16px; }
-.mn-tier strong { font: 500 17px/1.2 var(--display); letter-spacing: -.02em; }
-.mn-tier strong i { font: 500 11.5px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.mn-tier small { margin-top: 3px; font-size: 13px; color: var(--t3); }
+.mn-tier strong { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+.mn-tier strong i { font: 500 var(--fs-mono) var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.mn-tier small { margin-top: 3px; font-size: var(--fs-small); color: var(--t3); }
 .mn-tier.on small { color: #d3f5e3; }
 .mn-tier .btn { width: 100%; height: 42px; margin-top: 18px; justify-content: center; }
 .mn-buymsg { margin: 0 24px 18px; }
 
 .mn-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 9px; align-items: start; }
-.mn-more { display: block; width: 100%; padding: 15px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--t2); font: 500 13.5px var(--font); cursor: pointer; border-radius: 0 0 29px 29px; transition: color .2s; }
+.mn-more { display: block; width: 100%; padding: 15px; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--t2); font: 500 var(--fs-small) var(--font); cursor: pointer; border-radius: 0 0 29px 29px; transition: color .2s; }
 .mn-more:hover { color: var(--t1); }
 .t-ok { color: var(--ok); }
 .t-bad { color: var(--bad); }
 @media (max-width: 1100px) { .mn-grid { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) {
   .mn-when { padding: 24px 18px 0; }
-  .mn-when h3 { font-size: 27px; }
+  .mn-when h3 { font-size: var(--fs-h3); }
   .mn-count { padding-top: 26px; }
   .mn-count div, .mn-count div:first-child { padding: 18px 10px 20px 18px; }
   .mn-big { padding: 24px 18px 26px; }
   .mn-read { grid-template-columns: minmax(0, 1fr); }
   .mn-read > div, .mn-read > div:first-child { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 14px; padding: 14px 18px; border-left: 0; border-top: 1px solid var(--hair); }
   .mn-read > div:first-child { border-top: 0; }
-  .mn-read b { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: 21px; text-align: right; }
+  .mn-read b { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: var(--fs-h3); text-align: right; }
   .mn-band { padding: 14px 18px 16px; }
   .mn-lead { padding: 18px; }
   .mn-tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mn-tier { padding: 18px; }
-  .mn-tier > b { font-size: 38px; }
+  .mn-tier > b { font-size: var(--fs-h2); }
   .mn-buymsg { margin: 0 18px 16px; }
   .mn-grid { gap: 6px; }
 }

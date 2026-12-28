@@ -133,7 +133,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
         </div>
 
         <section id="st-overview" class="st-tiles" data-test="st-tiles">
-          <div v-for="[k, v, n] in tiles" :key="k" class="st-tile"><span>{{ k }}</span><b :class="{ long: String(v).length > 9 }">{{ v }}</b><small>{{ n }}</small></div>
+          <div v-for="[k, v, n] in tiles" :key="k" class="st-tile"><span>{{ k }}</span><b :class="{ long: String(v).length > 8 }">{{ v }}</b><small>{{ n }}</small></div>
         </section>
 
         <h2 id="st-blocks" class="st-h">Blocks and transactions <small>{{ winText }}</small></h2>
@@ -275,60 +275,60 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
 .st-nav { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--border); }
 .st-nav-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .st-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.st-tabs button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--text-2); font: 600 14px var(--font); white-space: nowrap; cursor: pointer; border-radius: 10px; }
+.st-tabs button { min-height: 44px; padding: 0 12px; border: 0; background: none; color: var(--text-2); font: 600 var(--fs-small) var(--font); white-space: nowrap; cursor: pointer; border-radius: 10px; }
 .st-tabs button:hover { color: var(--text); background: var(--surface-2); }
-.st-win { display: flex; align-items: center; gap: 8px; color: var(--text-3); font: 600 12.5px var(--font); }
-.st-win select { min-height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 600 14px var(--font); }
+.st-win { display: flex; align-items: center; gap: 8px; color: var(--text-3); font: 600 var(--fs-small) var(--font); }
+.st-win select { min-height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 600 var(--fs-body) var(--font); }
 .st-body { display: grid; gap: 16px; padding-top: 22px; padding-bottom: 40px; }
 .st-quiet a { margin-left: 6px; font-weight: 600; }
 .st-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0; border: 1px solid var(--border); border-radius: 18px; background: var(--surface); overflow: hidden; scroll-margin-top: 70px; }
 .st-tile { display: grid; gap: 4px; padding: 18px 20px; border-left: 1px solid var(--border); min-width: 0; }
 .st-tile:first-child { border-left: 0; }
-.st-tile span { color: var(--text-3); font: 600 12.5px var(--font); }
-.st-tile b { font: 600 clamp(22px, 2.2vw, 30px)/1.1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.st-tile small { color: var(--text-3); font-size: 12px; }
-.st-tile b.long { font-size: clamp(16px, 1.4vw, 21px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.st-h { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 0; font: 600 22px var(--display); letter-spacing: -0.02em; scroll-margin-top: 70px; }
-.st-h small { color: var(--text-3); font: 500 13px var(--font); letter-spacing: 0; }
+.st-tile span { color: var(--text-3); font: 600 var(--fs-small) var(--font); }
+.st-tile b { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.st-tile small { color: var(--text-3); font-size: var(--fs-small); }
+.st-tile b.long { font-size: var(--fs-h3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.st-h { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 0; font: 600 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); scroll-margin-top: 70px; }
+.st-h small { color: var(--text-3); font: 500 var(--fs-small) var(--font); letter-spacing: 0; }
 .st-grid { display: grid; gap: 16px; }
 .st-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .st-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .st-card { display: grid; align-content: start; gap: 6px; padding: 20px 8px 14px; min-width: 0; }
 .st-ch { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 0 14px; }
-.st-ch h3 { margin: 0; font: 600 16px var(--font); }
-.st-ch p { margin: 4px 0 0; color: var(--text-3); font-size: 13px; }
+.st-ch h3 { margin: 0; font: 600 var(--fs-body) var(--font); }
+.st-ch p { margin: 4px 0 0; color: var(--text-3); font-size: var(--fs-small); }
 .st-num { display: grid; justify-items: end; gap: 2px; text-align: right; }
-.st-num b { font: 600 22px/1.1 var(--display); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-.st-num em { font: 600 12px var(--font); font-style: normal; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.st-num b { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
+.st-num em { font: 600 var(--fs-small) var(--font); font-style: normal; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .st-num em.up { color: var(--ok); }
 .st-num em.down { color: var(--bad); }
 .st-chart { min-height: 120px; }
-.st-more { justify-self: end; padding: 0 14px; font: 600 13px var(--font); }
-.st-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0; padding: 0 14px; color: var(--text-2); font-size: 12.5px; }
+.st-more { justify-self: end; padding: 0 14px; font: 600 var(--fs-small) var(--font); }
+.st-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 0; padding: 0 14px; color: var(--text-2); font-size: var(--fs-small); }
 .st-legend li { display: inline-flex; align-items: center; gap: 6px; }
 .st-legend i { width: 10px; height: 10px; border-radius: 3px; }
-.st-note { margin: -4px 0 0; color: var(--text-3); font-size: 13px; max-width: 90ch; }
+.st-note { margin: -4px 0 0; color: var(--text-3); font-size: var(--fs-small); max-width: 90ch; }
 .st-gas { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
 .st-tiers { display: grid; gap: 10px; align-content: start; }
 .st-tiers > div { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px; border-radius: 14px; background: var(--surface); border: 1px solid var(--border); }
-.st-tiers span { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 14px; }
-.st-tiers b { font: 600 15px var(--font); font-variant-numeric: tabular-nums; }
+.st-tiers span { display: inline-flex; align-items: center; gap: 8px; color: var(--text-2); font-size: var(--fs-small); }
+.st-tiers b { font: 600 var(--fs-body) var(--font); font-variant-numeric: tabular-nums; }
 .st-tiers i { width: 8px; height: 8px; border-radius: 50%; }
 .st-tiers i.slow { background: #c94c4c; }
 .st-tiers i.avg { background: #c97b22; }
 .st-tiers i.fast { background: #3f9d58; }
-.st-tiers small { color: var(--text-3); font-size: 12.5px; }
+.st-tiers small { color: var(--text-3); font-size: var(--fs-small); }
 .st-list { padding: 20px 22px 14px; }
-.st-list h3 { margin: 0 0 6px; font: 600 16px var(--font); }
-.st-empty { margin: 4px 0 8px; color: var(--text-3); font-size: 14px; }
-.st-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-.st-table th { text-align: left; color: var(--text-3); font: 600 12px var(--font); padding: 8px 6px; border-bottom: 1px solid var(--border); }
+.st-list h3 { margin: 0 0 6px; font: 600 var(--fs-body) var(--font); }
+.st-empty { margin: 4px 0 8px; color: var(--text-3); font-size: var(--fs-small); }
+.st-table { width: 100%; border-collapse: collapse; font-size: var(--fs-small); }
+.st-table th { text-align: left; color: var(--text-3); font: 600 var(--fs-label) var(--font); padding: 8px 6px; border-bottom: 1px solid var(--border); }
 .st-table td { padding: 10px 6px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; vertical-align: middle; }
 .st-table tr:last-child td { border-bottom: 0; }
 .st-table .r { text-align: right; }
-.st-name { display: block; margin: 2px 0 0 26px; color: var(--text-3); font-size: 12px; }
-.st-ok { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font: 600 11px var(--font); }
-.st-foot { color: var(--text-3); font-size: 13px; }
+.st-name { display: block; margin: 2px 0 0 26px; color: var(--text-3); font-size: var(--fs-small); }
+.st-ok { margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--ok-soft); color: var(--ok); font: 600 var(--fs-label) var(--font); }
+.st-foot { color: var(--text-3); font-size: var(--fs-small); }
 @media (max-width: 1100px) {
   .st-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-tile:nth-child(4) { border-left: 0; }

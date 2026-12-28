@@ -502,7 +502,7 @@ onMounted(async () => {
       <ErrorState v-if="infoError" :message="infoError" />
       <Loading v-else-if="!info" />
 
-      <section v-else-if="!info.available" class="card pg-na">
+      <section v-else-if="!info.available" class="card pg-na"><Spot k="lock" />
         <div>
           <h3>Multi-Send is not available on {{ chainName() }} yet</h3>
           <p v-if="!isTestnet()">The contract is being tested on the Testnet. It is audited internally and goes live on Mainnet only after an external audit, which will be commissioned once funding is available, and written approval.</p>
@@ -758,42 +758,42 @@ onMounted(async () => {
 .ms-inline .btn { height: 48px; padding: 0 22px; }
 .ms-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
 .field-row > span:first-child { color: inherit; }
-.ms-token { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; padding: 15px 18px; border-radius: 16px; background: var(--fill); font-size: 13.5px; color: var(--t2); }
+.ms-token { display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: baseline; padding: 15px 18px; border-radius: 16px; background: var(--fill); font-size: var(--fs-small); color: var(--t2); }
 .ms-token b { font-weight: 500; color: var(--t1); }
 .ms-go.long { align-self: start; position: sticky; top: 92px; }
 .ms-total { display: grid; gap: 4px; }
-.ms-total > span { font-size: 13.5px; color: var(--t2); }
-.ms-total > b { font: 500 46px/1.02 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ms-total > b i { font: 500 15px var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.ms-total > span { font-size: var(--fs-small); color: var(--t2); }
+.ms-total > b { font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ms-total > b i { font: 500 var(--fs-body) var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
 .ms-approve b { display: block; margin-bottom: 4px; font-weight: 600; }
-.ms-stats { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-top: 18px; border-top: 1px solid var(--hair); font-size: 14px; color: var(--t2); }
+.ms-stats { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-top: 18px; border-top: 1px solid var(--hair); font-size: var(--fs-small); color: var(--t2); }
 .ms-stats b { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; }
 .ms-who .table-wrap { margin: 0 -24px -24px; border-top: 1px solid var(--hair); }
 .ms-who .table-wrap:has(+ .ms-pager) { margin-bottom: 0; }
 .ms-table td { vertical-align: middle; padding-block: 8px; }
-.ms-cell { width: 100%; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid var(--hair-2); border-radius: 11px; background: rgba(2, 14, 13, .35); color: var(--t1); font: inherit; font-size: 12.5px; outline: 0; }
+.ms-cell { width: 100%; min-width: 0; height: 38px; padding: 0 11px; border: 1px solid var(--hair-2); border-radius: 11px; background: rgba(2, 14, 13, .35); color: var(--t1); font: inherit; font-size: var(--fs-small); outline: 0; }
 .ms-cell.mono { font-family: var(--mono); min-width: 22ch; }
 .ms-num { max-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
 .ms-cell:focus { border-color: var(--t1); }
 tr.bad .ms-cell[aria-invalid="true"] { border-color: rgba(255, 155, 147, .5); background: var(--bad-soft); }
-.ms-msg { min-width: 130px; font-size: 12.5px; }
+.ms-msg { min-width: 130px; font-size: var(--fs-small); }
 .ms-msg span { display: block; }
 .ms-msg .icon { display: none; }
 .ms-pager { justify-content: center; }
-.ms-hint { margin: 0; font-size: 13px; }
+.ms-hint { margin: 0; font-size: var(--fs-small); }
 .ms-preview { display: grid; grid-template-columns: 1fr 1fr; margin: 0; overflow: hidden; }
 .ms-preview div { display: grid; align-content: start; gap: 5px; min-width: 0; padding: 16px 24px 18px; box-shadow: -1px 0 0 var(--hair), 0 -1px 0 var(--hair); }
-.ms-preview dt { font: 500 10.5px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.ms-preview dd { margin: 0; font-size: 14.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.ms-preview dt { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.ms-preview dd { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 .ms-preview + .table-wrap { border-top: 1px solid var(--hair); }
-.ms-confirm { align-items: flex-start; font-size: 13.5px; line-height: 1.5; color: var(--t2); }
+.ms-confirm { align-items: flex-start; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
 .ms-confirm input { flex: none; width: 18px; height: 18px; margin-top: 1px; accent-color: #072e2b; }
 .ms-bar { height: 4px; border-radius: 4px; background: var(--fill-2); overflow: hidden; }
 .ms-bar i { display: block; height: 100%; border-radius: 4px; background: #d3f5e3; transition: width .4s ease; }
 .ms-bar + .ms-stats { padding-top: 0; border-top: 0; }
-.ms-err { font-size: 12.5px; margin-top: 3px; max-width: 42ch; }
+.ms-err { font-size: var(--fs-small); margin-top: 3px; max-width: 42ch; }
 .ms-hist ul { margin: 0; padding: 0; list-style: none; }
-.ms-hist li { display: grid; grid-template-columns: minmax(0, 1fr) 120px 140px; gap: 10px; padding: 13px 24px; border-top: 1px solid var(--hair); font-size: 13.5px; }
+.ms-hist li { display: grid; grid-template-columns: minmax(0, 1fr) 120px 140px; gap: 10px; padding: 13px 24px; border-top: 1px solid var(--hair); font-size: var(--fs-small); }
 .ms-hist li:first-child { border-top: 0; }
 .t-ok { color: var(--ok); }
 .t-warn { color: var(--warn); }
@@ -803,7 +803,7 @@ tr.bad .ms-cell[aria-invalid="true"] { border-color: rgba(255, 155, 147, .5); ba
   .ms-preview { grid-template-columns: 1fr; }
   .ms-preview div { padding: 14px 18px 15px; }
   .ms-who .table-wrap { margin: 0 -18px -18px; }
-  .ms-total > b { font-size: 38px; }
+  .ms-total > b { font-size: var(--fs-h2); }
   .ms-hist li { grid-template-columns: minmax(0, 1fr) auto; padding: 12px 18px; }
 }
 </style>

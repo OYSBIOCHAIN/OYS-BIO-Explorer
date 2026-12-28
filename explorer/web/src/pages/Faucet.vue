@@ -8,6 +8,7 @@ import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, ensureChain, restoreAccount, walletError, rpcCall } from '../lib/wallet.js';
 import { chainName, isTestnet, toast } from '../lib/store.js';
 import { short } from '../lib/format.js';
+import { solveFaucetPow } from '../lib/faucet-pow.js';
 
 const info = ref(null);
 const error = ref('');
@@ -15,12 +16,14 @@ const address = ref('');
 const busy = ref(false);
 const result = ref(null);
 const failure = ref('');
+const work = ref('');
 const testnetPath = computed(() => (net.list.find((n) => n.key === 'testnet') || { path: '/testnet' }).path);
 const valid = computed(() => /^0x[0-9a-fA-F]{40}$/.test(address.value.trim()));
 // Everything one request sends: the test coin of the chain plus every test token (tUSD and the stand-ins for
 // well-known coins). Older servers only report one token.
 const tokens = computed(() => (info.value && (info.value.tokens || (info.value.token ? [info.value.token] : []))) || []);
 const num = (v) => Number(v).toLocaleString('en-US', { maximumFractionDigits: 6 });
+const wait = computed(() => { const h = info.value ? info.value.limits.perAddressHours : 24; return h >= 48 && h % 24 === 0 ? `${h / 24} days` : `${h} hours`; });
 const sentTokens = computed(() => (result.value && (result.value.tokens || (result.value.token ? [result.value.token] : []))) || []);
 async function addToWallet(t) {
   try {
@@ -43,10 +46,19 @@ async function addToWallet(t) {
 // sha256("oysbio-faucet:<chainId>:<address>:<ts>:<nonce>") starts with info.pow.bits zero bits. No third party, no tracking.
 let clockSkew = 0;
 const zeroBits = (b) => { let n = 0; for (const x of b) { if (x === 0) { n += 8; continue; } return n + Math.clz32(x) - 24; } return n; };
+const makeWorker = () => new Worker(new URL('../lib/faucet-pow-worker.js', import.meta.url));
 async function proofOfWork(addr) {
   const p = info.value && info.value.pow;
   if (!p || !(p.bits > 0)) return null;
   const ts = Math.floor(Date.now() / 1000) + clockSkew;
+  if (p.algorithm === 'scrypt') {
+    work.value = 'Your device is working on a short puzzle. Keep this page open.';
+    try {
+      return await solveFaucetPow({ pow: p, address: addr, ts, makeWorker, onProgress: ({ tries, expected, rate }) => { if (tries >= 8) work.value = `Your device is working on a short puzzle, about ${Math.max(1, Math.round(expected / rate))} seconds on average. Keep this page open.`; } });
+    } finally {
+      work.value = '';
+    }
+  }
   const head = `oysbio-faucet:${p.chainId}:${addr.toLowerCase()}:${ts}:`;
   const enc = new TextEncoder();
   for (let n = 0; n < 2 ** 32; n++) {
@@ -78,6 +90,7 @@ async function drip() {
   busy.value = true;
   try {
     const to = address.value.trim();
+    if (info.value && info.value.pow) await load(); // the work asked now, and the server's clock
     result.value = await post('/faucet', { address: to, ...(info.value && info.value.pow ? { pow: await proofOfWork(to) } : {}) });
     load();
   } catch (e) {
@@ -99,8 +112,7 @@ onMounted(async () => {
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
-      <section v-else-if="!isTestnet() || (!info.available && !info.balance)" class="card pg-na">
-        <Icon name="info" />
+      <section v-else-if="!isTestnet() || (!info.available && !info.balance)" class="card pg-na"><Spot k="lock" />
         <div>
           <h3>{{ isTestnet() ? 'The faucet is not running on this server' : 'The faucet is for the testnet only' }}</h3>
           <p>{{ isTestnet() ? info.reason : 'Mainnet coins are never given away. Build and test on the testnet first: its coins are free and have no value.' }}</p>
@@ -133,14 +145,15 @@ onMounted(async () => {
             </label>
             <button v-if="hasWallet()" class="btn fc-mine" type="button" @click="useWallet">Use my wallet</button>
             <dl class="pg-rows">
-              <div><dt>You can ask</dt><dd>every {{ info.limits.perAddressHours }} hours</dd></div>
-              <div><dt>Per connection</dt><dd>{{ info.limits.perIpPerDay === 1 ? 'one request' : `${info.limits.perIpPerDay} requests` }} a day</dd></div>
+              <div><dt>You can ask</dt><dd>every {{ wait }}</dd></div>
+              <div><dt>Per connection</dt><dd>{{ info.limits.perIpPerDay === 1 ? 'one request' : `${info.limits.perIpPerDay} requests` }} in {{ wait }}</dd></div>
               <div><dt>Faucet balance</dt><dd>{{ Number(info.balance).toLocaleString('en-US', { maximumFractionDigits: 2 }) }} {{ info.symbol }}<span v-if="info.low" class="t-warn"> (low)</span></dd></div>
             </dl>
             <div class="pg-do">
-              <button class="btn primary pg-cta" type="button" :disabled="!valid || busy || !info.available" @click="drip">{{ busy ? 'Sending…' : tokens.length ? `Send me ${info.amount} ${info.symbol} and ${tokens.length} test token${tokens.length > 1 ? 's' : ''}` : `Send me ${info.amount} ${info.symbol}` }}</button>
+              <button class="btn primary pg-cta" type="button" :disabled="!valid || busy || !info.available" @click="drip">{{ busy ? (work ? 'Working…' : 'Sending…') : tokens.length ? `Send me ${info.amount} ${info.symbol} and ${tokens.length} test token${tokens.length > 1 ? 's' : ''}` : `Send me ${info.amount} ${info.symbol}` }}</button>
+              <p v-if="work" class="pg-small" role="status" data-test="faucet-work">{{ work }}</p>
               <p v-if="!info.available" class="pg-small t-bad">The faucet is empty right now. Try again later.</p>
-              <div v-if="result" class="fc-ok">
+              <div v-if="result" class="fc-ok"><Spot k="done" sm />
                 <b data-test="faucet-sent">Sent {{ result.amount }} {{ result.symbol }}{{ sentTokens.length ? ` and ${sentTokens.length} test token${sentTokens.length > 1 ? 's' : ''}` : '' }} to {{ short(result.address, 8, 6) }}</b>
                 <span>Transaction <RouterLink class="mono" :to="`/tx/${result.txHash}`">{{ short(result.txHash, 10, 8) }}</RouterLink>. It arrives within a few seconds.</span>
                 <span v-if="sentTokens.length" class="fc-sent">Tokens:
@@ -155,15 +168,15 @@ onMounted(async () => {
           <div>
             <h3>Limits</h3>
             <ul>
-              <li>{{ info.amount }} {{ info.symbol }}{{ tokens.length ? ' and the test tokens above' : '' }} per address every {{ info.limits.perAddressHours }} hours.</li>
-              <li>{{ info.limits.perIpPerDay === 1 ? 'One request per connection (IP address)' : `At most ${info.limits.perIpPerDay} requests per connection (IP address)` }} every 24 hours.</li>
+              <li>{{ info.amount }} {{ info.symbol }}{{ tokens.length ? ' and the test tokens above' : '' }} per address every {{ wait }}.</li>
+              <li>{{ info.limits.perIpPerDay === 1 ? 'One request per connection (IP address)' : `At most ${info.limits.perIpPerDay} requests per connection (IP address)` }} every {{ wait }}.</li>
+              <li v-if="info.pow && info.pow.algorithm === 'scrypt'">Your browser solves a puzzle for each request. It is four times as long for each further request from the same connection.</li>
               <li>Addresses that already hold {{ info.limits.maxBalance }} {{ info.symbol }} or more do not need more.</li>
             </ul>
           </div>
           <div>
             <h3>For developers</h3>
             <ul>
-              <li v-if="tokens.length">Need more test tokens? Each test token contract has a public <code>mint</code> function with a cap per call; it is listed on the token's contract page.</li>
               <li>From the command line: <code>oysbio faucet &lt;address&gt;</code> (SDK), or <code>POST /api/faucet</code> (<RouterLink to="/developers/api">API</RouterLink>).</li>
             </ul>
           </div>
@@ -178,13 +191,13 @@ onMounted(async () => {
 .fc-coins { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; margin: 0; padding: 0; overflow: hidden; list-style: none; }
 .fc-coins li { display: flex; align-items: center; gap: 13px; min-width: 0; min-height: 78px; padding: 12px 20px 12px 24px; box-shadow: -1px 0 0 var(--hair), 0 -1px 0 var(--hair); }
 .fc-logo { flex: none; width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
-.fc-letter { display: grid; place-items: center; background: var(--fill-2); color: var(--t1); font: 500 15px var(--display); }
+.fc-letter { display: grid; place-items: center; background: var(--fill-2); color: var(--t1); font: 500 var(--fs-body) var(--display); }
 .fc-c { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.fc-c b { font: 500 16px/1.25 var(--display); letter-spacing: -.02em; }
-.fc-c small { overflow: hidden; font-size: 12.5px; color: var(--t3); text-overflow: ellipsis; white-space: nowrap; }
+.fc-c b { font: 500 var(--fs-body)/var(--lh-body) var(--display); letter-spacing: var(--ls-body); }
+.fc-c small { overflow: hidden; font-size: var(--fs-small); color: var(--t3); text-overflow: ellipsis; white-space: nowrap; }
 .fc-add { flex: none; }
 .fc-mine { align-self: flex-start; height: 40px; margin-top: -6px; }
-.fc-ok { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--ok-soft); font-size: 13.5px; line-height: 1.5; }
+.fc-ok { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--ok-soft); font-size: var(--fs-small); line-height: var(--lh-small); }
 .fc-ok b { font-weight: 600; color: var(--ok); }
 .fc-ok a { border-bottom: 1px solid var(--link); }
 .fc-sent { display: flex; flex-wrap: wrap; gap: 4px 10px; }

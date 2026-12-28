@@ -1,8 +1,8 @@
 # Wallet integration
 
-Every Ethereum wallet works with OysBio Chain: browser extensions (MetaMask, Rabby, OKX, Coinbase Wallet), mobile wallets that accept a custom network, and hardware wallets through them. Your dApp talks to the wallet through the standard EIP-1193 provider.
+Every Ethereum wallet works with OysBio Chain: browser extensions (OysBio Wallet, MetaMask, Rabby, OKX, Coinbase Wallet), mobile wallets that accept a custom network, and hardware wallets through them. Your dApp talks to the wallet through the standard EIP-1193 provider.
 
-## Network values for manual setup
+To add the network to your own wallet, follow [Add OysBio to MetaMask](https://docs.oys.bio/metamask), or use the button on the explorer's home page. OysBio Wallet has both networks built in. These are the values your dApp needs:
 
 | Field | {{NAME}} |
 |---|---|
@@ -12,11 +12,9 @@ Every Ethereum wallet works with OysBio Chain: browser extensions (MetaMask, Rab
 | Currency symbol | {{SYMBOL}} |
 | Block explorer | `{{EXPLORER}}` |
 
-The explorer's home page has an *Add to wallet* button that does this in one click.
-
 ## Browser dApp without libraries
 
-The complete example is `examples/wallet-dapp/index.html` in the OysBio repository: one HTML file, no build step, every call visible.
+The complete example is `wallet-dapp.html` on the [Downloads](https://docs.oys.bio/downloads#examples) page: one HTML file, no build step, every call visible.
 
 ```js
 const CHAIN = {
@@ -26,21 +24,25 @@ const CHAIN = {
 };
 const eth = window.ethereum;
 
-// 1. switch to OysBio, adding it when the wallet does not know it (error 4902)
+// 1. connect first: some wallets let only a connected page switch networks (they answer 4100 otherwise)
+const [account] = await eth.request({ method: 'eth_requestAccounts' });
+
+// 2. switch to OysBio, adding it when the wallet does not know it. "Unknown chain" is 4902, or -32603 with
+//    data.originalError.code 4902 (MetaMask Mobile). Adding does not always switch, so check afterwards.
+const unknownChain = (e) => e?.code === 4902 || e?.data?.originalError?.code === 4902;
 async function useOysBio() {
   try {
     await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: CHAIN.chainId }] });
   } catch (e) {
-    if (e.code !== 4902) throw e;
+    if (!unknownChain(e)) throw e;
     await eth.request({ method: 'wallet_addEthereumChain', params: [CHAIN] });
   }
+  if (await eth.request({ method: 'eth_chainId' }) !== CHAIN.chainId) throw new Error('Switch the wallet to {{NAME}} first.');
 }
+await useOysBio();
 
-// 2. connect
-const [account] = await eth.request({ method: 'eth_requestAccounts' });
-
-// 3. send: the wallet signs and broadcasts
-const hash = await eth.request({ method: 'eth_sendTransaction', params: [{ from: account, to, value: '0x' + (10n ** 16n).toString(16) }] });
+// 3. send: the wallet signs and broadcasts. chainId makes the wallet refuse it on any other chain.
+const hash = await eth.request({ method: 'eth_sendTransaction', params: [{ from: account, to, value: '0x' + (10n ** 16n).toString(16), chainId: CHAIN.chainId }] });
 
 // 4. wait until the transaction is final (Safe), not just included
 async function waitForSafe(hash) {
@@ -74,7 +76,7 @@ With several wallets installed, listen for EIP-6963 `eip6963:announceProvider` e
 
 ## Backend or exchange (no browser)
 
-`examples/node/send-and-wait.mjs`: sign with a server key, send, and credit only when Safe.
+`send-and-wait.mjs` on the [Downloads](https://docs.oys.bio/downloads#examples) page: sign with a server key, send, and credit only when the block is safe.
 
 ```js
 import { createPublicClient, createWalletClient, http, parseEther } from 'viem';
@@ -110,5 +112,8 @@ const safe = await read.send('eth_getBlockByNumber', ['safe', false]);
 - Public RPC never signs: use the wallet (`eth_sendTransaction` goes to the wallet, which signs and sends a raw transaction).
 - Fees are EIP-1559; wallets estimate them correctly. A priority fee of 1 gwei or more is enough.
 - Mobile wallets that cannot add networks from a dApp take the values in the table above.
+- Names: people on OysBio Chain may give you a short name such as `yourname` instead of a 0x address. Accept it where you accept an address, resolve it when the user sends, and show the address beside it; see [Send to a name](https://docs.oys.bio/names#send-to-a-name).
+- Payment requests: OysBio Wallet reads EIP-681 links and QR codes with a receiver, a network and an amount; see [Payment links and QR codes](https://docs.oys.bio/payments).
 - Tokens: ask the wallet to show a token with `wallet_watchAsset` (`watchToken` in the SDK).
+- Hybrid accounts (two keys, transaction type `0x50`): `ecrecover` gives nothing for them, so a log-in or an order that checks a signed message does not work with such an account. Offer a direct transaction instead; see [Hybrid accounts](sdk#hybrid-accounts).
 - Multisig treasuries: use the explorer's [Multisig](/multisig) page; any owner wallet signs the approvals.

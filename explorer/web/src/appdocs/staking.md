@@ -17,14 +17,29 @@ pool and not guaranteed.
 - After the lock ends, unbonding takes 21 days before the bond can be withdrawn.
 - There is no delegation: each validator bonds its own {{SYMBOL}}.
 
-## How to register
+## Become a validator
 
-1. Set up your node and note its signing key (the address it seals blocks with).
+Staking is only one part. A validator seals blocks, so each one is checked and voted in first. The whole path is on
+[oys.bio/validator-application](https://oys.bio/validator-application), and the rules and the complete guide are on
+[GitHub](https://github.com/OYSBIOCHAIN/OYS-BIO-VALIDATORS):
+
+1. **Apply** with the public form on GitHub.
+2. **Send your node's public keys** as a pull request. An automatic check reads the file.
+3. **Send your papers in private** to OysBio: identity, the fixed IP address and the address of the node.
+4. **Run on the testnet** for 30 days in a row.
+5. **Two people of OysBio agree**, you place the bond, and the validators vote.
+
+OysBio never asks for a private key, a password or a recovery phrase. A full node or an RPC node needs no application:
+anyone can [run one](https://docs.oys.bio/run-a-node).
+
+## Place the bond
+
+1. Note the signing key of your node (the address it seals blocks with).
 2. On [Validator staking](/staking), under **Your validator**, enter the **Validator name**, the
    **Signing key** and the amount, choose a lock term and press **Register and bond**.
-3. Your registration waits for approval by the Validator staking Safe (3 of 4 signatures). The page
-   shows **Pending**.
-4. Once approved your validator is active and joins the validator set. Press **Claim rewards** at any
+3. The page shows **Pending** until the Validator staking Safe (3 of 4 signatures) approves the registration and the
+   validators have voted.
+4. Then your validator is active and earns. Press **Claim rewards** at any
    time; **Add stake** and **Relock** are there too.
 
 A candidate that is not accepted gets its whole bond back with **Withdraw stake**.
@@ -33,4 +48,4 @@ A candidate that is not accepted gets its whole bond back with **Withdraw stake*
 
 The validator staking contract is deployed on mainnet but closed. It is audited internally and opens only after an
 external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released: planned for
-December 2028. Running a validator needs a node set up as described in the validator guide; contact the OysBio team before you bond.
+December 2028. Until then, try the same steps with test coins on the testnet.

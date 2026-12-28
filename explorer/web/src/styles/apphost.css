@@ -110,7 +110,7 @@ html.apphost .net-select.test .net-btn { background: var(--nav-test-bg); border-
 }
 
 /* Help button (?) in the app nav: starts the page's tour or opens its guide. */
-html.apphost .help-q { font: 600 17px/1 var(--display); letter-spacing: -0.02em; }
+html.apphost .help-q { font: 600 var(--fs-h3)/1 var(--display); letter-spacing: var(--ls-h3); }
 @media (max-width: 440px) {
   /* Room for help and connect on small phones; the theme follows the system there. */
   html.apphost .nav .btn[aria-label="Switch light or dark theme"] { display: none; }

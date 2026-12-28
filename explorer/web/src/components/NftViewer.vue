@@ -77,11 +77,11 @@ watch(() => [props.token, route.query.id], () => {
 .nv-b { display: grid; gap: 14px; }
 .nv-form { display: flex; gap: 10px; flex-wrap: wrap; }
 .nv-form input { flex: 1 1 200px; min-width: 0; max-width: 360px; }
-.nv-p { margin: 0; font-size: 13px; line-height: 1.55; }
+.nv-p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); }
 .nv-item { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 18px; align-items: start; }
 .nv-art { width: 160px; height: 160px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); display: grid; place-items: center; overflow: hidden; }
 .nv-art img { width: 100%; height: 100%; object-fit: contain; }
 .nv-meta { display: grid; gap: 6px; min-width: 0; word-break: break-word; }
-.nv-meta b { font: 600 16px var(--display); }
+.nv-meta b { font: 600 var(--fs-body) var(--display); }
 @media (max-width: 560px) { .nv-item { grid-template-columns: minmax(0, 1fr); } }
 </style>

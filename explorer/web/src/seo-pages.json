@@ -250,7 +250,7 @@
     "d": "The validators that seal the blocks of OysBio Chain, read live from the chain, with their recent blocks and uptime.",
     "h": "Validators",
     "x": "OysBio Chain uses Proof of Authority (Clique). Only authorised validators can seal blocks, and adding or removing one needs votes from more than half of them.",
-    "updated": "2026-12-27"
+    "updated": "2026-12-28"
    },
    "/contracts": {
     "t": "Verified Smart Contracts on OysBio Chain",
@@ -490,7 +490,7 @@
     "h": "",
     "x": "How to start with the OysBio App: get a wallet, add OysBio Chain, connect, and what each app does.",
     "doc": "start",
-    "updated": "2026-12-27"
+    "updated": "2026-12-28"
    },
    "/docs/safety": {
     "t": "Crypto Wallet Safety: Phishing, Approvals, Fake Tokens",
@@ -498,7 +498,7 @@
     "h": "",
     "x": "How to stay safe on OysBio Chain: your recovery phrase, what you sign, token approvals and how to spot a fake token.",
     "doc": "safety",
-    "updated": "2026-12-27"
+    "updated": "2026-12-28"
    },
    "/docs/faq": {
     "t": "OysBio App Questions: Wallets, Fees and Networks",
@@ -506,7 +506,7 @@
     "h": "",
     "x": "Short answers about the OysBio App: which wallets work, what you pay in fees, and why the apps need a connected wallet.",
     "doc": "faq",
-    "updated": "2026-12-27"
+    "updated": "2026-12-28"
    },
    "/docs/dex": {
     "t": "How a DEX Works: Swap, Pools and Fees on OysBio",
@@ -514,7 +514,7 @@
     "h": "",
     "x": "How trading on the OysBio decentralized exchange works: pools, prices, fees, price impact, slippage and adding liquidity.",
     "doc": "dex",
-    "updated": "2026-12-27"
+    "updated": "2026-12-28"
    },
    "/docs/create": {
     "t": "How to Create a Token or NFT without Code on OysBio",
@@ -546,7 +546,7 @@
     "h": "",
     "x": "What a validator bonds on OysBio Chain, the lock periods, the target rewards from the reward pool, not guaranteed, and how to leave.",
     "doc": "staking",
-    "updated": "2026-12-27"
+    "updated": "2026-12-28"
    },
    "/docs/mining": {
     "t": "How to Mine OYS in the Browser or on the Command Line",
@@ -626,7 +626,7 @@
     "h": "",
     "x": "The tools that exist only on OysBio Chain Testnet, with free test coins that have no value.",
     "doc": "testnet",
-    "updated": "2026-12-27"
+    "updated": "2026-12-28"
    }
   },
   "dex": {

@@ -75,21 +75,21 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 .tp-veil { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgba(1, 10, 9, .74); }
 .tp { width: min(460px, 100%); max-height: min(660px, calc(100dvh - 40px)); display: flex; flex-direction: column; border: 1px solid var(--hair-2); border-radius: 29px; background: var(--pop); color: var(--t1); box-shadow: 0 40px 90px -30px #000; overflow: hidden; }
 .tp-h { display: flex; align-items: center; justify-content: space-between; padding: 20px 18px 14px 24px; }
-.tp-h h3 { margin: 0; font: 500 21px/1.2 var(--display); letter-spacing: -.03em; }
-.tp-x { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--hair-2); border-radius: 50%; background: none; color: var(--t2); font-size: 13px; cursor: pointer; transition: color .2s, background-color .2s; }
+.tp-h h3 { margin: 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+.tp-x { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--hair-2); border-radius: 50%; background: none; color: var(--t2); font-size: var(--fs-small); cursor: pointer; transition: color .2s, background-color .2s; }
 .tp-x:hover { background: var(--fill-2); color: var(--t1); }
-.tp-q { margin: 0 18px 12px; height: 50px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--hair-2); background: rgba(2, 14, 13, .4); color: var(--t1); font: 400 14.5px var(--font); outline: none; }
+.tp-q { margin: 0 18px 12px; height: 50px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--hair-2); background: rgba(2, 14, 13, .4); color: var(--t1); font: 400 var(--fs-small) var(--font); outline: none; }
 .tp-q::placeholder { color: var(--t3); }
 .tp-q:focus { border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
 .tp-list { list-style: none; margin: 0; padding: 4px 10px 12px; overflow-y: auto; border-top: 1px solid var(--hair); }
 .tp-list button { width: 100%; display: flex; align-items: center; gap: 14px; padding: 11px 14px; border: 0; border-radius: 16px; background: none; color: var(--t1); text-align: left; cursor: pointer; transition: background-color .15s; }
 .tp-list button:hover, .tp-list button:focus-visible { background: var(--fill-2); outline: none; }
 .tp-n { display: grid; min-width: 0; flex: 1; gap: 1px; }
-.tp-n b { font: 500 16px/1.25 var(--display); letter-spacing: -.015em; }
-.tp-n small { color: var(--t3); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tp-unl { justify-self: start; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font: 500 11.5px var(--font); }
-.tp-b { font-size: 13px; color: var(--t2); font-variant-numeric: tabular-nums; }
-.tp-add, .tp-none, .tp-err { margin: 0; padding: 18px 24px 22px; font-size: 14px; line-height: 1.6; color: var(--t2); }
+.tp-n b { font: 500 var(--fs-body)/var(--lh-body) var(--display); letter-spacing: var(--ls-body); }
+.tp-n small { color: var(--t3); font-size: var(--fs-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tp-unl { justify-self: start; margin-top: 4px; padding: 2px 9px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); font: 500 var(--fs-label) var(--font); }
+.tp-b { font-size: var(--fs-small); color: var(--t2); font-variant-numeric: tabular-nums; }
+.tp-add, .tp-none, .tp-err { margin: 0; padding: 18px 24px 22px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
 .tp-add { display: grid; gap: 14px; border-top: 1px solid var(--hair); }
 .tp-add p { margin: 0; }
 .tp-add .btn { height: 46px; justify-content: center; border-radius: 999px; }

@@ -16,7 +16,7 @@ import { explorerHref } from '../../lib/net.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
 import { copy } from '../../lib/store.js';
 import { ago, short, dateText } from '../../lib/format.js';
-import { img, price, isMe, list, cancel, approveOnly, marketError, loadCollections, collectionOf, nftPriceWarning, httpsLink, nameOfToken, isNamesContract, traitShown } from '../lib.js';
+import { img, idText, price, isMe, list, cancel, approveOnly, marketError, loadCollections, collectionOf, nftPriceWarning, httpsLink, nameOfToken, isNamesContract, traitShown } from '../lib.js';
 import { parseNftPrice } from '../../lib/dex-guard.js';
 
 const route = useRoute();
@@ -33,6 +33,7 @@ const tx = ref('');
 const priceIn = ref('');
 const days = ref(0);
 const editing = ref(false);
+const allPast = ref(false);
 
 async function load() {
   try {
@@ -53,8 +54,8 @@ async function loadMeta() {
 // an OysBio name (the official names collection of this network) is its token ID: shown before the metadata, and in short
 // where the long number would be (the path above the title)
 const nameText = computed(() => (isNamesContract(addr.value) ? nameOfToken(id.value) : ''));
-const idLabel = computed(() => nameText.value || `#${id.value}`);
-const title = computed(() => (meta.value && meta.value.name) || nameText.value || (it.value ? `${it.value.collection.name} #${id.value}` : `#${id.value}`));
+const idLabel = computed(() => nameText.value || `#${idText(id.value)}`);
+const title = computed(() => (meta.value && meta.value.name) || nameText.value || (it.value ? `${it.value.collection.name} #${idText(id.value)}` : `#${idText(id.value)}`));
 const mine = computed(() => it.value && isMe(it.value.owner));
 const L = computed(() => it.value && it.value.listing);
 const forSale = computed(() => L.value && L.value.live);
@@ -125,7 +126,7 @@ const chart = computed(() => {
   const w = 1100;
   const h = 120;
   const pts = vals.map((v, i) => [s.length === 1 ? w / 2 : (i / (s.length - 1)) * (w - 16) + 8, h - 10 - (v / hi) * (h - 24)]);
-  return { w, h, pts, line: pts.map((p) => p.join(',')).join(' '), hi };
+  return { moves: new Set(vals).size > 1, w, h, pts, line: pts.map((p) => p.join(',')).join(' '), hi };
 });
 let t;
 onMounted(async () => {
@@ -145,10 +146,9 @@ onBeforeUnmount(() => clearInterval(t));
       </div>
       <div class="wrap desk pg-wrap">
         <NPrior v-if="mine && it.earlier && it.earlier.length" :prices="it.earlier" :coin="sym" here @done="load" />
-        <div class="pg-deal n-piece">
+        <div class="n-piece" :class="{ plain: !traitsShown.length }">
           <figure class="card n-wall one"><NImg class="n-frame" :src="img(addr, id)" :label="idLabel" :seed="addr" :alt="title" eager /></figure>
-          <div class="pg-col">
-            <article class="card iv pg-act n-label">
+          <article class="card iv pg-act n-label">
               <header class="n-label-h"><RouterLink :to="`/collection/${addr}`">{{ it.collection.name }}</RouterLink><NMark :c="it.collection" short /></header>
               <div class="n-label-t">
                 <h1>{{ title }}</h1>
@@ -193,31 +193,27 @@ onBeforeUnmount(() => clearInterval(t));
                 <p v-if="fail" class="n-err" role="alert">{{ fail }}</p>
                 <p v-if="!wallet.account" class="pg-small">Is this NFT yours?<button class="pg-link" type="button" @click="connect().catch(() => {})">Connect your wallet</button> to list it.</p>
               </section>
-            </article>
-            <section class="card pg-win n-fill" aria-labelledby="n-det-h">
-              <header class="card-h"><h2 id="n-det-h">Details</h2></header>
-              <dl class="pg-rows n-in">
-                <div v-if="it.rank"><dt>Rarity</dt><dd title="From how rare its traits are in this collection">Rank {{ it.rank }} of {{ it.collection.items }}</dd></div>
-                <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${addr}`)">{{ short(addr, 8, 6) }}</a> <button class="copy" type="button" aria-label="Copy the contract address" @click="copy(addr)"><Icon name="copy" /></button></dd></div>
-                <div><dt>Token ID</dt><dd class="mono">{{ id }}</dd></div>
-                <div><dt>Standard</dt><dd>ERC-721 on {{ sym === 'tOYS' ? 'OysBio Chain Testnet' : 'OysBio Chain' }}</dd></div>
-                <div v-if="meta && meta.metadataUrl"><dt>Metadata</dt><dd><a v-if="metaLink" :href="metaLink.href" target="_blank" rel="noopener nofollow noreferrer">Stored off the chain at {{ metaLink.host }} ↗</a><span v-else>Stored off the chain (not an https link, so not linked)</span></dd></div>
-                <div v-else-if="meta && !meta.error"><dt>Metadata</dt><dd>Stored on the chain</dd></div>
-                <div><dt>Creator royalty</dt><dd>{{ it.royaltyBps ? `${it.royaltyBps / 100}%` : 'None' }}</dd></div>
-              </dl>
-            </section>
-          </div>
-        </div>
-
-        <div :class="{ 'pg-deal': traitsShown.length }">
-        <section class="card pg-win" aria-labelledby="n-pv-h">
+          </article>
+        <section class="card pg-win n-det" aria-labelledby="n-det-h">
+          <header class="card-h"><h2 id="n-det-h">Details</h2></header>
+          <dl class="pg-rows n-in">
+            <div v-if="it.rank"><dt>Rarity</dt><dd title="From how rare its traits are in this collection">Rank {{ it.rank }} of {{ it.collection.items }}</dd></div>
+            <div><dt>Contract</dt><dd><a class="mono" :href="explorerHref(`/address/${addr}`)">{{ short(addr, 8, 6) }}</a> <button class="copy" type="button" aria-label="Copy the contract address" @click="copy(addr)"><Icon name="copy" /></button></dd></div>
+            <div><dt>Token ID</dt><dd class="mono">{{ id }}</dd></div>
+            <div><dt>Standard</dt><dd>ERC-721 on {{ sym === 'tOYS' ? 'OysBio Chain Testnet' : 'OysBio Chain' }}</dd></div>
+            <div v-if="meta && meta.metadataUrl"><dt>Metadata</dt><dd><a v-if="metaLink" :href="metaLink.href" target="_blank" rel="noopener nofollow noreferrer">Stored off the chain at {{ metaLink.host }} ↗</a><span v-else>Stored off the chain (not an https link, so not linked)</span></dd></div>
+            <div v-else-if="meta && !meta.error"><dt>Metadata</dt><dd>Stored on the chain</dd></div>
+            <div><dt>Creator royalty</dt><dd>{{ it.royaltyBps ? `${it.royaltyBps / 100}%` : 'None' }}</dd></div>
+          </dl>
+        </section>
+        <section class="card pg-win n-past" aria-labelledby="n-pv-h">
           <header class="card-h"><h2 id="n-pv-h">History</h2><span v-if="it.sales.length" class="tag-r">{{ it.sales.length }} {{ it.sales.length === 1 ? 'sale' : 'sales' }}</span></header>
-          <svg v-if="chart && it.sales.length > 1" class="n-chart" :viewBox="`0 0 ${chart.w} ${chart.h}`" role="img" :aria-label="`${it.sales.length} sales, highest ${price(chart.hi)} ${sym}`">
+          <svg v-if="chart && chart.moves" class="n-chart" :viewBox="`0 0 ${chart.w} ${chart.h}`" role="img" :aria-label="`${it.sales.length} sales, highest ${price(chart.hi)} ${sym}`">
             <polyline :points="chart.line" fill="none" stroke="currentColor" stroke-width="1.6" />
             <circle v-for="(p, i) in chart.pts" :key="i" :cx="p[0]" :cy="p[1]" r="3" />
           </svg>
           <ol class="n-prov" data-test="n-prov">
-            <li v-for="h in it.history" :key="h.tx + h.kind + h.block">
+            <li v-for="h in allPast ? it.history : it.history.slice(0, 8)" :key="h.tx + h.kind + h.block">
               <span class="n-ev" :class="h.kind">{{ LABEL[h.kind] }}</span>
               <span class="n-prov-main">
                 <template v-if="h.kind === 'sale'"><RouterLink class="mono" :to="`/account/${h.from}`">{{ short(h.from, 6, 4) }}</RouterLink> to <RouterLink class="mono" :to="`/account/${h.to}`">{{ short(h.to, 6, 4) }}</RouterLink></template>
@@ -229,9 +225,10 @@ onBeforeUnmount(() => clearInterval(t));
               <a class="n-when" :href="explorerHref(`/tx/${h.tx}`)" :title="`Block ${h.block}`">{{ h.ts ? ago(h.ts) : `block ${h.block}` }} ↗</a>
             </li>
           </ol>
+          <footer v-if="it.history.length > 8" class="card-f"><button type="button" class="n-all" @click="allPast = !allPast">{{ allPast ? 'Show the newest 8' : `Show all ${it.history.length}` }}</button></footer>
         </section>
 
-        <section v-if="traitsShown.length" class="card pg-win" aria-labelledby="n-tr-h">
+        <section v-if="traitsShown.length" class="card pg-win n-tr" aria-labelledby="n-tr-h">
           <header class="card-h"><h2 id="n-tr-h">Traits</h2><span v-if="traitsShown.some((t) => t.count)" class="tag-r">Share of the collection</span></header>
           <ul class="n-traitgrid">
             <li v-for="t in traitsShown" :key="t.type + t.value">

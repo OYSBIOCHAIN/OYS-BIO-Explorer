@@ -88,8 +88,9 @@ test('long reads: an error is only the error of its question, the old answer sta
   await new Promise((r) => setTimeout(r, 30));
   const b = await heavy.ask('o', 'owners', { token: 'c', limit: 5 }, 0);
   assert.equal(b, a, 'the old answer at once');
-  await new Promise((r) => setTimeout(r, 30));
-  const c = await heavy.ask('o', 'owners', { token: 'c', limit: 5 }, 0);
+  // the new answer is worked out in the background: wait for it, not for a fixed time (a busy server needs more than 30 ms)
+  let c = b;
+  for (let i = 0; i < 100 && c.rows[0].owner !== '0xbb'; i++) { await new Promise((r) => setTimeout(r, 30)); c = await heavy.ask('o', 'owners', { token: 'c', limit: 5 }, 0); }
   assert.equal(c.rows[0].owner, '0xbb');
 });
 test('long reads: a round of counts stops in time, and a question that failed waits before it is worked out again (L11)', async () => {

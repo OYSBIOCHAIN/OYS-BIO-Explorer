@@ -29,6 +29,11 @@ const rows = computed(() => {
   const s = q.value.trim().toLowerCase();
   return [...(market.collections || [])].filter((c) => !s || c.name.toLowerCase().includes(s) || c.symbol.toLowerCase().includes(s) || c.address.startsWith(s)).sort(BY[sort.value]);
 });
+// a long list opens with the collections that have sales or something for sale; the others are one press away, and a search or another order shows all
+const all = ref(false);
+const alive = computed(() => rows.value.filter((c) => c.volume > 0 || c.listed > 0));
+const folded = computed(() => !all.value && !q.value && sort.value === 'volume' && rows.value.length > 25 && alive.value.length >= 5 && alive.value.length < rows.value.length);
+const shown = computed(() => (folded.value ? alive.value : rows.value));
 const change = (c) => (c.volumePrev24h > 0 ? Math.round(((c.volume24h - c.volumePrev24h) / c.volumePrev24h) * 1000) / 10 : null);
 onMounted(() => loadCollections(true));
 </script>
@@ -44,12 +49,12 @@ onMounted(() => loadCollections(true));
           <label class="n-sort"><span>Sort</span><select v-model="sort" aria-label="Sort collections"><option v-for="[k, l] in SORTS" :key="k" :value="k">{{ l }}</option></select></label>
         </header>
         <div v-if="!market.collections" class="n-wait" aria-busy="true"><span v-for="i in 6" :key="i" class="skeleton" /></div>
-        <p v-else-if="!rows.length" class="pg-empty"><b>{{ q ? 'No collection matches that name' : 'No NFT collections on this network yet' }}</b><a v-if="!q" :href="appHref('/create')">Make the first one in Studio ↗</a></p>
+        <p v-else-if="!rows.length" class="pg-empty"><Spot k="empty" /><b>{{ q ? 'No collection matches that name' : 'No NFT collections on this network yet' }}</b><a v-if="!q" :href="appHref('/create')">Make the first one in Studio ↗</a></p>
         <div v-else class="table-wrap">
           <table class="n-table n-rankings" data-test="n-rankings">
             <thead><tr><th>Collection</th><th class="r">Floor</th><th class="r">24h<span class="n-hide-s"> volume</span></th><th class="r n-hide-m">7d volume</th><th class="r n-hide-m">All time</th><th class="r n-hide-s">Sales</th><th class="r n-hide-s">Items</th><th class="r n-hide-s">Owners</th><th class="r n-hide-m">Listed</th></tr></thead>
             <tbody>
-              <tr v-for="c in rows" :key="c.address">
+              <tr v-for="c in shown" :key="c.address">
                 <td>
                   <RouterLink class="n-who" :to="`/collection/${c.address}`">
                     <NImg class="n-av" :src="avatar(c)" :label="c.name.slice(0, 1)" :seed="c.address" />
@@ -68,6 +73,7 @@ onMounted(() => loadCollections(true));
             </tbody>
           </table>
         </div>
+        <footer v-if="folded" class="card-f"><button type="button" class="n-all" @click="all = true">Show all {{ rows.length }}, also those without a sale</button></footer>
         <p class="pg-cap">Anyone can deploy a collection. A verified source and the Studio mark say what the explorer knows about the contract; they do not judge the art or its value.</p>
       </section>
     </div>

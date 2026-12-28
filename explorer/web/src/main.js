@@ -1,4 +1,5 @@
 import { createApp } from 'vue';
+import { Spot } from './components/Ui.js';
 import App from './App.vue';
 import { makeRouter } from './router.js';
 import { resolveNetwork, appBase, onNftHost, onToolHost } from './lib/net.js';
@@ -40,13 +41,13 @@ resolveNetwork().then(async () => {
     const [{ default: NftApp }, { makeNftRouter }] = await Promise.all([import('./nft/NftApp.vue'), import('./nft/router.js')]);
     // the same shell as the app and the DEX (apphost), with the market's own pages (nfthost)
     document.documentElement.classList.add('apphost', 'nfthost');
-    createApp(NftApp).use(useSeo(keepPlace(makeNftRouter(appBase())))).mount('#app');
+    createApp(NftApp).component('Spot', Spot).use(useSeo(keepPlace(makeNftRouter(appBase())))).mount('#app');
     return;
   }
   const router = makeRouter(appBase());
   // Private transactions version 2 (Testnet). Added here because router.js is frozen with version 1 (audit/private-tx-20261214/freeze.txt).
   router.addRoute({ path: '/shielded', name: 'shielded', component: () => import('./pages/Shielded.vue'), meta: { title: 'Private transfers' } });
-  createApp(App).use(useSeo(keepPlace(router))).mount('#app');
+  createApp(App).component('Spot', Spot).use(useSeo(keepPlace(router))).mount('#app');
 });
 
 // Installable on phones, tablets and computers (21 December 2026). public/sw.js keeps only the built files and an offline

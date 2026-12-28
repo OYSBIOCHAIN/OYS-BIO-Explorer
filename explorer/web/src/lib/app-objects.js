@@ -6,7 +6,7 @@ import { INK, EDGE, TONE, mix, shades, px, path, rounded, hull, solid, onLeft, o
 export const K = 40; // pixels of the drawing for one unit of the floor
 export const PAD = 2.72, STEP = 3, PAD_H = 0.42;
 const { sand, mint, plate, core, foot, top: deep } = TONE;
-const at = (x, y, z) => px(x, y, z, K), r2 = (n) => Math.round(n * 100) / 100;
+export const at = (x, y, z) => px(x, y, z, K), r2 = (n) => Math.round(n * 100) / 100;
 
 /** A pen that collects paths: d, fill, stroke, width, matrix, opacity, dashes. */
 function pen() {
@@ -112,13 +112,15 @@ export const OBJECTS = Object.keys(THING);
 
 const made = {};
 /** The object of an app and its pad, once each. */
-export function objectOf(key, wide = false) {
-  const id = key + (wide ? '|w' : ''); if (made[id]) return made[id];
+export const objectOf = (key, wide = false) => make(key + (wide ? '|w' : ''), THING[key] || THING.token, wide);
+/** What a drawing puts on its pad, under a name of its own. */
+export function make(id, draw, wide = false) {
+  if (made[id]) return made[id];
   const w = wide ? PAD + STEP : PAD, d = PAD, p = pen(), hole = pen(), pad = pen(), top = solid({ w, d, h: PAD_H, r: 0.34, k: K });
   hole.add(solid({ w: w + 0.08, d: d + 0.08, h: 0.001, r: 0.36, k: K }).top, INK, { o: 0.75 });
   const slab = (y, h, color) => { const s = solid({ y, w, d, h, r: 0.34, k: K }), c = shades(color); pad.add(s.all, c.right).add(s.left, c.left).add(s.top, c.top); };
   slab(0, 0.2, foot); slab(0.2, 0.08, mix(foot, mint, 0.7)); slab(0.28, PAD_H - 0.28, deep); pad.edge(top.all).edge(top.top);
-  (THING[key] || THING.token)(p, wide);
+  draw(p, wide);
   return (made[id] = { hole: hole.out, pad: pad.out, thing: p.out, rim: top.top, up: r2(-PAD_H * C * K) });
 }
 

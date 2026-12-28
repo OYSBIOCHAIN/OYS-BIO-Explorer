@@ -89,15 +89,13 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
 
 <template>
   <div>
-    <PageHead :crumbs="['Portfolio']" title="Portfolio" quiet="across seven chains." sub="What your address holds on OysBio Chain, Ethereum, Base, Arbitrum, OP Mainnet, BNB Chain and Robinhood Chain, at market prices in your currency." />
+    <PageHead art="portfolio" :crumbs="['Portfolio']" title="Portfolio" quiet="across seven chains." sub="What your address holds on OysBio Chain, Ethereum, Base, Arbitrum, OP Mainnet, BNB Chain and Robinhood Chain, at market prices in your currency." />
     <div class="wrap desk pg-wrap">
-      <section v-if="isTestnet()" class="card pg-na" data-test="pf-testnet">
-        <Icon name="coins" />
+      <section v-if="isTestnet()" class="card pg-na" data-test="pf-testnet"><Spot k="earn" />
         <div><h3>The portfolio values Mainnet assets</h3><p>Testnet coins have no value. Open the portfolio on Mainnet to see your assets in money.</p><a class="btn primary" href="/portfolio">Open the Mainnet portfolio</a></div>
       </section>
 
-      <section v-else-if="!wallet.account" class="card pg-na">
-        <Icon name="wallet" />
+      <section v-else-if="!wallet.account" class="card pg-na"><Spot k="wallet" />
         <div>
           <h3>Connect your wallet</h3>
           <p>Your portfolio is read from the chains for the address you connect. Nothing is signed and no fee is paid.</p>
@@ -157,7 +155,7 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
 
         <section class="card">
           <div class="pg-h"><h2>Assets</h2><span class="sub">{{ valued.length }} held</span></div>
-          <p v-if="!valued.length" class="pg-empty"><b>Nothing held on these chains yet</b>Coins and tokens show here a moment after they arrive.</p>
+          <p v-if="!valued.length" class="pg-empty"><Spot k="empty" /><b>Nothing held on these chains yet</b>Coins and tokens show here a moment after they arrive.</p>
           <div v-else class="pf-table" role="table" data-test="pf-assets">
             <div class="pf-row pf-head" role="row"><span role="columnheader">Asset</span><span role="columnheader">Amount</span><span role="columnheader">Price</span><span role="columnheader">Value</span><span role="columnheader">24 hours</span><span role="columnheader">7 days</span></div>
             <div v-for="r in valued" :key="`${r.chainKey}:${r.address || 'coin'}`" class="pf-row" role="row" :data-asset="`${r.chainKey}:${r.symbol}`">
@@ -197,35 +195,35 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
 
 <style scoped>
 .pf-top.pg-deal { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
-.pf-who { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--hair); color: var(--t3); font-size: 13px; }
-.pf-who select { max-width: 150px; height: 36px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 500 13px var(--font); }
+.pf-who { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 16px; border-bottom: 1px solid var(--hair); color: var(--t3); font-size: var(--fs-small); }
+.pf-who select { max-width: 150px; height: 36px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 500 var(--fs-body) var(--font); }
 .pf-total { display: grid; gap: 4px; min-width: 0; }
-.pf-total > span { font-size: 13.5px; color: var(--t2); }
-.pf-total > b { font: 500 clamp(40px, 4.4vw, 56px)/1.02 var(--display); letter-spacing: -.058em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pf-total > span { font-size: var(--fs-small); color: var(--t2); }
+.pf-total > b { font: 500 var(--fs-h1)/var(--lh-h1) var(--display); letter-spacing: var(--ls-h1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pg-rows dd.up, .up { color: var(--ok) !important; }
 .pg-rows dd.down, .down { color: var(--bad) !important; }
 .pf-chains { flex: 1; display: grid; grid-auto-rows: 1fr; margin: 0; padding: 0; list-style: none; }
 .pf-chain { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) auto; align-items: center; gap: 4px 18px; min-height: 56px; padding: 8px 26px; border-top: 1px solid var(--hair); }
 .pf-chain:first-child { border-top: 0; }
-.pf-chain span { font: 500 15.5px var(--font); letter-spacing: -.012em; }
-.pf-chain small { font-size: 13px; color: var(--t3); }
-.pf-chain b { font: 500 18px/1.2 var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-align: right; }
-.pf-chain.off b { color: var(--warn); font-size: 14px; letter-spacing: 0; }
+.pf-chain span { font: 500 var(--fs-body) var(--font); letter-spacing: var(--ls-body); }
+.pf-chain small { font-size: var(--fs-small); color: var(--t3); }
+.pf-chain b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; text-align: right; }
+.pf-chain.off b { color: var(--warn); font-size: var(--fs-small); letter-spacing: 0; }
 .pf-chain.nil :is(span, b) { color: var(--t3); }
 .pf-bar { display: flex; gap: 3px; height: 30px; margin: 24px 26px 20px; border-radius: 9px; overflow: hidden; }
 .pf-bar i { display: block; height: 100%; border-radius: 4px; }
 .pf-legend { list-style: none; margin: 0; padding: 0 26px 26px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px 34px; }
-.pf-legend li { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: 14px; }
+.pf-legend li { display: grid; grid-template-columns: 9px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font-size: var(--fs-small); }
 .pf-legend i { width: 9px; height: 9px; border-radius: 3px; }
 .pf-legend b { font-weight: 500; }
 .pf-legend span { color: var(--t2); font-variant-numeric: tabular-nums; }
 .pf-table { display: grid; }
-.pf-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, .7fr) minmax(0, .7fr); gap: 12px; align-items: center; min-height: 62px; padding: 10px 26px; border-top: 1px solid var(--hair); font-size: 14px; }
-.pf-head { min-height: 0; padding-block: 14px 12px; border-top: 0; font: 500 10.5px/1.4 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.pf-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, .7fr) minmax(0, .7fr); gap: 12px; align-items: center; min-height: 62px; padding: 10px 26px; border-top: 1px solid var(--hair); font-size: var(--fs-small); }
+.pf-head { min-height: 0; padding-block: 14px 12px; border-top: 0; font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 .pf-row .num { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .pf-head span:not(:first-child) { text-align: right; }
-.pf-asset b { display: block; font-weight: 500; font-size: 15px; }
-.pf-asset small, .pf-np { display: block; margin-top: 2px; color: var(--t3); font-size: 12.5px; }
+.pf-asset b { display: block; font-weight: 500; font-size: var(--fs-body); }
+.pf-asset small, .pf-np { display: block; margin-top: 2px; color: var(--t3); font-size: var(--fs-small); }
 .pf-val { font-weight: 500; }
 @media (max-width: 1020px) { .pf-top.pg-deal { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 720px) {

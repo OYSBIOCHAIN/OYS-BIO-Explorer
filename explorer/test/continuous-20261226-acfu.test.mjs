@@ -22,8 +22,8 @@ function clientSolver(src) {
   const start = src.indexOf('async function proofOfWork(');
   const end = src.indexOf('\n}\n', start);
   assert.ok(zb && start > 0 && end > start, 'the client has zeroBits and proofOfWork');
-  return (info, clockSkew = 0) => new Function('INFO', 'info', 'clockSkew', 'crypto', 'TextEncoder', 'setTimeout',
-    `${zb[0]}${src.slice(start, end + 2)}; return proofOfWork;`)(info, { value: info }, clockSkew, globalThis.crypto, TextEncoder, setTimeout);
+  return (info, clockSkew = 0) => new Function('INFO', 'info', 'clockSkew', 'crypto', 'TextEncoder', 'setTimeout', 'working',
+    `${zb[0]}${src.slice(start, end + 2)}; return proofOfWork;`)(info, { value: info }, clockSkew, globalThis.crypto, TextEncoder, setTimeout, () => Object.assign(() => {}, { tell() {} })); // working: the waiting line of the page
 }
 
 test('OYS-311: the explorer faucet page solves the proof of work the server checks, and sends it only when asked', async () => {

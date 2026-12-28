@@ -67,7 +67,7 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
 </template>
 
 <style scoped>
-.nav .btn.signin { gap: 10px; height: 42px; padding: 0 18px 0 6px; border: 1px solid rgba(211, 245, 227, .3); border-radius: 999px; background: rgba(211, 245, 227, .09); color: #f3f7ee; font: 500 14px var(--font); box-shadow: none; transition: background .2s, border-color .2s; }
+.nav .btn.signin { gap: 10px; height: 42px; padding: 0 18px 0 6px; border: 1px solid rgba(211, 245, 227, .3); border-radius: 999px; background: rgba(211, 245, 227, .09); color: #f3f7ee; font: 500 var(--fs-small) var(--font); box-shadow: none; transition: background .2s, border-color .2s; }
 .nav .btn.signin:hover, .nav .btn.signin[aria-expanded="true"] { border-color: rgba(211, 245, 227, .6); background: rgba(211, 245, 227, .17); color: #fff; }
 .signin-av { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 50%; background: #d3f5e3; color: #072e2b; }
 .signin-av :deep(.icon) { width: 16px; height: 16px; stroke-width: 2.1; }
@@ -76,8 +76,8 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
 .acct-av .av { width: 30px; height: 30px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(232, 246, 236, .22); }
 .acct-av i { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--lime); box-shadow: 0 0 0 2px #0b3a36; }
 .acct-txt { display: grid; line-height: 1.1; text-align: left; }
-.acct-txt small { font: 500 10.5px var(--font); letter-spacing: .02em; color: var(--on-band-3); }
-.acct-txt b { font: 600 13.5px var(--mono); letter-spacing: -0.02em; color: #ffffff; }
+.acct-txt small { font: 500 var(--fs-small) var(--font); letter-spacing: var(--ls-body); color: var(--on-band-3); }
+.acct-txt b { font: 600 var(--fs-mono) var(--mono); letter-spacing: 0; color: #ffffff; }
 .acct-chev { width: 15px; height: 15px; color: var(--on-band-3); transition: transform .15s; }
 .acct.open .acct-chev { transform: rotate(180deg); }
 .acct-pop { min-width: 300px; }
@@ -85,9 +85,9 @@ onBeforeUnmount(() => document.removeEventListener('click', outside));
 .acct-av.lg .av { width: 42px; height: 42px; box-shadow: 0 0 0 2px var(--surface-2); }
 .acct-av.lg i { width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--surface); background: var(--ok, #2bb39a); }
 .acct-id { display: grid; gap: 2px; min-width: 0; }
-.acct-id small { font-size: 11.5px; color: var(--text-3); }
-.acct-id b { font: 600 15px var(--mono); letter-spacing: -0.02em; color: var(--text); }
-.acct-id .mono { font-size: 10.5px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-id small { font-size: var(--fs-small); color: var(--text-3); }
+.acct-id b { font: 600 var(--fs-body) var(--mono); letter-spacing: var(--ls-body); color: var(--text); }
+.acct-id .mono { font-size: var(--fs-label); color: var(--text-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop .acct-copy { width: 34px; height: 34px; padding: 0; justify-content: center; border-radius: 10px; border: 1px solid var(--border); }
 .pop .acct-copy:hover { border-color: var(--border-strong); }
 .pop .acct-out { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 12px 12px; color: var(--bad); }

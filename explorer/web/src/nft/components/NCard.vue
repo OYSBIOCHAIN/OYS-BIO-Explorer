@@ -4,7 +4,7 @@
 import { computed } from 'vue';
 import NImg from './NImg.vue';
 import NMark from './NMark.vue';
-import { img, itemName, price, isMe, collectionOf } from '../lib.js';
+import { img, itemName, idText, price, isMe, collectionOf } from '../lib.js';
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -26,10 +26,10 @@ const mine = computed(() => isMe(listing.value ? listing.value.seller : props.it
 <template>
   <article class="n-card" :class="{ listed: !!listing }" :data-item="`${c}:${item.tokenId}`">
     <RouterLink class="n-card-link" :to="`/item/${c}/${item.tokenId}`" :aria-label="name">
-      <NImg class="n-card-img" :src="img(c, item.tokenId)" :label="`#${item.tokenId}`" :seed="c" :alt="name" />
+      <NImg class="n-card-img" :src="img(c, item.tokenId)" :label="`#${idText(item.tokenId)}`" :seed="c" :alt="name" />
       <span class="n-card-cap">
-        <small v-if="showCollection" class="n-card-col">{{ colName || item.name }} <NMark :c="colInfo" short /> <span class="mono">{{ c.slice(0, 6) }}…{{ c.slice(-4) }}</span></small>
         <b class="n-card-name">{{ name }}</b>
+        <small v-if="showCollection" class="n-card-col"><i v-if="!name.startsWith(colName || item.name)">{{ colName || item.name }}</i><NMark :c="colInfo" short /><span class="mono">{{ c.slice(0, 6) }}…{{ c.slice(-4) }}</span></small>
         <span class="n-card-price">
           <template v-if="listing"><b>{{ price(listing.price) }}</b> {{ coin }}</template>
           <span v-else>Not listed</span>

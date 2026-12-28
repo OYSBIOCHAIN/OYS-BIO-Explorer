@@ -57,6 +57,9 @@ export function loadCollections(force = false) {
 export const collectionOf = (a) => (market.collections || []).find((c) => c.address === String(a || '').toLowerCase()) || null;
 export const coin = () => (market.info && market.info.coin) || 'OYS';
 
+/** A token ID as a label: a very long one is cut in the middle (the item page still shows it whole). */
+export const idText = (id) => { const s = String(id); return s.length > 12 ? `${s.slice(0, 4)}…${s.slice(-4)}` : s; };
+
 // An item's own name, else its collection's name and number. Lists from /market carry the collection's name in `name`
 // and the item's in `itemName`; a collection's item list carries the item's in `name`.
 export function itemName(x, colName) {
@@ -67,7 +70,7 @@ export function itemName(x, colName) {
   const n = isNamesContract(x.collection) ? nameOfToken(x.tokenId) : '';
   if (n) return n;
   const col = colName || ('itemName' in x ? x.name : null) || (collectionOf(x.collection) || {}).name || 'NFT';
-  return `${col} #${x.tokenId}`;
+  return `${col} #${idText(x.tokenId)}`;
 }
 
 // ---- transactions ----

@@ -66,11 +66,11 @@ async function send() {
 
 <style scoped>
 .cn { display: grid; gap: 8px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); text-align: left; }
-.cn label { font: 600 13px var(--font); }
+.cn label { font: 600 var(--fs-small) var(--font); }
 .cn label span { color: var(--text-3); font-weight: 500; }
-.cn textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: 14px/1.5 var(--font); }
+.cn textarea { width: 100%; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font: var(--fs-body)/var(--lh-body) var(--font); }
 .cn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.cn-busy { color: var(--text-3); font-size: 12.5px; }
-.cn-ok { margin: 0; color: var(--ok); font-size: 13.5px; font-weight: 600; }
-.cn-err { margin: 0; color: var(--bad); font-size: 13px; line-height: 1.5; }
+.cn-busy { color: var(--text-3); font-size: var(--fs-small); }
+.cn-ok { margin: 0; color: var(--ok); font-size: var(--fs-small); font-weight: 600; }
+.cn-err { margin: 0; color: var(--bad); font-size: var(--fs-small); line-height: var(--lh-small); }
 </style>

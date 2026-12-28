@@ -97,7 +97,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
   <ErrorState v-if="error" :message="error" />
   <Loading v-else-if="!d" />
   <div v-else>
-    <PageHead :crumbs="['Supply & unlocks']" title="Supply &amp; unlocks," quiet="read from the chain."
+    <PageHead art="supply" :crumbs="['Supply & unlocks']" title="Supply &amp; unlocks," quiet="read from the chain."
       :sub="`${chainName()} has a fixed supply of ${group(units(d.totalSupply, 18, 0))} ${sym()}, all created in the genesis block. Every balance below is live.`" />
     <div class="wrap sp-wrap desk">
       <div class="sp-tiles">
@@ -177,10 +177,10 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
 .sp-wrap { display: grid; gap: 20px; }
 .sp-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
 .sp-tile { padding: 18px 20px; display: grid; gap: 6px; align-content: start; min-width: 0; }
-.sp-k { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-weight: 600; font-size: 13px; }
-.sp-v { font-size: 26px; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.sp-v small { font-size: 14px; color: var(--text-3); font-weight: 500; }
-.sp-tile .faint { font-size: 12.5px; line-height: 1.4; }
+.sp-k { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-weight: 600; font-size: var(--fs-small); }
+.sp-v { font-size: var(--fs-h3); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sp-v small { font-size: var(--fs-small); color: var(--text-3); font-weight: 500; }
+.sp-tile .faint { font-size: var(--fs-small); line-height: var(--lh-small); }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .sw-circulating { background: var(--teal, #2bb39a); }
 .sw-locked { background: var(--text-2); }
@@ -188,15 +188,15 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
 .sw-burned { background: var(--warn); }
 .sp-bar { display: flex; gap: 2px; height: 22px; border-radius: 999px; overflow: hidden; background: var(--surface-2); }
 .sp-bar span { display: block; height: 100%; }
-.sp-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; margin: 14px 0 0; padding: 0; font-size: 13.5px; color: var(--text-2); }
+.sp-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; list-style: none; margin: 14px 0 0; padding: 0; font-size: var(--fs-small); color: var(--text-2); }
 .sp-legend li { display: inline-flex; align-items: center; gap: 7px; }
 .sp-legend b { color: var(--text); font-weight: 600; }
 .sp-table td { vertical-align: top; }
-.sp-table td .faint { display: block; margin-top: 2px; font-size: 12.5px; white-space: nowrap; }
+.sp-table td .faint { display: block; margin-top: 2px; font-size: var(--fs-small); white-space: nowrap; }
 .sp-sched { white-space: normal; min-width: 150px; color: var(--text-2); }
 .sp-holders { display: grid; gap: 5px; min-width: 262px; }
 .sp-holders > div { display: grid; grid-template-columns: 126px auto; align-items: center; gap: 12px; }
-.sp-holders > div > span:first-child { color: var(--text-3); font-size: 13px; }
+.sp-holders > div > span:first-child { color: var(--text-3); font-size: var(--fs-small); }
 .sp-holders :deep(.av) { display: none; }
 @media (max-width: 1020px) {
   /* each allocation as a block: its name, then one row per fact */
@@ -205,15 +205,15 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
   .sp-table tr { padding: 18px 24px 14px; border-top: 1px solid var(--border); }
   .sp-table tr:first-child { border-top: 0; }
   .sp-table td { padding: 0 !important; border: 0; text-align: left; white-space: normal; }
-  .sp-table td b { font: 500 20px/1.2 var(--display); letter-spacing: -.03em; }
-  .sp-table td[data-l] { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 2px 14px; margin-top: 10px; font-size: 14px; }
-  .sp-table td[data-l]::before { content: attr(data-l); grid-row: 1 / span 2; color: var(--text-3); font-size: 13px; }
+  .sp-table td b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+  .sp-table td[data-l] { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 2px 14px; margin-top: 10px; font-size: var(--fs-small); }
+  .sp-table td[data-l]::before { content: attr(data-l); grid-row: 1 / span 2; color: var(--text-3); font-size: var(--fs-small); }
   .sp-table td .faint { grid-column: 2; margin: 0; white-space: normal; }
 }
 @media (max-width: 720px) {
   /* on a phone: the label left, the value right, one line each */
   .sp-table tr { padding: 17px 18px 15px; }
-  .sp-table td[data-l] { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; margin-top: 7px; font-size: 13.5px; text-align: right; }
+  .sp-table td[data-l] { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; margin-top: 7px; font-size: var(--fs-small); text-align: right; }
   .sp-table td[data-l]::before { margin-right: auto; }
   .sp-table td .faint { display: inline; }
   .sp-sched { min-width: 0; flex-wrap: nowrap !important; }
@@ -222,5 +222,5 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
   .sp-holders { min-width: 0; gap: 7px; }
   .sp-holders > div { display: flex; justify-content: space-between; }
 }
-.sp-note { margin: 0; padding: 12px 20px 16px; font-size: 12.5px; }
+.sp-note { margin: 0; padding: 12px 20px 16px; font-size: var(--fs-small); }
 </style>

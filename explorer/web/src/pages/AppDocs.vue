@@ -136,7 +136,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 
 <template>
 <div>
-    <PageHead :crumbs="doc === 'start' ? ['Docs'] : [{ to: '/docs', label: 'Docs' }, meta[1]]" :title="title">
+    <PageHead :art="doc === 'start' ? 'docs' : ''" :crumbs="doc === 'start' ? ['Docs'] : [{ to: '/docs', label: 'Docs' }, meta[1]]" :title="title">
       <template #after><p v-if="leadHtml" class="ad-lead" @click="onClick" v-html="leadHtml"></p></template>
     </PageHead>
     <div class="wrap dv-grid ad-grid" :class="{ toc: toc.length > 1 }">
@@ -173,7 +173,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 .ad-nav a { display: flex; align-items: center; line-height: 1.3; padding-block: 8px !important; text-decoration: none; }
 .ad-group { display: grid; gap: 1px; }
 .ad-group + .ad-group { margin-top: 12px; }
-.ad-group-h { padding: 4px 14px 5px; font: 500 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--t3); }
+.ad-group-h { padding: 4px 14px 5px; font: 500 var(--fs-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 .ad-tour { justify-content: center; margin: 16px 4px 2px; }
 .ad-main { display: grid; gap: 9px; min-width: 0; }
 
@@ -182,8 +182,8 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
   .ad-grid.dv-grid.toc.wrap { grid-template-columns: 230px minmax(0, 1fr) 190px; }
   .ad-toc { position: sticky; top: 96px; display: grid; gap: 1px; padding: 18px 14px 18px 12px; }
 }
-.ad-toc span { margin-bottom: 8px; font: 500 10.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--t3); }
-.ad-toc a { padding: 6px 0; color: var(--t3); font-size: 13.5px; line-height: 1.4; text-decoration: none; transition: color .2s; }
+.ad-toc span { margin-bottom: 8px; font: 500 var(--fs-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.ad-toc a { padding: 6px 0; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); text-decoration: none; transition: color .2s; }
 .ad-toc a:hover, .ad-toc a.on { color: var(--t1); }
 
 .ad-doc { min-width: 0; }
@@ -198,7 +198,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 .ad-doc :deep(:is(ol, ul)) { max-width: 74ch; margin: 0 0 22px; padding: 0; list-style: none; border-bottom: 1px solid var(--hair); }
 .ad-doc :deep(ol) { counter-reset: step; }
 .ad-doc :deep(ol > li) { position: relative; margin: 0; padding: 12px 0 12px 36px; border-top: 1px solid var(--hair); counter-increment: step; }
-.ad-doc :deep(ol > li::before) { content: counter(step); position: absolute; left: 0; top: 13px; font: 500 13px/1.85 var(--mono); color: var(--t3); }
+.ad-doc :deep(ol > li::before) { content: counter(step); position: absolute; left: 0; top: 13px; font: 500 var(--fs-mono)/var(--lh-mono) var(--mono); color: var(--t3); }
 .ad-doc :deep(ul > li) { margin: 0; padding: 11px 0; border-top: 1px solid var(--hair); }
 .ad-doc :deep(li > p) { margin: 0; }
 .ad-doc :deep(li > :is(ol, ul)) { margin: 10px 0 0; border-bottom: 0; }
@@ -209,7 +209,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 
 .ad-doc :deep(pre) { position: relative; margin: 0 0 22px; overflow-x: auto; border: 1px solid var(--hair); }
 .ad-doc :deep(pre code) { padding: 0; white-space: pre; overflow-wrap: normal; }
-.ad-doc :deep(.ad-copy) { position: absolute; top: 10px; right: 10px; padding: 5px 12px; border: 1px solid var(--hair-2); border-radius: 999px; background: #0a2925; color: var(--t2); font: 500 11.5px var(--font); cursor: pointer; }
+.ad-doc :deep(.ad-copy) { position: absolute; top: 10px; right: 10px; padding: 5px 12px; border: 1px solid var(--hair-2); border-radius: 999px; background: #0a2925; color: var(--t2); font: 500 var(--fs-label) var(--font); cursor: pointer; }
 .ad-doc :deep(.ad-copy:hover) { color: var(--t1); }
 
 .ad-doc :deep(.ad-table) { margin: 4px 0 26px; overflow-x: auto; }
@@ -223,9 +223,9 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 .ad-pg + .ad-pg { border-left: 1px solid var(--hair); }
 .ad-pg:hover { background: rgba(232, 246, 236, .035); }
 .ad-pg.next { text-align: right; }
-.ad-pg small { font: 500 10.5px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.ad-pg b { font: 500 19px/1.2 var(--display); letter-spacing: -.028em; }
-.ad-foot { margin: 0; padding: 14px 26px 16px; color: var(--t3); font-size: 13.5px; }
+.ad-pg small { font: 500 var(--fs-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.ad-pg b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+.ad-foot { margin: 0; padding: 14px 26px 16px; color: var(--t3); font-size: var(--fs-small); }
 .ad-foot a { color: var(--t2); }
 
 @media (max-width: 900px) {
@@ -235,7 +235,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
   .ad-tour { flex: none; order: 9; margin: 0 2px; height: 40px; white-space: nowrap; }
   .ad-main { gap: 6px; }
   .ad-pg { padding: 18px; }
-  .ad-pg b { font-size: 16.5px; }
+  .ad-pg b { font-size: var(--fs-body); }
   .ad-foot { padding: 12px 18px 14px; }
 }
 </style>

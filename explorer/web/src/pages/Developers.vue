@@ -99,7 +99,7 @@ onMounted(decorate);
 
 <template>
   <div>
-    <PageHead :crumbs="doc === 'index' ? ['Developers'] : [{ to: '/developers', label: 'Developers' }, title]" :title="doc === 'index' ? 'Build on OysBio Chain' : title" />
+    <PageHead :art="doc === 'index' ? 'developers' : ''" :crumbs="doc === 'index' ? ['Developers'] : [{ to: '/developers', label: 'Developers' }, title]" :title="doc === 'index' ? 'Build on OysBio Chain' : title" />
     <div class="wrap dv-grid">
       <nav class="dv-nav" aria-label="Developer docs">
         <RouterLink v-for="[k, label] in DOCS" :key="k" :to="k === 'index' ? '/developers' : `/developers/${k}`" :class="{ on: doc === k }">{{ label }}</RouterLink>
@@ -114,23 +114,23 @@ onMounted(decorate);
 <style scoped>
 .dv-grid { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 20px; align-items: start; }
 .dv-nav { position: sticky; top: 84px; display: grid; gap: 2px; }
-.dv-nav a { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; color: var(--text-2); font-size: 13.5px; text-decoration: none; }
+.dv-nav a { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 8px; color: var(--text-2); font-size: var(--fs-small); text-decoration: none; }
 .dv-nav a:hover { background: var(--surface-2); color: var(--text); }
 .dv-nav a.on { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
 .dv-nav .icon { width: 15px; height: 15px; }
-.dv-doc { padding: 26px 30px; min-width: 0; font-size: 14px; line-height: 1.65; color: var(--text); }
-.dv-doc :deep(h2) { font: 600 19px/1.3 var(--display); margin: 30px 0 10px; }
+.dv-doc { padding: 26px 30px; min-width: 0; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--text); }
+.dv-doc :deep(h2) { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); margin: 30px 0 10px; }
 .dv-doc :deep(h2:first-child), .dv-doc :deep(p:first-child) { margin-top: 0; }
-.dv-doc :deep(h3) { font: 600 15.5px/1.35 var(--display); margin: 22px 0 8px; }
+.dv-doc :deep(h3) { font: 600 var(--fs-body)/var(--lh-body) var(--display); margin: 22px 0 8px; }
 .dv-doc :deep(p), .dv-doc :deep(ul), .dv-doc :deep(ol) { margin: 0 0 12px; max-width: 78ch; }
 .dv-doc :deep(li) { margin: 4px 0; }
 .dv-doc :deep(a) { color: var(--brand); }
-.dv-doc :deep(code) { font: 12.5px var(--mono); background: var(--surface-2); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
+.dv-doc :deep(code) { font: var(--fs-mono) var(--mono); background: var(--surface-2); padding: 1px 5px; border-radius: 5px; overflow-wrap: anywhere; }
 .dv-doc :deep(pre) { position: relative; margin: 0 0 16px; padding: 14px 16px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); overflow-x: auto; }
-.dv-doc :deep(pre code) { background: none; padding: 0; font-size: 12.5px; line-height: 1.55; overflow-wrap: normal; white-space: pre; }
-.dv-doc :deep(.dv-copy) { position: absolute; top: 8px; right: 8px; font: 600 11px var(--body); padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); cursor: pointer; opacity: .8; }
+.dv-doc :deep(pre code) { background: none; padding: 0; font-size: var(--fs-mono); line-height: var(--lh-mono); overflow-wrap: normal; white-space: pre; }
+.dv-doc :deep(.dv-copy) { position: absolute; top: 8px; right: 8px; font: 600 var(--fs-label) var(--body); padding: 3px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); cursor: pointer; opacity: .8; }
 .dv-doc :deep(.dv-copy:hover) { opacity: 1; color: var(--text); }
-.dv-doc :deep(table) { display: block; overflow-x: auto; border-collapse: collapse; margin: 0 0 16px; font-size: 13px; max-width: 100%; }
+.dv-doc :deep(table) { display: block; overflow-x: auto; border-collapse: collapse; margin: 0 0 16px; font-size: var(--fs-small); max-width: 100%; }
 /* Cells wrap inside the card (the app's data tables are nowrap); a minimum width keeps short labels on one line. */
 .dv-doc :deep(th), .dv-doc :deep(td) { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; white-space: normal; min-width: 12ch; }
 .dv-doc :deep(th) { background: var(--surface-2); font-weight: 600; }

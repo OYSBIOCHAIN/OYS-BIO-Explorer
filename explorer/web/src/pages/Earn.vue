@@ -125,11 +125,11 @@ watch(() => wallet.account, () => loadMine());
 
 <template>
 <div>
-    <PageHead :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One target rate, 7% a year from the reward pool and not guaranteed, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : `Target rates from the reward pool, not guaranteed: 5% a year with unstake any time, up to 12% for a 2-year lock. The chain creates no new coins.`" />
+    <PageHead art="earn" :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One target rate, 7% a year from the reward pool and not guaranteed, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : `Target rates from the reward pool, not guaranteed: 5% a year with unstake any time, up to 12% for a 2-year lock. The chain creates no new coins.`" />
     <div class="wrap desk pg-wrap">
     <Loading v-if="!info && !error" />
     <ErrorState v-else-if="error" :message="error" />
-    <section v-else-if="!info.enabled" class="card pg-na"><Icon name="coins" /><div><h3>Stake & earn is not running here</h3><p>{{ info.reason }}</p></div></section>
+    <section v-else-if="!info.enabled" class="card pg-na"><Spot k="lock" /><div><h3>Stake & earn is not running here</h3><p>{{ info.reason }}</p></div></section>
     <template v-else-if="notOpen">
       <section class="card ea-soon" aria-label="Stake and earn on Mainnet" data-test="earn-soon">
         <div class="ea-rate"><b>7%</b><span>a year target, one rate for everybody</span></div>
@@ -191,8 +191,8 @@ watch(() => wallet.account, () => loadMine());
 
       <section class="card">
         <div class="pg-h"><h2>Your stakes</h2><span v-if="wallet.account" class="sub mono">{{ short(wallet.account, 8, 6) }}</span></div>
-        <p v-if="!wallet.account" class="pg-empty">Connect your wallet to see your stakes.</p>
-        <p v-else-if="!mine || !mine.positions.length" class="pg-empty"><b>No stakes yet</b>Choose a plan above to make the first one.</p>
+        <p v-if="!wallet.account" class="pg-empty"><Spot k="wallet" />Connect your wallet to see your stakes.</p>
+        <p v-else-if="!mine || !mine.positions.length" class="pg-empty"><Spot k="empty" /><b>No stakes yet</b>Choose a plan above to make the first one.</p>
         <div v-else class="ea-list">
           <div v-for="p in mine.positions" :key="p.id" class="ea-pos" :data-pos="p.id">
             <div class="ea-amt"><b>{{ fmt(p.amount) }} <i>{{ S }}</i></b><small>{{ posPlan(p) }} · {{ p.aprBps / 100 }}% · since {{ dateText(p.start) }}</small></div>
@@ -237,21 +237,21 @@ watch(() => wallet.account, () => loadMine());
 .ea-soon .notice { margin: 0 0 18px; }
 .ea-soon .pg-small { margin: 16px 0 0; }
 .ea-soon .pg-rows dd { max-width: 46ch; }
-.ea-rate b { display: block; font: 500 96px/.9 var(--display); letter-spacing: -.07em; color: var(--t1); }
-.ea-rate span { display: block; margin-top: 14px; color: var(--t2); font-size: 15px; }
-@media (max-width: 900px) { .ea-soon { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; } .ea-rate b { font-size: 72px; } }
-.ea-hint { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin-top: -4px; color: var(--t3); font-size: 13px; }
+.ea-rate b { display: block; font: 500 var(--fs-h1)/var(--lh-h1) var(--display); letter-spacing: var(--ls-h1); color: var(--t1); }
+.ea-rate span { display: block; margin-top: 14px; color: var(--t2); font-size: var(--fs-body); }
+@media (max-width: 900px) { .ea-soon { grid-template-columns: minmax(0, 1fr); padding: 24px 20px; } .ea-rate b { font-size: var(--fs-h1); } }
+.ea-hint { display: flex; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap; margin-top: -4px; color: var(--t3); font-size: var(--fs-small); }
 .ea-est { display: grid; gap: 4px; margin-top: 8px; }
-.ea-est > span { font-size: 13.5px; color: var(--t2); }
-.ea-est > b { font: 500 46px/1.02 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ea-est > b i { font: 500 15px var(--font); font-style: normal; letter-spacing: -.01em; color: var(--t3); }
+.ea-est > span { font-size: var(--fs-small); color: var(--t2); }
+.ea-est > b { font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ea-est > b i { font: 500 var(--fs-body) var(--font); font-style: normal; letter-spacing: var(--ls-body); color: var(--t3); }
 .ea-list { display: grid; }
 .ea-pos { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.1fr) auto; gap: 14px 24px; align-items: center; padding: 18px 26px; border-top: 1px solid var(--hair); }
 .ea-pos:first-child { border-top: 0; }
-.ea-pos small { display: block; margin-top: 5px; color: var(--t3); font-size: 12.5px; }
-.ea-amt b { font: 500 22px/1.15 var(--display); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.ea-amt b i { font: 500 12px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.ea-earned span { font: 500 14px/1.3 var(--mono); color: #d3f5e3; font-variant-numeric: tabular-nums; }
+.ea-pos small { display: block; margin-top: 5px; color: var(--t3); font-size: var(--fs-small); }
+.ea-amt b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
+.ea-amt b i { font: 500 var(--fs-mono) var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.ea-earned span { font: 500 var(--fs-small)/var(--lh-small) var(--mono); color: #d3f5e3; font-variant-numeric: tabular-nums; }
 .ea-lock .pg-meter { margin: 0; }
 .ea-btns { display: flex; gap: 8px; }
 @media (max-width: 900px) {
@@ -262,6 +262,6 @@ watch(() => wallet.account, () => loadMine());
   .ea-pos { grid-template-columns: minmax(0, 1fr); padding: 18px; }
   .ea-btns { justify-content: stretch; }
   .ea-btns .btn { flex: 1; justify-content: center; }
-  .ea-est > b { font-size: 38px; }
+  .ea-est > b { font-size: var(--fs-h2); }
 }
 </style>

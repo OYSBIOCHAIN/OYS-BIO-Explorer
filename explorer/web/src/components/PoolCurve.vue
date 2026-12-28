@@ -67,7 +67,7 @@ onBeforeUnmount(() => {
 .p0 { fill: none; stroke: rgba(232, 246, 236, .6); stroke-width: 1.5; } .p1 { fill: #f3f7ee; }
 text { font: 400 13px var(--font); fill: var(--t3); }
 .pc-t { display: grid; grid-template-columns: minmax(0, 1fr) 180px; align-items: center; gap: 14px 30px; margin-top: 12px; }
-.pc-t p { margin: 0; min-height: 4.6em; font-size: 14.5px; line-height: 1.55; color: var(--t2); text-align: left; }
+.pc-t p { margin: 0; min-height: 4.6em; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); text-align: left; }
 .pc-t b { font-weight: 600; color: var(--t1); font-variant-numeric: tabular-nums; }
 .pc-t input { width: 100%; height: 32px; accent-color: #f3f7ee; cursor: ew-resize; }
 @media (max-width: 720px) { .pc { padding: 4px 18px 20px; } .pc-t { grid-template-columns: minmax(0, 1fr); } .pc-t p { min-height: 6.2em; } text { font-size: 17px; } }

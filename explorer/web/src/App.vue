@@ -211,7 +211,7 @@ const groups = computed(() => [
       ['/', 'Overview', 'home'], ['/blocks', 'Blocks', 'blocks'], ['/txs', 'Transactions', 'txs'], ['/pending', 'Pending transactions', 'pending'],
       ['/accounts', 'Accounts', 'accounts'], ['/contracts', 'Verified contracts', 'contracts'],
       '-',
-      ['/supply', 'Supply & unlocks', 'supply'], ['/status', 'Network status', 'status'], ['/governance', 'Governance', 'governance'],
+      ['/validators', 'Validators', 'validators'], ['/supply', 'Supply & unlocks', 'supply'], ['/status', 'Network status', 'status'], ['/governance', 'Governance', 'governance'],
     ],
   },
   {

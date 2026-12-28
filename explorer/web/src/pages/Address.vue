@@ -98,10 +98,10 @@ const tabItems = computed(() => {
         <span class="av lg" aria-hidden="true" :style="avatarStyle(a.address)" />
         <div style="min-width:0">
           <h1>
-            <template v-if="oysName"><span class="oys-title" data-test="oys-name">{{ oysName }}</span> <span class="lbl" style="font-size:13px" title="A name chosen by the holder of this address, held on this chain">OysBio name</span> <span v-if="oysGraceOn" class="badge b-warn" data-test="oys-grace" title="This name ran out. The wallet that registered it can still renew it for a few weeks if it still holds it; until then it no longer works for sending, and afterwards anyone may take it.">Ran out · grace period</span></template>
+            <template v-if="oysName"><span class="oys-title" data-test="oys-name">{{ oysName }}</span> <span class="lbl" style="font-size:var(--fs-label)" title="A name chosen by the holder of this address, held on this chain">OysBio name</span> <span v-if="oysGraceOn" class="badge b-warn" data-test="oys-grace" title="This name ran out. The wallet that registered it can still renew it for a few weeks if it still holds it; until then it no longer works for sending, and afterwards anyone may take it.">Ran out · grace period</span></template>
             <template v-else>{{ kind }}</template>
-            <span v-if="a.label" class="lbl" style="font-size:13px">{{ a.label }}</span>
-            <span v-else-if="ensName" class="lbl" style="font-size:13px" data-test="ens-name" title="ENS name chosen by the owner of this address on Ethereum">{{ ensName }}</span>
+            <span v-if="a.label" class="lbl" style="font-size:var(--fs-label)">{{ a.label }}</span>
+            <span v-else-if="ensName" class="lbl" style="font-size:var(--fs-label)" data-test="ens-name" title="ENS name chosen by the owner of this address on Ethereum">{{ ensName }}</span>
             <span v-if="a.isValidator" class="badge b-ok">Validator</span>
             <span v-if="pq" class="badge b-brand" data-test="pq-badge" :title="pq.title">{{ pq.text }}</span>
             <MatchBadge v-if="a.verified" :match="a.verified.match" />
@@ -129,7 +129,7 @@ const tabItems = computed(() => {
           <h3>{{ a.isContract ? 'Contract' : 'Tokens' }}</h3>
           <template v-if="a.isContract">
             <div class="row"><span>Creator</span>
-              <div v-if="a.creator" style="display:grid;gap:4px"><Addr :address="a.creator.address" /><span class="faint" style="font-size:12.5px">in txn <TxLink :hash="a.creator.tx" /></span></div>
+              <div v-if="a.creator" style="display:grid;gap:4px"><Addr :address="a.creator.address" /><span class="faint" style="font-size:var(--fs-label)">in txn <TxLink :hash="a.creator.tx" /></span></div>
               <div v-else class="faint">Created at genesis or before indexing</div>
             </div>
             <div class="row"><span>Source code</span>
@@ -210,8 +210,8 @@ const tabItems = computed(() => {
 </template>
 
 <style scoped>
-.oys-title { font-weight: 650; letter-spacing: -0.01em; }
+.oys-title { font-weight: 600; letter-spacing: -0.01em; }
 .ad-chat { text-decoration: none; }
 .ad-chat :deep(.icon) { width: 14px; height: 14px; }
-.ad-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair, var(--line)); font-size: 13px; line-height: 1.55; color: var(--t3, var(--muted)); }
+.ad-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair, var(--line)); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3, var(--muted)); }
 </style>

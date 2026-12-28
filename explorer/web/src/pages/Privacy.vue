@@ -506,12 +506,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <PageHead :crumbs="['Privacy pool']" title="Privacy pool." quiet="Pay in, take out anywhere."
+    <PageHead art="privacy" :crumbs="['Privacy pool']" title="Privacy pool." quiet="Pay in, take out anywhere."
       sub="Put coins into the pool, then take them out to any address. On the chain, the address that paid in and the address that was paid cannot be connected." />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
-      <section v-else-if="!info.available" class="card pg-na">
+      <section v-else-if="!info.available" class="card pg-na"><Spot k="lock" />
         <div>
           <h3>{{ isTestnet() ? 'The privacy pool is not running here yet' : 'The privacy pool is on the testnet for now' }}</h3>
           <p>{{ isTestnet() ? info.reason : 'This feature is being tried out on the testnet first. It is audited internally and reaches Mainnet only after an external audit, which will be commissioned once funding is available.' }}</p>
@@ -532,7 +532,7 @@ onBeforeUnmount(() => {
               </div>
               <div v-if="unlock.mismatch" class="notice warn pv-inner"><b>These are not the keys this wallet gave last time.</b> If a balance is missing, the wallet signs differently now; open it with your recovery key instead.</div>
               <div v-if="older" class="notice warn pv-inner" data-test="older-note"><b>Move this balance to a recovery key.</b> It was opened with a signature that this wallet gives to any site that asks. Withdraw it, lock this page, create a recovery key and deposit again.</div>
-              <p v-if="!rows.length" class="pg-empty"><b>No deposits yet</b>Nothing was paid in with these keys. Make a deposit to start.</p>
+              <p v-if="!rows.length" class="pg-empty"><Spot k="empty" /><b>No deposits yet</b>Nothing was paid in with these keys. Make a deposit to start.</p>
               <ul v-else class="pv-notes">
                 <li v-for="r in rows" :key="r.key" :data-test="`note-${r.n.depositIndex}`">
                   <div class="pv-note-h">
@@ -577,7 +577,7 @@ onBeforeUnmount(() => {
                       <span v-if="wd.step" class="faint pv-step" data-test="wd-step">{{ wd.step }}</span>
                     </div>
                     </template>
-                    <div v-if="wd.done" class="pv-ok" data-test="wd-done"><b>Withdrawn</b><span>Transaction <RouterLink class="mono" :to="`/tx/${wd.tx}`">{{ short(wd.tx, 10, 8) }}</RouterLink> ({{ wd.seconds }} s in total).</span></div>
+                    <div v-if="wd.done" class="pv-ok" data-test="wd-done"><Spot k="done" sm /><b>Withdrawn</b><span>Transaction <RouterLink class="mono" :to="`/tx/${wd.tx}`">{{ short(wd.tx, 10, 8) }}</RouterLink> ({{ wd.seconds }} s in total).</span></div>
                     <p v-if="wd.error" class="err-text pv-p" data-test="wd-error">{{ wd.error }}</p>
                   </div>
 
@@ -589,7 +589,7 @@ onBeforeUnmount(() => {
                       <span v-if="back.step" class="faint pv-step">{{ back.step }}</span>
                     </div>
                     </template>
-                    <div v-if="back.done" class="pv-ok" data-test="return-done"><b>Returned</b><span>Transaction <RouterLink class="mono" :to="`/tx/${back.tx}`">{{ short(back.tx, 10, 8) }}</RouterLink>.</span></div>
+                    <div v-if="back.done" class="pv-ok" data-test="return-done"><Spot k="done" sm /><b>Returned</b><span>Transaction <RouterLink class="mono" :to="`/tx/${back.tx}`">{{ short(back.tx, 10, 8) }}</RouterLink>.</span></div>
                     <p v-if="back.error" class="err-text pv-p" data-test="return-error">{{ back.error }}</p>
                   </div>
                 </li>
@@ -653,7 +653,7 @@ onBeforeUnmount(() => {
             <label v-if="fresh.made" class="pv-saved"><input v-model="fresh.saved" type="checkbox" data-test="key-saved"><span>I saved my recovery key. Without it this deposit is lost.</span></label>
             <p v-if="older" class="pg-small t-warn" data-test="older-stop">This balance takes no new deposits. Withdraw it, then start again with a recovery key.</p>
             <button class="btn primary pg-cta" type="button" :disabled="dep.busy || info.dead || !mayDeposit" data-test="dep-go" @click="deposit">{{ dep.busy ? 'Check your wallet…' : 'Deposit' }}</button>
-            <div v-if="dep.done" class="pv-ok" data-test="dep-done"><b>Deposit confirmed</b><span>Transaction <RouterLink class="mono" :to="`/tx/${dep.tx}`">{{ short(dep.tx, 10, 8) }}</RouterLink>. It can be withdrawn privately after {{ waitText }}.</span></div>
+            <div v-if="dep.done" class="pv-ok" data-test="dep-done"><Spot k="done" sm /><b>Deposit confirmed</b><span>Transaction <RouterLink class="mono" :to="`/tx/${dep.tx}`">{{ short(dep.tx, 10, 8) }}</RouterLink>. It can be withdrawn privately after {{ waitText }}.</span></div>
             <p v-if="dep.error" class="err-text pv-p" data-test="dep-error">{{ dep.error }}</p>
             <ul class="pv-facts">
               <li>A deposit is public: everyone sees your address and the amount.</li>
@@ -731,20 +731,20 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.pv-link-b { display: inline-flex; border: 0; background: none; padding: 0; color: var(--t2); font: 500 13px var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
+.pv-link-b { display: inline-flex; border: 0; background: none; padding: 0; color: var(--t2); font: 500 var(--fs-small) var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
 .pv-link-b:hover { color: var(--t1); }
 .pv-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 .pv-row input { flex: 1 1 200px; min-width: 0; }
 .field .pv-row .btn { height: 48px; }
-.pv-p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--t2); }
-.pv-p.faint { font-size: 13.5px; color: var(--t3); }
+.pv-p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
+.pv-p.faint { font-size: var(--fs-small); color: var(--t3); }
 
 /* the panel that acts: unlock, then deposit */
 .pv-act { align-self: start; position: sticky; top: 92px; }
-.pv-facts { margin: 4px 0 0; padding: 0; list-style: none; font-size: 13.5px; line-height: 1.55; color: var(--t2); }
+.pv-facts { margin: 4px 0 0; padding: 0; list-style: none; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
 .pv-facts li { padding: 10px 0; border-top: 1px solid var(--hair); }
 .pv-act .pg-chips { align-items: center; }
-.pv-ok { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--ok-soft); color: var(--t2); font-size: 14px; line-height: 1.55; }
+.pv-ok { display: grid; gap: 4px; padding: 16px 18px; border-radius: 18px; background: var(--ok-soft); color: var(--t2); font-size: var(--fs-small); line-height: var(--lh-small); }
 .pv-ok b { color: var(--ok); font-weight: 500; }
 .pv-ok a, .pv-facts a { color: var(--t1); }
 
@@ -752,31 +752,31 @@ onBeforeUnmount(() => {
 .pv-total { display: grid; grid-template-columns: 1.25fr 1fr; }
 .pv-total > div { display: grid; gap: 10px; padding: 24px 26px 26px; min-width: 0; }
 .pv-total > div + div { border-left: 1px solid var(--hair); }
-.pv-total span { font: 500 10.5px/1.5 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.pv-total b { font: 500 44px/1 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.pv-total b i { font: 500 14px var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.pv-total span { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.pv-total b { font: 500 var(--fs-h2)/1 var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pv-total b i { font: 500 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
 .pv-inner { margin: 0 18px 18px; }
 .pv-total + .pg-empty, .pv-inner + .pg-empty { border-top: 1px solid var(--hair); }
 .pv-notes { list-style: none; margin: 0; padding: 0; }
 .pv-notes > li { padding: 18px 26px 20px; border-top: 1px solid var(--hair); display: grid; gap: 9px; }
 .pv-note-h { display: flex; justify-content: space-between; gap: 10px; align-items: center; flex-wrap: wrap; }
 .pv-amt { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
-.pv-amt b { font: 500 21px var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
-.pv-amt span, .pv-meta { font-size: 13.5px; color: var(--t3); }
+.pv-amt b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
+.pv-amt span, .pv-meta { font-size: var(--fs-small); color: var(--t3); }
 .pv-note-h .badge .icon { display: none; }
 .pv-flat { background: var(--fill-2); color: var(--t2); }
 .pv-panel { margin-top: 6px; padding: 18px 20px 20px; border-radius: 20px; background: var(--fill); }
 .pv-seg { align-self: start; flex-wrap: wrap; }
-.pv-step { font-size: 13.5px; color: var(--t3); }
+.pv-step { font-size: var(--fs-small); color: var(--t3); }
 .pv-keys { display: grid; gap: 14px; justify-items: start; padding: 16px 26px 20px; border-top: 1px solid var(--hair); }
-.pv-saved { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; color: var(--t2); }
+.pv-saved { display: flex; gap: 10px; align-items: flex-start; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
 .pv-saved input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--ok); }
 .pv-seed { display: grid; gap: 10px; justify-items: start; }
-.pv-seed code { word-break: break-all; padding: 11px 14px; border-radius: 14px; background: rgba(2, 14, 13, .45); border: 1px solid var(--hair); font-size: 13px; }
+.pv-seed code { word-break: break-all; padding: 11px 14px; border-radius: 14px; background: rgba(2, 14, 13, .45); border: 1px solid var(--hair); font-size: var(--fs-mono); }
 
 /* how it works: the name of the row, then what it says */
 .pv-how { margin: 0; padding: 4px 26px 8px; }
-.pv-how > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 16px 0; border-top: 1px solid var(--hair); font-size: 14.5px; line-height: 1.6; }
+.pv-how > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 16px 0; border-top: 1px solid var(--hair); font-size: var(--fs-small); line-height: var(--lh-small); }
 .pv-how > div:first-child { border-top: 0; }
 .pv-how dt { color: var(--t1); font-weight: 500; }
 .pv-how dd { margin: 0; color: var(--t2); }
@@ -786,17 +786,17 @@ onBeforeUnmount(() => {
 .pv-rep { display: grid; grid-template-columns: 1fr 1fr; }
 .pv-rep > div { display: grid; align-content: start; justify-items: start; gap: 14px; padding: 24px 26px 26px; min-width: 0; }
 .pv-rep > div + div { border-left: 1px solid var(--hair); }
-.pv-rep h3 { margin: 0; font: 500 20px/1.2 var(--display); letter-spacing: -.03em; }
+.pv-rep h3 { margin: 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
 .pv-rep.one { grid-template-columns: minmax(0, 1fr); }
 .pv-result { display: grid; gap: 12px; width: 100%; }
-.pv-verdict { display: flex; align-items: center; gap: 8px; padding: 13px 18px; border-radius: 16px; font-size: 14.5px; }
+.pv-verdict { display: flex; align-items: center; gap: 8px; padding: 13px 18px; border-radius: 16px; font-size: var(--fs-small); }
 .pv-verdict b { font-weight: 500; }
 .pv-verdict.good { background: var(--ok-soft); color: var(--ok); }
 .pv-verdict.bad { background: var(--bad-soft); color: var(--bad); }
 .pv-verdict .icon { display: none; }
-.pv-link { padding: 14px 0 0; border-top: 1px solid var(--hair); display: grid; gap: 6px; font-size: 14px; color: var(--t2); }
+.pv-link { padding: 14px 0 0; border-top: 1px solid var(--hair); display: grid; gap: 6px; font-size: var(--fs-small); color: var(--t2); }
 .pv-link b { font-weight: 500; color: var(--t1); }
-.pv-sub { padding-left: 14px; color: var(--t3); font-size: 13.5px; line-height: 1.55; }
+.pv-sub { padding-left: 14px; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
 .t-warn { color: var(--warn); }
 
 @media (max-width: 1020px) {
@@ -806,7 +806,7 @@ onBeforeUnmount(() => {
   .pv-total { grid-template-columns: minmax(0, 1fr); }
   .pv-total > div { padding: 18px 18px 20px; }
   .pv-total > div + div { border-left: 0; border-top: 1px solid var(--hair); }
-  .pv-total b { font-size: 34px; }
+  .pv-total b { font-size: var(--fs-h2); }
   .pv-inner { margin: 0 12px 12px; }
   .pv-notes > li, .pv-keys { padding-inline: 18px; }
   .pv-panel { padding: 16px; }

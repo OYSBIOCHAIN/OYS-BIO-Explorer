@@ -130,8 +130,7 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
         <p v-if="msg" class="rv-msg" role="alert">{{ msg }}</p>
       </section>
 
-      <section v-if="!who" class="card pg-na">
-        <Icon name="shield" />
+      <section v-if="!who" class="card pg-na"><Spot k="wallet" />
         <div><h3>Check an address</h3><p>Connect your wallet to see and revoke your approvals, or enter any address above to see what it allows. Reading is free and signs nothing.</p></div>
       </section>
       <Loading v-else-if="!data && !error" />
@@ -214,33 +213,33 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
 .rv-wrap { display: grid; gap: 18px; }
 .rv-top { display: grid; grid-template-columns: minmax(0, 1.6fr) auto; gap: 14px 24px; align-items: end; padding: 24px 26px; }
 .rv-form { display: grid; gap: 8px; min-width: 0; }
-.rv-form label { color: var(--text-3); font: 600 12.5px var(--font); }
+.rv-form label { color: var(--text-3); font: 600 var(--fs-small) var(--font); }
 .rv-input { display: flex; gap: 10px; min-width: 0; }
-.rv-input input { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: 14px; }
-.rv-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; color: var(--text-2); font-size: 14px; }
-.rv-msg { grid-column: 1 / -1; margin: 0; color: var(--bad); font-size: 14px; }
+.rv-input input { flex: 1; min-width: 0; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); font-size: var(--fs-body); }
+.rv-who { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; color: var(--text-2); font-size: var(--fs-small); }
+.rv-msg { grid-column: 1 / -1; margin: 0; color: var(--bad); font-size: var(--fs-small); }
 .rv-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .rv-stats > div { display: grid; gap: 4px; padding: 18px 20px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); }
-.rv-stats span { color: var(--text-3); font: 600 12.5px var(--font); }
-.rv-stats b { font: 600 30px/1.1 var(--display); letter-spacing: -0.04em; font-variant-numeric: tabular-nums; }
+.rv-stats span { color: var(--text-3); font: 600 var(--fs-small) var(--font); }
+.rv-stats b { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
 .rv-stats .warn b { color: var(--bad); }
-.rv-toggle { display: inline-flex; gap: 8px; align-items: center; color: var(--text-2); font-size: 13.5px; cursor: pointer; }
-.rv-empty { margin: 0; padding: 4px 26px 26px; color: var(--text-3); font-size: 14px; }
+.rv-toggle { display: inline-flex; gap: 8px; align-items: center; color: var(--text-2); font-size: var(--fs-small); cursor: pointer; }
+.rv-empty { margin: 0; padding: 4px 26px 26px; color: var(--text-3); font-size: var(--fs-small); }
 .rv-table { display: grid; }
-.rv-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .9fr) 150px; gap: 12px; align-items: center; padding: 14px 26px; border-top: 1px solid var(--border); font-size: 14px; }
+.rv-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, .9fr) 150px; gap: 12px; align-items: center; padding: 14px 26px; border-top: 1px solid var(--border); font-size: var(--fs-small); }
 .rv-row.off { opacity: .6; }
-.rv-head { color: var(--text-3); font: 600 12px var(--font); letter-spacing: .04em; text-transform: uppercase; border-top: 0; padding-top: 4px; padding-bottom: 10px; }
+.rv-head { color: var(--text-3); font: 600 var(--fs-label) var(--font); letter-spacing: var(--ls-label); text-transform: uppercase; border-top: 0; padding-top: 4px; padding-bottom: 10px; }
 .rv-asset, .rv-spender { display: grid; gap: 3px; min-width: 0; }
-.rv-asset small, .rv-spender small { color: var(--text-3); font-size: 12.5px; display: flex; gap: 6px; flex-wrap: wrap; }
+.rv-asset small, .rv-spender small { color: var(--text-3); font-size: var(--fs-small); display: flex; gap: 6px; flex-wrap: wrap; }
 .rv-spender a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rv-spender .rv-label { color: var(--text); font-weight: 600; }
 .rv-spender .rv-own { overflow-wrap: anywhere; }
 .rv-allow { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .rv-allow.big { font-weight: 600; color: var(--warn, var(--bad)); }
-.rv-when { color: var(--text-2); font-size: 13px; }
+.rv-when { color: var(--text-2); font-size: var(--fs-small); }
 .rv-act { text-align: right; }
-.rv-done { color: var(--ok); font-weight: 600; font-size: 13px; }
-.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font: 600 11.5px var(--font); }
+.rv-done { color: var(--ok); font-weight: 600; font-size: var(--fs-small); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); font: 600 var(--fs-label) var(--font); }
 .tag.ok { background: var(--ok-soft); color: var(--ok); }
 .tag.bad { background: var(--bad-soft); color: var(--bad); }
 .rv-foot { display: flex; align-items: center; gap: 12px; padding: 14px 26px 22px; border-top: 1px solid var(--border); color: var(--text-3); }

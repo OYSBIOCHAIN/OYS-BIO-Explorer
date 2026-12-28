@@ -137,6 +137,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
           They take turns, one block every {{ c.period ?? 3 }} seconds.
           {{ fb ? `When too few are online for that, the chain keeps going in fallback mode (a block about every ${fb} s) instead of stopping.` : 'When too few are online for that, the chain stops until they return.' }}
           <template v-if="c.safeQuorum"> A block becomes safe, so final, once a quorum of the validators has sealed on top of it, twice. While a validator is offline that pauses for about two minutes and then goes on with the others, as long as they are more than half.</template>
+          <p class="vap"><a href="https://oys.bio/validator-application">How to become a validator</a><a href="https://docs.oys.bio/run-a-node">Run a node</a></p>
         </div>
       </div>
 
@@ -178,7 +179,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
         <div v-if="tab === 'uptime'" class="vbody">
           <div v-if="all" class="heat">
             <div class="hrow">
-              <div class="hlabel"><div style="min-width:0"><b>All validators</b><div class="faint mono" style="font-size:11.5px">{{ percent(all.uptime, 2) }} lowest uptime</div></div></div>
+              <div class="hlabel"><div style="min-width:0"><b>All validators</b><div class="faint mono" style="font-size:var(--fs-label)">{{ percent(all.uptime, 2) }} lowest uptime</div></div></div>
               <div class="hcells">
                 <i v-for="(x, i) in all.cells" :key="i" :class="cellClass(x)" :title="cellTitle(i, x)" />
               </div>
@@ -280,11 +281,11 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               <thead><tr><th>Name</th><th>Address</th><th>Status</th><th class="r">Votes</th><th>Last block</th></tr></thead>
               <tbody>
                 <tr v-for="p in d.pipeline" :key="p.address">
-                  <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:12px">{{ p.operator }}</div></td>
+                  <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:var(--fs-label)">{{ p.operator }}</div></td>
                   <td><Addr :address="p.address" /></td>
                   <td>
                     <span :class="['badge', p.status === 'removed' ? 'b-bad' : p.status === 'candidate' ? 'b-warn' : '']">{{ statusLabel[p.status] || p.status }}</span>
-                    <div v-if="p.reason" class="faint" style="font-size:12px;margin-top:2px">{{ p.reason }}</div>
+                    <div v-if="p.reason" class="faint" style="font-size:var(--fs-label);margin-top:2px">{{ p.reason }}</div>
                   </td>
                   <td class="r"><template v-if="p.status !== 'removed'">{{ Math.round((p.votes / p.needed) * 100) }}%</template><span v-else class="faint">—</span></td>
                   <td><BlockLink v-if="p.lastBlock" :n="p.lastBlock" /><span v-else class="faint">none</span></td>
@@ -301,14 +302,14 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
                 <thead><tr><th>Name</th><th>Address</th><th>Status</th><th>Left</th><th>Last block</th></tr></thead>
                 <tbody>
                   <tr v-for="p in d.former" :key="p.address">
-                    <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:12px">{{ p.operator }}</div></td>
+                    <td><b>{{ unnumbered(p.name) || '—' }}</b><div v-if="p.operator" class="faint" style="font-size:var(--fs-label)">{{ p.operator }}</div></td>
                     <td><Addr :address="p.address" /></td>
                     <td>
                       <span :class="['badge', p.status === 'withdrawn' ? '' : 'b-bad']">{{ statusLabel[p.status] || p.status }}</span>
-                      <div v-if="p.replacedBy" class="faint" style="font-size:12px;margin-top:4px;display:flex;align-items:center;gap:6px">by <Addr :address="p.replacedBy" /></div>
-                      <div v-if="p.reason" class="faint" style="font-size:12px;margin-top:2px">{{ p.reason }}</div>
+                      <div v-if="p.replacedBy" class="faint" style="font-size:var(--fs-label);margin-top:4px;display:flex;align-items:center;gap:6px">by <Addr :address="p.replacedBy" /></div>
+                      <div v-if="p.reason" class="faint" style="font-size:var(--fs-label);margin-top:2px">{{ p.reason }}</div>
                     </td>
-                    <td class="muted"><template v-if="p.removedBlock"><BlockLink :n="p.removedBlock" /><div class="faint" style="font-size:12px">{{ isoDate(p.removed) }}</div></template><span v-else class="faint">—</span></td>
+                    <td class="muted"><template v-if="p.removedBlock"><BlockLink :n="p.removedBlock" /><div class="faint" style="font-size:var(--fs-label)">{{ isoDate(p.removed) }}</div></template><span v-else class="faint">—</span></td>
                     <td><BlockLink v-if="p.lastBlock" :n="p.lastBlock" /><span v-else class="faint">none</span></td>
                   </tr>
                 </tbody>
@@ -320,10 +321,10 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
             <article class="vcard inset">
               <h3><Icon name="users" />Onboarding</h3>
               <ol>
-                <li>The new operator creates the key on its own server and syncs a node: <code>./oysbio-node.sh init --validator</code>, then <code>start</code>.</li>
-                <li>OysBio checks the operator (agreement, identity) and that the node is connected and in sync.</li>
-                <li>OysBio records the candidate and votes: <code>linux/validator.sh onboard 0x… "Name"</code>.</li>
-                <li>The other validators vote on their servers; it passes with more than half of the votes.</li>
+                <li>The operator applies with the public form, <a href="https://oys.bio/validator-application">step by step</a>, and creates the keys on its own server: <code>./oysbio-node.sh init --validator</code>.</li>
+                <li>The public keys of the node come as a pull request, which an automatic check reads. The papers go to OysBio in private.</li>
+                <li>The node runs on the Testnet for 30 days in a row. Then two people of OysBio must agree.</li>
+                <li>A node release with the new public key goes out, and the validators vote on their servers; it passes with more than half of the votes.</li>
                 <li>The new validator seals its first block and counts on Performance from then on.</li>
               </ol>
             </article>
@@ -331,16 +332,16 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               <h3><Icon name="x" />Removal</h3>
               <ol>
                 <li>A validator leaves, its key is lost, or its server is compromised.</li>
-                <li>Each remaining validator votes it out: <code>linux/validator.sh remove 0x… "reason"</code>.</li>
+                <li>Each remaining validator votes it out: <code>./oysbio-node.sh vote remove 0x…</code>.</li>
                 <li>Once more than half voted, it can no longer seal. A compromised validator is also cut off at the firewall and from static peers.</li>
               </ol>
             </article>
             <article class="vcard inset">
               <h3><Icon name="shield" />Recovery</h3>
               <ol>
-                <li><b>Server down, key safe:</b> start the node again, or restore the keystore backup on a new server. No vote is needed; it seals again once in sync.</li>
-                <li><b>Key lost or stolen:</b> vote the old address out first, then onboard a new key: <code>linux/validator.sh replace 0xOLD 0xNEW "Name"</code>.</li>
-                <li>Check it with <code>linux/validator.sh recover 0x…</code>: it diagnoses the node and waits until the validator seals a new block that the others build on. The monitor's <code>validator_offline</code> alert then resolves.</li>
+                <li><b>Server down, keys safe:</b> start the node again, or move the keystore, the seal key and the lock file to a new server once the old one is off for good. No vote is needed; it seals again once in sync.</li>
+                <li><b>Key lost or stolen:</b> the validators vote the old address out first, then the new one in.</li>
+                <li><code>./oysbio-node.sh info</code> shows when the node seals again. The whole guide: <a href="https://docs.oys.bio/validators">docs.oys.bio/validators</a>.</li>
               </ol>
             </article>
           </div>
@@ -354,8 +355,10 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
 .vtool { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 20px 0; }
 .vbody { padding: 18px 20px 22px; min-width: 0; }
 .vcard.inset { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
-.vnote { font-size: 12.5px; margin: 14px 0 0; max-width: 80ch; line-height: 1.55; }
-.vh3 { font: 600 14px/1.3 var(--display); margin: 26px 0 12px; }
+.vnote { font-size: var(--fs-small); margin: 14px 0 0; max-width: 80ch; line-height: var(--lh-small); }
+.vap { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 8px 0 0; font-size: var(--fs-small); }
+.vap a { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.vh3 { font: 600 var(--fs-small)/var(--lh-small) var(--display); margin: 26px 0 12px; }
 .t-ok { color: var(--ok); }
 .t-warn { color: var(--warn); }
 .t-bad { color: var(--bad); }
@@ -378,14 +381,14 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
 .hlabel { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .hcells { display: flex; gap: 2px; height: 22px; min-width: 0; }
 .hcells i { border-radius: 2px; }
-.haxis .hticks { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-3); gap: 8px; }
-.hlegend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 12px; color: var(--text-2); align-items: center; }
+.haxis .hticks { display: flex; justify-content: space-between; font-size: var(--fs-small); color: var(--text-3); gap: 8px; }
+.hlegend { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: var(--fs-small); color: var(--text-2); align-items: center; }
 .hlegend span { display: inline-flex; align-items: center; gap: 6px; }
 .hlegend i { width: 14px; height: 10px; flex: none; border-radius: 2px; }
 .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 16px; margin-top: 26px; }
-.steps h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 600 15px/1.3 var(--display); }
-.steps ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: 13.5px; color: var(--text-2); line-height: 1.5; }
-.steps code { font-size: 12px; overflow-wrap: anywhere; }
+.steps h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font: 600 var(--fs-body)/var(--lh-body) var(--display); }
+.steps ol { margin: 0; padding-left: 20px; display: grid; gap: 8px; font-size: var(--fs-small); color: var(--text-2); line-height: var(--lh-small); }
+.steps code { font-size: var(--fs-mono); overflow-wrap: anywhere; }
 @media (max-width: 640px) {
   .hrow { grid-template-columns: 1fr; gap: 4px; }
   .haxis .hlabel { display: none; }

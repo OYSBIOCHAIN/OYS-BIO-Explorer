@@ -221,7 +221,7 @@ const descOpen = ref(false);
                 <button class="pg-link" type="button" @click="clearAll">Clear all</button>
               </p>
               <div v-if="loadingItems && !items.length" class="n-grid" aria-busy="true"><span v-for="i in 8" :key="i" class="skeleton n-hold" /></div>
-              <p v-else-if="!items.length" class="pg-empty"><b>{{ anyFilter ? 'No item matches these filters' : 'This collection has no items yet' }}</b></p>
+              <p v-else-if="!items.length" class="pg-empty"><Spot k="empty" /><b>{{ anyFilter ? 'No item matches these filters' : 'This collection has no items yet' }}</b></p>
               <div v-else class="n-grid" data-test="n-items">
                 <NCard v-for="x in items" :key="x.tokenId" :item="x" :collection="col.address" :col-name="col.name" :coin="col.coin" @buy="buying = $event" />
               </div>
@@ -231,7 +231,7 @@ const descOpen = ref(false);
 
           <template v-else-if="tab === 'activity'">
             <div v-if="!acts" class="n-wait" aria-busy="true"><span v-for="i in 4" :key="i" class="skeleton" /></div>
-            <p v-else-if="!acts.length" class="pg-empty"><b>Nothing here yet</b>Listings, sales and cancellations of this collection show here.</p>
+            <p v-else-if="!acts.length" class="pg-empty"><Spot k="empty" /><b>Nothing here yet</b>Listings, sales and cancellations of this collection show here.</p>
             <NEvents v-else :events="acts" :coin="col.coin" :names="false" />
           </template>
 

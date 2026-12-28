@@ -8,7 +8,7 @@
 - **Never share your recovery phrase or private key.** Nobody from OysBio will ask for it, and the app
   has no field for it. Anyone who asks is stealing.
 - **Check the address bar.** The app is `app.oys.bio`, the exchange `dex.oys.bio`, the NFT market
-  `nft.oys.bio`; the explorer is `explorer.oys.bio`. Bookmark them.
+  `nft.oys.bio`, mail `email.oys.bio`; the explorer is `explorer.oys.bio`. Bookmark them.
 - **Read what your wallet shows** before you confirm: the network, the contract, the amount and the
   fee.
 - **Connecting is not signing.** Connecting only shares your address. A transaction or a signature
@@ -35,5 +35,5 @@ Anyone can make a token or NFT with the [Create](create) page. A familiar name p
 ## If something goes wrong
 
 If you signed something you did not mean to, move your funds to a new wallet right away and revoke
-approvals (the OysBio Wallet has a revoke list). Report scams or problems to the OysBio team through the
+approvals on the [Token approvals](/revoke) page (the OysBio Wallet has a revoke list too). Report scams or problems to the OysBio team through the
 contacts on `oys.bio`.

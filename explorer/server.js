@@ -2212,7 +2212,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/validators/votes') return apiVotes(params);
     if (p === '/multisend') return apiMultisend(params);
     if (p === '/multisig') return msig.apiInfo();
-    if (p === '/faucet') return faucet.apiInfo();
+    if (p === '/faucet') return faucet.apiInfo(req);
     if (p === '/studio') return studio.info();
     if (p === '/studio/created') return studio.apiCreated(params);
     if (p === '/privacy') return privacy.apiInfo();

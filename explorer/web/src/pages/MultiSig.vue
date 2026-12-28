@@ -499,12 +499,12 @@ onBeforeUnmount(() => clearInterval(timer));
 
 <template>
   <div>
-    <PageHead :crumbs="safeAddr ? [{ to: '/multisig', label: 'Multisig' }, short(safeAddr, 8, 6)] : ['Multisig']" title="Multisig." quiet="One wallet, several signers."
+    <PageHead art="multisig" :crumbs="safeAddr ? [{ to: '/multisig', label: 'Multisig' }, short(safeAddr, 8, 6)] : ['Multisig']" title="Multisig." quiet="One wallet, several signers."
       :sub="`Wallets on ${chainName()} that need several people to approve each transaction (Safe ${info ? info.version : '1.4.1'}). Approvals are signatures in each owner's wallet; nothing moves until enough owners have signed.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="infoError" :message="infoError" />
       <Loading v-else-if="!info" />
-      <section v-else-if="!info.available" class="card pg-na">
+      <section v-else-if="!info.available" class="card pg-na"><Spot k="lock" />
         <div><h3>Multisig is not available on {{ chainName() }} yet</h3><p>No Safe contracts are registered for this network.</p></div>
       </section>
 
@@ -514,12 +514,12 @@ onBeforeUnmount(() => clearInterval(timer));
           <div class="pg-col">
             <section class="card pg-win mg-mine" aria-label="Your Safes">
               <div class="card-h"><h2>Your Safes</h2><span v-if="me && chainOk" class="tag-r mg-me">{{ short(me, 6, 4) }}</span></div>
-              <div v-if="!wallet.account || !chainOk" class="pg-empty">
+              <div v-if="!wallet.account || !chainOk" class="pg-empty"><Spot k="wallet" />
                 <b>Connect the wallet that holds your owner key</b>The Safes it can sign for show here.
                 <button v-if="hasWallet()" class="btn primary mg-connect" type="button" @click="doConnect">Connect wallet</button>
                 <p v-else class="pg-small">No browser wallet found. Install MetaMask (or another EVM wallet), then reload this page.</p>
               </div>
-              <p v-else-if="!mySafes || !mySafes.length" class="pg-empty"><b>{{ mySafes ? 'No Safe yet' : 'Reading your Safes…' }}</b>{{ mySafes ? 'This address is not an owner of any Safe here. Create one, or open one by its address.' : '' }}</p>
+              <p v-else-if="!mySafes || !mySafes.length" class="pg-empty"><Spot v-if="mySafes" k="empty" /><b>{{ mySafes ? 'No Safe yet' : 'Reading your Safes…' }}</b>{{ mySafes ? 'This address is not an owner of any Safe here. Create one, or open one by its address.' : '' }}</p>
               <ul v-else class="mg-safes">
                 <li v-for="x in mySafes" :key="x.address"><RouterLink :to="`/multisig/${x.address}`">
                   <span class="mono">{{ short(x.address, 12, 10) }}</span><b>{{ x.threshold }} of {{ x.owners }}</b><small>since block {{ x.created }}</small><Icon name="arrowRight" /></RouterLink></li>
@@ -558,7 +558,7 @@ onBeforeUnmount(() => clearInterval(timer));
         <template v-else>
           <ErrorState v-if="safeError" :message="safeError" />
           <Loading v-else-if="!safe" />
-          <section v-else-if="!safe.isSafe" class="card pg-na"><div><h3>Not an OysBio Safe</h3><p>{{ safe.reason }}</p><RouterLink class="btn" to="/multisig">Back to your Safes</RouterLink></div></section>
+          <section v-else-if="!safe.isSafe" class="card pg-na"><Spot k="lost" /><div><h3>Not an OysBio Safe</h3><p>{{ safe.reason }}</p><RouterLink class="btn" to="/multisig">Back to your Safes</RouterLink></div></section>
           <template v-else>
             <div class="pg-deal">
               <div class="pg-col">
@@ -675,7 +675,7 @@ onBeforeUnmount(() => clearInterval(timer));
                 <button v-if="safe.queue.length" class="btn sm" type="button" @click="exportQueue">Save the queue as a file</button>
                 <label class="btn sm" :class="{ disabled: !!busy }">Load a saved queue<input type="file" accept="application/json,.json" hidden :disabled="!!busy" @change="importQueue"></label>
               </div>
-              <p v-if="!safe.queue.length" class="pg-empty"><b>Nothing waiting</b>A proposed transaction shows here until enough owners have signed and one of them executes it.</p>
+              <p v-if="!safe.queue.length" class="pg-empty"><Spot k="empty" /><b>Nothing waiting</b>A proposed transaction shows here until enough owners have signed and one of them executes it.</p>
                 <ul v-else class="mg-queue">
                   <li v-for="p in queue" :key="p.safeTxHash" :class="{ ready: p.status === 'ready' }">
                     <div class="mg-q-main">
@@ -759,63 +759,63 @@ onBeforeUnmount(() => clearInterval(timer));
 .mg-safes a { display: grid; grid-template-columns: minmax(0, 1fr) 64px 130px 16px; align-items: center; gap: 4px 18px; min-height: 64px; padding: 10px 24px; border-top: 1px solid var(--hair); color: var(--t1); transition: background .2s; }
 .mg-safes li:first-child a { border-top: 0; }
 .mg-safes a:hover { background: rgba(232, 246, 236, .035); }
-.mg-safes .mono { font-size: 13.5px; overflow-wrap: anywhere; }
-.mg-safes b { font: 500 17px var(--display); letter-spacing: -.02em; }
-.mg-safes small { font-size: 13px; color: var(--t3); }
+.mg-safes .mono { font-size: var(--fs-mono); overflow-wrap: anywhere; }
+.mg-safes b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); }
+.mg-safes small { font-size: var(--fs-small); color: var(--t3); }
 .mg-safes :deep(.icon) { width: 16px; height: 16px; color: var(--t3); }
 .mg-open { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 20px 24px 22px; }
 .mg-open .btn { height: 48px; padding: 0 24px; }
 .field-row > span { color: inherit; }
-.mg-errs { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13.5px; }
-.mg-at { font-size: 12.5px; font-weight: 500; overflow-wrap: anywhere; color: var(--t1); }
+.mg-errs { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-small); }
+.mg-at { font-size: var(--fs-small); font-weight: 500; overflow-wrap: anywhere; color: var(--t1); }
 .mg-two { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; }
 .mg-this { flex: 1; }
 .mg-head { display: grid; gap: 5px; margin-block: auto; padding: 26px 26px 24px; }
-.mg-head > span { font-size: 13.5px; color: var(--t3); }
-.mg-head > b { font: 500 clamp(38px, 4.4vw, 56px)/1 var(--display); letter-spacing: -.056em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.mg-head > b i { font: 500 14px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.mg-addr { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--t2); overflow-wrap: anywhere; }
+.mg-head > span { font-size: var(--fs-small); color: var(--t3); }
+.mg-head > b { font: 500 var(--fs-h1)/var(--lh-h1) var(--display); letter-spacing: var(--ls-h1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mg-head > b i { font: 500 var(--fs-small) var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.mg-addr { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: var(--fs-small); color: var(--t2); overflow-wrap: anywhere; }
 .mg-tokens { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hair); }
-.mg-tokens li { display: flex; justify-content: space-between; gap: 14px; padding: 12px 26px; border-bottom: 1px solid var(--hair); font-size: 14px; }
+.mg-tokens li { display: flex; justify-content: space-between; gap: 14px; padding: 12px 26px; border-bottom: 1px solid var(--hair); font-size: var(--fs-small); }
 .mg-tokens li:last-child { border-bottom: 0; }
 .mg-tokens b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .mg-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); border-top: 1px solid var(--hair); }
 .mg-facts > div { display: grid; gap: 6px; padding: 17px 14px 19px 26px; border-left: 1px solid var(--hair); }
 .mg-facts > div:first-child { border-left: 0; }
-.mg-facts span { font-size: 12.5px; color: var(--t3); }
-.mg-facts b { font: 500 20px/1.2 var(--display); letter-spacing: -.03em; }
+.mg-facts span { font-size: var(--fs-small); color: var(--t3); }
+.mg-facts b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
 .mg-owners { margin: 0; padding: 0; list-style: none; }
 .mg-owners li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 8px 24px; border-top: 1px solid var(--hair); }
 .mg-owners li:first-child { border-top: 0; }
-.mg-you { padding: 3px 11px; border-radius: 999px; background: var(--fill-2); font-size: 12px; color: var(--t1); }
-.mg-preview { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--fill-2); font-size: 13.5px; line-height: 1.55; color: var(--t2); overflow-wrap: anywhere; }
+.mg-you { padding: 3px 11px; border-radius: 999px; background: var(--fill-2); font-size: var(--fs-label); color: var(--t1); }
+.mg-preview { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--fill-2); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); overflow-wrap: anywhere; }
 .mg-preview b { font-weight: 600; color: var(--t1); }
 .mg-queue { margin: 0; padding: 0; list-style: none; }
 .mg-queue li { display: grid; gap: 14px; padding: 20px 24px 22px; border-top: 1px solid var(--hair); }
 .mg-queue li:first-child { border-top: 0; }
 .mg-q-main { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-.mg-q-text { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 13px; overflow-wrap: anywhere; }
-.mg-q-text b { font: 500 17px/1.35 var(--display); letter-spacing: -.02em; }
-.mg-nonce-b { padding-top: 4px; font: 500 12.5px var(--mono); color: var(--t3); }
-.mg-conf { font-size: 14px; white-space: nowrap; color: var(--t2); }
+.mg-q-text { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: var(--fs-small); overflow-wrap: anywhere; }
+.mg-q-text b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
+.mg-nonce-b { padding-top: 4px; font: 500 var(--fs-mono) var(--mono); color: var(--t3); }
+.mg-conf { font-size: var(--fs-small); white-space: nowrap; color: var(--t2); }
 .mg-conf b { font-weight: 500; }
-.mg-warn { margin: 0; padding: 12px 15px; border-radius: 14px; background: var(--bad-soft); color: var(--bad); font-size: 13.5px; line-height: 1.5; }
-.mg-raw { margin: 0; display: grid; gap: 6px; font-size: 13px; }
+.mg-warn { margin: 0; padding: 12px 15px; border-radius: 14px; background: var(--bad-soft); color: var(--bad); font-size: var(--fs-small); line-height: var(--lh-small); }
+.mg-raw { margin: 0; display: grid; gap: 6px; font-size: var(--fs-small); }
 .mg-raw > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; }
 .mg-raw dt { color: var(--t3); }
 .mg-raw dd { margin: 0; color: var(--t2); overflow-wrap: anywhere; }
 .mg-raw summary { cursor: pointer; }
-.mg-raw code { display: block; margin-top: 8px; padding: 10px 12px; max-height: 180px; overflow: auto; border-radius: 12px; background: var(--fill-2); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.mg-raw code { display: block; margin-top: 8px; padding: 10px 12px; max-height: 180px; overflow: auto; border-radius: 12px; background: var(--fill-2); font-size: var(--fs-mono); line-height: var(--lh-mono); overflow-wrap: anywhere; }
 .mg-sigs { display: flex; flex-wrap: wrap; gap: 6px; }
-.mg-sig { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--hair-2); font: 500 12px var(--mono); color: var(--t3); }
+.mg-sig { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; border: 1px solid var(--hair-2); font: 500 var(--fs-mono) var(--mono); color: var(--t3); }
 .mg-sig.on { border-color: transparent; background: var(--ok-soft); color: #d3f5e3; }
 .mg-sig .icon { width: 12px; height: 12px; }
 .mg-sig.void { text-decoration: line-through; opacity: .7; }
-.mg-hy { margin: 0 0 12px; padding: 12px 15px; border-radius: 14px; border: 1px solid var(--hair-2); font-size: 13.5px; line-height: 1.5; }
+.mg-hy { margin: 0 0 12px; padding: 12px 15px; border-radius: 14px; border: 1px solid var(--hair-2); font-size: var(--fs-small); line-height: var(--lh-small); }
 .mg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mg-ctr dt { font-size: 13.5px; }
-.mg-ctr small { margin-left: 10px; font-size: 12.5px; font-weight: 400; color: var(--t3); }
-.mg-note { margin: 16px 0 12px; font-size: 13.5px; line-height: 1.62; color: var(--t3); }
+.mg-ctr dt { font-size: var(--fs-small); }
+.mg-ctr small { margin-left: 10px; font-size: var(--fs-small); font-weight: 400; color: var(--t3); }
+.mg-note { margin: 16px 0 12px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 .t-ok { color: var(--ok); }
 .t-warn { color: var(--warn); }
 .t-bad { color: var(--bad); }

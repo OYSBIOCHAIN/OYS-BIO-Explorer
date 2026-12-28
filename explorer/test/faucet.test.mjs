@@ -37,10 +37,13 @@ const REG = { testTokens: {
 } };
 const LOGO = 'data:image/webp;base64,UklGRg==';
 
+// a test that does not use db itself would let it be collected, and the statements of the faucet with it
+const open = [];
 function setup(env = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'faucet-'));
   keystore(dir, 'pw');
   const db = new DatabaseSync(':memory:');
+  open.push(db);
   const sent = [];
   let nonce = 0;
   const rpc = async (method, params) => {
@@ -137,4 +140,87 @@ test('OYS-311: with FAUCET_POW_BITS a drip needs a fresh proof of work bound to 
   assert.equal(r.ok, true);
   assert.equal(r.address, to.toLowerCase());
   assert.equal(checkPow({ bits: 0, chainId: 1, address: to, pow: null, now }), null, 'bits 0 = off');
+});
+
+// 28 Dec 2026: the wait between two drips is a setting (FAUCET_WAIT_HOURS); 24 hours stays the default
+test('with FAUCET_WAIT_HOURS=168 an address and a connection wait 7 days', async () => {
+  const { faucet, db } = setup({ FAUCET_WAIT_HOURS: '168' });
+  assert.equal((await faucet.apiInfo()).limits.perAddressHours, 168);
+  const a = '0x00000000000000000000000000000000000b0b0b', b = '0x00000000000000000000000000000000000b0b0c';
+  await faucet.apiDrip({ body: { address: a }, ip: '203.0.113.9' });
+  const back = (days) => db.prepare('UPDATE faucet_drips SET at = ?').run(Math.floor(Date.now() / 1000) - days * 86400);
+  back(2);
+  await assert.rejects(faucet.apiDrip({ body: { address: a }, ip: '198.51.100.7' }), /This address already received tOYS in the last 7 days\. Try again in about 5 days\./);
+  await assert.rejects(faucet.apiDrip({ body: { address: b }, ip: '203.0.113.9' }), /This connection \(IP address\) already received tOYS in the last 7 days/);
+  back(8);
+  assert.equal((await faucet.apiDrip({ body: { address: a }, ip: '203.0.113.9' })).ok, true);
+});
+
+test('without FAUCET_WAIT_HOURS the wait stays 24 hours', async () => {
+  const { faucet, db } = setup();
+  assert.equal((await faucet.apiInfo()).limits.perAddressHours, 24);
+  const a = '0x00000000000000000000000000000000000b0b0b';
+  await faucet.apiDrip({ body: { address: a }, ip: '203.0.113.9' });
+  await assert.rejects(faucet.apiDrip({ body: { address: a }, ip: '198.51.100.7' }), /in the last 24 hours/);
+  db.prepare('UPDATE faucet_drips SET at = at - 90000').run();
+  assert.equal((await faucet.apiDrip({ body: { address: a }, ip: '203.0.113.9' })).ok, true);
+});
+
+// 28 Dec 2026: the memory-hard proof of work. A connection that asks again needs four times the work; no limit on the day
+const { scryptSync } = crypto;
+const solveScrypt = (info, address, { bits = info.pow.bits, ts = info.pow.serverTime } = {}) => {
+  const { salt, N, r, p } = info.pow;
+  for (let n = 0; ; n++) if (zeroBits(scryptSync(powMessage(69798, address, ts, String(n)), salt, 32, { N, r, p }).toString('hex')) >= bits) return { alg: 'scrypt', ts, nonce: String(n) };
+};
+const addr = (n) => '0x' + n.toString(16).padStart(40, '0');
+
+test('scrypt: a request needs the work, bound to its address; the old proof is refused with a reason', async () => {
+  const { faucet, sent } = setup({ FAUCET_POW_ALGORITHM: 'scrypt', FAUCET_POW_BITS: '3', FAUCET_PER_IP: '4', FAUCET_WAIT_HOURS: '168', FAUCET_DAILY: 'off' });
+  const ip = '203.0.113.9';
+  const info = await faucet.apiInfo({ ip });
+  assert.deepEqual([info.pow.algorithm, info.pow.bits, info.pow.N, info.limits.dailyTotal], ['scrypt', 3, 8192, null]);
+  const pow = solveScrypt(info, addr(0xb01));
+  const ask = (address, p) => faucet.apiDrip({ body: { address, pow: p }, ip });
+  await assert.rejects(ask(addr(0xb01)), (e) => e.status === 400 && /asks your browser/.test(e.message));
+  await assert.rejects(ask(addr(0xb01), { ts: pow.ts, nonce: pow.nonce }), /newer proof of work .* update @oysbio\/sdk/);
+  await assert.rejects(ask(addr(0xb01), { ...pow, ts: pow.ts - 4000 }), /too old/);
+  await assert.rejects(ask(addr(0xb01), { ...pow, nonce: '1x' }), /not valid/);
+  let other = 0xb02; // an address for which this nonce is not a solution
+  while (zeroBits(scryptSync(powMessage(69798, addr(other), pow.ts, pow.nonce), 'oysbio-faucet-v2', 32, { N: 8192, r: 8, p: 1 }).toString('hex')) >= 3) other++;
+  await assert.rejects(ask(addr(other), pow), /not valid/);
+  assert.equal(sent.length, 0);
+  assert.equal((await ask(addr(0xb01), pow)).ok, true);
+});
+
+test('scrypt: each further request of a connection needs 2 bits more, many requests of everybody 1 more, at most 6; other connections are not slowed', async () => {
+  const { faucet, db } = setup({ FAUCET_POW_ALGORITHM: 'scrypt', FAUCET_POW_BITS: '3', FAUCET_POW_STEP: '2', FAUCET_PER_IP: '4', FAUCET_WAIT_HOURS: '168', FAUCET_DAILY: 'off' });
+  const bits = async (ip) => (await faucet.apiInfo({ ip })).pow.bits;
+  await faucet.apiDrip({ body: { address: addr(0xc01), pow: solveScrypt(await faucet.apiInfo({ ip: '203.0.113.9' }), addr(0xc01)) }, ip: '203.0.113.9' });
+  assert.equal(await bits('203.0.113.9'), 5);
+  assert.equal(await bits('198.51.100.7'), 3);
+  const put = db.prepare('INSERT INTO faucet_drips (address, ip, net, at) VALUES (?, ?, ?, ?)');
+  const t = Math.floor(Date.now() / 1000);
+  for (let i = 0; i < 3; i++) put.run(addr(0xd00 + i), 'x' + i, 'y' + i, t);
+  assert.equal(await bits('198.51.100.7'), 5, '4 requests in the hour, one bit for every 2');
+  for (let i = 0; i < 3000; i++) put.run(addr(0xe000 + i), 'x' + i, 'z' + i, t);
+  assert.equal(await bits('198.51.100.7'), 9, 'never more than 6 above the base');
+  assert.equal(faucet.metrics().dailyLimit, null);
+});
+
+test('the browser worker of the faucet gives what scrypt of Node.js gives, and faucet.oys.bio serves the same file', async () => {
+  const vm = await import('node:vm');
+  const file = new URL('../web/src/lib/faucet-pow-worker.js', import.meta.url);
+  const posted = [];
+  const self = { postMessage: (m) => posted.push(m) };
+  vm.runInNewContext(fs.readFileSync(file, 'utf8'), { self, Uint8Array, Uint32Array, Int32Array, DataView, Math, String });
+  const { scrypt, ascii } = self.oysFaucetPow;
+  for (const text of ['', 'x'.repeat(64), powMessage(69798, addr(0xb0b), 1798403924, '12345')]) {
+    assert.equal(Buffer.from(scrypt(ascii(text), ascii('oysbio-faucet-v2'), 8192, 8, 1)).toString('hex'), scryptSync(text, 'oysbio-faucet-v2', 32, { N: 8192, r: 8, p: 1 }).toString('hex'));
+  }
+  self.onmessage({ data: { head: 'a:', salt: 's', N: 16, r: 1, p: 1, bits: 6, start: 1, step: 3 } });
+  const { nonce } = posted.at(-1);
+  assert.equal(Number(nonce) % 3, 1);
+  assert.ok(scryptSync('a:' + nonce, 's', 32, { N: 16, r: 1, p: 1 })[0] < 4);
+  const copy = new URL('../../website/devsite/assets/faucet-pow-worker.js', import.meta.url);
+  if (fs.existsSync(copy)) assert.equal(fs.readFileSync(copy, 'utf8').replaceAll('\r\n', '\n'), fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n'));
 });

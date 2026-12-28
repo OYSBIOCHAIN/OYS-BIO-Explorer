@@ -31,23 +31,29 @@ const tiles = computed(() => {
   const c = cur.value;
   if (!c) return [];
   const ids = (showcase[c.address] && showcase[c.address].ids.length ? showcase[c.address].ids : [c.cover]).slice(0, 3);
-  // two pictures side by side come out small: one large picture reads better
-  return ids.length === 2 ? ids.slice(0, 1) : ids;
+  // while the others are being read their places are kept, so the first picture does not move when they come
+  return showcase[c.address] && showcase[c.address].wait ? [...ids, null, null].slice(0, Math.min(3, Math.max(1, c.items))) : ids;
 });
 const vol = (c) => (win.value === '24h' ? c.volume24h : win.value === '7d' ? c.volume7d : c.volume);
 const top = computed(() => [...ranked.value].sort((x, y) => vol(y) - vol(x) || y.items - x.items).slice(0, 7));
-const listings = computed(() => (info.value && info.value.enabled ? [...info.value.listings].sort((x, y) => (y.listedAt || 0) - (x.listedAt || 0)).slice(0, 12) : []));
+const listings = computed(() => (info.value && info.value.enabled ? [...info.value.listings].sort((x, y) => (y.listedAt || 0) - (x.listedAt || 0)) : []));
+// the newest listing hangs large when the rows beside it are full: 1 + 4, or 1 + 8
+const hung = computed(() => (listings.value.length >= 9 ? listings.value.slice(0, 9) : listings.value));
+const lead = computed(() => [5, 9].includes(hung.value.length));
 const sales = computed(() => (info.value && info.value.enabled ? info.value.sales.slice(0, 7) : []));
-const grid = computed(() => ranked.value.slice(0, 8));
+// a large first card and seven more fill the wall; the tables of volume and sales come only when there is something to rank
+const grid = computed(() => ranked.value.slice(0, ranked.value.length >= 7 ? 7 : 4));
+const traded = computed(() => sales.value.length > 0 || ranked.value.some((c) => c.volume > 0));
 const any = computed(() => ranked.value.length > 0);
 
 async function loadShowcase(c) {
   if (!c || showcase[c.address]) return;
-  showcase[c.address] = { ids: c.cover ? [c.cover] : [] };
+  showcase[c.address] = { ids: c.cover ? [c.cover] : [], wait: true };
   try {
     const d = await api(`/market/collection/${c.address}`);
     showcase[c.address] = { ids: d.showcase || [], creator: d.creator, image: !!d.image, description: d.description };
   } catch {
+    showcase[c.address].wait = false;
   }
 }
 watch(cur, (c) => loadShowcase(c), { immediate: true });
@@ -81,7 +87,7 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
 
 <template>
 <div class="n-home">
-    <div class="wrap page-head">
+    <div class="wrap page-head n-open">
       <h1>Collect and sell NFTs <em>on OysBio Chain</em></h1>
       <p>The NFT marketplace of OysBio Chain. The seller is paid and the NFT is yours in the same transaction. Prices are in {{ coin() }}.</p>
     </div>
@@ -131,13 +137,17 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
 
       <section v-if="any" class="card pg-win" aria-labelledby="n-sale-h">
         <header class="card-h"><h2 id="n-sale-h">For sale now</h2><RouterLink class="n-go" to="/activity?kind=list">All listings</RouterLink></header>
-        <div v-if="listings.length" class="n-grid six n-pad" data-test="n-listings">
-          <NCard v-for="l in listings" :key="l.collection + l.tokenId" :item="l" :col-name="l.name" :coin="coin()" show-collection @buy="buying = $event" />
+        <div v-if="listings.length" class="n-grid six n-pad" :class="{ lead }" data-test="n-listings">
+          <NCard v-for="l in hung" :key="l.collection + l.tokenId" :item="l" :col-name="l.name" :coin="coin()" show-collection @buy="buying = $event" />
         </div>
-        <p v-else class="pg-empty n-short"><b>{{ info ? 'Nothing is for sale right now' : 'Reading the market…' }}</b><template v-if="info">Owners list from their NFT’s page: the price first, then one approval for that NFT.</template></p>
+        <div v-else class="n-none">
+          <span class="n-frames" aria-hidden="true"><i></i><i></i><i></i></span>
+          <p><b>{{ info ? 'Nothing is for sale right now' : 'Reading the market…' }}</b><template v-if="info">Owners list from their NFT’s page: the price first, then one approval for that NFT.</template></p>
+          <RouterLink v-if="info" class="btn" to="/account">Sell one of yours</RouterLink>
+        </div>
       </section>
 
-      <section v-if="any" class="pg-deal n-lists">
+      <section v-if="any && traded" class="pg-deal n-lists">
         <div class="card pg-win" aria-labelledby="n-top-h">
           <header class="card-h"><h2 id="n-top-h">Top collections</h2>
             <div class="seg" role="tablist" aria-label="Time window">
@@ -176,21 +186,20 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
 
       <section v-if="grid.length" class="card pg-win" aria-labelledby="n-cols-h">
         <header class="card-h"><h2 id="n-cols-h">Collections</h2><RouterLink class="n-go" to="/collections">Rankings</RouterLink></header>
-        <div class="n-cols n-pad">
+        <div class="n-cols n-pad" :class="{ lead: grid.length === 7 }">
           <NCol v-for="c in grid" :key="c.address" :c="c"><span>{{ c.floor ? `From ${price(c.floor)} ${coin()}` : 'Not listed' }}</span><span>{{ c.items }} {{ c.items === 1 ? 'item' : 'items' }}</span></NCol>
         </div>
       </section>
 
-      <section id="n-how" class="card pg-help" aria-label="How a sale works">
-        <div><h3>How a sale works</h3><ol>
-          <li><b>List</b> Set a price, free of charge. Your NFT stays in your wallet until it sells, and you can cancel any time.</li>
-          <li><b>Sell</b> The buyer pays; the NFT, the seller’s share, the creator’s royalty (up to 10%) and the {{ market.info ? market.info.feeBps / 100 : 2 }}% market fee move in one transaction.</li>
-        </ol></div>
-        <div><h3>What the market can do</h3><ol>
-          <li><b>Move</b> Only an NFT that is listed, to a buyer who pays the full price. It never holds your NFTs.</li>
-          <li><b>Charge</b> Never more fee or royalty than on the day you listed.<template v-if="market.info && market.info.market"> The contract, <a class="mono" :href="explorerHref(`/address/${market.info.market}`)">{{ short(market.info.market, 6, 4) }}</a>, has its source verified.</template></li>
-        </ol></div>
-      </section>
+      <details id="n-how" class="card n-how">
+        <summary><b>How a sale works</b><span>Listing is free, the NFT stays with you until it sells, {{ market.info ? market.info.feeBps / 100 : 2 }}% market fee</span></summary>
+        <div>
+          <p><b>List</b>Set a price, free of charge. Your NFT stays in your wallet until it sells, and you can cancel any time.</p>
+          <p><b>Sell</b>The buyer pays; the NFT, the seller’s share, the creator’s royalty (up to 10%) and the {{ market.info ? market.info.feeBps / 100 : 2 }}% market fee move in one transaction.</p>
+          <p><b>What the market can move</b>Only an NFT that is listed, to a buyer who pays the full price. It never holds your NFTs.</p>
+          <p><b>What it can charge</b>Never more fee or royalty than on the day you listed.<template v-if="market.info && market.info.market"> The contract, <a class="mono" :href="explorerHref(`/address/${market.info.market}`)">{{ short(market.info.market, 6, 4) }}</a>, has its source verified.</template></p>
+        </div>
+      </details>
     </div>
     <NBuy v-if="buying && market.info" :item="buying" :market="market.info.market" :coin="coin()" :fee-bps="market.info.feeBps" :col-name="(collectionOf(buying.collection) || {}).name" @close="buying = null" @done="bought" />
   </div>

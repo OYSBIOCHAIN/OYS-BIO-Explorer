@@ -477,12 +477,12 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 
 <template>
   <div>
-    <PageHead v-if="v2.open" :crumbs="['Send privately']" title="Send privately." quiet="Now with proofs."
+    <PageHead art="private" v-if="v2.open" :crumbs="['Send privately']" title="Send privately." quiet="Now with proofs."
       sub="Private transactions go on as version 2: your device makes a proof, and the validators do not see who pays whom or how much." />
-    <PageHead v-else :crumbs="['Send privately']" title="Send privately." quiet="Nothing to find in the explorer."
+    <PageHead art="private" v-else :crumbs="['Send privately']" title="Send privately." quiet="Nothing to find in the explorer."
       :sub="`Sign once and ${S} arrives in about a second, without a gas fee and without a transaction. Only the sender and the receiver can read a transfer afterwards.`" />
     <div class="wrap desk pg-wrap">
-      <section v-if="v2.open" class="card pg-na ps-ended" data-test="ps-ended">
+      <section v-if="v2.open" class="card pg-na ps-ended" data-test="ps-ended"><Spot k="done" />
         <div>
           <h3>Version 1 has ended</h3>
           <p>{{ ENDED }}</p>
@@ -495,7 +495,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
       </template>
       <div v-else-if="loadError" class="notice err" data-test="ps-error"><b>This page could not load.</b> {{ loadError }}</div>
       <Loading v-else-if="!info || (!v2.open && !asked)" />
-      <section v-else-if="!on" class="card pg-na" data-test="ps-closed">
+      <section v-else-if="!on" class="card pg-na" data-test="ps-closed"><Spot k="lock" />
         <div>
           <h3>{{ isTestnet() ? 'Not running here yet' : 'On the testnet only' }}</h3>
           <p v-if="isTestnet()">Come back later.</p>
@@ -545,8 +545,8 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
             </section>
             <section v-if="me" class="card">
               <div class="card-h"><h2>{{ v2.open ? 'History of version 1' : 'History' }}</h2><button v-if="v2.open" type="button" class="ps-link" data-test="ps-lock" @click="close">Close</button><span v-else class="tag-r">opened on this device</span></div>
-              <p v-if="!items.length && v2.open" class="pg-empty" data-test="ps-empty"><b>No entries</b>This address has no history of version 1.</p>
-              <p v-else-if="!items.length" class="pg-empty" data-test="ps-empty"><b>Nothing here yet</b>Add coins from this wallet, or let somebody send you some.</p>
+              <p v-if="!items.length && v2.open" class="pg-empty" data-test="ps-empty"><Spot k="empty" /><b>No entries</b>This address has no history of version 1.</p>
+              <p v-else-if="!items.length" class="pg-empty" data-test="ps-empty"><Spot k="empty" /><b>Nothing here yet</b>Add coins from this wallet, or let somebody send you some.</p>
               <ul v-else class="ps-book" data-test="ps-book">
                 <li v-for="e in items" :key="e.n" :data-kind="e.kind" :data-verified="e.verified">
                   <time>{{ e.at ? clock(e.at) : '' }}</time>
@@ -722,7 +722,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
                 <p>Is there a private balance on this address already? A new key opens it, to send or to withdraw. <strong>Entries from before can never be opened again</strong>, and the next visit needs a new key once more.</p>
                 <button type="button" class="btn sm" data-test="ps-renew" @click="open(true)">Open it with a new key</button>
               </div>
-              <div v-if="done" class="ps-done" role="status" data-test="ps-done">
+              <div v-if="done" class="ps-done" role="status" data-test="ps-done"><Spot k="done" sm />
                 <template v-if="done.added"><b>{{ fmt(done.added) }} {{ S }} added</b><p v-if="me">You can send it now.</p><p v-else>It is in your private balance in a moment. <button type="button" class="ps-link" :disabled="!!busy" data-test="ps-open-added" @click="open()">Open it</button> to send.</p></template>
                 <template v-else-if="done.order.type === 'withdraw'"><b>{{ fmt(done.order.amount) }} {{ S }} will go to {{ who(done.order.to) }}</b><p>{{ info.pause ? 'It leaves the vault when the pause on the chain is over.' : info.limited ? 'One of the validators is away, so it can be paid in parts over several days.' : 'It leaves the vault in about a minute, or in parts and later when the limit of the chain for 24 hours is used up.' }} This page can be closed.</p></template>
                 <template v-else><b>{{ fmt(c.totalOf(done.order)) }} {{ S }} sent to {{ done.order.type === 'many' ? `${done.order.recipients.length} wallets` : who(done.order.to) }}</b><p>Signed by the validators in {{ done.seconds.toFixed(1) }} seconds. No transaction was made: tell them to open this page.</p></template>
@@ -742,57 +742,57 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 
 <style scoped>
 .ps-balb { display: grid; gap: 10px; padding: 34px 30px 32px; }
-.ps-num { display: block; font: 500 clamp(40px, 5vw, 68px)/1 var(--display); letter-spacing: -.06em; font-variant-numeric: tabular-nums; color: var(--t1); overflow-wrap: anywhere; }
+.ps-num { display: block; font: 500 var(--fs-h1)/var(--lh-h1) var(--display); letter-spacing: var(--ls-h1); font-variant-numeric: tabular-nums; color: var(--t1); overflow-wrap: anywhere; }
 .ps-num i { font: 500 .34em var(--mono); letter-spacing: 0; color: var(--t3); }
 .ps-hidden span { display: inline-block; filter: blur(14px); user-select: none; opacity: .7; }
-.ps-sub { margin: 0; max-width: 52ch; font-size: 15px; line-height: 1.6; color: var(--t2); }
-.ps-link { border: 0; background: none; padding: 8px 6px; margin: -8px -6px; color: var(--t2); font: 500 13px var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
-.ps-link.mono { font-family: var(--mono); font-size: 12.5px; }
+.ps-sub { margin: 0; max-width: 52ch; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
+.ps-link { border: 0; background: none; padding: 8px 6px; margin: -8px -6px; color: var(--t2); font: 500 var(--fs-small) var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
+.ps-link.mono { font-family: var(--mono); font-size: var(--fs-mono); }
 .ps-link:hover { color: var(--t1); text-decoration-color: currentColor; }
 .ps-link[disabled] { opacity: .5; cursor: not-allowed; }
 .ps-way-list { list-style: none; margin: 0; padding: 0 30px 22px; display: grid; gap: 6px; }
-.ps-way-list li { display: flex; flex-wrap: wrap; gap: 0 .5em; font-size: 14.5px; line-height: 1.6; color: var(--t1); }
+.ps-way-list li { display: flex; flex-wrap: wrap; gap: 0 .5em; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t1); }
 .ps-way-list small { font-size: inherit; color: var(--t3); }
 
 /* the history: when, what, how much */
 .ps-book { list-style: none; margin: 0; padding: 0; max-height: 620px; overflow: auto; }
 .ps-book > li { display: grid; grid-template-columns: 112px minmax(0, 1fr) auto; gap: 4px 18px; align-items: baseline; padding: 15px 26px; border-top: 1px solid var(--hair); }
 .ps-book > li:first-child { border-top: 0; }
-.ps-book time { font: 400 12.5px var(--mono); color: var(--t3); }
-.ps-book b { font: 500 15px var(--font); color: var(--t1); }
-.ps-book small { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 2px; font-size: 13px; line-height: 1.5; color: var(--t3); }
+.ps-book time { font: 400 var(--fs-mono) var(--mono); color: var(--t3); }
+.ps-book b { font: 500 var(--fs-body) var(--font); color: var(--t1); }
+.ps-book small { display: flex; flex-wrap: wrap; gap: 0 14px; margin-top: 2px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 .ps-book small.bad { color: var(--bad); }
-.ps-book small .ps-link { font-size: 13px; font-weight: 400; color: var(--t3); }
+.ps-book small .ps-link { font-size: var(--fs-small); font-weight: 400; color: var(--t3); }
 .ps-book a, .ps-prove a { color: var(--t2); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }
-.ps-amt { font: 500 18px var(--display); letter-spacing: -.028em; font-variant-numeric: tabular-nums; color: var(--t2); }
+.ps-amt { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; color: var(--t2); }
 .ps-amt.plus { color: var(--t1); }
-.ps-amt.off { font-size: 15px; color: var(--t3); }
-.ps-list { margin: 3px 0; font-size: 13px; color: var(--t2); }
+.ps-amt.off { font-size: var(--fs-body); color: var(--t3); }
+.ps-list { margin: 3px 0; font-size: var(--fs-small); color: var(--t2); }
 .ps-list summary { width: max-content; cursor: pointer; color: var(--t3); }
 .ps-list ol { list-style: none; margin: 8px 0 6px; padding: 0; display: grid; gap: 4px; max-height: 220px; overflow: auto; }
-.ps-list li { display: flex; justify-content: space-between; gap: 14px; max-width: 360px; font-size: 12.5px; }
+.ps-list li { display: flex; justify-content: space-between; gap: 14px; max-width: 360px; font-size: var(--fs-small); }
 .ps-more { padding: 16px 26px 20px; border-top: 1px solid var(--hair); }
 
 /* after the end of version 1: where it goes on, and the old history in one column */
 .ps-past { grid-template-columns: minmax(0, 1fr) !important; }
 .ps-pastb { display: grid; justify-items: start; gap: 16px; padding: 24px 26px 28px; }
-.ps-pastb p { margin: 0; max-width: 62ch; font-size: 14.5px; line-height: 1.62; color: var(--t2); }
-.ps-quiet { margin: 12px 26px 16px; font-size: 14px; line-height: 1.6; color: var(--t3); }
+.ps-pastb p { margin: 0; max-width: 62ch; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
+.ps-quiet { margin: 12px 26px 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 
-.ps-who { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.55; }
+.ps-who { width: 100%; border-collapse: collapse; font-size: var(--fs-small); line-height: var(--lh-small); }
 .ps-who :is(th, td) { padding: 15px 26px 15px 0; text-align: left; vertical-align: top; border: 0; border-top: 1px solid var(--hair); background: none; color: var(--t2); font-weight: 400; white-space: normal; text-transform: none; letter-spacing: 0; }
-.ps-who thead th { border-top: 0; font: 500 10.5px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
+.ps-who thead th { border-top: 0; font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 .ps-who :is(th, td):first-child { width: 118px; padding-left: 26px; }
-.ps-who tbody th { font: 500 14.5px/1.55 var(--font); color: var(--t1); }
-.ps-who .hot b { font: 500 22px/1.1 var(--display); letter-spacing: -.035em; color: var(--t1); }
+.ps-who tbody th { font: 500 var(--fs-small)/var(--lh-small) var(--font); color: var(--t1); }
+.ps-who .hot b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
 
 .ps-res { display: grid; gap: 18px; padding: 22px 26px 26px; }
 .ps-res dl { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 26px; margin: 0; }
-.ps-res dt { font-size: 13.5px; color: var(--t3); }
-.ps-res dd { margin: 4px 0 0; font: 500 20px var(--display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--t1); overflow-wrap: anywhere; }
-.ps-res > p { margin: 0; max-width: 62ch; font-size: 14.5px; line-height: 1.62; color: var(--t2); }
-.ps-prove { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; font-size: 14px; }
-.ps-ok { display: grid; gap: 8px; padding: 16px 18px; border-radius: 16px; background: var(--ok-soft); font-size: 14.5px; line-height: 1.6; color: var(--t2); }
+.ps-res dt { font-size: var(--fs-small); color: var(--t3); }
+.ps-res dd { margin: 4px 0 0; font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; color: var(--t1); overflow-wrap: anywhere; }
+.ps-res > p { margin: 0; max-width: 62ch; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
+.ps-prove { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; font-size: var(--fs-small); }
+.ps-ok { display: grid; gap: 8px; padding: 16px 18px; border-radius: 16px; background: var(--ok-soft); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
 .ps-ok p { margin: 0; }
 .ps-ok b { font-weight: 500; color: var(--t1); }
 .ps-res > .ps-ok.bad { background: var(--bad-soft); color: var(--bad); }
@@ -801,7 +801,7 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 .ps-ok.bad .fine b { color: var(--t1); }
 
 .ps-rules { margin: 0; padding: 4px 26px 8px; }
-.ps-rules > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 14px 0; border-top: 1px solid var(--hair); font-size: 14.5px; line-height: 1.6; }
+.ps-rules > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 14px 0; border-top: 1px solid var(--hair); font-size: var(--fs-small); line-height: var(--lh-small); }
 .ps-rules > div:first-child { border-top: 0; }
 .ps-rules dt { color: var(--t3); }
 .ps-rules dd { margin: 0; color: var(--t2); }
@@ -809,73 +809,73 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
 /* the ticket, on ivory */
 .ps-ticket { align-self: start; position: sticky; top: 92px; gap: 0; }
 .ps-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 20px; padding: 4px; border-radius: 999px; background: #eaf0e4; }
-.ps-tabs button { height: 42px; border: 0; border-radius: 999px; background: none; color: var(--t2); font: 500 14.5px var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
+.ps-tabs button { height: 42px; border: 0; border-radius: 999px; background: none; color: var(--t2); font: 500 var(--fs-small) var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
 .ps-tabs button:hover { color: var(--t1); }
 .ps-tabs button.on { background: #072e2b; color: #fff; }
 .ps-tabs button[disabled] { cursor: default; }
 .ps-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: 100%; max-width: none; margin: 0; }
 .ps-to { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
-.ps-to > span { font: 500 10.5px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.ps-to input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 13.5px var(--mono); }
+.ps-to > span { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.ps-to input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 var(--fs-small) var(--mono); }
 .ps-to input:focus { outline: 0; border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
 .ps-to input[disabled], .ps-in input[disabled] { opacity: .6; }
-.ps-to small, .ps-hint { font-size: 13px; line-height: 1.5; color: var(--t3); }
+.ps-to small, .ps-hint { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 .ps-form small.bad { color: var(--bad); }
 .ps-leg { padding: 18px 20px 20px; border-radius: 20px; background: #f1f5eb; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .2s; }
 .ps-leg:focus-within { box-shadow: inset 0 0 0 1px var(--t1); }
-.ps-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; font-size: 13.5px; color: var(--t3); }
+.ps-row { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; font-size: var(--fs-small); color: var(--t3); }
 .ps-max { display: inline-flex; gap: 8px; align-items: baseline; }
-.ps-max b { font-weight: 500; font-size: 12.5px; color: var(--t2); }
-.ps-max .ps-link { color: var(--t1); font-size: 13.5px; }
+.ps-max b { font-weight: 500; font-size: var(--fs-small); color: var(--t2); }
+.ps-max .ps-link { color: var(--t1); font-size: var(--fs-small); }
 .ps-in { display: flex; align-items: baseline; gap: 12px; margin-top: 8px; }
-.ps-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--t1); font: 500 40px/1.15 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.ps-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--t1); font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; }
 .ps-in input::placeholder { color: var(--t3); opacity: .45; }
-.ps-in b { font: 500 15px var(--mono); color: var(--t3); }
-.ps-each { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 14px 18px; font-size: 13.5px; color: var(--t3); }
+.ps-in b { font: 500 var(--fs-body) var(--mono); color: var(--t3); }
+.ps-each { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 14px 18px; font-size: var(--fs-small); color: var(--t3); }
 .ps-each .ps-in { margin: 0; flex: 0 1 220px; }
-.ps-each .ps-in input { font-size: 26px; text-align: right; }
+.ps-each .ps-in input { font-size: var(--fs-h3); text-align: right; }
 
 /* several wallets: one line each */
-.ps-lines-h { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 13.5px; color: var(--t2); }
-.ps-lines-h b { font: 500 18px var(--display); letter-spacing: -.03em; color: var(--t1); }
+.ps-lines-h { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: var(--fs-small); color: var(--t2); }
+.ps-lines-h b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
 .ps-lines-h label { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .ps-lines-h input { width: 16px; height: 16px; accent-color: #072e2b; }
 .ps-lines { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow: auto; border: 1px solid var(--border-strong); border-radius: 18px; background: #fff; }
 .ps-lines li { display: grid; grid-template-columns: 30px minmax(0, 1fr) 92px 34px; align-items: center; border-top: 1px solid var(--hair); }
 .ps-lines li:first-child { border-top: 0; }
-.ps-lines i { padding-left: 12px; font: 400 11.5px var(--mono); color: var(--t3); }
-.ps-lines input { width: 100%; min-width: 0; height: 44px; border: 0; background: none; outline: none; padding: 0 8px; color: var(--t1); font: 400 12.5px var(--mono); text-overflow: ellipsis; }
+.ps-lines i { padding-left: 12px; font: 400 var(--fs-mono) var(--mono); color: var(--t3); }
+.ps-lines input { width: 100%; min-width: 0; height: 44px; border: 0; background: none; outline: none; padding: 0 8px; color: var(--t1); font: 400 var(--fs-small) var(--mono); text-overflow: ellipsis; }
 .ps-lines input:nth-of-type(2) { text-align: right; }
 .ps-lines input:focus { background: #f1f5eb; }
 .ps-lines input:first-of-type:last-of-type { grid-column: 2 / 4; }
-.ps-lines button { grid-column: 4; height: 44px; border: 0; background: none; color: var(--t3); font-size: 18px; cursor: pointer; }
+.ps-lines button { grid-column: 4; height: 44px; border: 0; background: none; color: var(--t3); font-size: var(--fs-h3); cursor: pointer; }
 .ps-lines button:hover { color: var(--t1); }
-.ps-lines small { grid-column: 2 / -1; padding: 0 8px 9px; font-size: 12.5px; line-height: 1.45; color: var(--bad); }
+.ps-lines small { grid-column: 2 / -1; padding: 0 8px 9px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--bad); }
 .ps-more-w { display: flex; gap: 22px; }
 .ps-paste { display: grid; gap: 10px; }
-.ps-paste textarea { width: 100%; padding: 13px 15px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 12.5px/1.6 var(--mono); resize: vertical; }
+.ps-paste textarea { width: 100%; padding: 13px 15px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 var(--fs-small)/var(--lh-small) var(--mono); resize: vertical; }
 .ps-paste textarea:focus { outline: 0; border-color: var(--t1); }
 .ps-paste > div { display: flex; flex-wrap: wrap; gap: 8px; }
 .ps-file { position: relative; overflow: hidden; cursor: pointer; }
 .ps-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 
-.ps-facts { margin: 0; display: grid; font-size: 14px; }
+.ps-facts { margin: 0; display: grid; font-size: var(--fs-small); }
 .ps-facts div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 9px 0; border-top: 1px solid var(--hair); }
 .ps-facts dt { color: var(--t3); }
-.ps-facts dd { margin: 0; color: var(--t1); font-size: 13.5px; }
-.ps-way { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: baseline; padding: 16px 18px; border-radius: 16px; background: #f1f5eb; font-size: 13.5px; color: var(--t3); }
-.ps-way b { font: 500 14.5px var(--font); color: var(--t1); }
+.ps-facts dd { margin: 0; color: var(--t1); font-size: var(--fs-small); }
+.ps-way { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; align-items: baseline; padding: 16px 18px; border-radius: 16px; background: #f1f5eb; font-size: var(--fs-small); color: var(--t3); }
+.ps-way b { font: 500 var(--fs-small) var(--font); color: var(--t1); }
 .ps-way i { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: #dbe4d4; overflow: hidden; }
 .ps-way em { display: block; height: 100%; background: #0c5f5a; transition: width .6s; }
 .ps-way a { color: var(--t2); text-underline-offset: 3px; }
-.ps-held { padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.55; }
+.ps-held { padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--warn); font-size: var(--fs-small); line-height: var(--lh-small); }
 .ps-held b { display: block; font-weight: 500; }
 .ps-held p { margin: 6px 0 0; }
 .ps-held strong { font-weight: 500; }
 .ps-held .btn { margin-top: 12px; }
-.ps-msg { margin: 0; padding: 14px 18px; border-radius: 16px; background: var(--fill-2); color: var(--t1); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
-.ps-done { padding: 16px 18px; border-radius: 16px; background: var(--ok-soft); font-size: 13.5px; line-height: 1.55; color: var(--t2); }
-.ps-done b { font: 500 15px var(--font); color: var(--t1); }
+.ps-msg { margin: 0; padding: 14px 18px; border-radius: 16px; background: var(--fill-2); color: var(--t1); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
+.ps-done { padding: 16px 18px; border-radius: 16px; background: var(--ok-soft); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
+.ps-done b { font: 500 var(--fs-body) var(--font); color: var(--t1); }
 .ps-done p { margin: 3px 0 0; }
 .ps-foot { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--hair); }
 
@@ -897,14 +897,14 @@ onBeforeUnmount(() => { clearInterval(timer); close(); });
   .ps-res dl { grid-template-columns: minmax(0, 1fr); }
   .ps-rules { padding: 2px 18px 6px; }
   .ps-rules > div { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 13px 0; }
-  .ps-who :is(th, td) { padding: 13px 14px 13px 0; font-size: 14px; }
+  .ps-who :is(th, td) { padding: 13px 14px 13px 0; font-size: var(--fs-small); }
   .ps-who :is(th, td):first-child { width: 84px; padding-left: 18px; }
   .ps-leg { padding: 16px 16px 18px; }
-  .ps-in input { font-size: 32px; }
+  .ps-in input { font-size: var(--fs-h2); }
   .ps-lines li { grid-template-columns: 26px minmax(0, 1fr) 74px 32px; }
 }
 /* the whole address stays visible on a phone: its last characters are what people compare */
 @media (max-width: 440px) {
-  .ps-to input { padding: 0 12px; font-size: 11.6px; letter-spacing: -.025em; }
+  .ps-to input { padding: 0 12px; font-size: var(--fs-body); letter-spacing: var(--ls-body); }
 }
 </style>

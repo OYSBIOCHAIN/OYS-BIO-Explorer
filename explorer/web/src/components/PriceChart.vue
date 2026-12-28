@@ -101,12 +101,12 @@ function onMove(e) {
 .pc { display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; user-select: none; }
 .pc-plot { position: relative; flex: 1; min-height: 360px; min-width: 0; }
 .pc-plot svg { position: absolute; inset: 0; display: block; }
-.pc-ohlc { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 0 12px; font-size: 12px; color: var(--t3); }
+.pc-ohlc { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 0 12px; font-size: var(--fs-small); color: var(--t3); }
 .pc-ohlc b { color: var(--t1); font-weight: 500; }
 .pc-ohlc b.up { color: var(--ok); }
 .pc-ohlc b.down { color: var(--bad); }
 .pc-grid line { stroke: var(--hair); stroke-width: 1; }
-.pc-axis text { fill: var(--t3); font: 500 11px var(--mono); }
+.pc-axis text { fill: var(--t3); font: 500 12px var(--mono); }
 .pc-line { fill: none; stroke: #a9e9c9; stroke-opacity: .55; stroke-width: 1.25; stroke-linejoin: round; }
 .pc-c line { stroke-width: 1; }
 .pc-c.up line, .pc-c.up rect { stroke: var(--ok); fill: var(--ok); }
@@ -117,7 +117,7 @@ function onMove(e) {
 .pc-vol.down { fill: var(--bad); }
 .pc-cross line { stroke: var(--t3); stroke-dasharray: 3 4; stroke-width: 1; }
 .pc-last rect { fill: var(--t1); }
-.pc-last text { fill: #072e2b; font: 600 11px var(--mono); }
-.pc-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: var(--t3); font-size: 14.5px; }
+.pc-last text { fill: #072e2b; font: 600 12px var(--mono); }
+.pc-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 20px; text-align: center; color: var(--t3); font-size: var(--fs-body); }
 @media (max-width: 720px) { .pc-plot { min-height: 280px; } }
 </style>

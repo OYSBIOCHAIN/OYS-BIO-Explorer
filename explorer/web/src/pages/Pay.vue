@@ -115,23 +115,23 @@ function save() {
 
 <style scoped>
 .py { align-items: stretch; }
-.py-sum input { height: 78px !important; font: 500 38px/1 var(--display) !important; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
-.py-tl { justify-self: start; align-self: flex-start; min-height: 28px; padding: 0 0 2px; border: 0; border-bottom: 1px solid var(--link); background: none; color: var(--t1); font: 500 13.5px/1.6 var(--font); cursor: pointer; }
+.py-sum input { height: 78px !important; font: 500 var(--fs-h2)/1 var(--display) !important; letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; }
+.py-tl { justify-self: start; align-self: flex-start; min-height: 28px; padding: 0 0 2px; border: 0; border-bottom: 1px solid var(--link); background: none; color: var(--t1); font: 500 var(--fs-small)/var(--lh-small) var(--font); cursor: pointer; }
 .py-tl:hover { border-bottom-color: var(--t1); }
 .py-facts { margin: auto 0 0; }
-.py-facts > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 16px; padding: 13px 0; border-top: 1px solid var(--hair); font-size: 14.5px; line-height: 1.5; }
+.py-facts > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 16px; padding: 13px 0; border-top: 1px solid var(--hair); font-size: var(--fs-small); line-height: var(--lh-small); }
 .py-facts dt { color: var(--t3); }
 .py-facts dd { margin: 0; color: var(--t1); }
 .py-out { display: grid; justify-items: center; align-content: center; gap: 14px; min-height: 480px; padding: 32px 28px; text-align: center; }
 .py-out :deep(.pc) { width: min(272px, 100%); }
-.py-big { margin: 6px 0 0; font: 500 38px/1.05 var(--display); letter-spacing: -.045em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--t1); }
-.py-big em { font: 500 15px var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
-.py-adr { margin: 0; max-width: 100%; font-size: 12.5px; line-height: 1.6; color: var(--t3); overflow-wrap: anywhere; }
+.py-big { margin: 6px 0 0; font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; color: var(--t1); }
+.py-big em { font: 500 var(--fs-body) var(--mono); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.py-adr { margin: 0; max-width: 100%; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); overflow-wrap: anywhere; }
 .py-adr b { white-space: nowrap; font-weight: 600; color: var(--t1); }
 .py-do { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .py-do .btn { height: 46px; padding: 0 20px; }
-.py-none { display: grid; justify-items: center; gap: 6px; max-width: 19em; color: var(--t3); font-size: 14.5px; line-height: 1.55; }
-.py-none b { font: 500 19px/1.3 var(--display); letter-spacing: -.026em; color: var(--t1); }
+.py-none { display: grid; justify-items: center; gap: 6px; max-width: 19em; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
+.py-none b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
 .py-none svg { width: 128px; margin-bottom: 14px; fill: none; stroke: var(--mint); stroke-width: .5; stroke-linecap: round; opacity: .7; }
 @media (max-width: 640px) { .py-out { min-height: 0; padding: 28px 18px; } .py-do, .py-do .btn { width: 100%; justify-content: center; } }
 </style>

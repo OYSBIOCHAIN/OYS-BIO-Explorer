@@ -65,7 +65,7 @@
     </td>
     <td width="33%" valign="top">
       <b>Tools</b><br>
-      <sub>OysBio Chat with a Messages tab on every address, Multi-Send, Safe multisig and governance (timelock). On the Testnet, the faucet.</sub>
+      <sub>OysBio Chat with a Messages tab on every address, wallet names (OysBio Names), Multi-Send, Safe multisig and governance (timelock). On the Testnet, the faucet.</sub>
     </td>
     <td width="33%" valign="top">
       <b>API and live data</b><br>
@@ -86,12 +86,19 @@ flowchart LR
 ```
 
 One Node.js process reads the chain from your node, keeps its own index in a single SQLite file, and serves the API
-and the web app. The index can always be rebuilt from the chain.
+and the web app. The index can always be rebuilt from the chain. The same web app also serves
+[app.oys.bio](https://app.oys.bio), [dex.oys.bio](https://dex.oys.bio) with the Bridge page, and
+[nft.oys.bio](https://nft.oys.bio), when their host names are set (see Settings).
 
 ## Quick start
 
-You need **Node.js 22.13 or later** and an **OysBio node** for the network you index (download it from the
-[node releases](https://github.com/OYSBIOCHAIN/OYS-BIO-CHAIN/releases)).
+You need **Node.js 22.13 or later** and an **OysBio node** for the network you index (download it from
+[docs.oys.bio/downloads](https://docs.oys.bio/downloads)).
+
+> [!NOTE]
+> No public seed node is listed yet, so a node outside the OysBio servers finds no peers. Import a daily
+> [snapshot](https://docs.oys.bio/snapshots) into it: the explorer then indexes the chain up to that block, and follows new
+> blocks once the node has a peer.
 
 ```bash
 # 1. get the code and build the web app
@@ -105,7 +112,7 @@ NETWORK=mainnet RPC_URL=http://127.0.0.1:8545 IPC_PATH=/path/to/your/node/geth.i
 # 3. open http://127.0.0.1:4000 (Testnet: 4001)
 ```
 
-The first pass from block 0 takes a while; after that the explorer follows the chain within a block. Both networks in
+The first pass from block 0 takes a while; after that the explorer follows its node within a block. Both networks in
 one process: `NETWORKS=mainnet,testnet RPC_URL_MAINNET=… RPC_URL_TESTNET=…`.
 
 > [!TIP]
@@ -135,7 +142,6 @@ With several networks, add `_MAINNET` or `_TESTNET` to the per-network ones.
 | `CALL_MS_PER_MIN`, `CALL_TIMEOUT_MS` | `15000`, `10000` | Node time a client gets per minute, and when one call gives up, in milliseconds |
 | `OYS_PRICE_TWAP_SECONDS` | `1800` (Mainnet), `0` (Testnet) | The OYS price from a pool is its average over this many seconds; `0` uses the current pool price |
 | `CHAT_RELAY`, `CHAT_RELAY_KEY_DIR` | on, `keys/<network>/chat-relay` | `off` stops the relay of private chat messages; the folder of its key file and `password.txt` (per network) |
-| `INTENTS_NEAR_KEY_ESTIMATES_PER_MIN`, `INTENTS_NEAR_KEY_CALLS_PER_MIN` | `60`, `300` | Requests a minute that may use the partner key of the intents network, all callers together: dry quotes, and all requests |
 
 No key is needed to browse or verify. Services that sign (the Testnet faucet and the relayers) start only when their
 key folders exist, and are meant for OysBio's own servers.

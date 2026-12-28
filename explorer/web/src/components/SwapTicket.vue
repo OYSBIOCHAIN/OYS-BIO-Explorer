@@ -205,13 +205,30 @@ function customSlip() {
 }
 const typeIn = () => { exact.value = 'in'; };
 const typeOut = () => { exact.value = 'out'; };
+// what the ticket shows, nothing it sends: the bar of the price impact runs to the 15% where the page stops
+const impactBar = computed(() => `${Math.min(100, Math.max(1.5, (impact.value / 0.15) * 100))}%`);
+const verbNow = computed(() => (props.mode === 'trade' ? (side.value === 'buy' ? 'Buy' : 'Sell') : 'Swap'));
+const noWallet = computed(() => !wallet.account && !hasWallet());
 </script>
 
 <template>
   <div class="st" data-test="swap-ticket">
-    <div v-if="mode === 'trade'" class="st-side" role="tablist" aria-label="Buy or sell">
-      <button type="button" role="tab" :aria-selected="side === 'buy'" :class="{ on: side === 'buy' }" data-test="side-buy" @click="side = 'buy'">Buy {{ symbolOf(base) }}</button>
-      <button type="button" role="tab" :aria-selected="side === 'sell'" :class="{ on: side === 'sell', sell: true }" data-test="side-sell" @click="side = 'sell'">Sell {{ symbolOf(base) }}</button>
+    <div class="st-top">
+      <div v-if="mode === 'trade'" class="st-side" role="tablist" aria-label="Buy or sell">
+        <button type="button" role="tab" :aria-selected="side === 'buy'" :class="{ on: side === 'buy' }" data-test="side-buy" @click="side = 'buy'">Buy {{ symbolOf(base) }}</button>
+        <button type="button" role="tab" :aria-selected="side === 'sell'" :class="{ on: side === 'sell', sell: true }" data-test="side-sell" @click="side = 'sell'">Sell {{ symbolOf(base) }}</button>
+      </div>
+      <h2 v-else>Swap</h2>
+      <button type="button" class="st-set" :aria-expanded="slipOpen" aria-label="Slippage tolerance" data-test="slippage" @click="slipOpen = !slipOpen"><span>Slippage </span><b>{{ prefs.slippageBps / 100 }}%</b><Icon name="chevD" /></button>
+    </div>
+    <div v-if="slipOpen" class="st-slip">
+      <span>Slippage tolerance: the swap stops if the price moves more than this before it is mined.</span>
+      <div>
+        <button v-for="b in slipOptions" :key="b" type="button" class="btn" :class="{ primary: prefs.slippageBps === b }" @click="setSlippage(b)">{{ b / 100 }}%</button>
+        <input v-model="slipText" class="st-slip-in" type="text" inputmode="decimal" placeholder="Custom %" aria-label="Custom slippage in percent" @change="customSlip">
+      </div>
+      <span v-if="slipErr" class="st-slip-warn" role="alert" data-test="slip-err">{{ slipErr }}</span>
+      <span v-if="prefs.slippageBps > WARN_SLIPPAGE_BPS" class="st-slip-warn" data-test="slip-warn">Above 5%: another trader can push the price against you by up to {{ prefs.slippageBps / 100 }}% and your swap still goes through.</span>
     </div>
 
     <div class="st-leg">
@@ -241,33 +258,34 @@ const typeOut = () => { exact.value = 'out'; };
     <dl v-if="shown" class="st-facts" aria-live="polite">
       <div><dt>Rate</dt><dd><button type="button" class="st-link" title="Show the other way round" @click="rateFlip = !rateFlip">{{ rate }}</button></dd></div>
       <template v-if="!shown.wrap">
-        <div><dt>Price impact</dt><dd :class="{ none: !route, warn: impact > 0.03, bad: impact > 0.1 }" data-test="impact">{{ !route ? '—' : impact < 0.0001 ? '< 0.01%' : percent(impact) }}</dd></div>
-        <div><dt>{{ exact === 'in' ? 'Minimum received' : 'Maximum paid' }}</dt><dd :class="{ none: !limitText }">{{ limitText || '—' }}</dd></div>
-        <div><dt>Pool fee</dt><dd>{{ percent(0.003 * hops) }} <small>{{ dex.info && dex.info.protocolFee === 'on' ? `${lpFee()} to liquidity providers, 0.05% to the FeeVault${hops > 1 ? ', per pool' : ''}` : 'to liquidity providers' }}</small></dd></div>
+        <template v-if="route">
+          <div class="st-min"><dt>{{ exact === 'in' ? 'Minimum received' : 'Maximum paid' }}</dt><dd>{{ limitText }}</dd></div>
+          <div><dt>Price impact</dt><dd class="st-imp" :class="{ warn: impact > 0.03, bad: impact > 0.1 }"><i aria-hidden="true"><u :style="{ width: impactBar }"></u></i><span data-test="impact">{{ impact < 0.0001 ? '< 0.01%' : percent(impact) }}</span></dd></div>
+          <div><dt>Pool fee</dt><dd>{{ percent(0.003 * hops) }} <small>{{ dex.info && dex.info.protocolFee === 'on' ? `${lpFee()} to liquidity providers, 0.05% to the FeeVault${hops > 1 ? ', per pool' : ''}` : 'to liquidity providers' }}</small></dd></div>
+        </template>
         <div><dt>Route</dt><dd data-test="route">{{ routeText }}</dd></div>
-        <div><dt>Slippage tolerance</dt><dd><button type="button" class="st-link" data-test="slippage" @click="slipOpen = !slipOpen">{{ prefs.slippageBps / 100 }}%</button></dd></div>
       </template>
       <div v-else><dt>Route</dt><dd>{{ routeText }}</dd></div>
     </dl>
     <p v-else-if="toT && poolSide(fromT) !== poolSide(toT)" class="st-note">No pool connects these two tokens yet. <RouterLink class="dx-link" to="/liquidity">Add liquidity</RouterLink> for them and they can be swapped.</p>
+    <div v-else-if="mode === 'swap' && !toT && dex.info && !dex.info.pairs.some((p) => !p.empty)" class="st-first">
+      <p><b>Ready for the first pool.</b> Until then {{ T(NATIVE).symbol }} can be wrapped into WOYS and back, 1&nbsp;to&nbsp;1.</p>
+      <button type="button" class="btn" @click="picking = 'to'; pick(dex.info.woys)">Wrap {{ T(NATIVE).symbol }}</button>
+    </div>
     <p v-if="impactWarn" class="st-warn" :class="{ bad: impact > 0.1 }" role="status" data-test="impact-warn"><b>{{ impact > 0.1 ? 'High price impact' : 'Price impact' }}: {{ percent(impact) }}.</b> This swap moves the pool's price against you: you get about {{ percent(impact) }} less than the current rate. {{ impact > 0.15 ? 'Above 15% the page does not send a swap; ' : '' }}A smaller amount costs less.</p>
     <p v-if="exactOutBlocked" class="st-warn" data-test="exact-out-blocked"><b>Type the amount you pay instead.</b> A token on this route is not on the OysBio list and may keep part of every transfer, so an exact amount to receive cannot be guaranteed. A swap from the amount you pay stops on its own when less than "Minimum received" would arrive.</p>
     <p v-if="dex.stale" class="st-warn" data-test="stale"><b>The prices may be old.</b> The pools could not be read again; what you see was read at {{ new Date(dex.readAt).toLocaleTimeString() }}. A swap reads the pools again before it is sent.</p>
     <p v-for="t in hopsUnlisted" :key="'hop' + t.address" class="st-warn" data-test="unlisted-hop"><b>This route passes through {{ t.symbol }}, which is not on the OysBio list.</b> No route through listed tokens exists for this pair. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
     <p v-for="t in unlisted" :key="t.address" class="st-warn" data-test="unlisted"><b>{{ t.symbol }} is not on the OysBio list.</b> <template v-if="t.issuer && t.issuer.studio"> Made with OysBio Studio; the issuer is its creator<template v-if="t.issuer.creator"> <a class="mono" :href="explorerHref(`/address/${t.issuer.creator}`)" target="_blank" rel="noopener">{{ t.issuer.creator.slice(0, 10) }}…</a></template>, not OysBio.</template> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you trade.</p>
-    <div v-if="slipOpen" class="st-slip">
-      <span>Slippage tolerance: the swap stops if the price moves more than this before it is mined.</span>
-      <div>
-        <button v-for="b in slipOptions" :key="b" type="button" class="btn" :class="{ primary: prefs.slippageBps === b }" @click="setSlippage(b)">{{ b / 100 }}%</button>
-        <input v-model="slipText" class="st-slip-in" type="text" inputmode="decimal" placeholder="Custom %" aria-label="Custom slippage in percent" @change="customSlip">
-      </div>
-      <span v-if="slipErr" class="st-slip-warn" role="alert" data-test="slip-err">{{ slipErr }}</span>
-      <span v-if="prefs.slippageBps > WARN_SLIPPAGE_BPS" class="st-slip-warn" data-test="slip-warn">Above 5%: another trader can push the price against you by up to {{ prefs.slippageBps / 100 }}% and your swap still goes through.</span>
-    </div>
 
     <div class="st-end">
-      <button class="btn primary st-go" type="button" :disabled="!!busy || !action.ok" data-test="swap-go" @click="go">{{ busy || action.label }}</button>
-      <p v-if="msg" class="st-msg" data-test="swap-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
+      <ol v-if="needsApproval && action.ok || busy" class="st-steps" :class="{ one: !needsApproval }">
+        <li v-if="needsApproval" :class="{ on: /^Approving/.test(busy), done: busy && !/^Approving/.test(busy) }"><b>Approve</b>exactly this amount, once</li>
+        <li :class="{ on: busy && !/^Approving/.test(busy) }"><b>{{ verbNow }}</b>confirm it in your wallet</li>
+      </ol>
+      <button class="btn primary st-go" type="button" :class="{ busy: !!busy }" :disabled="!!busy || !action.ok" data-test="swap-go" @click="go">{{ busy || action.label }}</button>
+      <p v-if="!wallet.account && !msg" class="st-hint">{{ noWallet ? 'No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload.' : 'Connecting shows your balances. Nothing is signed until you confirm it in your wallet.' }}</p>
+      <p v-if="msg" class="st-msg" :class="txHash ? 'ok' : 'no'" role="status" data-test="swap-msg">{{ msg }} <a v-if="txHash" :href="explorerHref(`/tx/${txHash}`)" target="_blank" rel="noopener">View transaction ↗</a></p>
     </div>
 
     <TokenPicker v-if="picking" :exclude="picking === 'from' ? toT : fromT" @pick="pick" @close="picking = ''" />

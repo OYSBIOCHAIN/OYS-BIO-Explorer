@@ -1,6 +1,6 @@
 # JSON-RPC
 
-OysBio nodes speak standard Ethereum JSON-RPC. The public endpoints run behind the OysBio RPC gateway, which allows read and send methods and refuses anything that could reach node keys or node administration.
+No account or key is needed. OysBio nodes speak standard Ethereum JSON-RPC. The public endpoints run behind the OysBio RPC gateway, which allows read and send methods and refuses anything that could reach node keys or node administration.
 
 | | {{NAME}} |
 |---|---|
@@ -22,24 +22,45 @@ curl -s {{RPC_URL}} -H 'content-type: application/json' \
 | State | `eth_getBalance`, `eth_getCode`, `eth_getStorageAt`, `eth_getTransactionCount`, `eth_getProof`, `eth_call`, `eth_estimateGas`, `eth_createAccessList` (any block: the nodes are archive nodes) |
 | Blocks and transactions | `eth_getBlockByNumber`, `eth_getBlockByHash`, `eth_getBlockReceipts`, `eth_getTransactionByHash`, `eth_getTransactionReceipt`, the `...ByBlock...AndIndex` and `...Count...` variants |
 | Sending | `eth_sendRawTransaction` |
+| Hybrid accounts | `oys_pqAccount` (address, block): whether an account signs with two keys, see [SDK](sdk#hybrid-accounts) |
 | Logs and filters | `eth_getLogs`, `eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`, `eth_uninstallFilter` |
 | Subscriptions (WebSocket) | `eth_subscribe` (`newHeads`, `logs`, `newPendingTransactions`), `eth_unsubscribe` |
 | Other | `web3_clientVersion` (the public RPC answers `Geth/OysBio`, without the build), `web3_sha3`, `net_listening`, `txpool_status`; `net_peerCount` is on the private RPC |
 
-Refused on public RPC: `personal_*`, `admin_*`, `miner_*`, `engine_*`, `clique_*`, `eth_sign*`, `eth_sendTransaction`, `eth_signTransaction`, `debug_*`, `txpool_content`. Tracing (`debug_trace*`) and pool contents are on the private RPC for partners with an API key. The validators are on the explorer's Validators page; every block header names the validator that sealed it.
+Refused on public RPC: `personal_*`, `admin_*`, `miner_*`, `engine_*`, `clique_*`, `eth_sign*`, `eth_sendTransaction`, `eth_signTransaction`, `debug_*`, `txpool_content`. Tracing (`debug_trace*`) and pool contents are on the private RPC for partners with an API key. The validators are on the explorer's [Validators](/validators) page; every block header names the validator that sealed it.
 
 ### Block tags
 
-`latest`, `earliest`, `pending` and **`safe`**. `safe` is the newest final block: a quorum of the validators (every validator up to three, three of four or five, more than half from six on; when a validator is offline and that quorum is out of reach, after about two minutes the validators that still seal, as long as they are more than half of all) sealed it or built on it, twice, and the node refuses any reorganisation below it. `finalized` is not used; use `safe`.
+`latest`, `earliest`, `pending` and **`safe`**. `safe` is the newest final block: a quorum of the validators (every validator up to three, three of four or five, more than half from six on; when a validator is offline and that quorum is out of reach, after about two minutes the validators that still seal, as long as they are more than half of all) sealed it or built on it, twice, and the node refuses any reorganisation below it. `finalized` gives the same block from node 1.5.1 on; `safe` is the tag to use.
+
+The newest (`latest`) block can occasionally be replaced by a different block at the same height (a one-block reorganisation; the transactions in it return to the pool and are mined in the next block). Exchanges, bridges, payment systems and other integrations should read with the `safe` tag, or wait at least 6 confirmations, before they treat a transfer as final. The reason is on [How a block becomes final](https://docs.oys.bio/how-it-works#finality).
 
 ```bash
 curl -s {{RPC_URL}} -H 'content-type: application/json' \
   --data '{"jsonrpc":"2.0","id":1,"method":"eth_getBlockByNumber","params":["safe",false]}'
 ```
 
-### Private transactions (Testnet)
+### Market prices
 
-`oys_sendPrivateTransaction`, `oys_getPrivateBalance`, `oys_getPrivateTransactions` and `oys_privateInfo` send tOYS with a signed order that never becomes a transaction. They exist on the Testnet only. How to use them: [docs.oys.bio/private-transactions](https://docs.oys.bio/private-transactions).
+Two OysBio methods answer prices straight from the gateway, without a node:
+
+| Method | Params | Returns |
+|---|---|---|
+| `oys_getPrices` | `[currency?]` | every coin: `{ currency, source, updatedAt, stale, prices: { oys, btc, eth, sol, bnb, usdc, usdt, dai, wbtc } }` |
+| `oys_getPrice` | `[symbol, currency?]` | one coin: `{ symbol, currency, price, usd, change24h, change7d, source, updatedAt, stale }` |
+
+`currency` is `usd` (default), `eur`, `sgd`, `myr`, `jpy`, `gbp`, `aud`, `cny` or `krw`. The symbol is case-insensitive. Market prices come from CoinGecko, and from Coinbase and Binance when CoinGecko is unavailable. They are refreshed about once a minute. `stale: true` means no source answered for five minutes. On Mainnet, OYS shows the OysBio reference price with `"reference": true` until an OysBio DeFi pool with a listed stablecoin and real depth prices it. After that it shows the pool price with `"reference": false`.
+
+```bash
+curl -s {{RPC_URL}} -H 'content-type: application/json' \
+  --data '{"jsonrpc":"2.0","id":1,"method":"oys_getPrice","params":["btc","eur"]}'
+```
+
+These prices are for display only. They are not an on-chain oracle: a contract cannot read them, and nothing should settle value on them. On WebSocket, send each price call as its own message, not in a batch.
+
+### Private transactions
+
+[Private transactions](https://docs.oys.bio/private-transactions) have an HTTP API of their own on both networks, not JSON-RPC methods. The methods of their first version on the Testnet (`oys_privateInfo` and others) only serve its old histories.
 
 ## Limits
 
@@ -55,6 +76,17 @@ curl -s {{RPC_URL}} -H 'content-type: application/json' \
 | `eth_call` gas cap | 50,000,000 | same |
 
 API keys are issued by the OysBio team to partners who need more.
+
+## Privacy
+
+The public RPC runs on OysBio's own nodes behind a gateway, with Cloudflare in front.
+
+- Request bodies, wallet addresses and transaction parameters are not logged.
+- The gateway records, for each request, the method names, size, status and timing, with a salted hash of the client IP instead of the IP itself.
+- The web server in front of the gateway records the client IP for rate limiting and abuse protection.
+- Both logs are deleted after 14 days. Nothing is sold or shared, and no third-party analytics run on the RPC.
+
+Transactions you send are public once they are on chain.
 
 ## Errors
 
@@ -72,7 +104,7 @@ API keys are issued by the OysBio team to partners who need more.
 
 ## Endpoints and a fallback
 
-Mainnet has two public endpoints (`rpc.oys.bio`, `rpc2.oys.bio`) and Testnet has one (`testnet-rpc.oys.bio`); wallets added from the explorer get them, and the SDK chains carry them (`rpcUrls.default.http`). If you run your own node, put it first and keep the public endpoints as fallbacks:
+Mainnet has two public endpoints, `rpc.oys.bio` and `rpc2.oys.bio`, with the same methods and limits; the Testnet has one, `testnet-rpc.oys.bio`. Wallets added from the explorer get every endpoint of the network, and the SDK chains carry them (`rpcUrls.default.http`). If you [run your own node](https://docs.oys.bio/run-a-node), put it first and keep the public endpoints as fallbacks:
 
 ```js
 import { createPublicClient, fallback, http } from 'viem';

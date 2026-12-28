@@ -757,7 +757,7 @@ async function runAddQuoted(manual) {
   } catch (e) {
     const text = String(e && e.message);
     msg.value = /Unrecognized|not supported|unsupported|did not switch|4200|4902/i.test(text) && r && r.from === 'sepolia'
-      ? `Your wallet cannot use ${R.value.name}. Use a wallet that supports it, such as MetaMask; OysBio Wallet only knows OysBio Chain.` : walletError(e);
+      ? `Your wallet cannot use ${R.value.name}. Add the network to it, or use a wallet that has it, such as MetaMask.` : walletError(e);
     if (job) {
       const cur = jobs.value.find((j) => j.key === job.key);
       if (cur && !cur.txs.deposit && cur.via !== 'manual') update(job.key, { phase: 'stopped', error: msg.value });
@@ -914,11 +914,11 @@ onBeforeUnmount(() => {
 
 <template>
   <div>
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Private']" title="Private payments." quiet="Send, swap and bridge."
+    <PageHead art="private-pool" :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Private']" title="Private payments." quiet="Send, swap and bridge."
       sub="All from one private balance. Payments leave through a relayer and one-time deposit addresses, so on the chain they do not lead back to the wallet that paid in." />
     <div class="wrap desk pg-wrap">
       <div v-if="loadError" class="notice err"><b>This page could not load the pool.</b> {{ loadError }}</div>
-      <section v-else-if="pinfo && !avail" class="card pg-na" data-test="pr-closed">
+      <section v-else-if="pinfo && !avail" class="card pg-na" data-test="pr-closed"><Spot k="lock" />
         <div>
           <h3>{{ isTestnet() ? 'Not running here yet' : 'Private bridge: opening soon' }}</h3>
           <p v-if="isTestnet()">{{ pinfo.reason }}</p>
@@ -953,7 +953,7 @@ onBeforeUnmount(() => {
             </section>
             <section v-if="keys" class="card">
               <div class="card-h"><h2>Your deposits</h2><span class="tag-r">{{ live.length }} with a balance</span></div>
-              <p v-if="!rows.length" class="pg-empty" data-test="pr-empty"><b>No deposits yet</b>Nothing was paid in with these keys. Add funds to start.</p>
+              <p v-if="!rows.length" class="pg-empty" data-test="pr-empty"><Spot k="empty" /><b>No deposits yet</b>Nothing was paid in with these keys. Add funds to start.</p>
               <ul v-else class="pr-notes" data-test="pr-notes">
                 <li v-for="r in rows" :key="r.key" :data-test="`pr-note-${r.n.depositIndex}`">
                   <div class="pr-note-h">
@@ -1103,7 +1103,7 @@ onBeforeUnmount(() => {
                 <div v-if="vetBps > 0n" data-test="pr-dep-fee"><dt>Deposit fee</dt><dd><span class="mono">{{ addFee != null && addFee > 0n ? `${fmt(addFee)} ${S}` : `${Number(vetBps) / 100}%` }}</span> <small>{{ addFee != null && addFee > 0n ? `${Number(vetBps) / 100}%, ` : '' }}taken by the pool, for the OysBio vault</small></dd></div>
                 <div v-if="!direct"><dt>Swap</dt><dd>OysBio Intents, pool price less {{ Number(spread) / 100 }}% <small>quote holds {{ iinfo ? Math.round(iinfo.quoteTtlSec / 60) : 30 }} min</small></dd></div>
                 <div><dt>Spend privately</dt><dd>after about {{ waitText }}, once it joins the approved list</dd></div>
-                <div v-if="f.source === 'sepolia'"><dt>Your wallet</dt><dd>switches to {{ R ? R.name : 'Sepolia' }} for one transaction; OysBio Wallet cannot, use one that supports it</dd></div>
+                <div v-if="f.source === 'sepolia'"><dt>Your wallet</dt><dd>switches to {{ R ? R.name : 'Sepolia' }} for one transaction; add that network to it first when it does not know it</dd></div>
                 <div><dt>Smallest</dt><dd>{{ fmt(minDeposit) }} {{ S }} must reach the pool</dd></div>
               </template>
               <template v-else>
@@ -1162,15 +1162,15 @@ onBeforeUnmount(() => {
 <style scoped>
 /* the balance: one large figure in its own window, blurred until it is unlocked */
 .pr-balb { display: grid; gap: 10px; padding: 34px 30px 32px; }
-.pr-num { display: block; font: 500 clamp(40px, 5vw, 68px)/1 var(--display); letter-spacing: -.06em; font-variant-numeric: tabular-nums; color: var(--t1); overflow-wrap: anywhere; }
+.pr-num { display: block; font: 500 var(--fs-h1)/var(--lh-h1) var(--display); letter-spacing: var(--ls-h1); font-variant-numeric: tabular-nums; color: var(--t1); overflow-wrap: anywhere; }
 .pr-hidden span { display: inline-block; filter: blur(14px); user-select: none; opacity: .7; }
-.pr-sub { margin: 0; max-width: 52ch; font-size: 15px; line-height: 1.6; color: var(--t2); }
-.card-h .st-link { font-size: 13px; color: var(--t2); }
+.pr-sub { margin: 0; max-width: 52ch; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); }
+.card-h .st-link { font-size: var(--fs-small); color: var(--t2); }
 .card-h .st-link:hover { color: var(--t1); }
 
 /* how it works and the rules: the name of the row, then what it says */
 .pr-steps, .pr-rules { margin: 0; padding: 4px 26px 8px; list-style: none; }
-.pr-steps li, .pr-rules > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 16px 0; border-top: 1px solid var(--hair); font-size: 14.5px; line-height: 1.6; }
+.pr-steps li, .pr-rules > div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 4px 22px; padding: 16px 0; border-top: 1px solid var(--hair); font-size: var(--fs-body); line-height: var(--lh-body); }
 .pr-steps li:first-child, .pr-rules > div:first-child { border-top: 0; }
 .pr-steps b { font-weight: 500; color: var(--t1); }
 .pr-steps p { margin: 0; color: var(--t2); }
@@ -1181,74 +1181,74 @@ onBeforeUnmount(() => {
 /* the ticket, on ivory */
 .pr-ticket { align-self: start; position: sticky; top: 92px; gap: 0; }
 .pr-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 16px; padding: 4px; border-radius: 999px; background: #eaf0e4; }
-.pr-tabs button { height: 42px; border: 0; border-radius: 999px; background: none; color: var(--t2); font: 500 14.5px var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
+.pr-tabs button { height: 42px; border: 0; border-radius: 999px; background: none; color: var(--t2); font: 500 var(--fs-small) var(--font); cursor: pointer; transition: color .2s, background-color .2s; }
 .pr-tabs button:hover { color: var(--t1); }
 .pr-tabs button.on { background: #072e2b; color: #fff; }
 .pr-src { display: flex; gap: 8px; margin: 0 0 14px; flex-wrap: wrap; }
-.pr-src button { height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border-strong); background: #fff; color: var(--t2); font: 500 13.5px var(--font); cursor: pointer; }
+.pr-src button { height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--border-strong); background: #fff; color: var(--t2); font: 500 var(--fs-small) var(--font); cursor: pointer; }
 .pr-src button:hover { border-color: var(--t1); color: var(--t1); }
 .pr-src button.on { border-color: var(--t1); color: var(--t1); box-shadow: inset 0 0 0 1px var(--t1); }
 .pr-src button[disabled] { opacity: .5; cursor: not-allowed; }
 
 .st-leg { padding: 18px 20px 20px; border-radius: 20px; background: #f1f5eb; box-shadow: inset 0 0 0 1px transparent; transition: box-shadow .2s; }
 .st-leg:focus-within { box-shadow: inset 0 0 0 1px var(--t1); }
-.st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 13.5px; color: var(--t3); }
+.st-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: var(--fs-small); color: var(--t3); }
 .st-bal { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; }
-.st-bal b { color: var(--t2); font-weight: 500; font-size: 12.5px; }
-.st-link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; color: var(--t1); font: 500 13.5px var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
+.st-bal b { color: var(--t2); font-weight: 500; font-size: var(--fs-small); }
+.st-link { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; color: var(--t1); font: 500 var(--fs-small) var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
 .st-link .icon { display: none; }
 .st-link:hover { text-decoration-color: currentColor; }
 .st-link[disabled] { opacity: .5; cursor: not-allowed; }
 .st-bal .st-link { padding: 8px 6px; margin: -8px -6px; }
 .st-link.plain { color: var(--t2); }
 .st-in { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.st-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--t1); font: 500 40px/1.15 var(--display); letter-spacing: -.055em; font-variant-numeric: tabular-nums; }
+.st-in input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 0; color: var(--t1); font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; }
 .st-in input[readonly] { color: var(--t2); }
 .st-in input::placeholder { color: var(--t3); opacity: .45; }
 .st-tok { display: inline-flex; align-items: center; gap: 8px; flex: none; height: 44px; padding: 0 14px 0 9px; border-radius: 22px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); cursor: pointer; }
 .st-tok:hover:not([disabled]):not(.fixed) { border-color: var(--t1); }
 .st-tok.fixed { padding: 0 16px 0 9px; border-color: transparent; cursor: default; }
 .st-tok[disabled] { opacity: .6; cursor: progress; }
-.st-tok b { font: 500 15px var(--font); }
+.st-tok b { font: 500 var(--fs-body) var(--font); }
 .st-tok .icon { width: 14px; height: 14px; color: var(--t3); }
 .st-mid { display: grid; place-items: center; height: 6px; position: relative; z-index: 1; }
-.pr-arrow { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 4px solid #fbfdf8; background: #f1f5eb; color: var(--t3); font-size: 14px; }
+.pr-arrow { width: 34px; height: 34px; display: grid; place-items: center; border-radius: 50%; border: 4px solid #fbfdf8; background: #f1f5eb; color: var(--t3); font-size: var(--fs-small); }
 .pr-pick { position: relative; flex: none; }
 .pr-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 250px; margin: 0; padding: 6px; list-style: none; border: 1px solid var(--hair); border-radius: 20px; background: #fff; box-shadow: 0 24px 48px -18px rgba(3, 21, 19, .35); }
 .pr-menu button { width: 100%; display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 14px; background: none; color: var(--t1); text-align: left; cursor: pointer; }
 .pr-menu button:hover, .pr-menu button[aria-selected="true"] { background: #f1f5eb; }
-.pr-menu b { font: 500 14.5px var(--font); }
-.pr-menu small { color: var(--t3); font-size: 12px; text-align: right; }
+.pr-menu b { font: 500 var(--fs-small) var(--font); }
+.pr-menu small { color: var(--t3); font-size: var(--fs-small); text-align: right; }
 
 .pr-to { display: grid; gap: 7px; margin-top: 16px; }
-.pr-to > span { font: 500 10.5px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.pr-to :is(input, select), .pr-recover input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 13.5px var(--mono); }
-.pr-to select { font: 500 14.5px var(--font); }
+.pr-to > span { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
+.pr-to :is(input, select), .pr-recover input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 var(--fs-small) var(--mono); }
+.pr-to select { font: 500 var(--fs-body) var(--font); }
 .pr-to :is(input, select):focus, .pr-recover input:focus { outline: 0; border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
 .pr-dest { margin: 0 0 14px; }
-.pr-hint { margin: 10px 0 0; color: var(--t3); font-size: 13px; line-height: 1.55; }
+.pr-hint { margin: 10px 0 0; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
 
 .pr-review { margin-top: 18px; padding: 18px 20px 16px; border: 1px solid var(--border-strong); border-radius: 20px; background: #fff; }
-.pr-review-h { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: 13px; }
-.pr-review-h b { font: 500 18px var(--display); letter-spacing: -.02em; }
+.pr-review-h { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; font-size: var(--fs-small); }
+.pr-review-h b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); }
 .pr-review-h span { color: var(--t3); }
 .pr-review .st-facts { margin: 10px 0 0; }
-.pr-check { margin: 0; padding-top: 12px; border-top: 1px solid var(--hair); color: var(--t3); font-size: 13px; line-height: 1.55; }
+.pr-check { margin: 0; padding-top: 12px; border-top: 1px solid var(--hair); color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
 
-.st-facts { margin: 18px 0 0; display: grid; font-size: 13.5px; line-height: 1.5; }
+.st-facts { margin: 18px 0 0; display: grid; font-size: var(--fs-small); line-height: var(--lh-small); }
 .st-facts div { display: grid; grid-template-columns: 128px minmax(0, 1fr); gap: 14px; padding: 9px 0; border-top: 1px solid var(--hair); }
 .st-facts dt { color: var(--t3); }
 .st-facts dd { margin: 0; color: var(--t1); overflow-wrap: anywhere; }
-.st-facts small { color: var(--t3); font-size: 13px; }
-.st-warn { margin: 14px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.55; }
+.st-facts small { color: var(--t3); font-size: var(--fs-small); }
+.st-warn { margin: 14px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--warn-soft); color: var(--warn); font-size: var(--fs-small); line-height: var(--lh-small); }
 .st-go { margin-top: 20px; }
-.st-msg { margin: 14px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--fill-2); color: var(--t1); font-size: 13.5px; line-height: 1.55; overflow-wrap: anywhere; }
+.st-msg { margin: 14px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--fill-2); color: var(--t1); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 .pr-alt { display: flex; justify-content: center; gap: 8px 22px; flex-wrap: wrap; margin-top: 16px; }
 .pr-recover { display: flex; gap: 8px; margin-top: 12px; }
 .pr-recover .btn { height: 50px; padding: 0 22px; }
 
 /* payments in progress */
-.pr-job { margin-top: 16px; padding: 18px 20px; border-radius: 20px; background: #f1f5eb; font-size: 14px; }
+.pr-job { margin-top: 16px; padding: 18px 20px; border-radius: 20px; background: #f1f5eb; font-size: var(--fs-small); }
 .pr-job.off { opacity: .8; }
 .pr-job-h { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
 .pr-job-h b { font-weight: 500; }
@@ -1262,9 +1262,9 @@ onBeforeUnmount(() => {
 .pr-pay { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--hair); }
 .pr-pay p { margin: 0 0 10px; color: var(--t2); line-height: 1.55; }
 .pr-addr { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.pr-addr code, .pr-seed code { word-break: break-all; padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--hair); font-size: 12.5px; }
-.pr-note { margin: 8px 0 0; color: var(--t2); font-size: 13.5px; line-height: 1.55; }
-.pr-pill { flex: none; display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--fill-2); font-size: 12px; font-weight: 500; color: var(--t2); white-space: nowrap; }
+.pr-addr code, .pr-seed code { word-break: break-all; padding: 10px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--hair); font-size: var(--fs-mono); }
+.pr-note { margin: 8px 0 0; color: var(--t2); font-size: var(--fs-small); line-height: var(--lh-small); }
+.pr-pill { flex: none; display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--fill-2); font-size: var(--fs-label); font-weight: 500; color: var(--t2); white-space: nowrap; }
 .pr-ticket .pr-pill { background: #fff; }
 .pr-pill.ok, .pr-ticket .pr-pill.ok { background: var(--ok-soft); color: var(--ok); }
 .pr-pill.warn, .pr-ticket .pr-pill.warn { background: var(--warn-soft); color: var(--warn); }
@@ -1277,8 +1277,8 @@ onBeforeUnmount(() => {
 .pr-notes > li { display: grid; gap: 5px; padding: 16px 26px; border-top: 1px solid var(--hair); }
 .pr-notes > li:first-child { border-top: 0; }
 .pr-note-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
-.pr-note-h b { font: 500 19px var(--display); letter-spacing: -.028em; font-variant-numeric: tabular-nums; }
-.pr-meta { color: var(--t3); font-size: 13.5px; }
+.pr-note-h b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
+.pr-meta { color: var(--t3); font-size: var(--fs-small); }
 .pr-meta a { color: var(--t2); }
 .pr-back { margin-top: 8px; padding: 16px 18px; border-radius: 16px; background: var(--fill); display: grid; gap: 12px; justify-items: start; }
 .pr-back .pr-note { margin: 0; }
@@ -1297,9 +1297,9 @@ onBeforeUnmount(() => {
   .pr-steps, .pr-rules { padding: 2px 18px 6px; }
   .pr-steps li, .pr-rules > div { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 13px 0; }
   .st-leg { padding: 16px 16px 18px; }
-  .st-in input { font-size: 32px; }
+  .st-in input { font-size: var(--fs-h2); }
   .st-facts div { grid-template-columns: 104px minmax(0, 1fr); gap: 12px; }
-  .pr-tabs button { font-size: 14px; }
+  .pr-tabs button { font-size: var(--fs-small); }
   .pr-notes > li, .pr-keys { padding-inline: 18px; }
   .pr-review { padding: 16px 16px 14px; }
 }

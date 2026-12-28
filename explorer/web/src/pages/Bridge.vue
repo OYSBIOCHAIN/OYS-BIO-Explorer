@@ -11,7 +11,8 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { encodeFunctionData, decodeEventLog, decodeFunctionResult, parseAbi, pad, formatUnits, parseEther, toEventSelector, zeroAddress, isAddress } from 'viem';
-import { PageHead, Loading } from '../components/Ui.js';
+import { PageHead } from '../components/Ui.js';
+import BridgeScene from '../components/BridgeScene.vue';
 import TokenIcon from '../components/TokenIcon.vue';
 import TokenPicker from '../components/TokenPicker.vue';
 import Icon from '../components/Icon.vue';
@@ -28,6 +29,7 @@ import { loadXchain, estimateX, requestXQuote, xStatus, xchainPinMismatch, verif
 import { PINS, bridgeMismatch, pinnedBridge } from '../lib/pins.js';
 import { afterReceipt, reviveLegacy, resolveFromIndex, firstStepText, unconfirmedNote, nativeFeeOf, feeToSend } from '../lib/bridge-job.js';
 import qrcode from 'qrcode-generator';
+import '../styles/dexdesk.css';
 import { copy } from '../lib/store.js';
 
 const ROUTER = parseAbi([
@@ -182,11 +184,11 @@ function legText(leg) {
   return `${fmt(leg.amounts[0], dIn)} ${symOf(leg.path[0])} → ${fmt(leg.amounts[leg.amounts.length - 1], dOut)} ${symOf(last)}`;
 }
 function legNote(leg) {
-  if (leg.type === 'bridge') return `Hyperlane, ${dir.value === 'in' ? 'about 1 to 2 minutes' : 'about 1 minute'}, ${fee.value > 0n ? `bridge fee ${fmt(fee.value)} ${dir.value === 'in' ? R.value.symbol : S.value}` : 'no bridge fee'}`;
+  if (leg.type === 'bridge') return 'Hyperlane, one to one';
   const pools = leg.path.length - 1;
   const via = leg.path.map(symOf).join(' → ');
-  if (dir.value === 'in') return `OysBio DeFi via ${via}, ${percent(0.003 * pools)} pool fee, after arrival (re-quoted then)`;
-  return `OysBio DeFi via ${via}, ${percent(0.003 * pools)} pool fee${plan.value && plan.value.atomic ? ', same transaction as the bridge' : ''}`;
+  if (dir.value === 'in') return `via ${via}, ${percent(0.003 * pools)} pool fee, priced again on arrival`;
+  return `via ${via}, ${percent(0.003 * pools)} pool fee`;
 }
 const impactText = computed(() => (!plan.value || plan.value.impact < 0.0001 ? '< 0.01%' : percent(plan.value.impact)));
 const healthLabel = (h) => (!h ? '—' : { ok: 'Open', low: 'Open, relayer gas low', slow: 'Slow', down: 'Paused', unknown: 'Not readable' }[h.state] || h.state);
@@ -367,7 +369,7 @@ async function xPay(j, auto = false) {
     xMsg.value = 'Sent. Follow it under Your transfers; it is delivered once the payment is confirmed.';
   } catch (e) {
     const t = String(e && e.message);
-    const why = /Unrecognized|not supported|unsupported|did not switch|4200|4902/i.test(t) ? `Your wallet cannot use ${a.chain}. Use one that supports it, such as MetaMask or OysBio Wallet 0.5.` : walletError(e);
+    const why = /Unrecognized|not supported|unsupported|did not switch|4200|4902/i.test(t) ? `Your wallet cannot use ${a.chain}. Use one that supports it, such as MetaMask or OysBio Wallet.` : walletError(e);
     xMsg.value = auto ? `${why} The deposit address stays open under Your transfers: pay it from there, or from any wallet or exchange.` : why;
   } finally {
     xBusy.value = '';
@@ -556,7 +558,7 @@ async function sGo() {
     else sFollow();
   } catch (e) {
     const t = String(e && e.message);
-    xMsg.value = /Unrecognized|not supported|unsupported|did not switch|4200|4902/i.test(t) ? `Your wallet cannot use ${a.chain}. Use one that supports it, such as MetaMask or OysBio Wallet 0.5.`
+    xMsg.value = /Unrecognized|not supported|unsupported|did not switch|4200|4902/i.test(t) ? `Your wallet cannot use ${a.chain}. Use one that supports it, such as MetaMask or OysBio Wallet.`
       : walletError(e);
   } finally {
     xBusy.value = '';
@@ -737,7 +739,7 @@ async function go() {
     const text = String(e && e.message);
     msg.value = /INSUFFICIENT_OUTPUT_AMOUNT/.test(text) ? 'The price moved beyond your slippage tolerance. Nothing was sent; try again.'
       : /Unrecognized|not supported|unsupported|did not switch|4200|4902/i.test(text) && dir.value === 'in'
-        ? `Your wallet cannot use ${R.value.name}. For this direction use a wallet that supports it, such as MetaMask; OysBio Wallet only knows OysBio Chain.`
+        ? `Your wallet cannot use ${R.value.name}. Add ${R.value.name} to it, or use a wallet that supports it, such as MetaMask.`
         : walletError(e);
   }
 }
@@ -866,258 +868,252 @@ const steps = computed(() => [
   ['Sign', open.value ? 'The bridge validators sign the message (a multisig: several keys kept apart, so no single key or server can sign alone). Without enough signatures nothing is issued.' : "The bridge validators, run by OysBio, all sign the transfer. Without every signature nothing is issued."],
   ['Receive', open.value ? `The relayer delivers it: the same amount of ${route.value.symbol} arrives in your wallet. Sending it back burns it here and releases it there.` : 'The same amount of ETH arrives on OysBio Chain, into your private balance. Sending it out burns it here and releases it on Base, or sends it on to another chain through a router.'],
 ]);
+
+// ---- what the page draws: display only, nothing below is sent or signed ----
+const noWallet = computed(() => !wallet.account && !hasWallet());
+const hint = (then) => (noWallet.value ? 'No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload.' : !wallet.account ? 'Connecting shows your balances. Nothing is signed until you confirm it in your wallet.' : then);
+const impactBar = computed(() => `${Math.min(100, ((plan.value ? plan.value.impact : 0) / MAX_IMPACT) * 100)}%`);
+// what the wallet will ask for, when it is more than one thing
+const signs = computed(() => {
+  const p = plan.value;
+  if (!p || p.kind === 'bridge' || !(busy.value || action.value.ok)) return [];
+  if (p.kind === 'bridge-swap') return [['Bridge', `on ${R.value.name}`], ['Swap', 'here, once it has arrived']];
+  const first = local.value === NATIVE ? [] : [['Approve', 'exactly this amount, if needed']];
+  return p.atomic ? (first.length ? [...first, ['Swap and bridge', 'in one transaction']] : []) : [...first, ['Swap', `into ${route.value.symbol}`], ['Bridge', `to ${R.value.name}`]];
+});
+const signNow = computed(() => (/^Approve/.test(busy.value) || (plan.value && plan.value.kind === 'bridge-swap') ? 0 : /the swap/.test(busy.value) ? signs.value.length - 2 : signs.value.length - 1));
+const xSigns = computed(() => (isStd.value && sRoute.value && sRoute.value.router !== 'intents' && xFrom.value.token && (xBusy.value || sAction.value.ok) ? [['Approve', 'exactly this amount, if needed'], ['Bridge', `on ${xFrom.value.chain}`]] : []));
+const xSignNow = computed(() => (/allowance|^Approve|quote/.test(xBusy.value) ? 0 : 1));
+// your transfers between chains: the open ones and the newest; the finished ones on request
+const xAll = ref(false);
+const xDone = (j) => (j.hash ? S_TERMINAL.includes(j.state) : XTERMINAL.includes(j.status) || (j.status === 'PENDING_DEPOSIT' && !j.payTx && j.endsAt < Date.now()));
+const newest = computed(() => [...sJobs.value, ...xJobs.value].sort((a, b) => (b.created || 0) - (a.created || 0))[0] || null);
+const sShown = computed(() => sJobs.value.filter((j) => xAll.value || j === newest.value || !xDone(j)));
+const xShown = computed(() => xJobs.value.filter((j) => xAll.value || j === newest.value || !xDone(j)));
+const xMore = computed(() => sShown.value.length + xShown.value.length < sJobs.value.length + xJobs.value.length);
+const xStep = (j) => (XTERMINAL.includes(j.status) ? 3 : j.payTx || !['PENDING_DEPOSIT', 'INCOMPLETE_DEPOSIT'].includes(j.status) ? 2 : 1);
+const xEnd = (j) => { const u = xA(j.to) ? xA(j.to).symbol : ''; return j.status === 'SUCCESS' ? (j.got ? `Arrived: ${xFmt(j.got, xA(j.to))} ${u}` : 'Arrived') : j.status === 'REFUNDED' ? 'Refunded' : j.status === 'FAILED' ? 'Failed' : `At least ${xFmt(j.minAmountOut, xA(j.to))} ${u}`; };
+const tall = computed(() => (open.value ? shownJobs.value.length > 1 : sShown.value.length + xShown.value.length > 1));
+// the drawing follows the newest transfer, and the form as soon as an amount is typed
+const HOME = 'OysBio testnet';
+const scene = computed(() => {
+  if (open.value) {
+    const j = !amount.value && shownJobs.value[0] && !shownJobs.value[0].failed ? shownJobs.value[0] : null;
+    const d = j ? j.dir : dir.value, other = R.value.name, n = j ? 1 : planned.value.plans.length || 1;
+    const shut = !j && health.value && health.value.state === 'down';
+    return { from: d === 'in' ? other : HOME, to: d === 'in' ? HOME : other, fromOys: d === 'out', toOys: d === 'in', state: shut ? 'shut' : !j ? 'idle' : j.delivered ? 'done' : 'run', lanes: n, lit: j ? 0 : plan.value ? Math.max(0, planned.value.plans.indexOf(plan.value)) : -1 };
+  }
+  if (xOn.value) {
+    const j = x.value.amount ? null : newest.value, going = j && (j.hash ? !xDone(j) : xStep(j) === 2), done = j && (j.state === 'done' || j.status === 'SUCCESS');
+    const a = j && (going || done) ? xA(j.from) : xFrom.value, b = j && (going || done) ? xA(j.to) : xTo.value;
+    const good = isStd.value ? sRoutes.value.filter((r) => !r.error && !r.tooCostly) : [];
+    return { from: a ? a.chain : '', to: b ? b.chain : '', state: going ? 'run' : done ? 'done' : 'idle', covered: j && (going || done) ? !j.hash && !j.standard : !isStd.value, lanes: good.length || 1, lit: going ? 0 : isStd.value ? good.findIndex((r) => r.router === sPick.value) : xEst.value && !xEst.value.error ? 0 : -1 };
+  }
+  if (loadError.value || waiting.value || (!info.value && !xi.value)) return isTestnet() ? { from: 'Sepolia', to: HOME, toOys: true } : { from: 'Base', to: 'Solana' };
+  return { from: 'Base', to: 'OysBio Chain', toOys: true, state: 'shut' };
+});
+const idleLine = computed(() => (open.value || (isTestnet() && (waiting.value || loadError.value))
+  ? [['Sent', `one transaction on ${dir.value === 'in' ? (R.value ? R.value.name : 'Sepolia') : HOME}`], ['Checked', 'signed by several bridge keys'], ['Arrived', `about ${dir.value === 'in' ? '1 to 2 minutes' : '1 minute'} later`]]
+  : xOn.value || waiting.value || loadError.value
+    ? (isStd.value || waiting.value || loadError.value ? [['Sent', `one transaction${xFrom.value ? ` on ${xFrom.value.chain}` : ''}`], ['Delivered', 'by the solvers of the route you pick'], ['Arrived', sRoute.value ? `after ${fmtTime(sRoute.value.timeSec)}` : 'at the address you name']] : [['Paid', 'to a deposit address'], ['Swapped', 'by independent solvers'], ['Arrived', 'or paid back to you']])
+    : [['Locked', 'ETH, on Base'], ['Signed', 'by the bridge validators'], ['Issued', 'the same amount on OysBio Chain']]));
 </script>
 
 <template>
-  <div class="dx">
-    <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Bridge']" title="Bridge" :quiet="open ? `to ${R.name} and back.` : xQuiet"
-      :sub="open ? `${route.remoteSymbol} is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.` : info || waiting ? xSub : ''" />
-    <div class="wrap desk pg-wrap">
-      <div v-if="loadError" class="notice err"><b>The bridge information could not be loaded.</b> {{ loadError }}</div>
-      <!-- on Mainnet the form comes with its own list of chains: the page is drawn once, with both (layout shift, 27 Dec 2026) -->
-      <Loading v-else-if="!info || (!open && !xi && !isTestnet())" />
+  <div class="dx dq brg">
+    <div class="wrap desk pg-wrap dq-desk">
+      <div class="dq-bench" :class="{ tall }">
+        <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Bridge']" title="Bridge" :quiet="open ? `to ${R.name} and back.` : xQuiet"
+          :sub="open ? `${route.remoteSymbol} is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.` : !loadError && (info || waiting) ? xSub : ''">
+          <template #after><p v-if="open" class="dq-test" data-test="bridge-testnet"><b>Testnet bridge.</b> {{ R.name }} test ETH and {{ route.symbol }} have no value. Get {{ R.name }} ETH from a public faucet. The mainnet bridge is not open.</p></template>
+        </PageHead>
 
-      <template v-if="open">
-        <div class="notice warn" data-test="bridge-testnet"><b>Testnet bridge.</b> {{ R.name }} test ETH and {{ route.symbol }} have no value. Get {{ R.name }} ETH from a public faucet. The mainnet bridge is not open.</div>
-        <div v-if="walletIsContract" class="notice err" data-test="bridge-contract-wallet"><b>Smart contract wallet.</b> The bridge delivers to the same address on the other chain, where your wallet may not exist. Connect a regular account to bridge.</div>
-        <div class="dx-deal">
-          <section class="card iv pg-act dx-ticket" data-test="bridge-form" aria-label="Bridge">
-            <div class="st-leg">
-              <div class="st-row"><span>From {{ fromName }}</span>
-                <span v-if="wallet.account" class="st-bal">Balance <b class="mono" data-test="bridge-balance">{{ balance == null ? '—' : fmt(balance, fromDec) }}</b><button v-if="balance && balance > 0n" type="button" class="st-link" data-test="bridge-max" @click="useMax">Max</button></span>
-              </div>
-              <div class="st-in">
-                <input v-model="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${fromSym} to send`" :style="{ '--n': String(amount).length || 1 }" data-test="bridge-amount">
-                <span v-if="dir === 'in'" class="st-tok fixed plain"><b>{{ route.remoteSymbol }}</b></span>
-                <button v-else type="button" class="st-tok" data-test="bridge-pick" :disabled="!dexOn" @click="picking = true"><TokenIcon :token="localTok" :size="24" /><b>{{ localTok.symbol }}</b><Icon name="chevD" /></button>
-              </div>
-            </div>
-            <div class="st-mid"><button type="button" class="st-flip" aria-label="Switch direction" data-test="bridge-flip" @click="flip"><Icon name="swap" /></button></div>
-            <div class="st-leg">
-              <div class="st-row"><span>To {{ toName }}</span><span v-if="wallet.account" class="st-bal">to <b class="mono">{{ short(wallet.account, 6, 4) }}</b></span></div>
-              <div class="st-in">
-                <input :value="outText" type="text" readonly tabindex="-1" placeholder="0" :aria-label="`Amount of ${toSym} you receive`" :style="{ '--n': String(outText || '').length || 1 }" data-test="bridge-out">
-                <button v-if="dir === 'in'" type="button" class="st-tok" data-test="bridge-pick" :disabled="!dexOn" @click="picking = true"><TokenIcon :token="localTok" :size="24" /><b>{{ localTok.symbol }}</b><Icon name="chevD" /></button>
-                <span v-else class="st-tok fixed plain"><b>{{ route.remoteSymbol }}</b></span>
-              </div>
-            </div>
+        <!-- the ticket -->
+        <section v-if="loadError" class="card iv pg-act dx-ticket br-shut" role="alert">
+          <h2>Not available right now</h2>
+          <p><b>The bridge information could not be loaded.</b> {{ loadError }}</p>
+          <div class="st-end"><button class="btn primary st-go" type="button" @click="load">Try again</button></div>
+        </section>
+        <!-- on Mainnet the form comes with its own list of chains: the page is drawn once, with both (layout shift, 27 Dec 2026) -->
+        <section v-else-if="!info || (!open && !xi && !isTestnet())" class="card iv pg-act dx-ticket dq-wait" aria-busy="true" aria-label="Loading"><i></i><i></i><i></i><i></i></section>
 
-            <div v-if="plan" class="br-route" data-test="bridge-route" aria-live="polite">
-              <div class="br-route-h">
-                <b>Route</b>
-                <span>{{ plan.kind === 'bridge' ? 'Straight through the bridge' : planned.plans.length > 1 ? `Best of ${planned.plans.length} pool paths` : 'One pool path' }}</span>
-                <em data-test="bridge-txs">{{ plan.txs === 1 ? 'One transaction' : 'Two transactions' }}</em>
-              </div>
-              <ol class="br-legs">
-                <li v-for="(leg, i) in plan.legs" :key="i" :class="leg.type">
-                  <span class="br-leg-k">{{ leg.type === 'bridge' ? 'Bridge' : 'Swap' }}</span>
-                  <span class="br-leg-v mono">{{ legText(leg) }}</span>
-                  <small>{{ legNote(leg) }}</small>
-                </li>
-              </ol>
-              <button v-if="planned.plans.length > 1" type="button" class="st-link" data-test="bridge-alt-toggle" @click="showAlt = !showAlt">{{ showAlt ? 'Hide the other paths' : `Compare the other paths (${planned.plans.length - 1})` }}</button>
-              <ul v-if="showAlt && planned.plans.length > 1" class="br-alt" data-test="bridge-alts">
-                <li v-for="(p, i) in planned.plans" :key="i">
-                  <button type="button" :class="{ on: p === plan }" @click="planPick = i"><span>{{ pathText(p) }}</span><b class="mono">{{ fmt(p.amountOut, toDec) }} {{ toSym }}</b></button>
-                </li>
-              </ul>
+        <section v-else-if="open" class="card iv pg-act dx-ticket" data-test="bridge-form" aria-label="Bridge">
+          <div class="st-top">
+            <h2>Bridge</h2>
+            <button v-if="plan && plan.kind !== 'bridge'" type="button" class="st-set" :aria-expanded="slipOpen" aria-label="Slippage tolerance" data-test="bridge-slippage" @click="slipOpen = !slipOpen"><span>Slippage </span><b>{{ prefs.slippageBps / 100 }}%</b><Icon name="chevD" /></button>
+          </div>
+          <div v-if="slipOpen" class="st-slip">
+            <span>Slippage tolerance: the swap stops if the price moves more than this before it is mined.</span>
+            <div>
+              <button v-for="b in SLIPS" :key="b" type="button" class="btn" :class="{ primary: prefs.slippageBps === b }" @click="setSlippage(b)">{{ b / 100 }}%</button>
+              <input v-model="slipText" class="st-slip-in" type="text" inputmode="decimal" placeholder="Custom %" aria-label="Custom slippage in percent" @change="customSlip">
             </div>
-            <p v-else-if="planned.error && amountUnits > 0n" class="st-warn" data-test="bridge-noroute">{{ planned.error }} Pick another token, or <RouterLink to="/liquidity">add liquidity</RouterLink> for it.</p>
-            <p v-if="localUnlisted" class="st-warn" data-test="bridge-unlisted"><b>{{ localTok.symbol }} is not on the OysBio list.</b> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${local}`)" target="_blank" rel="noopener">{{ String(local).slice(0, 10) }}…</a> before you go on.</p>
+          </div>
+          <div class="st-leg">
+            <div class="st-row"><span>From <b class="br-at">{{ fromName }}</b></span>
+              <span v-if="wallet.account" class="st-bal">Balance <b class="mono" data-test="bridge-balance">{{ balance == null ? '—' : fmt(balance, fromDec) }}</b><button v-if="balance && balance > 0n" type="button" class="st-link" data-test="bridge-max" @click="useMax">Max</button></span>
+            </div>
+            <div class="st-in">
+              <input v-model="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${fromSym} to send`" :style="{ '--n': String(amount).length || 1 }" data-test="bridge-amount">
+              <span v-if="dir === 'in'" class="st-tok fixed plain"><b>{{ route.remoteSymbol }}</b></span>
+              <button v-else type="button" class="st-tok" data-test="bridge-pick" :disabled="!dexOn" @click="picking = true"><TokenIcon :token="localTok" :size="26" /><b>{{ localTok.symbol }}</b><Icon name="chevD" /></button>
+            </div>
+          </div>
+          <div class="st-mid"><button type="button" class="st-flip" aria-label="Switch direction" data-test="bridge-flip" @click="flip"><Icon name="swap" /></button></div>
+          <div class="st-leg">
+            <div class="st-row"><span>To <b class="br-at">{{ toName }}</b></span><span v-if="wallet.account" class="st-bal">to <b class="mono">{{ short(wallet.account, 6, 4) }}</b></span></div>
+            <div class="st-in">
+              <input :value="outText" type="text" readonly tabindex="-1" placeholder="0" :aria-label="`Amount of ${toSym} you receive`" :style="{ '--n': String(outText || '').length || 1 }" data-test="bridge-out">
+              <button v-if="dir === 'in'" type="button" class="st-tok" data-test="bridge-pick" :disabled="!dexOn" @click="picking = true"><TokenIcon :token="localTok" :size="26" /><b>{{ localTok.symbol }}</b><Icon name="chevD" /></button>
+              <span v-else class="st-tok fixed plain"><b>{{ route.remoteSymbol }}</b></span>
+            </div>
+          </div>
 
-            <dl class="st-facts wide">
-              <template v-if="plan && plan.kind !== 'bridge'">
-                <div><dt>Minimum received</dt><dd data-test="bridge-min"><span class="mono">{{ fmt(plan.minOut, toDec) }} {{ toSym }}</span> <small>{{ plan.requote ? 'set again when it arrives' : `slippage ${prefs.slippageBps / 100}%` }}</small></dd></div>
-                <div><dt>Price impact</dt><dd :class="{ warn: plan.impact > WARN_IMPACT, bad: plan.impact > 0.1 }" data-test="bridge-impact">{{ impactText }}</dd></div>
-                <div><dt>Slippage</dt><dd><button type="button" class="st-link" data-test="bridge-slippage" @click="slipOpen = !slipOpen">{{ prefs.slippageBps / 100 }}%</button></dd></div>
+          <dl class="st-facts">
+            <div class="st-min"><dt>Minimum received</dt><dd v-if="plan" data-test="bridge-min">{{ fmt(plan.minOut, toDec) }} {{ toSym }}<small v-if="plan.requote">set again when it arrives</small></dd><dd v-else>—</dd></div>
+            <div v-if="plan && plan.kind !== 'bridge'"><dt>Price impact</dt><dd class="st-imp" :class="{ warn: plan.impact > WARN_IMPACT, bad: plan.impact > 0.1 }"><i aria-hidden="true"><u :style="{ width: impactBar }"></u></i><span data-test="bridge-impact">{{ impactText }}</span></dd></div>
+            <div><dt>Bridge fee</dt><dd>{{ fee > 0n ? `${fmt(fee)} ${dir === 'in' ? R.symbol : S}` : 'none' }} <small>delivery gas is paid by the OysBio relayer</small></dd></div>
+            <div><dt>Arrives in</dt><dd>about {{ dir === 'in' ? '1 to 2 minutes' : '1 minute' }}{{ plan && plan.kind === 'bridge-swap' ? ', then you sign the swap' : '' }}</dd></div>
+          </dl>
+          <div v-if="plan" class="br-route" data-test="bridge-route" aria-live="polite">
+            <p><span>{{ plan.kind === 'bridge' ? 'Straight through the bridge' : planned.plans.length > 1 ? `Best of ${planned.plans.length} pool paths` : 'One pool path' }}</span><em data-test="bridge-txs">{{ plan.txs === 1 ? 'One transaction' : 'Two transactions' }}</em></p>
+            <ol v-if="plan.kind !== 'bridge'">
+              <li v-for="(leg, i) in plan.legs" :key="i"><span>{{ leg.type === 'bridge' ? 'Bridge' : 'Swap' }}</span><b>{{ legText(leg) }}</b><small>{{ legNote(leg) }}</small></li>
+            </ol>
+            <button v-if="planned.plans.length > 1" type="button" class="st-link" data-test="bridge-alt-toggle" @click="showAlt = !showAlt">{{ showAlt ? 'Hide the other paths' : `Compare the other paths (${planned.plans.length - 1})` }}</button>
+            <ul v-if="showAlt && planned.plans.length > 1" class="br-alt" data-test="bridge-alts">
+              <li v-for="(p, i) in planned.plans" :key="i">
+                <button type="button" :class="{ on: p === plan }" @click="planPick = i"><span>{{ pathText(p) }}</span><b class="mono">{{ fmt(p.amountOut, toDec) }} {{ toSym }}</b></button>
+              </li>
+            </ul>
+          </div>
+          <p v-else-if="planned.error && amountUnits > 0n" class="st-warn" data-test="bridge-noroute">{{ planned.error }} Pick another token, or <RouterLink to="/liquidity">add liquidity</RouterLink> for it.</p>
+          <p v-if="localUnlisted" class="st-warn" data-test="bridge-unlisted"><b>{{ localTok.symbol }} is not on the OysBio list.</b> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${local}`)" target="_blank" rel="noopener">{{ String(local).slice(0, 10) }}…</a> before you go on.</p>
+          <p v-for="w in verdict.warn" :key="w" class="st-warn" data-test="bridge-warn">{{ w }}<template v-if="/coin for gas/.test(w)"> Get some from the <RouterLink to="/faucet">faucet</RouterLink> first.</template></p>
+          <p v-if="verdict.block && amountUnits > 0n" class="st-warn bad" data-test="bridge-block">{{ verdict.block }}</p>
+          <p v-if="walletIsContract" class="st-warn bad" data-test="bridge-contract-wallet"><b>Smart contract wallet.</b> The bridge delivers to the same address on the other chain, where your wallet may not exist. Connect a regular account to bridge.</p>
+
+          <div class="st-end">
+            <ol v-if="signs.length" class="st-steps"><li v-for="([h, p], i) in signs" :key="h" :class="{ on: busy && i === signNow, done: busy && i < signNow }"><b>{{ h }}</b>{{ p }}</li></ol>
+            <button class="btn primary st-go" :class="{ busy: !!busy }" type="button" :disabled="!!busy || !action.ok" data-test="bridge-go" @click="go">{{ busy || action.label }}</button>
+            <p v-if="msg" class="st-msg" role="status" data-test="bridge-msg">{{ msg }}</p>
+            <p v-else class="st-hint">{{ hint(dir === 'in' ? `Your wallet switches to ${R.name}${plan && plan.kind === 'bridge-swap' ? ', then back for the swap' : ''}.` : 'Your wallet stays on the OysBio testnet.') }}</p>
+          </div>
+        </section>
+
+        <section v-else-if="xOn" class="card iv pg-act dx-ticket" data-test="xchain-form" aria-label="Bridge">
+          <div v-if="standardOn" class="dx-tabs" role="tablist" data-test="xchain-mode">
+            <button type="button" role="tab" :aria-selected="xMode === 'standard'" :class="{ on: xMode === 'standard' }" data-test="xchain-mode-standard" @click="setMode('standard')">Bridge</button>
+            <button type="button" role="tab" :aria-selected="xMode === 'private'" :class="{ on: xMode === 'private' }" data-test="xchain-mode-private" @click="setMode('private')">Private bridge</button>
+          </div>
+          <div v-else class="st-top"><h2>Private bridge between chains</h2></div>
+          <div class="st-leg">
+            <div class="st-row"><span>You send, on <b class="br-at">{{ xFrom.chain }}</b></span></div>
+            <div class="st-in">
+              <input v-model="x.amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${xFrom.symbol}`" :style="{ '--n': String(x.amount).length || 1 }" data-test="xchain-amount">
+              <select v-model="x.from" class="xc-sel" aria-label="From" data-test="xchain-from"><option v-for="a in xAssets" :key="a.id" :value="a.id">{{ xLabel(a) }}</option></select>
+            </div>
+          </div>
+          <div class="st-mid"><button type="button" class="st-flip" aria-label="Switch" data-test="xchain-flip" @click="xFlip"><Icon name="swap" /></button></div>
+          <div class="st-leg">
+            <div class="st-row"><span>They receive, on <b class="br-at">{{ xTo.chain }}</b></span><span v-if="xEst && !xEst.error" class="st-bal">estimate</span></div>
+            <div class="st-in">
+              <input :value="xOutText" :style="{ '--n': xOutText.length || 1 }" type="text" readonly tabindex="-1" placeholder="0" aria-label="Amount received" data-test="xchain-out">
+              <select v-model="x.to" class="xc-sel" aria-label="To" data-test="xchain-to"><option v-for="a in xAssets" :key="a.id" :value="a.id">{{ xLabel(a) }}</option></select>
+            </div>
+          </div>
+          <div v-if="isStd" class="rt" data-test="smart-routes" aria-live="polite">
+            <div class="rt-h"><b>Routes</b><span>{{ sLoading ? 'comparing…' : sRoutes.length ? `${sRoutes.filter((r) => !r.error).length} of ${sRoutes.length} routers answered` : 'enter an amount to compare' }}</span></div>
+            <template v-if="sLoading && !sRoutes.length"><i v-for="n in routersFor(sp, x.from, x.to, sOpen).length" :key="n" class="rt-wait" /></template>
+            <button v-for="r in sRoutes" :key="r.router" type="button" class="rt-row" :class="{ on: sPick === r.router && !r.error && !r.tooCostly, off: r.error || r.tooCostly }" :disabled="!!(r.error || r.tooCostly)" :aria-pressed="sPick === r.router" :data-test="`route-${r.router}`" @click="sPick = r.router">
+              <span class="rt-name"><b>{{ ROUTER_NAMES[r.router] }}</b><em v-if="r.best" class="rt-tag best">Best price</em><em v-if="r.fastest" class="rt-tag">Fastest</em></span>
+              <template v-if="r.error"><span class="rt-err">No route: {{ r.error }}</span></template>
+              <template v-else>
+                <span class="rt-out">{{ xFmt(r.amountOut, xTo) }} {{ xTo.symbol }}</span>
+                <span class="rt-meta"><span>Cost {{ fmtUsd(r.totalUsd) }}<template v-if="r.costPct != null"> ({{ (r.costPct * 100).toFixed(2) }}%)</template></span><span>{{ fmtTime(r.timeSec) }}</span></span>
+                <span v-if="r.extraNative !== '0'" class="rt-note">includes a fixed {{ xFmt(r.extraNative, { decimals: 18 }) }} {{ nativeOf(xFrom) }} protocol fee</span>
+                <span v-if="r.tooCostly" class="rt-note bad">costs more than {{ sp.maxLossBps / 100 }}% at this amount: send more</span>
+                <span v-else-if="r.router === 'intents'" class="rt-note">pay a deposit address from any wallet or exchange</span>
               </template>
-              <div><dt>Bridge fee</dt><dd>{{ fee > 0n ? `${fmt(fee)} ${dir === 'in' ? R.symbol : S}` : 'none' }} <small>delivery gas is paid by the OysBio relayer</small></dd></div>
-              <div><dt>Arrives in</dt><dd>about {{ dir === 'in' ? '1 to 2 minutes' : '1 minute' }}{{ plan && plan.kind === 'bridge-swap' ? ', then you sign the swap' : '' }}</dd></div>
-              <div><dt>Your wallet</dt><dd>{{ dir === 'in' ? `switches to ${R.name}${plan && plan.kind === 'bridge-swap' ? ', then back for the swap' : ''}; OysBio Wallet cannot, use one that supports ${R.name}` : 'stays on the OysBio testnet' }}</dd></div>
+            </button>
+          </div>
+          <p v-if="walletIsContract && xTo && xTo.evm" class="st-warn" data-test="xchain-contract-wallet">Your connected account is a smart contract wallet: it may not exist at the same address on {{ xTo.chain }}. Type an address you control there.</p>
+          <div v-if="toIsWallet && !toEdit" class="xc-to" data-test="xchain-to-wallet"><span>To your wallet on {{ xTo.chain }}</span><b class="mono">{{ short(wallet.account, 6, 4) }}</b><button type="button" class="st-link" data-test="xchain-to-change" @click="toEdit = true">Change</button></div>
+          <label v-else class="xc-field"><span class="xc-lab">To, on {{ xTo.chain }}<button v-if="wallet.account && xTo.evm && !toIsWallet" type="button" class="st-link" data-test="xchain-to-mine" @click="useMyWallet">Use my wallet</button></span><input v-model="x.recipient" class="mono" :placeholder="xTo.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-recipient"></label>
+          <label v-if="!refundAuto && (!isStd || (sRoute && sRoute.router === 'intents'))" class="xc-field"><span>Your refund address on {{ xFrom.chain }}, if it cannot be completed</span><input v-model="x.refund" class="mono" :placeholder="xFrom.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-refund"></label>
+          <template v-if="isStd">
+            <dl class="st-facts">
+              <div class="st-min"><dt>Minimum received</dt><dd>{{ sRoute ? `${xFmt(sRoute.minOut, xTo)} ${xTo.symbol}` : '—' }}</dd></div>
+              <div><dt>Arrives in</dt><dd>{{ sRoute ? fmtTime(sRoute.timeSec) : '—' }}</dd></div>
+              <div><dt>Fee</dt><dd>{{ sp.feeBps / 100 }}% OysBio, in every route's cost <small>plus the router's own fee; the network fee on {{ xFrom.chain }} comes on top</small></dd></div>
             </dl>
-            <div v-if="slipOpen" class="st-slip">
-              <span>Slippage tolerance: the swap stops if the price moves more than this before it is mined.</span>
-              <div>
-                <button v-for="b in SLIPS" :key="b" type="button" class="btn" :class="{ primary: prefs.slippageBps === b }" @click="setSlippage(b)">{{ b / 100 }}%</button>
-                <input v-model="slipText" class="st-slip-in" type="text" inputmode="decimal" placeholder="Custom %" aria-label="Custom slippage in percent" @change="customSlip">
-              </div>
-            </div>
-            <p v-for="w in verdict.warn" :key="w" class="st-warn" data-test="bridge-warn">{{ w }}<template v-if="/coin for gas/.test(w)"> Get some from the <RouterLink to="/faucet">faucet</RouterLink> first.</template></p>
-            <p v-if="verdict.block && amountUnits > 0n" class="st-warn bad" data-test="bridge-block">{{ verdict.block }}</p>
+            <p v-if="sRoutes.some((r) => r.tooCostly) && !sRoutes.some((r) => !r.error && !r.tooCostly)" class="st-warn">At this amount every route loses more than {{ sp.maxLossBps / 100 }}% on the way: the fees there are mostly fixed. Send more.</p>
+          </template>
+          <template v-else>
+            <dl class="st-facts">
+              <div class="st-min"><dt>Minimum received</dt><dd>{{ xEst && !xEst.error ? `${xFmt(xEst.minAmountOut, xTo)} ${xTo.symbol}` : '—' }}</dd></div>
+              <div><dt>Arrives</dt><dd>{{ xEst && xEst.timeEstimate ? `about ${xEst.timeEstimate < 120 ? `${xEst.timeEstimate} seconds` : `${Math.round(xEst.timeEstimate / 60)} minutes`} after your payment` : 'a few minutes after your payment' }}</dd></div>
+              <div><dt>Fee</dt><dd>{{ xi.feeBps / 100 }}% OysBio <small>+ the router and the network fee there{{ xEst && !xEst.error && xEst.lossBps != null ? `: about ${(xEst.lossBps / 100).toFixed(2)}% in all` : '' }}</small></dd></div>
+              <div><dt>Route</dt><dd>Confidential swap <small>the payment in and the payout are not matched on the chains</small></dd></div>
+            </dl>
+            <p v-if="xEst && xEst.error" class="st-warn">{{ xEst.error }}</p>
+            <p v-else-if="xEst && xEst.tooLow" class="st-warn">This amount would lose more than {{ xi.maxLossBps / 100 }}% on the way: the fees there are mostly fixed. Send more.</p>
+          </template>
+          <div class="st-end">
+            <ol v-if="xSigns.length" class="st-steps"><li v-for="([h, p], i) in xSigns" :key="h" :class="{ on: xBusy && i === xSignNow, done: xBusy && i < xSignNow }"><b>{{ h }}</b>{{ p }}</li></ol>
+            <button v-if="isStd" class="btn primary st-go" :class="{ busy: !!xBusy }" type="button" :disabled="!sAction.ok" data-test="xchain-go" @click="sGo">{{ sAction.label }}</button>
+            <button v-else class="btn primary st-go" :class="{ busy: !!xBusy }" type="button" :disabled="!xAction.ok" data-test="xchain-go" @click="xGo">{{ xAction.label }}</button>
+            <p v-if="xMsg" class="st-msg" role="status" data-test="xchain-msg">{{ xMsg }}</p>
+            <p v-if="refundAuto && (!isStd || (sRoute && sRoute.router === 'intents'))" class="st-note">If it cannot be completed, everything goes back to your wallet on {{ xFrom.chain }}.</p>
+            <p v-if="isStd && noWallet && evmOrigin" class="st-hint">{{ hint('') }}</p>
+            <p v-if="isStd" class="st-note">OysBio holds nothing: each router's solvers deliver from their own funds. Your wallet signs one transaction on {{ xFrom.chain }} (and, for a token, an approval of exactly the amount).</p>
+            <p v-else class="st-note">Use a new receiving address with no history with your wallets. OysBio holds nothing: independent solvers deliver from their own funds, or everything goes back to your refund address.</p>
+          </div>
+        </section>
 
-            <div class="st-end">
-              <button class="btn primary st-go" type="button" :disabled="!!busy || !action.ok" data-test="bridge-go" @click="go">{{ busy || action.label }}</button>
-              <p v-if="msg" class="st-msg" data-test="bridge-msg">{{ msg }}</p>
-            </div>
+        <section v-else class="card iv pg-act dx-ticket br-shut" data-test="bridge-status">
+          <h2>Opening soon</h2>
+          <p>The OysBio bridge to Base is being prepared. Until it opens no asset can be bridged into or out of OysBio Chain, and any token on OysBio Chain calling itself ETH is not backed by this bridge.</p>
+          <div class="st-end"><RouterLink class="btn primary st-go" to="/private?tab=bridge" data-test="bridge-private">Open the private bridge</RouterLink></div>
+        </section>
 
-            <div v-for="j in shownJobs" :key="j.key" class="br-job" :class="{ failed: j.failed }" data-test="bridge-job" aria-live="polite">
-              <b>{{ jobTitle(j) }}</b>
-              <ol>
-                <li :class="{ on: j.step >= 1 && !j.failed }" data-test="bridge-sent">{{ firstStepText(j) }} <a v-if="j.hash" :href="txLink(j.dir === 'in' ? 'remote' : 'local', j.hash)" target="_blank" rel="noopener">transaction ↗</a></li>
-                <li :class="{ on: j.step >= 2 }">Accepted by the bridge<small v-if="j.id" class="mono">{{ short(j.id, 10, 6) }}</small></li>
-                <li :class="{ on: j.step >= 3 }" data-test="bridge-delivered">{{ j.step >= 3 ? `Arrived: ${fmt(j.arrived)} ${j.arrivedSym}` : 'Waiting for delivery' }} <a v-if="j.deliveredTx" :href="txLink(j.dir === 'in' ? 'local' : 'remote', j.deliveredTx)" target="_blank" rel="noopener">↗</a></li>
-                <li v-if="j.swap" :class="{ on: j.swap.state === 'done' }" data-test="bridge-swapstep">{{ swapStepText(j) }} <a v-if="j.swap.tx" :href="explorerHref(`/tx/${j.swap.tx}`)" target="_blank" rel="noopener">↗</a></li>
+        <!-- where the transfer is: the drawing, then one line per transfer -->
+        <section class="card dq-pic br-now" :data-test="xOn && !open ? 'xchain' : undefined" aria-label="The way of a transfer">
+          <div class="br-scene"><BridgeScene v-bind="scene" /></div>
+          <template v-if="open && shownJobs.length">
+            <div v-for="j in shownJobs" :key="j.key" class="br-job" data-test="bridge-job" aria-live="polite">
+              <div class="br-job-h"><b>{{ jobTitle(j) }}</b></div>
+              <ol class="br-line">
+                <li :class="{ on: j.step >= 1 && !j.failed, bad: j.failed, now: !j.failed && j.step === 1 }" data-test="bridge-sent">{{ firstStepText(j) }} <a v-if="j.hash" :href="txLink(j.dir === 'in' ? 'remote' : 'local', j.hash)" target="_blank" rel="noopener">transaction ↗</a></li>
+                <li :class="{ on: j.step >= 2, now: !j.failed && j.step === 2 }">Accepted by the bridge<small v-if="j.id" class="mono">{{ short(j.id, 10, 6) }}</small></li>
+                <li :class="{ on: j.step >= 3 }" data-test="bridge-delivered">{{ j.step >= 3 ? `Arrived: ${fmt(j.arrived)} ${j.arrivedSym}` : 'Waiting for delivery' }} <a v-if="j.deliveredTx" :href="txLink(j.dir === 'in' ? 'local' : 'remote', j.deliveredTx)" target="_blank" rel="noopener" aria-label="Delivery transaction">↗</a></li>
+                <li v-if="j.swap" :class="{ on: j.swap.state === 'done', now: j.swap.state === 'busy' }" data-test="bridge-swapstep">{{ swapStepText(j) }} <a v-if="j.swap.tx" :href="explorerHref(`/tx/${j.swap.tx}`)" target="_blank" rel="noopener" aria-label="Swap transaction">↗</a></li>
               </ol>
               <p v-if="j.unconfirmed && !j.failed" class="br-slow" data-test="bridge-unconfirmed">{{ unconfirmedNote(j, nowTick) }}</p>
               <p v-if="j.slow && !j.delivered" class="br-slow">Taking longer than usual. The transfer is safe: it is delivered as soon as the relayer is back.</p>
               <div v-if="j.swap && (j.swap.state === 'ready' || j.swap.state === 'busy')" class="br-finish">
                 <p>{{ fmt(j.arrived) }} {{ j.arrivedSym }} arrived. Swap it to {{ j.swap.toSym }} now at the current pool price; your wallet switches back to the OysBio testnet.</p>
                 <div>
-                  <button class="btn primary sm" type="button" :disabled="!!busy" data-test="bridge-finish" @click="finishSwap(j)">Swap {{ fmt(j.arrived) }} {{ j.arrivedSym }} to {{ j.swap.toSym }}</button>
-                  <button class="btn sm" type="button" :disabled="!!busy" data-test="bridge-keep" @click="keepBridged(j)">Keep {{ j.arrivedSym }}</button>
+                  <button class="btn primary" type="button" :disabled="!!busy" data-test="bridge-finish" @click="finishSwap(j)">Swap {{ fmt(j.arrived) }} {{ j.arrivedSym }} to {{ j.swap.toSym }}</button>
+                  <button class="btn" type="button" :disabled="!!busy" data-test="bridge-keep" @click="keepBridged(j)">Keep {{ j.arrivedSym }}</button>
                 </div>
               </div>
-              <button v-if="j.dir === 'in' && j.kind === 'bridge' && j.step >= 2" type="button" class="btn sm" @click="backHome">Switch my wallet back to the OysBio testnet</button>
+              <button v-if="j.dir === 'in' && j.kind === 'bridge' && j.step >= 2" type="button" class="btn br-home" @click="backHome">Switch my wallet back to the OysBio testnet</button>
             </div>
-          </section>
-
-          <div class="pg-col">
-            <section class="card pg-win dx-win">
-              <div class="card-h"><h2>Backing</h2><span class="sub">read from both chains</span></div>
-              <dl class="pg-rows dx-rows" data-test="bridge-backing">
-                <div><dt>Locked on {{ R.name }}</dt><dd>{{ fmtNum(route.locked) }} {{ route.remoteSymbol }}</dd></div>
-                <div><dt>Issued here</dt><dd>{{ fmtNum(route.supply) }} {{ route.symbol }}</dd></div>
-                <div><dt>Status</dt><dd><span class="dx-pill" :class="{ ok: route.backed, bad: route.backed === false }">{{ route.backed == null ? 'Not readable' : route.backed ? 'Fully backed' : 'Under-backed' }}</span></dd></div>
-                <template v-if="info.health">
-                  <div><dt>{{ R.name }} → OysBio</dt><dd><span class="dx-pill" :class="{ ok: info.health.in.state === 'ok', warn: ['low', 'slow', 'unknown'].includes(info.health.in.state), bad: info.health.in.state === 'down' }" data-test="bridge-health-in">{{ healthLabel(info.health.in) }}</span></dd></div>
-                  <div><dt>OysBio → {{ R.name }}</dt><dd><span class="dx-pill" :class="{ ok: info.health.out.state === 'ok', warn: ['low', 'slow', 'unknown'].includes(info.health.out.state), bad: info.health.out.state === 'down' }" data-test="bridge-health-out">{{ healthLabel(info.health.out) }}</span></dd></div>
-                </template>
-              </dl>
-            </section>
-            <section class="card pg-win dx-win br-how">
-              <div class="card-h"><h2>How it works</h2><span class="sub">about {{ dir === 'in' ? '1 to 2 minutes' : '1 minute' }}</span></div>
-              <ol class="dx-steps">
-                <li v-for="[h, p] in steps" :key="h"><b>{{ h }}</b><p>{{ p }}</p></li>
-              </ol>
-            </section>
-          </div>
-        </div>
-
-        <section class="card pg-win dx-win">
-          <div class="card-h"><h2>Recent transfers</h2><span class="sub">{{ info.totals.transfers }} in total</span></div>
-          <p v-if="!info.recent.length" class="pg-empty" data-test="bridge-empty"><b>No transfers yet</b>The first one shows here as soon as it is accepted.</p>
-          <template v-else>
-            <div class="table-wrap">
-              <table class="br-recent">
-                <thead><tr><th class="hide-s">When</th><th>Direction</th><th class="r">Amount</th><th class="hide-s">To</th><th class="r hide-s">State</th></tr></thead>
-                <tbody>
-                  <tr v-for="t in allSent ? info.recent : info.recent.slice(0, 6)" :key="t.id">
-                    <td class="hide-s">{{ ago(t.ts) }}</td>
-                    <td>{{ t.direction === 'in' ? `${R.name} → OysBio` : `OysBio → ${R.name}` }}<span class="only-s">{{ ago(t.ts) }}</span></td>
-                    <td class="r mono">{{ num(t.amount) }} {{ t.direction === 'in' ? route.remoteSymbol : route.symbol }}<span class="only-s">{{ t.delivered ? 'Delivered' : 'On its way' }}</span></td>
-                    <td class="hide-s mono">{{ short(t.recipient, 6, 4) }}</td>
-                    <td class="r hide-s"><a v-if="t.delivered" :href="txLink(t.direction === 'in' ? 'local' : 'remote', t.deliveredTx)" target="_blank" rel="noopener">Delivered</a><span v-else class="br-wait">On its way</span></td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div v-if="info.recent.length > 6" class="card-f"><button type="button" class="dx-more" @click="allSent = !allSent">{{ allSent ? 'Show the newest 6' : `Show the last ${info.recent.length}` }}</button></div>
           </template>
-        </section>
-
-        <section class="card pg-help">
-          <div>
-            <h3>Smart routing</h3>
-            <ol>
-              <li><b>Coming in</b>Any OysBio DeFi token will do on the OysBio side: the {{ route.symbol }} is swapped into it once it arrives.</li>
-              <li><b>Going out</b>The token is swapped into {{ route.symbol }} and bridged in one transaction.</li>
-              <li><b>The price</b>Every pool path is priced and the best one is used. The swap stops if the price moves beyond your slippage tolerance.</li>
-            </ol>
-          </div>
-          <div>
-            <h3>The contracts</h3>
-            <ol>
-              <li><b>On OysBio testnet</b><a :href="explorerHref(`/address/${route.local}`)">{{ route.symbol }}</a>: issued when a transfer arrives, burned when it leaves.</li>
-              <li><b>On {{ R.name }}</b><a :href="`${R.explorer}/address/${route.remote}`" target="_blank" rel="noopener">The lock ↗</a> that holds the {{ route.remoteSymbol }} as backing.</li>
-              <li v-if="route.swapBridge"><b>Swap and bridge</b><a :href="explorerHref(`/address/${route.swapBridge}`)">One contract</a> without an owner; it keeps nothing.</li>
-            </ol>
-          </div>
-          <p class="pg-foot">Hyperlane 12.3.0. The bridge validators and the relayer are run by OysBio.</p>
-        </section>
-        <TokenPicker v-if="picking" :exclude="''" @pick="pick" @close="picking = false" />
-      </template>
-
-      <template v-else-if="info && (xi || isTestnet())">
-        <div v-if="xOn" class="dx-deal" :class="{ tall: xJobs.length + sJobs.length > 2 }" data-test="xchain">
-          <section class="card iv pg-act dx-ticket" data-test="xchain-form" aria-label="Bridge">
-            <div v-if="standardOn" class="dx-tabs" role="tablist" data-test="xchain-mode">
-              <button type="button" role="tab" :aria-selected="xMode === 'standard'" :class="{ on: xMode === 'standard' }" data-test="xchain-mode-standard" @click="setMode('standard')">Bridge</button>
-              <button type="button" role="tab" :aria-selected="xMode === 'private'" :class="{ on: xMode === 'private' }" data-test="xchain-mode-private" @click="setMode('private')">Private bridge</button>
+          <template v-else-if="!open && xOn && xJobs.length + sJobs.length">
+            <div class="br-mine"><h2>Your transfers</h2><span>kept in this browser only</span></div>
+            <div v-for="j in sShown" :key="j.hash" class="br-job" data-test="smart-job">
+              <div class="br-job-h"><b>{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }} → {{ xA(j.to) ? xLabel(xA(j.to)) : j.to }}</b><span class="dx-pill" :class="j.state === 'done' ? 'ok' : ['refunded', 'failed'].includes(j.state) ? 'bad' : 'run'">{{ j.label || j.state }}</span></div>
+              <ol class="br-line">
+                <li :class="j.state === 'failed' ? 'bad' : 'on'">Sent <a v-if="xA(j.from) && xA(j.from).explorer" :href="`${xA(j.from).explorer}/tx/${j.hash}`" target="_blank" rel="noopener">transaction ↗</a></li>
+                <li :class="{ on: j.state === 'done', now: !S_TERMINAL.includes(j.state) }">{{ ROUTER_NAMES[j.router] }} <a v-if="trackUrl(j)" :href="trackUrl(j)" target="_blank" rel="noopener">Follow on {{ ROUTER_NAMES[j.router] }} ↗</a></li>
+                <li :class="{ on: j.state === 'done', bad: j.state === 'refunded' }">{{ j.state === 'refunded' ? 'Refunded' : `${j.state === 'done' ? 'Arrived: about' : 'About'} ${xFmt(j.amountOut, xA(j.to))} ${xA(j.to) ? xA(j.to).symbol : ''}` }} <a v-if="j.outTx && xA(j.to) && xA(j.to).txUrl" :href="xA(j.to).txUrl + j.outTx" target="_blank" rel="noopener">Delivery ↗</a><small class="mono">to {{ short(j.recipient, 8, 6) }}</small></li>
+              </ol>
             </div>
-            <h2 v-else class="xc-h">Private bridge between chains</h2>
-            <div class="st-leg">
-              <div class="st-row"><span>You send, on {{ xFrom.chain }}</span></div>
-              <div class="st-in">
-                <input v-model="x.amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" :aria-label="`Amount of ${xFrom.symbol}`" :style="{ '--n': String(x.amount).length || 1 }" data-test="xchain-amount">
-                <select v-model="x.from" class="xc-sel" aria-label="From" data-test="xchain-from"><option v-for="a in xAssets" :key="a.id" :value="a.id">{{ xLabel(a) }}</option></select>
-              </div>
-            </div>
-            <div class="st-mid"><button type="button" class="st-flip" aria-label="Switch" data-test="xchain-flip" @click="xFlip"><Icon name="swap" /></button></div>
-            <div class="st-leg">
-              <div class="st-row"><span>They receive, on {{ xTo.chain }}</span><span v-if="xEst && !xEst.error" class="st-bal">estimate</span></div>
-              <div class="st-in">
-                <input :value="xOutText" :style="{ '--n': xOutText.length || 1 }" type="text" readonly tabindex="-1" placeholder="0" aria-label="Amount received" data-test="xchain-out">
-                <select v-model="x.to" class="xc-sel" aria-label="To" data-test="xchain-to"><option v-for="a in xAssets" :key="a.id" :value="a.id">{{ xLabel(a) }}</option></select>
-              </div>
-            </div>
-            <div v-if="isStd" class="rt" data-test="smart-routes" aria-live="polite">
-              <div class="rt-h"><b>Routes</b><span>{{ sLoading ? 'comparing…' : sRoutes.length ? `${sRoutes.filter((r) => !r.error).length} of ${sRoutes.length} routers answered` : 'enter an amount to compare' }}</span></div>
-              <button v-for="r in sRoutes" :key="r.router" type="button" class="rt-row" :class="{ on: sPick === r.router && !r.error && !r.tooCostly, off: r.error || r.tooCostly }" :disabled="!!(r.error || r.tooCostly)" :data-test="`route-${r.router}`" @click="sPick = r.router">
-                <span class="rt-name"><b>{{ ROUTER_NAMES[r.router] }}</b><em v-if="r.best" class="rt-tag best">Best price</em><em v-if="r.fastest" class="rt-tag">Fastest</em></span>
-                <template v-if="r.error"><span class="rt-err">No route: {{ r.error }}</span></template>
-                <template v-else>
-                  <span class="rt-out mono">{{ xFmt(r.amountOut, xTo) }} {{ xTo.symbol }}</span>
-                  <span class="rt-meta"><span>Cost {{ fmtUsd(r.totalUsd) }}<template v-if="r.costPct != null"> ({{ (r.costPct * 100).toFixed(2) }}%)</template></span><span>{{ fmtTime(r.timeSec) }}</span></span>
-                  <span v-if="r.extraNative !== '0'" class="rt-note">includes a fixed {{ xFmt(r.extraNative, { decimals: 18 }) }} {{ nativeOf(xFrom) }} protocol fee</span>
-                  <span v-if="r.tooCostly" class="rt-note bad">costs more than {{ sp.maxLossBps / 100 }}% at this amount: send more</span>
-                  <span v-else-if="r.router === 'intents'" class="rt-note">pay a deposit address from any wallet or exchange</span>
-                </template>
-              </button>
-            </div>
-            <p v-if="walletIsContract && xTo && xTo.evm" class="st-warn" data-test="xchain-contract-wallet">Your connected account is a smart contract wallet: it may not exist at the same address on {{ xTo.chain }}. Type an address you control there.</p>
-            <div v-if="toIsWallet && !toEdit" class="xc-to" data-test="xchain-to-wallet"><span>To your wallet on {{ xTo.chain }}</span><b class="mono">{{ short(wallet.account, 6, 4) }}</b><button type="button" class="st-link" data-test="xchain-to-change" @click="toEdit = true">Change</button></div>
-            <label v-else class="xc-field"><span class="xc-lab">To, on {{ xTo.chain }}<button v-if="wallet.account && xTo.evm && !toIsWallet" type="button" class="st-link" data-test="xchain-to-mine" @click="useMyWallet">Use my wallet</button></span><input v-model="x.recipient" class="mono" :placeholder="xTo.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-recipient"></label>
-            <p v-if="refundAuto && (!isStd || (sRoute && sRoute.router === 'intents'))" class="st-note">If it cannot be completed, everything goes back to your wallet on {{ xFrom.chain }}.</p>
-            <label v-if="!refundAuto && (!isStd || (sRoute && sRoute.router === 'intents'))" class="xc-field"><span>Your refund address on {{ xFrom.chain }}, if it cannot be completed</span><input v-model="x.refund" class="mono" :placeholder="xFrom.addressHint || 'Address'" spellcheck="false" autocomplete="off" data-test="xchain-refund"></label>
-            <template v-if="isStd">
-              <dl class="st-facts wide">
-                <div><dt>Fee</dt><dd>{{ sp.feeBps / 100 }}% OysBio, in every route's cost <small>plus the router's own fee; the network fee on {{ xFrom.chain }} comes on top</small></dd></div>
-                <div v-if="sRoute"><dt>At least</dt><dd class="mono">{{ xFmt(sRoute.minOut, xTo) }} {{ xTo.symbol }}</dd></div>
-              </dl>
-              <p v-if="sRoutes.some((r) => r.tooCostly) && !sRoutes.some((r) => !r.error && !r.tooCostly)" class="st-warn">At this amount every route loses more than {{ sp.maxLossBps / 100 }}% on the way: the fees there are mostly fixed. Send more.</p>
-              <div class="st-end">
-              <button class="btn primary st-go" type="button" :disabled="!sAction.ok" data-test="xchain-go" @click="sGo">{{ sAction.label }}</button>
-              <p v-if="xMsg" class="st-msg" data-test="xchain-msg">{{ xMsg }}</p>
-              <p class="st-note">OysBio holds nothing: each router's solvers deliver from their own funds. Compare what arrives, the cost and the time, and pick. Your wallet signs one transaction on {{ xFrom.chain }} (and, for a token, an approval of exactly the amount).</p>
-              </div>
-            </template>
-            <dl v-if="!isStd" class="st-facts wide">
-              <div><dt>Route</dt><dd>Confidential swap <small>the payment in and the payout are not matched on the chains</small></dd></div>
-              <div><dt>Fee</dt><dd>{{ xi.feeBps / 100 }}% OysBio <small>+ the router and the network fee there{{ xEst && !xEst.error && xEst.lossBps != null ? `: about ${(xEst.lossBps / 100).toFixed(2)}% in all` : '' }}</small></dd></div>
-              <div v-if="xEst && !xEst.error"><dt>At least</dt><dd class="mono">{{ xFmt(xEst.minAmountOut, xTo) }} {{ xTo.symbol }}</dd></div>
-              <div><dt>Arrives</dt><dd>{{ xEst && xEst.timeEstimate ? `about ${xEst.timeEstimate < 120 ? `${xEst.timeEstimate} seconds` : `${Math.round(xEst.timeEstimate / 60)} minutes`} after your payment` : 'a few minutes after your payment' }}</dd></div>
-            </dl>
-            <p v-if="!isStd && xEst && xEst.error" class="st-warn">{{ xEst.error }}</p>
-            <p v-else-if="!isStd && xEst && xEst.tooLow" class="st-warn">This amount would lose more than {{ xi.maxLossBps / 100 }}% on the way: the fees there are mostly fixed. Send more.</p>
-            <div v-if="!isStd" class="st-end">
-              <button class="btn primary st-go" type="button" :disabled="!xAction.ok" data-test="xchain-go" @click="xGo">{{ xAction.label }}</button>
-              <p v-if="xMsg" class="st-msg" data-test="xchain-msg">{{ xMsg }}</p>
-              <p class="st-note">Use a new receiving address with no history with your wallets. OysBio holds nothing: independent solvers deliver from their own funds, or everything goes back to your refund address.</p>
-            </div>
-          </section>
-          <div class="pg-col">
-            <section class="card pg-win dx-win">
-            <div class="card-h"><h2>Your transfers</h2><span class="sub">kept in this browser only</span></div>
-            <p v-if="!xJobs.length && !sJobs.length" class="pg-empty"><b>No transfers yet</b>Each one shows here with its state until it has arrived.</p>
-            <div v-for="j in sJobs" :key="j.hash" class="xc-job" data-test="smart-job">
-              <div class="xc-job-h"><b>{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }} → {{ xA(j.to) ? xLabel(xA(j.to)) : j.to }}</b><span class="dx-pill" :class="j.state === 'done' ? 'ok' : ['refunded', 'failed'].includes(j.state) ? 'bad' : 'run'">{{ j.label || j.state }}</span></div>
-              <p class="xc-small">{{ ROUTER_NAMES[j.router] }} · to {{ short(j.recipient, 8, 6) }} · about {{ xFmt(j.amountOut, xA(j.to)) }} {{ xA(j.to) ? xA(j.to).symbol : '' }}</p>
-              <p class="xc-small"><a v-if="xA(j.from) && xA(j.from).explorer" :href="`${xA(j.from).explorer}/tx/${j.hash}`" target="_blank" rel="noopener">Your transaction ↗</a><template v-if="trackUrl(j)"> · <a :href="trackUrl(j)" target="_blank" rel="noopener">Follow on {{ ROUTER_NAMES[j.router] }} ↗</a></template><template v-if="j.outTx && xA(j.to) && xA(j.to).txUrl"> · <a :href="xA(j.to).txUrl + j.outTx" target="_blank" rel="noopener">Delivery ↗</a></template></p>
-            </div>
-            <div v-for="j in xJobs" :key="j.depositAddress" class="xc-job" data-test="xchain-job">
-              <div class="xc-job-h"><b>{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }} → {{ xA(j.to) ? xLabel(xA(j.to)) : j.to }}<small class="xc-via"> · {{ j.standard ? 'Intents' : 'private' }}</small></b><span class="dx-pill" :class="j.status === 'SUCCESS' ? 'ok' : ['REFUNDED', 'FAILED'].includes(j.status) ? 'bad' : 'run'">{{ X_STATE[j.status] || j.status }}</span></div>
-              <p v-if="j.payTx && ['PENDING_DEPOSIT', 'KNOWN_DEPOSIT_TX'].includes(j.status)" class="xc-small" data-test="xchain-paid">Paid from your wallet<template v-if="xA(j.from) && xA(j.from).txUrl"> · <a :href="xA(j.from).txUrl + j.payTx" target="_blank" rel="noopener">transaction ↗</a></template>; it is delivered once the payment is confirmed on {{ xA(j.from) ? xA(j.from).chain : '' }}. Deposit address <code class="mono">{{ short(j.depositAddress, 8, 6) }}</code> <button class="st-link" type="button" @click="copy(j.depositAddress)">Copy</button></p>
-              <template v-else-if="['PENDING_DEPOSIT', 'INCOMPLETE_DEPOSIT'].includes(j.status) && j.endsAt > Date.now()">
+            <div v-for="j in xShown" :key="j.depositAddress" class="br-job" data-test="xchain-job">
+              <div class="br-job-h"><b>{{ xFmt(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }} → {{ xA(j.to) ? xLabel(xA(j.to)) : j.to }}<small class="xc-via"> · {{ j.standard ? 'Intents' : 'private' }}</small></b><span class="dx-pill" :class="j.status === 'SUCCESS' ? 'ok' : ['REFUNDED', 'FAILED'].includes(j.status) ? 'bad' : 'run'">{{ X_STATE[j.status] || j.status }}</span></div>
+              <template v-if="!(j.payTx && j.status === 'PENDING_DEPOSIT') && ['PENDING_DEPOSIT', 'INCOMPLETE_DEPOSIT'].includes(j.status) && j.endsAt > Date.now()">
                 <p>Send exactly <b class="mono" data-test="xchain-exact">{{ xExact(j.amount, xA(j.from)) }} {{ xA(j.from) ? xA(j.from).symbol : '' }}</b> on {{ xA(j.from) ? xA(j.from).chain : '' }}, from any wallet or exchange, before {{ new Date(j.endsAt).toLocaleString() }}, to:</p>
                 <div class="xc-pay">
                   <span class="xc-qr" aria-hidden="true" v-html="qrSvg(j.depositAddress)"></span>
@@ -1127,159 +1123,229 @@ const steps = computed(() => [
                   </div>
                 </div>
               </template>
-              <p class="xc-small">To {{ short(j.recipient, 8, 6) }} · at least {{ xFmt(j.minAmountOut, xA(j.to)) }} {{ xA(j.to) ? xA(j.to).symbol : '' }}<template v-if="j.got"> · received {{ xFmt(j.got, xA(j.to)) }}</template></p>
-              <p v-if="j.outTx && xA(j.to) && xA(j.to).txUrl" class="xc-small"><a :href="xA(j.to).txUrl + j.outTx" target="_blank" rel="noopener">Delivery transaction ↗</a></p>
+              <ol class="br-line">
+                <li :class="{ on: xStep(j) > 1, now: xStep(j) === 1 }">{{ xStep(j) > 1 ? 'Paid' : 'Your payment' }} <a v-if="j.payTx && xA(j.from) && xA(j.from).txUrl" :href="xA(j.from).txUrl + j.payTx" target="_blank" rel="noopener">transaction ↗</a></li>
+                <li :class="{ on: j.status === 'SUCCESS', now: xStep(j) === 2 }">Swapped by solvers</li>
+                <li :class="{ on: j.status === 'SUCCESS', bad: ['REFUNDED', 'FAILED'].includes(j.status) }">{{ xEnd(j) }} <a v-if="j.outTx && xA(j.to) && xA(j.to).txUrl" :href="xA(j.to).txUrl + j.outTx" target="_blank" rel="noopener">Delivery ↗</a><small class="mono">to {{ short(j.recipient, 8, 6) }}</small></li>
+              </ol>
+              <p v-if="j.payTx && ['PENDING_DEPOSIT', 'KNOWN_DEPOSIT_TX'].includes(j.status)" class="xc-small" data-test="xchain-paid">Paid from your wallet; it is delivered once the payment is confirmed on {{ xA(j.from) ? xA(j.from).chain : '' }}. Deposit address <code class="mono">{{ short(j.depositAddress, 8, 6) }}</code> <button class="st-link" type="button" @click="copy(j.depositAddress)">Copy</button></p>
               <p v-if="j.status === 'REFUNDED'" class="xc-small">Paid back to {{ short(j.refundTo, 8, 6) }} on {{ xA(j.from) ? xA(j.from).chain : '' }}{{ j.refundReason ? ` (${j.refundReason})` : '' }}.</p>
             </div>
-            </section>
+            <button v-if="xMore || xAll" type="button" class="dx-more" @click="xAll = !xAll">{{ xAll ? 'Show only the newest' : `Show all ${sJobs.length + xJobs.length}` }}</button>
+          </template>
+          <ol v-else class="br-line br-idle"><li v-for="[h, p] in idleLine" :key="h"><b>{{ h }}</b>{{ p }}</li></ol>
+        </section>
+      </div>
 
-            <section class="card pg-win dx-win br-soon" data-test="bridge-status">
-              <div class="card-h"><h2>OysBio Chain</h2><span class="dx-pill warn">Opening soon</span></div>
-              <div class="br-sb">
-                <h3>Into and out of OysBio Chain: opening soon</h3>
-                <p>The OysBio bridge to Base is being prepared. Until it opens no asset can be bridged into or out of OysBio Chain, and any token on OysBio Chain calling itself ETH is not backed by this bridge. Between the other chains, the form works now.</p>
-                <RouterLink class="btn" to="/private?tab=bridge" data-test="bridge-private">Open the private bridge</RouterLink>
-              </div>
-              <dl class="dx-steps br-plan">
-                <div v-for="[a, f, w, note] in routesPlanned" :key="a"><dt>{{ w }}</dt><dd><b>{{ a }}</b> <span>through {{ f }}</span><small>{{ note }}</small></dd></div>
-              </dl>
-            </section>
-          </div>
-        </div>
-        <section v-else class="card pg-win br-soon" data-test="bridge-status">
-          <div class="br-sb">
-            <h3>Opening soon</h3>
+      <template v-if="open">
+        <section class="card pg-win dx-win">
+          <div class="card-h"><h2>Backing</h2><span class="sub">read from both chains</span></div>
+          <dl class="br-back" data-test="bridge-backing">
+            <div><dt>Locked on {{ R.name }}</dt><dd>{{ fmtNum(route.locked) }} <small>{{ route.remoteSymbol }}</small></dd></div>
+            <div><dt>Issued here</dt><dd>{{ fmtNum(route.supply) }} <small>{{ route.symbol }}</small></dd></div>
+            <div><dt>Status</dt><dd><span class="dx-pill" :class="{ ok: route.backed, bad: route.backed === false }">{{ route.backed == null ? 'Not readable' : route.backed ? 'Fully backed' : 'Under-backed' }}</span></dd></div>
+            <template v-if="info.health">
+              <div><dt>{{ R.name }} → OysBio</dt><dd><span class="dx-pill" :class="{ ok: info.health.in.state === 'ok', warn: ['low', 'slow', 'unknown'].includes(info.health.in.state), bad: info.health.in.state === 'down' }" data-test="bridge-health-in">{{ healthLabel(info.health.in) }}</span></dd></div>
+              <div><dt>OysBio → {{ R.name }}</dt><dd><span class="dx-pill" :class="{ ok: info.health.out.state === 'ok', warn: ['low', 'slow', 'unknown'].includes(info.health.out.state), bad: info.health.out.state === 'down' }" data-test="bridge-health-out">{{ healthLabel(info.health.out) }}</span></dd></div>
+            </template>
+          </dl>
+        </section>
+        <section class="card pg-win dx-win">
+          <div class="card-h"><h2>Recent transfers</h2><span class="sub">{{ info.totals.transfers }} in total</span></div>
+          <p v-if="!info.recent.length" class="pg-empty" data-test="bridge-empty"><Spot k="empty" /><b>No transfers yet</b>The first one shows here as soon as it is accepted.</p>
+          <template v-else>
+            <div class="table-wrap">
+              <table class="br-recent">
+                <thead><tr><th>Direction</th><th class="r">Amount</th><th class="hide-s">To</th><th class="hide-s">When</th><th class="r hide-s">State</th></tr></thead>
+                <tbody>
+                  <tr v-for="t in allSent ? info.recent : info.recent.slice(0, 6)" :key="t.id">
+                    <td><span class="br-dir">{{ t.direction === 'in' ? R.name : 'OysBio' }} <i aria-hidden="true">→</i> {{ t.direction === 'in' ? 'OysBio' : R.name }}</span><span class="only-s">{{ ago(t.ts) }}</span></td>
+                    <td class="r mono">{{ num(t.amount) }} {{ t.direction === 'in' ? route.remoteSymbol : route.symbol }}<span class="only-s">{{ t.delivered ? 'Delivered' : 'On its way' }}</span></td>
+                    <td class="hide-s mono">{{ short(t.recipient, 6, 4) }}</td>
+                    <td class="hide-s">{{ ago(t.ts) }}</td>
+                    <td class="r hide-s"><a v-if="t.delivered" class="br-ok" :href="txLink(t.direction === 'in' ? 'local' : 'remote', t.deliveredTx)" target="_blank" rel="noopener">Delivered ↗</a><span v-else class="br-wait">On its way</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <div v-if="info.recent.length > 6" class="card-f"><button type="button" class="dx-more" @click="allSent = !allSent">{{ allSent ? 'Show the newest 6' : `Show the last ${info.recent.length}` }}</button></div>
+          </template>
+        </section>
+        <details class="card dq-how">
+          <summary><b class="dq-h">How the bridge works</b><span>locked there, issued here, one to one</span></summary>
+          <dl>
+            <div v-for="[h, p] in steps" :key="h"><dt>{{ h }}</dt><dd>{{ p }}</dd></div>
+            <div><dt>Coming in</dt><dd>Any OysBio DeFi token will do on the OysBio side: the {{ route.symbol }} is swapped into it once it arrives.</dd></div>
+            <div><dt>Going out</dt><dd>The token is swapped into {{ route.symbol }} and bridged in one transaction.</dd></div>
+            <div><dt>The price</dt><dd>Every pool path is priced and the best one is used. The swap stops if the price moves beyond your slippage tolerance.</dd></div>
+            <div><dt>Contract on OysBio testnet</dt><dd><a :href="explorerHref(`/address/${route.local}`)">{{ route.symbol }}</a>: issued when a transfer arrives, burned when it leaves.</dd></div>
+            <div><dt>Contract on {{ R.name }}</dt><dd><a :href="`${R.explorer}/address/${route.remote}`" target="_blank" rel="noopener">The lock ↗</a> that holds the {{ route.remoteSymbol }} as backing.</dd></div>
+            <div v-if="route.swapBridge"><dt>Swap and bridge</dt><dd><a :href="explorerHref(`/address/${route.swapBridge}`)">One contract</a> without an owner; it keeps nothing.</dd></div>
+            <div><dt>Who runs it</dt><dd>Hyperlane 12.3.0. The bridge validators and the relayer are run by OysBio.</dd></div>
+          </dl>
+        </details>
+        <TokenPicker v-if="picking" :exclude="''" @pick="pick" @close="picking = false" />
+      </template>
+
+      <template v-else-if="info && !loadError && (xi || isTestnet())">
+        <section v-if="xOn" class="card br-oys" data-test="bridge-status">
+          <div>
+            <h2>Into and out of OysBio Chain: opening soon</h2>
             <p>The OysBio bridge to Base is being prepared. Until it opens no asset can be bridged into or out of OysBio Chain, and any token on OysBio Chain calling itself ETH is not backed by this bridge.</p>
             <RouterLink class="btn" to="/private?tab=bridge" data-test="bridge-private">Open the private bridge</RouterLink>
           </div>
+          <BridgeScene from="Base" to="OysBio Chain" to-oys state="shut" />
         </section>
-
-        <section class="card pg-help">
-          <div>
-            <h3>How the OysBio bridge will work</h3>
-            <ol><li v-for="[h, p] in steps" :key="h"><b>{{ h }}</b>{{ p }}</li></ol>
-          </div>
-          <div>
-            <h3>Done so far</h3>
-            <ol>
-              <li><b>On OysBio Chain</b>The bridge's own contracts (Hyperlane 12.3.0) are live on the mainnet since 30 November 2026: every message needs the signatures of all bridge validators, which OysBio runs.</li>
-              <li><b>Testnet</b>The bridge and the private bridge run on the testnet with Sepolia: dex.oys.bio/testnet/bridge and app.oys.bio/testnet/private/pool.</li>
-              <li><b>Still to do</b>The bridge contracts on Base, then the private pool of bridged ETH and the routers. The contracts are audited internally; an external audit will be commissioned once funding is available, and independent validators come later.</li>
-            </ol>
-          </div>
-          <p v-if="isTestnet()" class="pg-foot">On the testnet, test stand-ins for USDC, USDT, ETH, BNB, SOL and BTC come free from the <RouterLink to="/faucet">faucet</RouterLink>. They have no value and are not bridged; use them to try <RouterLink to="/swap">Swap</RouterLink> and <RouterLink to="/liquidity">Liquidity</RouterLink>.</p>
-          <p v-else class="pg-foot">Fees on OysBio Chain are paid in {{ S }}. Until the bridge opens, {{ S }} is the only asset with official backing on the mainnet.</p>
-        </section>
+        <details class="card dq-how">
+          <summary><b class="dq-h">How the OysBio bridge will work</b><span>locked on Base, issued on OysBio Chain</span></summary>
+          <dl>
+            <div v-for="[h, p] in steps" :key="h"><dt>{{ h }}</dt><dd>{{ p }}</dd></div>
+            <div v-for="[a, f, w, note] in routesPlanned" :key="a"><dt>{{ w }}: {{ a }}</dt><dd>Through {{ f }}. {{ note }}.</dd></div>
+            <div><dt>Done on OysBio Chain</dt><dd>The bridge's own contracts (Hyperlane 12.3.0) are live on the mainnet since 30 November 2026: every message needs the signatures of all bridge validators, which OysBio runs.</dd></div>
+            <div><dt>Done on Testnet</dt><dd>The bridge and the private bridge run on the testnet with Sepolia: dex.oys.bio/testnet/bridge and app.oys.bio/testnet/private/pool.</dd></div>
+            <div><dt>Still to do</dt><dd>The bridge contracts on Base, then the private pool of bridged ETH and the routers. The contracts are audited internally; an external audit will be commissioned once funding is available, and independent validators come later.</dd></div>
+            <div v-if="isTestnet()"><dt>Test tokens</dt><dd>On the testnet, test stand-ins for USDC, USDT, ETH, BNB, SOL and BTC come free from the <RouterLink to="/faucet">faucet</RouterLink>. They have no value and are not bridged; use them to try <RouterLink to="/swap">Swap</RouterLink> and <RouterLink to="/liquidity">Liquidity</RouterLink>.</dd></div>
+            <div v-else><dt>Fees and backing</dt><dd>Fees on OysBio Chain are paid in {{ S }}. Until the bridge opens, {{ S }} is the only asset with official backing on the mainnet.</dd></div>
+          </dl>
+        </details>
       </template>
     </div>
   </div>
 </template>
 
 <style scoped>
-/* the way the value goes, inside the ticket */
-.br-route { display: grid; gap: 12px; margin-top: 14px; padding: 18px 20px 16px; border: 1px solid var(--border-strong); border-radius: 20px; background: #fff; }
-.br-route-h { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 13.5px; }
-.br-route-h b { font: 500 18px var(--display); letter-spacing: -.02em; }
-.br-route-h span { color: var(--t3); }
-.br-route-h em { margin-left: auto; padding: 3px 11px; border-radius: 999px; background: #eef3e8; color: var(--t2); font: 500 12px/1.5 var(--font); }
-.br-legs { list-style: none; margin: 0; padding: 0; display: grid; }
-.br-legs li { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 2px 14px; padding: 11px 0; border-top: 1px solid var(--hair); }
-.br-leg-k { grid-row: span 2; padding-top: 2px; font: 500 10.5px/1.6 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--t3); }
-.br-leg-v { font-size: 13.5px; color: var(--t1); overflow-wrap: anywhere; }
-.br-legs small { color: var(--t3); font-size: 12.5px; line-height: 1.5; }
-.br-route > .st-link { justify-self: start; }
+/* the ticket: what differs from Swap */
+.br-at { font-weight: 600; color: var(--t1); }
+.brg .dx-ticket .st-slip > div { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); }
+.brg .dx-ticket .st-facts small { margin-top: 1px; }
+.br-shut { min-height: 420px !important; }
+html.night .dq .br-shut h2 { margin: 6px 6px 0; }
+html.night .dq .br-shut > p { margin: 14px 6px 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); text-wrap: pretty; }
+.br-shut .st-go { display: flex; align-items: center; text-decoration: none; }
+html.night .dq-bench.tall > .dx-ticket { min-height: 0; position: sticky; top: 92px; }
+
+.br-route { display: grid; gap: 10px; margin: 6px 6px 0; padding: 12px 0 0; border-top: 1px solid var(--hair); font-size: var(--fs-small); }
+.br-route p { display: flex; justify-content: space-between; gap: 12px; margin: 0; color: var(--t3); }
+.br-route em { font-style: normal; color: var(--t1); }
+.br-route ol { list-style: none; margin: 0; padding: 2px 16px; border-radius: 16px; background: #f1f5eb; }
+.br-route ol li { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 1px 10px; padding: 10px 0; border-top: 1px solid var(--hair); }
+.br-route ol li:first-child { border-top: 0; }
+.br-route li > span { grid-row: span 2; color: var(--t3); }
+.br-route li b { font-weight: 500; color: var(--t1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.br-route li small { color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
+.br-route > .st-link { justify-self: start; min-height: 44px; margin: -10px 0; }
 .br-alt { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.br-alt button { width: 100%; display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; border: 1px solid var(--hair); border-radius: 14px; background: none; color: var(--t2); font: 400 13px var(--font); cursor: pointer; text-align: left; }
+.br-alt button { width: 100%; min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 14px; background: none; color: var(--t2); font: 400 var(--fs-small) var(--font); cursor: pointer; text-align: left; }
 .br-alt button:hover, .br-alt button.on { border-color: var(--t1); color: var(--t1); }
 .br-alt b { color: var(--t1); font-weight: 500; white-space: nowrap; }
 
-/* a transfer on its way */
-.br-job { margin-top: 16px; padding: 18px 20px; border-radius: 20px; background: #f1f5eb; font-size: 14px; }
-.br-job.failed { opacity: .8; }
-.br-job > b { font-weight: 500; }
-.br-job ol { list-style: none; margin: 12px 0 0; padding: 0; }
-.br-job li { position: relative; padding: 8px 0 8px 16px; border-top: 1px solid var(--hair); color: var(--t3); line-height: 1.5; }
-.br-job li::before { content: ''; position: absolute; left: 0; top: 16px; width: 7px; height: 7px; border-radius: 50%; background: #c8d4c1; }
-.br-job li.on { color: var(--t1); }
-.br-job li.on::before { background: #0c5f5a; }
-.br-job li small { margin-left: 8px; color: var(--t3); font-size: 12.5px; }
-.br-job a { color: var(--t1); border-bottom: 1px solid var(--link); text-decoration: none; }
-.br-job .btn { height: 42px; margin-top: 12px; padding: 0 20px; border-radius: 999px; }
-.br-finish { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--hair); }
-.br-finish p { margin: 0; color: var(--t2); line-height: 1.55; }
-.br-finish div { display: flex; gap: 8px; flex-wrap: wrap; }
-.br-slow { margin: 10px 0 0; color: var(--warn); line-height: 1.55; }
-.br-how { flex: 1; }
-.br-wait { color: var(--warn); }
-.br-recent :is(th, td):nth-child(4) { padding-left: 56px; }
-@media (max-width: 1020px) { .br-recent :is(th, td):nth-child(4) { padding-left: 20px; } }
+/* where the transfer is */
+.br-now { gap: 0; }
+.br-scene { flex: 1; min-height: 400px; container-type: size; padding: 26px 34px 18px; }
+.br-now:has(.br-job) .br-scene { min-height: 330px; }
+.br-mine { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 14px; flex-wrap: wrap; padding: 18px 28px 0; border-top: 1px solid var(--hair); font-size: var(--fs-small); color: var(--t3); }
+html.night .dq .br-mine h2 { margin: 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
+.br-job { padding: 18px 28px 22px; border-top: 1px solid var(--hair); font-size: var(--fs-small); }
+.br-mine + .br-job { border-top: 0; }
+.br-job-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.br-job-h b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); overflow-wrap: anywhere; }
+.br-job > p { margin: 14px 0 0; line-height: 1.6; color: var(--t2); overflow-wrap: anywhere; }
+.br-line { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.br-job .br-line { margin-top: 16px; }
+.br-line li { position: relative; padding: 17px 14px 0 0; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); text-wrap: pretty; }
+.br-line li::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 2px; background: rgba(232, 246, 236, .14); }
+.br-line li::after { content: ''; position: absolute; left: 0; top: 0; width: 10px; height: 10px; border-radius: 50%; background: #5d8579; box-shadow: 0 0 0 4px #0b2b27; }
+.br-line li:last-child::before { right: 14px; }
+.br-line li b { display: block; font-weight: 500; font-size: var(--fs-body); color: var(--t1); }
+.br-line li small { display: block; color: var(--t3); font-size: var(--fs-small); }
+.br-line li.on { color: var(--t1); } .br-line li.on::after { background: #a9e8cb; } .br-line li.on::before { background: #4f9c87; }
+.br-line li.now { color: var(--t1); } .br-line li.now::after { background: #b9f055; }
+.br-line li.now::before { background: linear-gradient(90deg, #b9f055 0 30%, rgba(232, 246, 236, .14) 30%) 0 / 100% 100%; animation: br-now 1.6s ease-in-out infinite alternate; }
+.br-line li.bad { color: var(--bad); } .br-line li.bad::after { background: var(--bad); }
+@keyframes br-now { from { background-position: 0 0; background-size: 60% 100%; } to { background-size: 200% 100%; } }
+.br-line a, .xc-small a { color: var(--t1); border-bottom: 1px solid var(--link); text-decoration: none; white-space: nowrap; }
+.br-idle { padding: 6px 28px 28px 34px; }
+.br-slow { color: var(--warn) !important; }
+.br-finish { margin-top: 16px; padding: 16px 18px 18px; border-radius: 18px; background: var(--fill); }
+.br-finish p { margin: 0; line-height: 1.55; color: var(--t2); }
+.br-finish div { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.br-now .btn { height: 44px; padding: 0 20px; border-radius: 999px; } .br-home { margin-top: 16px; }
+
+/* below the bench */
+.br-back { margin: 0; display: grid; grid-template-columns: 1.1fr 1.1fr 1fr 1fr 1fr; }
+.br-back > div { padding: 20px 24px 24px; border-left: 1px solid var(--hair); } .br-back > div:first-child { border-left: 0; }
+.br-back dt { font-size: var(--fs-small); color: var(--t3); }
+.br-back dd { margin: 8px 0 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; } .br-back dd small { font: 400 var(--fs-small) var(--font); letter-spacing: 0; color: var(--t3); }
+.br-back .dx-pill { letter-spacing: 0; font-size: var(--fs-small); padding: 4px 13px; vertical-align: 2px; }
+.br-dir { font-weight: 500; color: var(--t1); } .br-dir i { margin: 0 5px; font-style: normal; color: var(--t3); }
+.br-ok { display: inline-block; padding: 10px 0; color: var(--ok); } .br-wait { color: var(--warn); }
+.br-oys { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); align-items: center; gap: 20px 40px; padding: 30px 34px 30px 28px; }
+.br-oys h2 { margin: 0; max-width: 15em; font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); color: var(--t1); text-wrap: balance; }
+.br-oys p { margin: 14px 0 22px; max-width: 56ch; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); text-wrap: pretty; }
+.br-oys .bs { container-type: size; height: 268px; }
+.br-oys .btn { height: 44px; padding: 0 20px; border-radius: 999px; }
 
 /* between chains */
-.xc-h { margin: 0 0 16px !important; }
-.xc-sel { flex: none; width: 178px; height: 44px; padding: 0 38px 0 16px; border-radius: 22px; border: 1px solid var(--border-strong); background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%235f736b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; color: var(--t1); font: 500 14px var(--font); text-overflow: ellipsis; appearance: none; cursor: pointer; }
+.xc-sel { flex: none; width: 178px; height: 44px; padding: 0 38px 0 16px; border-radius: 22px; border: 1px solid var(--border-strong); background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%235f736b' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; color: var(--t1); font: 500 var(--fs-small) var(--font); text-overflow: ellipsis; appearance: none; cursor: pointer; }
 .xc-sel:hover { border-color: var(--t1); }
-.rt { display: grid; gap: 6px; margin-top: 18px; }
-.rt-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 2px 4px; font-size: 13.5px; }
-.rt-h b { font: 500 17px var(--display); letter-spacing: -.02em; }
+.rt { display: grid; gap: 6px; margin-top: 16px; }
+.rt-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 6px 4px; font-size: var(--fs-small); }
+.rt-h b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); }
 .rt-h span { color: var(--t3); }
-.rt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; width: 100%; padding: 13px 18px; border: 1px solid var(--border); border-radius: 18px; background: #fff; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s; }
+.rt-wait { display: block; height: 92px; border-radius: 18px; background: #f1f5eb; }
+.rt-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; align-items: baseline; width: 100%; padding: 12px 17px; border: 1px solid var(--border); border-radius: 18px; background: #fff; color: var(--t1); font: inherit; text-align: left; cursor: pointer; transition: border-color .2s; }
 .rt-row:hover:not([disabled]) { border-color: var(--t1); }
 .rt-row.on { border-color: var(--t1); box-shadow: inset 0 0 0 1px var(--t1); }
 .rt-row.off { background: none; cursor: default; }
 .rt-row.off .rt-name b { color: var(--t3); }
 .rt-name { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.rt-name b { font: 500 15px var(--font); }
-.rt-tag { padding: 2px 9px; border-radius: 999px; background: #eef3e8; color: var(--t2); font: 500 11.5px/1.5 var(--font); }
+.rt-name b { font: 500 var(--fs-body) var(--font); }
+.rt-tag { padding: 2px 9px; border-radius: 999px; background: #eef3e8; color: var(--t2); font: 500 var(--fs-label)/var(--lh-label) var(--font); }
 .rt-tag.best { background: #072e2b; color: #fff; }
-.rt-out { justify-self: end; font-size: 14px; font-weight: 500; }
-.rt-meta { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; color: var(--t3); font-size: 13px; }
-.rt-note, .rt-err { grid-column: 1 / -1; color: var(--t3); font-size: 12.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.rt-out { justify-self: end; font-size: var(--fs-small); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rt-meta { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 12px; color: var(--t3); font-size: var(--fs-small); }
+.rt-note, .rt-err { grid-column: 1 / -1; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 .rt-note.bad { color: var(--warn); }
-.xc-to { display: flex; align-items: baseline; gap: 8px; margin-top: 14px; padding: 15px 18px; border-radius: 16px; border: 1px solid var(--border); font-size: 13.5px; color: var(--t2); }
-.xc-to b { color: var(--t1); font-weight: 500; font-size: 13px; }
-.xc-to .st-link { margin-left: auto; }
-.xc-field { display: grid; gap: 7px; margin-top: 16px; }
-.xc-field > span { display: flex; justify-content: space-between; gap: 8px; font: 500 10.5px/1.6 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--t3); }
-.xc-field .st-link { text-transform: none; letter-spacing: 0; }
-.xc-field input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 13.5px var(--mono); }
+.xc-to { display: flex; align-items: center; gap: 8px; min-height: 50px; margin-top: 12px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--border); font-size: var(--fs-small); color: var(--t2); }
+.xc-to b { color: var(--t1); font-weight: 500; font-size: var(--fs-small); white-space: nowrap; }
+.xc-to .st-link { margin-left: auto; min-height: 44px; }
+.xc-field { display: grid; gap: 7px; margin-top: 14px; }
+.xc-field > span { display: flex; justify-content: space-between; gap: 8px; margin: 0 6px; font-size: var(--fs-small); color: var(--t3); }
+.xc-field .st-link { padding: 12px 0; margin: -12px 0; }
+.xc-field input { width: 100%; min-width: 0; height: 50px; padding: 0 16px; border-radius: 15px; border: 1px solid var(--border-strong); background: #fff; color: var(--t1); font: 400 var(--fs-small) var(--mono); }
 .xc-field input:focus { outline: 0; border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
-
-/* your transfers */
-.xc-job { display: grid; gap: 8px; padding: 18px 24px; border-top: 1px solid var(--hair); }
-.card-h + .xc-job { border-top: 0; }
-.xc-job p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--t2); }
-.xc-job-h { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
-.xc-job-h b { font: 500 17px/1.3 var(--display); letter-spacing: -.022em; color: var(--t1); }
-.xc-via { font: 400 13px var(--font); letter-spacing: 0; color: var(--t3); }
-.xc-small { font-size: 13.5px !important; color: var(--t3) !important; }
-.xc-small a { color: var(--t2); border-bottom: 1px solid var(--link); text-decoration: none; }
-.xc-small .st-link { border: 0; background: none; padding: 0; color: var(--t1); font: 500 13px var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
-.xc-pay { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px; align-items: start; margin: 6px 0; }
+.xc-via { font: 400 var(--fs-small) var(--font); letter-spacing: 0; color: var(--t3); }
+.xc-small { font-size: var(--fs-small) !important; color: var(--t3) !important; }
+.xc-small .st-link { border: 0; background: none; padding: 12px 6px; margin: -12px 0; color: var(--t1); font: 500 var(--fs-small) var(--font); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 4px; cursor: pointer; }
+.xc-pay { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 16px; align-items: start; margin: 14px 0 6px; }
 .xc-qr { display: block; width: 116px; height: 116px; padding: 7px; border-radius: 16px; background: #fff; }
 .xc-qr :deep(svg) { display: block; width: 100%; height: 100%; }
 .xc-pay > div { display: grid; gap: 10px; min-width: 0; }
 .xc-addr { display: flex; gap: 8px; align-items: center; padding: 8px 8px 8px 16px; border-radius: 16px; background: rgba(2, 14, 13, .35); border: 1px solid var(--hair-2); }
-.xc-addr code { flex: 1; min-width: 0; word-break: break-all; font-size: 12.5px; color: var(--t1); background: none; padding: 0; }
-.xc-paybtn { justify-self: start; height: 44px; padding: 0 20px; border-radius: 999px; }
+.xc-addr code { flex: 1; min-width: 0; word-break: break-all; font-size: var(--fs-mono); color: var(--t1); background: none; padding: 0; }
+.xc-paybtn { justify-self: start; }
 
-/* what opens next */
-.br-soon { flex: 1; }
-.br-sb { display: grid; gap: 10px; justify-items: start; padding: 26px 24px 26px; }
-.br-sb h3 { margin: 0; max-width: 18ch; font: 500 clamp(24px, 2.4vw, 30px)/1.14 var(--display); letter-spacing: -.04em; text-wrap: balance; }
-.br-sb p { margin: 0; max-width: 60ch; color: var(--t2); font-size: 14.5px; line-height: 1.62; text-wrap: pretty; }
-.br-sb .btn { height: 44px; margin-top: 8px; padding: 0 20px; border-radius: 999px; }
-.br-plan { border-top: 1px solid var(--hair); }
-.br-plan > div { grid-template-columns: 74px minmax(0, 1fr) !important; }
-.br-plan dt { color: var(--t3); font-weight: 400; }
-.br-plan dd b { font-weight: 500; color: var(--t1); }
-.br-plan dd span { color: var(--t3); }
-.br-plan small { display: block; margin-top: 2px; color: var(--t3); font-size: 13px; line-height: 1.55; }
+@media (max-width: 1020px) { html.night .dq-bench.tall > .dx-ticket { position: static; } .br-back { grid-template-columns: 1fr 1fr 1fr; } .br-back > div:nth-child(n + 4) { border-top: 1px solid var(--hair); } .br-back > div:nth-child(4) { border-left: 0; } .br-shut { min-height: 300px !important; } }
 @media (max-width: 720px) {
-  .br-route { padding: 16px 16px 14px; }
-  .br-legs li { grid-template-columns: 54px minmax(0, 1fr); }
-  .rt-row { padding: 13px 15px; }
-  .xc-job, .br-sb { padding-inline: 18px; }
+  .br-scene, .br-now:has(.br-job) .br-scene { min-height: calc((100vw - 60px) * .66 + 30px); padding: 18px 16px 12px; }
+  .brg .dx-tabs button { min-height: 44px; }
+  .br-job { padding: 16px 18px 20px; } .br-mine { padding: 16px 18px 0; } .br-idle { padding: 4px 18px 22px; }
+  .br-idle li { padding-right: 10px; font-size: var(--fs-small); line-height: var(--lh-small); } .br-idle li b { font-size: var(--fs-body); }
+  /* on a phone the state of a transfer comes first, right under the form */
+  .br-now:has(.br-job) .br-scene { order: 9; border-top: 1px solid var(--hair); }
+  .br-job .br-line { display: block; } .br-job .br-line li { padding: 0 0 14px 24px; font-size: var(--fs-small); } .br-job .br-line li:last-child { padding-bottom: 0; }
+  .br-job .br-line li::before { left: 4px; right: auto; top: 6px; bottom: -6px; width: 2px; height: auto; } .br-job .br-line li:last-child::before { display: none; } .br-job .br-line li::after { top: 5px; }
+  .br-job .br-line li.now::before { background: #b9f055; animation: none; }
+  .br-line a, .br-ok { display: inline-block; padding: 12px 4px; margin: -12px -4px; border: 0; }
+  .br-line a { text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 5px; }
+  /* long amounts (1,601.29313684) stay whole */
+  .brg .dx-ticket .st-in input[readonly] { font-size: clamp(12px, calc((100cqw - var(--tok)) / (var(--n, 1) * .57)), 32px); }
+  .xc-to { padding-inline: 16px; font-size: var(--fs-small); }
+  .br-back { grid-template-columns: 1fr 1fr; } .br-back > div { padding: 14px 18px 16px; border-left: 0; border-top: 1px solid var(--hair); } .br-back > div:nth-child(-n + 2) { border-top: 0; } .br-back > div:nth-child(3) { grid-column: 1 / -1; } .br-back dd { font-size: var(--fs-h3); margin-top: 5px; }
+  .br-oys { grid-template-columns: minmax(0, 1fr); padding: 22px 18px 18px; }
   .xc-pay { grid-template-columns: minmax(0, 1fr); }
-  .xc-sel { font-size: 13.5px; width: 152px; padding-inline: 14px 32px; }
+  .xc-sel { font-size: var(--fs-small); width: 152px; padding-inline: 14px 32px; }
+  .brg .dx-ticket .st-slip > div { grid-template-columns: repeat(4, minmax(0, 1fr)); } .brg .dx-ticket .st-slip-in { grid-column: 1 / -1; }
 }
+@media (prefers-reduced-motion: reduce) { .br-line li.now::before { animation: none; } }
 </style>

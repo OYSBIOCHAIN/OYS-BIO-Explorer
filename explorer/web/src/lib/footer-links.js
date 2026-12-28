@@ -22,10 +22,12 @@ export const LINKS = {
   nft: ['NFT market', 'https://nft.oys.bio/', 'https://nft.oys.bio/testnet/'],
 
   explorer: ['Explorer', 'https://explorer.oys.bio/', 'https://explorer-testnet.oys.bio/'],
+  validators: ['Validators', 'https://explorer.oys.bio/validators', 'https://explorer-testnet.oys.bio/validators'],
   status: ['Status', 'https://status.oys.bio/'],
   faucet: ['Faucet', 'https://faucet.oys.bio/'],
   docs: ['Docs', 'https://docs.oys.bio/'],
 
+  foundation: ['Foundation', 'https://foundation.oys.bio/'],
   security: ['Security', 'https://oys.bio/security'],
   addresses: ['Addresses', 'https://oys.bio/contracts'],
   announcements: ['News', 'https://oys.bio/announcements'],
@@ -44,14 +46,12 @@ export const ICONS = [
   ['Email ' + MAIL.contact, 'mailto:' + MAIL.contact, '<g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4.8" width="19" height="14.4" rx="3"/><path d="m3.5 7.5 8.5 6 8.5-6"/></g>'],
 ];
 
-// Three groups of four links. What is not here is one click away, in the menus and pages of the sites.
+// Three groups of five links. What is not here is one click away, in the menus and pages of the sites.
 const GROUPS = {
-  apps: ['Apps', ['app', 'wallet', 'mail', 'dex']],
-  appsOfApp: ['Apps', ['wallet', 'mail', 'dex', 'nft']],
-  appsOfDex: ['Apps', ['app', 'wallet', 'mail', 'nft']],
-  walletPage: ['Wallet', ['store', 'install', 'vault', 'privacy']],
-  network: ['Network', ['explorer', 'status', 'faucet', 'docs']],
-  oysbio: ['OysBio', ['security', 'addresses', 'announcements', 'brand']],
+  apps: ['Apps', ['app', 'wallet', 'mail', 'dex', 'nft']],
+  walletPage: ['Wallet', ['store', 'install', 'vault', 'privacy', 'app']],
+  network: ['Network', ['explorer', 'validators', 'status', 'faucet', 'docs']],
+  oysbio: ['OysBio', ['foundation', 'security', 'addresses', 'announcements', 'brand']],
 };
 
 // one line under the login of email.oys.bio
@@ -65,8 +65,8 @@ export const SITES = {
   faucet: { apps: 'apps', say: ['Test coins', 'for OysBio Chain Testnet.'], testnet: true },
   status: { apps: 'apps', say: ['Live status', 'of OysBio Chain.'] },
   explorer: { apps: 'apps', say: ['Block explorer', 'for OysBio Chain.'] },
-  app: { apps: 'appsOfApp', say: ['Tools for OysBio Chain,', 'from your own wallet.'] },
-  dex: { apps: 'appsOfDex', say: ['Trade, swap and bridge', 'from your own wallet.'] },
+  app: { apps: 'apps', say: ['Tools for OysBio Chain,', 'from your own wallet.'] },
+  dex: { apps: 'apps', say: ['Trade, swap and bridge', 'from your own wallet.'] },
   nft: { apps: 'apps', say: ['The NFT market', 'of OysBio Chain.'] },
 };
 

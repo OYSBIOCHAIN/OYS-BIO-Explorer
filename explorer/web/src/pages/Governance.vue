@@ -100,7 +100,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
   <ErrorState v-if="error" :message="error" />
   <Loading v-else-if="!g" />
   <div v-else>
-    <PageHead :crumbs="['Governance']" title="Governance" :sub="`How funds and rules change on ${chainName()}: the company multisig queues every action in a public timelock before it can run. Read live from the chain.`" />
+    <PageHead art="governance" :crumbs="['Governance']" title="Governance" :sub="`How funds and rules change on ${chainName()}: the company multisig queues every action in a public timelock before it can run. Read live from the chain.`" />
     <div class="wrap gv-wrap desk">
       <div v-if="!g.available" class="card"><div class="card-b gv-na">
         <Icon name="shield" />
@@ -290,50 +290,50 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
 .gv-na { display: flex; gap: 14px; align-items: flex-start; }
 .gv-flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: stretch; }
 .gv-step { display: flex; gap: 14px; padding: 18px 20px; border: 1px solid var(--border); border-radius: var(--radius, 14px); background: var(--surface); min-width: 0; }
-.gv-step b { font: 600 16px/1.3 var(--display); }
-.gv-step p { margin: 4px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
-.gv-n { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font: 600 14px var(--mono); background: var(--text); color: var(--surface); }
+.gv-step b { font: 600 var(--fs-body)/var(--lh-body) var(--display); }
+.gv-step p { margin: 4px 0 0; color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); }
+.gv-n { flex: none; width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font: 600 var(--fs-small) var(--mono); background: var(--text); color: var(--surface); }
 .gv-arrow { align-self: center; color: var(--text-3); }
 .gv-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; }
 .gv-tile { padding: 16px 18px; display: grid; gap: 6px; align-content: start; min-width: 0; }
-.gv-k { color: var(--text-2); font-size: 12.5px; }
-.gv-v { font: 600 26px/1.15 var(--display); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.gv-v small { font-size: 14px; color: var(--text-3); font-weight: 500; }
-.gv-tile .faint { font-size: 12px; }
-.gv-upd { margin: -6px 0 0; display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.gv-k { color: var(--text-2); font-size: var(--fs-small); }
+.gv-v { font: 600 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gv-v small { font-size: var(--fs-small); color: var(--text-3); font-weight: 500; }
+.gv-tile .faint { font-size: var(--fs-small); }
+.gv-upd { margin: -6px 0 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); }
 .gv-upd .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .gv-list { display: grid; gap: 14px; }
 .gv-collect { display: grid; gap: 10px; padding-bottom: 6px; border-bottom: 1px dashed var(--border); }
-.gv-collect h3, .gv-sub { margin: 0; font: 600 15px var(--display); }
+.gv-collect h3, .gv-sub { margin: 0; font: 600 var(--fs-body) var(--display); }
 .gv-sub { padding: 18px 20px 6px; }
 .gv-op { border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; display: grid; gap: 10px; min-width: 0; }
 .gv-op.ready { border-color: var(--ok); }
 .gv-op.cancelled { opacity: 0.85; }
 .gv-op-h { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.gv-op-h b { font: 600 15.5px/1.35 var(--display); }
-.gv-op-h h3 { margin: 0; font: 600 16px var(--display); }
-.gv-op p { margin: 0; font-size: 13px; }
-.gv-calls { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 13.5px; }
+.gv-op-h b { font: 600 var(--fs-body)/var(--lh-body) var(--display); }
+.gv-op-h h3 { margin: 0; font: 600 var(--fs-body) var(--display); }
+.gv-op p { margin: 0; font-size: var(--fs-small); }
+.gv-calls { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-small); }
 .gv-calls li { display: flex; gap: 6px; overflow-wrap: anywhere; }
-.gv-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 18px; font-size: 13px; }
+.gv-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 18px; font-size: var(--fs-small); }
 .gv-meta > div { display: grid; gap: 2px; align-content: start; min-width: 0; }
-.gv-meta span { color: var(--text-3); font-size: 12px; }
-.gv-sigs, .gv-signers { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12.5px; }
-.gv-sig { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-3); font-size: 12px; }
+.gv-meta span { color: var(--text-3); font-size: var(--fs-small); }
+.gv-sigs, .gv-signers { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: var(--fs-small); }
+.gv-sig { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-3); font-size: var(--fs-label); }
 .gv-sig.on { color: var(--ok); border-color: var(--ok); background: var(--ok-soft); }
 .gv-act { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-.gv-id { font-size: 11.5px; margin: 0; }
+.gv-id { font-size: var(--fs-small); margin: 0; }
 .gv-action { max-width: 360px; white-space: normal; overflow-wrap: anywhere; }
 .gv-signers { min-width: 170px; }
-.gv-note { margin: 0; padding: 12px 20px 16px; font-size: 12.5px; line-height: 1.5; }
+.gv-note { margin: 0; padding: 12px 20px 16px; font-size: var(--fs-small); line-height: var(--lh-small); }
 .gv-tl { display: grid; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; }
-.gv-tl h3 { margin: 0; font: 600 16px var(--display); }
+.gv-tl h3 { margin: 0; font: 600 var(--fs-body) var(--display); }
 .gv-dl { margin: 0; display: grid; gap: 8px; }
-.gv-dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; font-size: 13.5px; }
+.gv-dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; font-size: var(--fs-small); }
 .gv-dl dt { color: var(--text-3); }
 .gv-dl dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.gv-hist { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
-.gv-lead { margin: 0; font-size: 14px; line-height: 1.55; color: var(--text-2); max-width: 75ch; }
+.gv-hist { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--fs-small); }
+.gv-lead { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--text-2); max-width: 75ch; }
 .gv-tok { display: inline-block; margin-right: 10px; }
 @media (max-width: 820px) {
   .gv-flow { grid-template-columns: 1fr; }

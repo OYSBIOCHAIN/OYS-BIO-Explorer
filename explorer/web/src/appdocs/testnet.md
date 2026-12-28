@@ -1,28 +1,32 @@
-# Testnet: faucet and privacy pool
+# Testnet tools
 
 These tools are on the testnet only, at `app.oys.bio/testnet/`. Test coins (t{{BASE_SYMBOL}}) have no
 value and the testnet may be reset.
 
 ## Faucet
 
-The [faucet](/faucet) sends 0.1 t{{BASE_SYMBOL}} plus a set of test tokens to your address, enough for
-hundreds of test transactions. Once per address and once per connection every 24 hours.
+The [faucet](/faucet) sends 1 t{{BASE_SYMBOL}} plus a small set of test tokens to your address, enough for
+hundreds of test transactions.
 
-| Test token | One request sends | Decimals | Most per mint call |
-| --- | --- | --- | --- |
-| tUSD | 1,000 | 6 | no cap |
-| tUSDC | 1,000 | 6 | 100,000 |
-| tUSDT | 1,000 | 6 | 100,000 |
-| tETH | 1 | 18 | 100 |
-| tBNB | 2 | 18 | 500 |
-| tSOL | 10 | 9 | 5,000 |
-| tBTC | 0.05 | 8 | 5 |
+- **Once every 7 days** for each address, and at most 4 requests from one internet connection in that time.
+- **A little work first.** Your browser solves a small calculation before each request, usually in a few seconds. It keeps
+  programs from emptying the faucet; every further request of your connection takes more work.
+- **Not above 20 t{{BASE_SYMBOL}}.** An address that already holds more gets nothing.
+
+| Test token | One request sends | Decimals |
+| --- | --- | --- |
+| tUSD | 10 | 6 |
+| tUSDC | 1 | 6 |
+| tUSDT | 1 | 6 |
+| tETH | 0.0005 | 18 |
+| tBNB | 0.002 | 18 |
+| tSOL | 0.01 | 9 |
+| tBTC | 0.00002 | 8 |
 
 > **These are not the real coins.** tUSDC, tUSDT, tETH, tBNB, tSOL and tBTC are test stand-ins with the
 > same decimals as the coins they are named after, so you can try every app with familiar assets. They
 > are not backed by anything, have no value and exist on the testnet only; the contract refuses to be
-> deployed on mainnet. Each picture carries a TEST label. Anyone can mint more through the contract's
-> public `mint` function, up to the cap per call.
+> deployed on mainnet. Each picture carries a TEST label.
 
 Their addresses are on the faucet page; each contract is verified on the testnet explorer.
 
@@ -71,9 +75,21 @@ privacy pool and the pool fee of 0.3% per pool on the way.
 > what is left of it stays in your private balance.
 
 > **Not on mainnet yet.** The privacy pool is audited internally. It comes to mainnet only after an external audit,
-> which will be commissioned once funding is available, and the owner's approval.
+> which will be commissioned once funding is available, and written approval.
 
-## Send privately
+## Private transfers
 
-To pay t{{BASE_SYMBOL}} from a private balance that the validators of the chain keep, without an entry in the
-explorer, see [Send privately](private). The privacy pool above is a separate feature with its own balance.
+To pay t{{BASE_SYMBOL}} from a private balance with a zero-knowledge proof, see [Private transactions](private). The privacy
+pool above is a separate feature with its own balance.
+
+## Bridge to Sepolia
+
+The [Bridge](/bridge) of the testnet moves test ETH between Sepolia and this network. The steps are on
+[OysBio DeFi](dex#bridge).
+
+## Health programme, a trial
+
+The planned OysBio Foundation tries out its health programme here: a contract adds up the staking rewards that were
+really paid on the testnet and writes down a quarter of that amount for health partners. Stakers keep their whole reward.
+It uses test coins, it is not on mainnet, and nothing has been paid to anyone. The live figures and the rules are on
+[foundation.oys.bio/health](https://foundation.oys.bio/health).

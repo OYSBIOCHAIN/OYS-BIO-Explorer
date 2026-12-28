@@ -59,22 +59,22 @@ function onKey(e, i) {
 .tp-opt.off { opacity: .45; cursor: not-allowed; }
 .tp-dot { grid-area: dot; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(232, 246, 236, .3); transition: border .2s; }
 .tp-opt.on .tp-dot { border: 5.5px solid #f3f7ee; }
-.tp-d { grid-area: d; align-self: end; font: 500 19px/1.2 var(--display); letter-spacing: -.028em; }
+.tp-d { grid-area: d; align-self: end; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
 .tp-d em { font-style: normal; color: var(--t3); }
-.tp-f { grid-area: f; align-self: start; font-size: 13px; line-height: 1.4; color: var(--t3); }
+.tp-f { grid-area: f; align-self: start; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 .tp-r { grid-area: r; justify-self: end; white-space: nowrap; color: var(--t3); }
-.tp-r b { font: 500 30px/1 var(--display); letter-spacing: -.05em; color: var(--t1); font-variant-numeric: tabular-nums; }
-.tp-r em { margin-left: 1px; font: 500 18px/1 var(--display); font-style: normal; color: var(--t2); }
-.tp-r small { margin-left: 4px; font-size: 12.5px; }
+.tp-r b { font: 500 var(--fs-h3)/1 var(--display); letter-spacing: var(--ls-h3); color: var(--t1); font-variant-numeric: tabular-nums; }
+.tp-r em { margin-left: 1px; font: 500 var(--fs-h3)/1 var(--display); font-style: normal; color: var(--t2); }
+.tp-r small { margin-left: 4px; font-size: var(--fs-small); }
 .tp-bar { grid-area: bar; display: block; height: 3px; border-radius: 3px; background: rgba(232, 246, 236, .08); overflow: hidden; }
 .tp-bar i { display: block; height: 100%; border-radius: 3px; background: rgba(169, 233, 201, .42); transition: width .4s ease, background .2s; }
 .tp-opt.on .tp-bar i { background: #d3f5e3; }
 @media (max-width: 640px) {
   .tp-opt { grid-template-columns: 18px minmax(0, 1fr) auto; grid-template-areas: "dot d r" "dot f r"; column-gap: 14px; min-height: 68px; padding: 12px 18px; }
   .tp-bar { display: none; }
-  .tp-d { font-size: 17.5px; }
-  .tp-r b { font-size: 26px; }
-  .tp-r em { font-size: 16px; }
+  .tp-d { font-size: var(--fs-h3); }
+  .tp-r b { font-size: var(--fs-h3); }
+  .tp-r em { font-size: var(--fs-body); }
 }
 @media (prefers-reduced-motion: reduce) { .tp-opt, .tp-dot, .tp-bar i { transition: none; } }
 </style>

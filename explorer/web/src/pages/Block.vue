@@ -107,7 +107,7 @@ const hybrid = computed(() => {
 </template>
 
 <style scoped>
-.tx-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair); font-size: 13.5px; line-height: 1.5; color: var(--t3); }
+.tx-note { margin: 0; padding: 14px 24px 18px; border-top: 1px solid var(--hair); font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 .tx-note a { color: var(--t2); text-decoration: underline; text-decoration-color: var(--link); text-underline-offset: 3px; }
 @media (max-width: 720px) { .tx-note { padding-inline: 18px; } }
 </style>

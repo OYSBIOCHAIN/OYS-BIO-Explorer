@@ -740,9 +740,34 @@
         "explorer": "https://explorer-testnet.oys.bio/address/0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34",
         "match": "exact"
       }
+    },
+    "OysBioHealthPool": {
+      "address": "0x775492b65720726921047f97b25b32cefce9d4e9",
+      "version": "1.0.0",
+      "deployTx": "0x450d2ba19fbce988d2e19704b2b55bb4999a5c04450046958b14373afade83ec",
+      "block": 1017156,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-27T22:36:43.508Z",
+      "gasUsed": 1745798,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioHealthPool.sol",
+      "sourceSha256": "9856de0b83fe6a9e705c8565cad6760efd9dfaea53aa3b82eb24d9da8aebcb10",
+      "runtimeCodeKeccak": "0xbe11e4742849fbf04e77865b281a8f139aaf27115bd16650298020796d877657",
+      "verified": true,
+      "review": "Internal review only (Foundry tests incl. fuzz, invariants and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "verifiedAt": "2026-12-27T22:37:14.403Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x775492b65720726921047f97b25b32cefce9d4e9",
+        "match": "exact"
+      }
     }
   },
-  "updated": "2026-12-27T15:09:39.393Z",
+  "updated": "2026-12-27T22:37:14.405Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
@@ -766,7 +791,7 @@
       "name": "OysBio Test USDC",
       "symbol": "tUSDC",
       "decimals": 6,
-      "faucet": "1000",
+      "faucet": "1",
       "maxMint": "100000",
       "deployTx": "0x8db774bee1b30f0ce39bc7591a4b31bb0ed87d78efc540b3a873149da4e00b86",
       "block": 137968,
@@ -791,7 +816,7 @@
       "name": "OysBio Test USDT",
       "symbol": "tUSDT",
       "decimals": 6,
-      "faucet": "1000",
+      "faucet": "1",
       "maxMint": "100000",
       "deployTx": "0x6a69efc72c7bd5b800cc0042c2c39b345ee65108ff23795edd38645701dd03e7",
       "block": 137970,
@@ -816,7 +841,7 @@
       "name": "OysBio Test ETH",
       "symbol": "tETH",
       "decimals": 18,
-      "faucet": "1",
+      "faucet": "0.0005",
       "maxMint": "100",
       "deployTx": "0xca7411d57534fbcd9aa739e97d295a506ebf68fded4148d38d3dcb310cd69bb0",
       "block": 137972,
@@ -841,7 +866,7 @@
       "name": "OysBio Test BNB",
       "symbol": "tBNB",
       "decimals": 18,
-      "faucet": "2",
+      "faucet": "0.002",
       "maxMint": "500",
       "deployTx": "0x7d134223999f35ff8a173d6553c9df515b094ece825a7c93ad39a15d4988e727",
       "block": 137974,
@@ -866,7 +891,7 @@
       "name": "OysBio Test SOL",
       "symbol": "tSOL",
       "decimals": 9,
-      "faucet": "10",
+      "faucet": "0.01",
       "maxMint": "5000",
       "deployTx": "0x2091df5c46a039e48dda51c73e5f9ef84e02db587d6ad62a168bd73aacecdffe",
       "block": 137976,
@@ -891,7 +916,7 @@
       "name": "OysBio Test BTC",
       "symbol": "tBTC",
       "decimals": 8,
-      "faucet": "0.05",
+      "faucet": "0.00002",
       "maxMint": "5",
       "deployTx": "0xdb88b57777eba7caa5a7d785a006d852d3815bcc2fb80837e6b8472f45ae498c",
       "block": 137978,
@@ -1007,8 +1032,8 @@
     "screenGuardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
     "config": {
       "minimumDeposit": "10000000000000000",
-      "vettingFeeBPS": 0,
-      "maxRelayFeeBPS": 500
+      "vettingFeeBPS": 500,
+      "maxRelayFeeBPS": 0
     },
     "source": {
       "upstream": "https://github.com/0xbow-io/privacy-pools-core",
@@ -2187,5 +2212,41 @@
       "note": "earlier test deployments; no warp route uses them"
     },
     "other": "WOYS and tUSDX trial clones, vesting demos for the deployer and key-hash vaults (deployer nonces 90-106, 227-416); full list in audit/continuous-20261225/z-onchain-roles/evidence/compact-testnet.txt"
+  },
+  "healthPool": {
+    "address": "0x775492b65720726921047f97b25b32cefce9d4e9",
+    "deployBlock": 1017156,
+    "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
+    "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
+    "contributionBps": 2500,
+    "maxContribution": "4500000",
+    "maxRewards": "18000000",
+    "sources": [
+      {
+        "key": "holderStaking",
+        "name": "Stake & earn",
+        "address": "0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1",
+        "getter": "totalPaid",
+        "start": "0",
+        "limit": "1000000"
+      },
+      {
+        "key": "release",
+        "name": "Release trial (one day takes 6 seconds there)",
+        "address": "0x5f66796d374f94b6800d973b269799393fe9613c",
+        "getter": "rewardsPaid",
+        "start": "0",
+        "limit": "9000000"
+      },
+      {
+        "key": "validatorStaking",
+        "name": "Validator staking",
+        "address": "0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a",
+        "getter": "totalRewardsPaid",
+        "start": "0",
+        "limit": "8000000"
+      }
+    ],
+    "note": "Testnet. For every 1 tOYS of staking reward really paid, 0.25 tOYS is recorded as owed to health programmes. Recorded is not paid in: see funded and shortfall. Only the 48-hour timelock pays out; the guardian can only pause payouts."
   }
 }

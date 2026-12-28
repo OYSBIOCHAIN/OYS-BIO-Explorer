@@ -61,4 +61,8 @@ start.
 - [Names](/names): a short name for your wallet, such as yourname; the first one is free and needs no coins
 - Mail at `email.oys.bio`, on mainnet: an email address for your wallet, such as yourname@oys.bio, made from one of your names. Letters between OysBio mailboxes are locked for your wallet
 - [Multisig](multisig) and [Multi-Send](multisend)
+- [Payments](payments): ask for an amount with a QR code or a link
+- [Swap, pools, NFT market and bridge](dex)
+- [Token approvals](/revoke): see which contracts may spend your tokens, and take a permission back
 - [Safety](safety): what you sign, and how to spot fakes
+- Run a node or become a validator: [docs.oys.bio](https://docs.oys.bio/run-a-node) and [how to apply](https://oys.bio/validator-application)
