@@ -180,6 +180,9 @@ export const MINING_ABI = [
   fn('booster', [], [{ type: 'address' }]),
   fn('freeDailyCap'),
   fn('freeLeftToday', [ad('account')]),
+  // 1.3.0: a part of every reward goes to the GHAI pool (the split itself: ghai-core.js)
+  fn('rewardFor', [ad('account')], [u('reward'), u('toAccount'), u('toGhai')]),
+  fn('rewardPool'),
   { type: 'event', name: 'Mined', inputs: [
     { name: 'epoch', type: 'uint256', indexed: true }, { name: 'beneficiary', type: 'address', indexed: true },
     { name: 'feeRecipient', type: 'address', indexed: true }, { name: 'reward', type: 'uint256', indexed: false },

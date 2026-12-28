@@ -5,6 +5,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, formatEther, getAddress } = require('viem');
+const { createGhai, parts } = require('./ghai.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'staking-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -15,6 +16,7 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
   const offReason = () => (enabled ? 'Validator staking is not deployed on this network yet.' : network.testnet ? 'Validator staking is switched off on this server.' : 'Validator staking runs on the testnet only for now.');
   let core = null;
   const K = async () => core || (core = await import(CORE));
+  const G = createGhai({ rpc }); // a part of every reward for GHAI, from contract version 1.5.0 on
   let cache = null;
   let computing = null;
 
@@ -35,7 +37,7 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
     const signer = v.signer.toLowerCase();
     const t = terms ? terms[v.term] : null;
     return {
-      term: Number(v.term), termDays: t ? t.days : null, aprBps: t ? t.aprBps : null, lockUntil: Number(v.lockUntil) || null,
+      term: Number(v.term), termDays: t ? t.days : null, aprBps: t ? t.aprBps : null, ...(t && t.split && { split: t.split }), lockUntil: Number(v.lockUntil) || null,
       operator: operator.toLowerCase(), signer, name: v.name, status: STATUS[v.status] || 'Unknown',
       stake: formatEther(v.stake), pendingRewards: formatEther(pending), claimed: formatEther(v.claimed), slashed: formatEther(v.slashed),
       registeredAt: Number(v.registeredAt), activeSince: Number(v.activeSince) || null, unlockAt: Number(v.unlockAt) || null,
@@ -50,6 +52,11 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
     // one computation at a time, shared by everyone who asks meanwhile (continuous audit 22 Dec 2026, M8)
     return computing || (computing = compute(c).finally(() => { computing = null; }));
   }
+  // the rates are whole rates; with a GHAI pool each also carries its two parts, as the contract splits it
+  async function termsOf(c, durations, aprs) {
+    const rate = (await G.share(c.address)) && (await G.rates(c.address, aprs));
+    return durations.map((d, i) => ({ term: i, days: Number(d) / 86400, aprBps: Number(aprs[i]), ...(rate && { split: rate.get(Number(aprs[i])) }) }));
+  }
   async function compute(c) {
     const { STAKING_ABI, STATUS } = await K();
     const S = (fn, args) => call(c.address, STAKING_ABI, fn, args);
@@ -57,14 +64,16 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
       S('terms'), S('minStake'), S('maxValidators'), S('unbondingPeriod'), S('rewardPool'), S('obligations').catch(() => [null, null]), S('totalLocked'), S('totalRewardsPaid'),
       S('paused'), S('operators'), getSigners(), S('registrar'), S('rewardCap'), S('maxYearlyRewards'),
     ]);
-    const terms = durations.map((d, i) => ({ term: i, days: Number(d) / 86400, aprBps: Number(aprs[i]) }));
+    const terms = await termsOf(c, durations, aprs);
+    const ghai = await G.totals(c.address);
     // Anyone with a bond can register many addresses one after another (audit OYS-127): the page reads the
     // active validators and the newest registrations only, and obligations() may run out of gas.
     const MAX_LIST = 300;
     const pick = ops.length > MAX_LIST ? [...new Set([...(await S('activeValidators')), ...ops.slice(-MAX_LIST)])] : ops;
     const list = await Promise.all(pick.map(async (o) => {
       const [v, pending] = await S('validator', [o]);
-      return shape(STATUS, o, v, pending, signers, terms);
+      // earned: what the validator got and will get, and the part of GHAI beside it
+      return { ...shape(STATUS, o, v, pending, signers, terms), ...(ghai && { earned: parts(await G.split(c.address, v.claimed + pending)) }) };
     }));
     const order = { Active: 0, Jailed: 1, Pending: 2, Exiting: 3, Rejected: 4, Withdrawn: 5 };
     list.sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9) || Number(b.stake) - Number(a.stake));
@@ -78,6 +87,7 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
       totals: { staked: formatEther(totalLocked), rewardsPaid: formatEther(paid), active: list.filter((x) => x.status === 'Active' || x.status === 'Jailed').length, pending: list.filter((x) => x.status === 'Pending').length },
       validators: list,
       signerSetChecked: !!signers,
+      ...(ghai && { ghai }),
     };
     cache = { at: Date.now(), body };
     return body;
@@ -89,8 +99,12 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
     if (!RE_ADDR.test(addr || '')) throw httpError(400, 'Bad address');
     const { STAKING_ABI, STATUS } = await K();
     const [[v, pending], [durations, aprs]] = await Promise.all([call(c.address, STAKING_ABI, 'validator', [getAddress(addr)]), call(c.address, STAKING_ABI, 'terms')]);
-    const terms = durations.map((d, i) => ({ term: i, days: Number(d) / 86400, aprBps: Number(aprs[i]) }));
-    return { ...shape(STATUS, addr, v, pending, await getSigners(), terms), terms };
+    const terms = await termsOf(c, durations, aprs);
+    const body = { ...shape(STATUS, addr, v, pending, await getSigners(), terms), terms };
+    if (!(await G.share(c.address))) return body;
+    // rewards: not paid yet. pays: what a claim pays now, less than that only when the reward pool is short. claimedParts: paid so far
+    const [rewards, pool, claimed] = await Promise.all([call(c.address, STAKING_ABI, 'rewardsOf', [getAddress(addr)]), call(c.address, STAKING_ABI, 'rewardPool'), G.split(c.address, v.claimed)]);
+    return { ...body, rewards: parts(rewards), pays: parts(rewards[0] > pool ? await G.split(c.address, pool) : rewards), claimedParts: parts(claimed) };
   }
 
   function metrics() {

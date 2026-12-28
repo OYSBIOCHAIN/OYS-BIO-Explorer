@@ -113,7 +113,9 @@ function chain() {
     if (m === 'eth_getLogs') { assert.equal(q.address, R); const [a, b] = [Number(q.fromBlock), Number(q.toBlock)]; assert.ok(b - a < 5000, 'a node answers at most 5000 blocks'); x.rangeFrom.push(a); return x.logs.filter((l) => Number(l.blockNumber) >= a && Number(l.blockNumber) <= b); }
     assert.equal(m, 'eth_call');
     assert.match(tag, /^0x/, 'one block for the whole answer');
-    const { functionName, args } = decodeFunctionData({ abi: abi[q.to.toLowerCase()], data: q.data });
+    let call; // a function the contract does not have reverts, as on a node (ghaiPool of a contract before version 1.4.0)
+    try { call = decodeFunctionData({ abi: abi[q.to.toLowerCase()], data: q.data }); } catch { throw new Error('execution reverted'); }
+    const { functionName, args } = call;
     return encodeFunctionResult({ abi: abi[q.to.toLowerCase()], functionName, result: x.view[q.to.toLowerCase()][functionName](args || []) });
   };
   x.batch = async (calls, tolerant) => Promise.all(calls.map(([m, p]) => x.rpc(m, p).catch((e) => { if (tolerant && !x.down) return null; throw e; })));

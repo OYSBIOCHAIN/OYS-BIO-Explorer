@@ -4,11 +4,13 @@
 // (GET /api/release, lib/release.js); which contracts: lib/release-config.js. Without an entry there the page says it is not open.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { isAddress } from 'viem';
+import RewardSplit from '../components/RewardSplit.vue';
 import { PageHead, Loading, ErrorState, Spot } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, ensureChain, rpcCall, walletError } from '../lib/wallet.js';
 import { store, isTestnet, sym, chainName } from '../lib/store.js';
 import { dateText, group, short } from '../lib/format.js';
+import { GHAI_PAGE, rateNote, rateOf } from '../lib/ghai-core.js';
 import { act, refusal, requestResult } from '../lib/release-client.js';
 import { GAS, MAX, MIN_REQUEST, askProblem, requestProblem, returnFor, schedule, share, toInput, toRaw, toText } from '../lib/release-core.js';
 
@@ -31,6 +33,8 @@ const usd = (v) => toText(v, 2, 6).replace(/\.\d$/, (x) => `${x}0`); // $0.60, n
 
 // the chain's own time, carried on by the clock of the device between two readings
 const seen = ref(Date.now());
+// Since contract version 1.4.0 a part of every reward goes to GHAI. null: a contract without it, and the page is as it was.
+const ghai = computed(() => (info.value && info.value.ghai) || null);
 const clock = ref(Date.now());
 const now = computed(() => (info.value ? info.value.time + Math.max(0, Math.floor((clock.value - seen.value) / 1000)) : 0));
 const trial = computed(() => !!info.value && info.value.day < 86400);
@@ -263,7 +267,7 @@ const said = (at) => !!say.value && say.value.at === at;
             <div v-else class="rl-plan"><div class="rl-big"><b>{{ oys(p.balance) }}</b><span>{{ S }} you put in or bought, rewards included. All of it can be asked for.</span></div></div>
             <dl class="pg-rows rl-rows">
               <div v-if="plan.next"><dt>Next part</dt><dd data-test="rl-next">{{ oys(plan.next.amount) }} {{ S }}<small>{{ info.listingAt ? when(plan.next.at) : dayWord(plan.next.day) }}</small></dd></div>
-              <div v-if="p.kind !== 'allocation'"><dt>Rewards added so far</dt><dd>{{ oys(p.rewards) }} {{ S }}<small>target 7% a year from the reward pool, not guaranteed</small></dd></div>
+              <div v-if="p.kind !== 'allocation'"><dt :class="{ 'rl-one': ghai }">{{ ghai ? 'Your rewards so far' : 'Rewards added so far' }}</dt><dd data-test="rl-rewards">{{ oys(p.rewards) }} {{ S }}<template v-if="ghai && p.rewardParts"><RewardSplit v-if="BigInt(p.rewardParts.reward) > 0n" :total="`${oys(p.rewardParts.reward)} ${S}`" :ghai="`${oys(p.rewardParts.toGhai)} ${S}`" :share="rateOf(info.rate).ghai / rateOf(info.rate).total" /><small>target {{ rateOf(info.rate).you }}% a year to you from the reward pool, not guaranteed</small><small>{{ rateNote(info.rate) }}</small></template><small v-else>target 7% a year from the reward pool, not guaranteed</small></dd></div>
               <div><dt>Waiting for payment</dt><dd>{{ oys(p.queued) }} {{ S }}</dd></div>
               <div v-if="line"><dt>Paid out or sold</dt><dd>{{ oys(left) }} {{ S }}</dd></div>
             </dl>
@@ -345,6 +349,8 @@ const said = (at) => !!say.value && say.value.at === at;
           <li><b>Paid</b>The contract pays while the pool and the reserve have room for more {{ S }} outside. With room, the coins arrive in the same transaction.</li>
         </ol></div>
         <div><h3>Good to know</h3><ul>
+          <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Bought and staked coins are never cut.</li>
+          <li v-if="ghai && BigInt(ghai.waiting) > 0n" data-test="ghai-waits">{{ oys(ghai.waiting) }} {{ S }} for GHAI wait in the contract. They leave when nobody waits for payment, so they never take the place of a request.</li>
           <li>A request is for at least 10 {{ S }}. You can take it back at any time while it waits; the coins never leave your position until they are paid.</li>
           <li>How long a request waits depends on the market and on who asked before. Nobody can say it in advance.</li>
           <li>The contract is audited internally; an external audit will be commissioned once funding is available.</li>
@@ -386,6 +392,8 @@ const said = (at) => !!say.value && say.value.at === at;
 .rl-rows small { display: block; margin-top: 2px; color: var(--t3); font-size: var(--fs-small); font-weight: 400; }
 /* the open table is long: the panel beside it keeps its own height */
 .rl .pg-deal:has(.rl-days[open]) { align-items: start; }
+.rl-one { white-space: nowrap; }
+.rl-rows .rs { max-width: 300px; margin-left: auto; }
 .rl-days { margin: 0 26px 22px; font-size: var(--fs-small); }
 .rl-days summary { padding: 14px 0; color: var(--t1); font-weight: 500; cursor: pointer; }
 .rl-days table { width: 100%; border-collapse: collapse; }

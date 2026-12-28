@@ -220,13 +220,13 @@
       }
     },
     "OysBioMining": {
-      "address": "0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
-      "version": "1.2.0",
-      "deployTx": "0x5721a27cb6cdf3a2e9809f4f904e6b630ca44cde7be240d922c6f480dc9cfa5d",
-      "block": 114039,
+      "address": "0xb3f8e53d266dc63b8838dc5e73d285095f1f9615",
+      "version": "1.3.0",
+      "deployTx": "0xd9c91cd57edb646b21151e5bfacf7e4f785e2fb3cbe92f1859911dc0b3626bea",
+      "block": 1032613,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "deployedAt": "2026-11-26T13:59:57.034Z",
-      "gasUsed": 2068310,
+      "deployedAt": "2026-12-28T11:31:30.278Z",
+      "gasUsed": 2368021,
       "compiler": "v0.8.38+commit.1835d247",
       "optimizer": {
         "enabled": true,
@@ -234,24 +234,24 @@
       },
       "evmVersion": "paris",
       "source": "contracts/src/OysBioMining.sol",
-      "sourceSha256": "4f112df1b2dbace82317e3444c32ce746bf519a6e7ce7c17d2573cfd4d237618",
-      "runtimeCodeKeccak": "0x9506c2c8b63aa4f7e1c484439cfa4f654d78dbab7a8949fb5a4c90a003d42eea",
+      "sourceSha256": "055eefde2b2b4c5eace29c92e1aa14bf21a04567f6d9fb7480aba316ee550ff6",
+      "runtimeCodeKeccak": "0xc890053ad3c18124638891ebb0517a1e7c642b55ac7ab89d649daf8df9eb5d3e",
       "verified": true,
-      "review": "Internal review (audit report revision 7.4). External security review and owner approval of the pool required before Mainnet. A booster is not an investment and promises no return.",
-      "verifiedAt": "2026-11-26T14:00:16.829Z",
+      "review": "Internal review only (Foundry tests incl. fuzz and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "verifiedAt": "2026-12-28T11:36:33.242Z",
       "verification": {
-        "explorer": "http://127.0.0.1:4000/testnet/address/0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xb3f8e53d266dc63b8838dc5e73d285095f1f9615",
         "match": "exact"
       }
     },
     "OysBioBoosterShop": {
-      "address": "0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
-      "version": "1.0.0",
-      "deployTx": "0x350200dc2c44eec5d2902ba857e7f757b70dd804ea6760afef2aea9fd0995b56",
-      "block": 114040,
+      "address": "0x96a278a7be5639af1efd738c0df320f66b8f373b",
+      "version": "1.1.0",
+      "deployTx": "0x409112ab76a9c1141221b5f22b37e32ac65da8f9f5c5b5c026eaacf582b2e341",
+      "block": 1032618,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "deployedAt": "2026-11-26T13:59:57.454Z",
-      "gasUsed": 1319933,
+      "deployedAt": "2026-12-28T11:31:30.278Z",
+      "gasUsed": 1604349,
       "compiler": "v0.8.38+commit.1835d247",
       "optimizer": {
         "enabled": true,
@@ -259,24 +259,24 @@
       },
       "evmVersion": "paris",
       "source": "contracts/src/OysBioBoosterShop.sol",
-      "sourceSha256": "22321c412f161dc6ee20339daa6e3f06dfc31424b2c4399c0c30cce08e4529e8",
-      "runtimeCodeKeccak": "0x28265e667e18889c7ede3870aaaf13ec01c1b1617c5c1e66c17e30738e205d9b",
+      "sourceSha256": "ea2e3c933b206054d18f87cbd9d0434ced1043e0fd2394389e524f7503590fdf",
+      "runtimeCodeKeccak": "0xdfb3e3a57948714e4cfb002173803d5e4718aac994657b211735469f16b311c0",
       "verified": true,
-      "review": "Internal review (audit report revision 7.4). External security review and owner approval of the pool required before Mainnet. A booster is not an investment and promises no return.",
-      "verifiedAt": "2026-11-26T14:00:20.131Z",
+      "review": "Internal review only (Foundry tests incl. fuzz and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "verifiedAt": "2026-12-28T11:36:35.313Z",
       "verification": {
-        "explorer": "http://127.0.0.1:4000/testnet/address/0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x96a278a7be5639af1efd738c0df320f66b8f373b",
         "match": "exact"
       }
     },
     "OysBioValidatorStaking": {
-      "address": "0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a",
-      "version": "1.3.0",
-      "deployTx": "0xb2f44fa706704a6a56847e8d95d3d23ec88ff48eaadf3190a44483f42fb7111a",
-      "block": 869477,
+      "address": "0x8614cc4cc6c01ad16ba2ec45b3f287a06a02f25f",
+      "version": "1.5.0",
+      "deployTx": "0x9eeb376fc9502ef3a7399e2d148992eb5f9d4e042cad9ccfee9970fcd88be37c",
+      "block": 1032614,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "deployedAt": "2026-12-22T19:32:54.190Z",
-      "gasUsed": 3866441,
+      "deployedAt": "2026-12-28T11:31:30.278Z",
+      "gasUsed": 4450834,
       "compiler": "v0.8.38+commit.1835d247",
       "optimizer": {
         "enabled": true,
@@ -284,29 +284,38 @@
       },
       "evmVersion": "paris",
       "source": "contracts/src/OysBioValidatorStaking.sol",
-      "sourceSha256": "526eb8efcef10ecd87b7b9002869917a55bcdbccc8e1ae508d525a3aff9e16f9",
-      "runtimeCodeKeccak": "0x4c952f246fdef4a7ac8627bb7bd2deb600efda114a39f080c85196615692d5c0",
+      "sourceSha256": "3a52243f2a9387109163f97696d83e4096ee9852a9dafb58f1fc9b42d59de4a4",
+      "runtimeCodeKeccak": "0xc90fd7ed30735fc25e037f99d35b026e08894347f4f02c9a9b50305e2468874a",
       "verified": true,
-      "review": "Internal review (audit report revision 7.5). External security review and owner approval of the pool required before Mainnet. Rates are a target from the reward pool, not guaranteed.",
-      "verifiedAt": "2026-12-22T19:36:02.219Z",
+      "review": "Internal review only (Foundry tests incl. fuzz and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "verifiedAt": "2026-12-28T11:36:38.568Z",
       "verification": {
-        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a",
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x8614cc4cc6c01ad16ba2ec45b3f287a06a02f25f",
         "match": "exact"
       }
     },
     "OysBioHolderStaking": {
-      "address": "0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1",
-      "version": "1.2.0",
-      "deployTx": "0xe3a713f2a16dd150f04bc9b9cb8f418943e937117415450c4ea473cc0179ca76",
-      "block": 869512,
+      "address": "0x3337d5d4857232e01078b2b3a1e8920117803cc7",
+      "version": "1.3.0",
+      "deployTx": "0xfc6ae9d6fb8a5932677d562b5119c6fc801e2d2a75680acd3b0bfbb5c845b7d7",
+      "block": 1032615,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "deployedAt": "2026-12-22T19:34:25.387Z",
-      "runtimeCodeKeccak": "0xd07f7aeb2964193447608539ee32ba41dcf8e7aa82e8fbd20a7af3c1cb7b2174",
+      "deployedAt": "2026-12-28T11:31:30.278Z",
+      "gasUsed": 2654976,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
       "source": "contracts/src/OysBioHolderStaking.sol",
+      "sourceSha256": "54f35ef1e06977357417c1884a9e3771cea533a01fdc02671897a97ecc260898",
+      "runtimeCodeKeccak": "0x197ce6d6d99377981defa18cf33c88b552894508345c38385e665b18cda6695c",
       "verified": true,
-      "verifiedAt": "2026-12-22T19:36:05.114Z",
+      "review": "Internal review only (Foundry tests incl. fuzz and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "verifiedAt": "2026-12-28T11:36:41.051Z",
       "verification": {
-        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1",
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x3337d5d4857232e01078b2b3a1e8920117803cc7",
         "match": "exact"
       }
     },
@@ -742,13 +751,13 @@
       }
     },
     "OysBioHealthPool": {
-      "address": "0x775492b65720726921047f97b25b32cefce9d4e9",
-      "version": "1.0.0",
-      "deployTx": "0x450d2ba19fbce988d2e19704b2b55bb4999a5c04450046958b14373afade83ec",
-      "block": 1017156,
+      "address": "0xb9ad53fe5904197fcce3884ddb63e4e1d23b8516",
+      "version": "2.0.0",
+      "deployTx": "0xca4cdb87f3c2a956f8cb290f0ff7bbd5982a77fa6ccca531c0519116adf6275e",
+      "block": 1032612,
       "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "deployedAt": "2026-12-27T22:36:43.508Z",
-      "gasUsed": 1745798,
+      "deployedAt": "2026-12-28T11:31:30.278Z",
+      "gasUsed": 1516483,
       "compiler": "v0.8.38+commit.1835d247",
       "optimizer": {
         "enabled": true,
@@ -756,18 +765,43 @@
       },
       "evmVersion": "paris",
       "source": "contracts/src/OysBioHealthPool.sol",
-      "sourceSha256": "9856de0b83fe6a9e705c8565cad6760efd9dfaea53aa3b82eb24d9da8aebcb10",
-      "runtimeCodeKeccak": "0xbe11e4742849fbf04e77865b281a8f139aaf27115bd16650298020796d877657",
+      "sourceSha256": "46da43c0218b1dbbdd1f9b58d8031530fb738285c4ea3fe4e9baac32d37e8bdc",
+      "runtimeCodeKeccak": "0xc54789237fddc3e47c1d9bb2f4f734907f061e60c8814840b4a640b1fce6dc17",
       "verified": true,
-      "review": "Internal review only (Foundry tests incl. fuzz, invariants and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
-      "verifiedAt": "2026-12-27T22:37:14.403Z",
+      "review": "Internal review only (Foundry tests incl. fuzz and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "verifiedAt": "2026-12-28T11:36:30.399Z",
       "verification": {
-        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0x775492b65720726921047f97b25b32cefce9d4e9",
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xb9ad53fe5904197fcce3884ddb63e4e1d23b8516",
+        "match": "exact"
+      }
+    },
+    "OysBioAirdrop": {
+      "address": "0xc520fa411813e80271585f055de5fd9c0f3b76cf",
+      "version": "1.0.0",
+      "deployTx": "0xf0fb83e291a7e696d7fcfadbbbdd743928088ddc34e35e8f8f402212dea8a29e",
+      "block": 1032616,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-28T11:31:30.278Z",
+      "gasUsed": 1182939,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioAirdrop.sol",
+      "sourceSha256": "d0bd31fc74250b1a94b1e7b3963e1450963ee21b17c95cb80957281d4e174aec",
+      "runtimeCodeKeccak": "0x40f84d2ee161d616df2846b3972ff74b0d19e8f157cc88e9b7d72c203d978b0a",
+      "verified": true,
+      "review": "Internal review only (Foundry tests incl. fuzz and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "verifiedAt": "2026-12-28T11:36:43.052Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xc520fa411813e80271585f055de5fd9c0f3b76cf",
         "match": "exact"
       }
     }
   },
-  "updated": "2026-12-27T22:37:14.405Z",
+  "updated": "2026-12-28T11:36:46.658Z",
   "testTokens": {
     "TUSD": {
       "address": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
@@ -1166,19 +1200,19 @@
     }
   },
   "mining": {
-    "address": "0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
-    "deployBlock": 114039,
-    "deployedAt": "2026-11-26T13:59:57.034Z",
+    "address": "0xb3f8e53d266dc63b8838dc5e73d285095f1f9615",
+    "deployBlock": 1032613,
+    "deployedAt": "2026-12-28T11:31:30.278Z",
     "admin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
     "guardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
     "relayer": "0x306f92ce45fbbfF26EBadea97fCa1634A7972e0e",
-    "funder": "0x7f0Ef8Ac264687b72001a09c53bCcd7b083c2f40",
+    "funder": "0xE32B2217E513f18156F9E808EFE113D817C3f7Ff",
     "funded": "500000",
     "config": {
       "startBlock": "0",
       "epochBlocks": "100",
       "targetPerEpoch": "125",
-      "maxPerEpoch": "250",
+      "maxPerEpoch": "125",
       "initialTarget": "144740111546645244279463731260859884816587480832050705049321980009891412",
       "maxTarget": "1766847064778384329583297500742918515827483896875618958121606201292619776",
       "baseReward": "100000000000000000",
@@ -1188,12 +1222,11 @@
       "freeDailyCap": "2000000000000000000"
     },
     "boosterShop": {
-      "address": "0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
-      "deployBlock": 114040,
-      "owner": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
-      "ownerNote": "Owner role of the Entrypoint: the 48-hour testnet Treasury timelock since 23 December 2026 (Safe transactions 0x2eb7b605...c146a8 and 0x4231cb55...7b6630, blocks 872181-872182); the demo governance Safe proposes. Every upgrade, fee or postman change is a timelock operation.",
+      "address": "0x96a278a7be5639af1efd738c0df320f66b8f373b",
+      "deployBlock": 1032618,
+      "owner": "0x21f0079aEEC381499dec2120B40d6a6A0D3E6d44",
       "operator": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
-      "treasury": "0x21f0079aEEC381499dec2120B40d6a6A0D3E6d44",
+      "treasury": "0xE6063C83766D29dC35956c3389674B00A92c64eA",
       "paymentToken": "0x1a1c6343038afcc526ff5a187e2b31d1e967e313",
       "paymentSymbol": "tUSD",
       "paymentDecimals": 6,
@@ -1225,7 +1258,8 @@
         }
       ]
     },
-    "note": "Testnet. Same parameters as mainnet (mining 1.2.0): 0.1 per solution, 125 per 100-block round (at most 3,600 a day), free mining at most 2 per address per UTC day, runs until the pool (4,000,000) is used up; boosters 1.1x to 2.5x for 30 days at 100 to 10,000 USD remove the daily limit."
+    "note": "Testnet, mining 1.3.0: 0.1 per solution, of which 0.075 for the miner and 0.025 for GHAI; 125 per 100-block round (at most 3,600 a day); free mining at most 2 a day per address (UTC), 1.5 of it for the miner.",
+    "ghaiPool": "0xb9ad53fe5904197fcce3884ddb63e4e1d23b8516"
   },
   "miningPrevious": [
     {
@@ -1267,12 +1301,19 @@
       "pausedTx": "0x1cbbe9d20592f39cd1e5767fd4dcd21457db4ad78127cfaf2fa52fd655e482c6",
       "pausedAt": "2026-12-12",
       "pausedBy": "Testnet guardian Safe (OYS-306)"
+    },
+    {
+      "address": "0xcf50e01953eb863e625b10ab48bbb95a6f77f60a",
+      "version": "1.2.0",
+      "deployBlock": 114039,
+      "replacedAt": "2026-12-28T11:34:36.226Z",
+      "note": "Before the GHAI share (28 December 2026). Positions stay there under their own rules and can always leave."
     }
   ],
   "staking": {
-    "address": "0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a",
-    "deployBlock": 869477,
-    "deployedAt": "2026-12-22T19:32:54.190Z",
+    "address": "0x8614cc4cc6c01ad16ba2ec45b3f287a06a02f25f",
+    "deployBlock": 1032614,
+    "deployedAt": "2026-12-28T11:31:30.278Z",
     "admin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
     "registrar": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
     "guardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
@@ -1298,15 +1339,16 @@
         "aprBps": 2000
       }
     ],
-    "pool": "8000000",
+    "pool": "2000000",
     "demo": {
       "operator": "0xE32B2217E513f18156F9E808EFE113D817C3f7Ff",
       "signer": "0xD82D320Fa6d21cB14b4d3923A125dBd7C1EdcDdf",
-      "name": "OysBio Validator 2 (OysBio, testnet)",
+      "name": "OysBio Testnet validator (example)",
       "stake": "1000000",
       "activated": true
     },
-    "note": "Testnet. Decisions of 26 November 2026: approval by the company before the vote, lock terms 6 months 15%, 1 year 17%, 3 years 20% from a pool funded from Ecosystem, 10 slots, no delegation. Registrar on the testnet is the deployer key; on Mainnet it is the company Safe."
+    "note": "Testnet, validator staking 1.5.0. The rates count the whole reward: three quarters for the validator, a quarter for GHAI. A target from the reward pool, not guaranteed. A stake is never cut.",
+    "ghaiPool": "0xb9ad53fe5904197fcce3884ddb63e4e1d23b8516"
   },
   "stakingPrevious": [
     {
@@ -1328,11 +1370,18 @@
       "address": "0x0fc41568527e9f01ce2ac7ac43c7598453cf1cf6",
       "replacedAt": "2026-12-22T19:32:26.653Z",
       "note": "Earlier version; superseded."
+    },
+    {
+      "address": "0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a",
+      "version": "1.3.0",
+      "deployBlock": 869477,
+      "replacedAt": "2026-12-28T11:34:36.226Z",
+      "note": "Before the GHAI share (28 December 2026). Positions stay there under their own rules and can always leave."
     }
   ],
   "holderStaking": {
-    "address": "0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1",
-    "deployBlock": 869512,
+    "address": "0x3337d5d4857232e01078b2b3a1e8920117803cc7",
+    "deployBlock": 1032615,
     "admin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
     "guardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
     "minStake": "100",
@@ -1365,8 +1414,9 @@
       }
     ],
     "funded": "1000000",
-    "funder": "0xeDd810af3e143f8f8226220BE02B5Ee946D06FF8",
-    "note": "Testnet. Decided 26 November 2026: 5% flexible (unstake any time) up to 12% for a 2-year lock (3 months 6%, 6 months 8%, 1 year 10%). Mainnet budget: Holder staking rewards allocation (4%, taken from Team), funded through its timelock."
+    "funder": "0xE32B2217E513f18156F9E808EFE113D817C3f7Ff",
+    "note": "Testnet, Stake & earn 1.3.0. The rates count the whole reward: three quarters for the staker, a quarter for GHAI. A target from the reward pool, not guaranteed. A stake is never cut.",
+    "ghaiPool": "0xb9ad53fe5904197fcce3884ddb63e4e1d23b8516"
   },
   "holderStakingPrevious": [
     {
@@ -1376,6 +1426,13 @@
     {
       "address": "0xfec39a67fd2266abe870fb94f03750d898c785af",
       "replacedAt": "2026-12-22T19:34:25.162Z"
+    },
+    {
+      "address": "0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1",
+      "version": "1.2.0",
+      "deployBlock": 869512,
+      "replacedAt": "2026-12-28T11:34:36.226Z",
+      "note": "Before the GHAI share (28 December 2026). Positions stay there under their own rules and can always leave."
     }
   ],
   "swap": {
@@ -1960,6 +2017,13 @@
       "pausedTx": "0xb987d1dd49cc0ed88891e92fb7ea4a96acf76ebeb74a69ea3ff68affa624af69",
       "pausedAt": "2026-12-12",
       "note": "Earlier testnet version; superseded; paused by its operator (OYS-306)."
+    },
+    {
+      "address": "0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646",
+      "version": "1.0.0",
+      "deployBlock": 114040,
+      "replacedAt": "2026-12-28T11:34:36.226Z",
+      "note": "Before the GHAI share (28 December 2026). Positions stay there under their own rules and can always leave."
     }
   ],
   "faucet": {
@@ -2214,39 +2278,88 @@
     "other": "WOYS and tUSDX trial clones, vesting demos for the deployer and key-hash vaults (deployer nonces 90-106, 227-416); full list in audit/continuous-20261225/z-onchain-roles/evidence/compact-testnet.txt"
   },
   "healthPool": {
-    "address": "0x775492b65720726921047f97b25b32cefce9d4e9",
-    "deployBlock": 1017156,
+    "address": "0xb9ad53fe5904197fcce3884ddb63e4e1d23b8516",
+    "version": "2.0.0",
+    "deployBlock": 1032612,
     "admin": "0xf42d194cd4ca9f6a4a55784b4787283e0e6eff74",
     "guardian": "0xe2f38abaa2464b5624cd3dbc3e57ccc56dd9bca2",
-    "contributionBps": 2500,
-    "maxContribution": "4500000",
-    "maxRewards": "18000000",
+    "shareBps": 2500,
     "sources": [
       {
-        "key": "holderStaking",
-        "name": "Stake & earn",
-        "address": "0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1",
-        "getter": "totalPaid",
-        "start": "0",
-        "limit": "1000000"
-      },
-      {
-        "key": "release",
-        "name": "Release trial (one day takes 6 seconds there)",
-        "address": "0x5f66796d374f94b6800d973b269799393fe9613c",
-        "getter": "rewardsPaid",
-        "start": "0",
-        "limit": "9000000"
+        "key": "mining",
+        "name": "Mining",
+        "address": "0xb3f8e53d266dc63b8838dc5e73d285095f1f9615",
+        "kind": 1
       },
       {
         "key": "validatorStaking",
         "name": "Validator staking",
-        "address": "0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a",
-        "getter": "totalRewardsPaid",
-        "start": "0",
-        "limit": "8000000"
+        "address": "0x8614cc4cc6c01ad16ba2ec45b3f287a06a02f25f",
+        "kind": 2
+      },
+      {
+        "key": "holderStaking",
+        "name": "Stake & earn",
+        "address": "0x3337d5d4857232e01078b2b3a1e8920117803cc7",
+        "kind": 3
+      },
+      {
+        "key": "airdrop",
+        "name": "Airdrop",
+        "address": "0xc520fa411813e80271585f055de5fd9c0f3b76cf",
+        "kind": 5
+      },
+      {
+        "key": "release",
+        "name": "Release (sale buyers)",
+        "address": "0xf30ec97a93c87920608a0ab42c9553515d600877",
+        "kind": 4
       }
     ],
-    "note": "Testnet. For every 1 tOYS of staking reward really paid, 0.25 tOYS is recorded as owed to health programmes. Recorded is not paid in: see funded and shortfall. Only the 48-hour timelock pays out; the guardian can only pause payouts."
+    "note": "Testnet. A quarter of every reward paid by the sources arrives here in coins. Only the 48-hour timelock pays out; the guardian can only stop payouts."
+  },
+  "healthPoolPrevious": [
+    {
+      "address": "0x775492b65720726921047f97b25b32cefce9d4e9",
+      "version": "1.0.0",
+      "deployBlock": 1017156,
+      "replacedAt": "2026-12-28T11:34:36.226Z",
+      "note": "Before the GHAI share (28 December 2026). Positions stay there under their own rules and can always leave."
+    }
+  ],
+  "ghaiTest": {
+    "release": {
+      "address": "0xf30ec97a93c87920608a0ab42c9553515d600877",
+      "version": "1.4.0",
+      "deployTx": "0xa9175a2f2320a87a9a705b3d910416608088ce5698fd98aae5a309575e7be0bc",
+      "block": 1032617,
+      "deployer": "0x764041203Dd122d7236d958F44Aa0A89f5464d31",
+      "deployedAt": "2026-12-28T11:31:30.278Z",
+      "gasUsed": 4122893,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/next/OysBioRelease-1.4.0.sol",
+      "sourceSha256": "50b73b36db1eed79bf56b0b9020ed2d8690e30597f398e40ec8dc3cf3e56eb50",
+      "runtimeCodeKeccak": "0x672316031e3ad8b3624a9dc545f34d40c1bd617da416a47ccb2cfad886caca6f",
+      "verified": true,
+      "review": "Internal review only (Foundry tests incl. fuzz and mutation tests, Slither); audited internally, external audit commissioned once funding is available. Testnet only.",
+      "reserve": "0x873bcdc39c7bcb09aa7ca6fbb6d6827474a1c09c",
+      "daySeconds": 3600,
+      "verifiedAt": "2026-12-28T11:36:46.658Z",
+      "verification": {
+        "explorer": "https://explorer-testnet.oys.bio/testnet/address/0xf30ec97a93c87920608a0ab42c9553515d600877",
+        "match": "exact"
+      }
+    },
+    "airdrop": {
+      "address": "0xc520fa411813e80271585f055de5fd9c0f3b76cf",
+      "root": "0xe17f3eb7cb0b87459bd0a0d7bf4b5a68bd1faaddea6d7bc0d5e93c43bd57a99c",
+      "total": "10000.000000000000000025",
+      "entries": 5
+    }
   }
 }

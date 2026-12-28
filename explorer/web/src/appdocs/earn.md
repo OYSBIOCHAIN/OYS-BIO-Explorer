@@ -28,14 +28,17 @@ The rules are in the tokenomics: `https://oys.bio/tokenomics`.
 
 ## Plans on the testnet
 
-| Plan | Target rate a year | Unstake |
-|---|---|---|
-| Flexible | 5% | any time |
-| 3 months | 6% | after 3 months |
-| 6 months | 8% | after 6 months |
-| 1 year | 10% | after 1 year |
-| 2 years | 12% | after 2 years |
+| Plan | Target rate a year | You, 75% | GHAI, 25% | Unstake |
+|---|---|---|---|---|
+| Flexible | 5% | 3.75% | 1.25% | any time |
+| 3 months | 6% | 4.5% | 1.5% | after 3 months |
+| 6 months | 8% | 6% | 2% | after 6 months |
+| 1 year | 10% | 7.5% | 2.5% | after 1 year |
+| 2 years | 12% | 9% | 3% | after 2 years |
 
+- **Of every reward, 25% goes to GHAI**, the Global Health Access Initiative, and 75% to you, at the moment it is
+  paid. Your stake is never cut. Example: 1,000 {{SYMBOL}} in the 1-year plan earn 100 in a year at the target rate,
+  75 for you and 25 for GHAI.
 - At least 100 {{SYMBOL}} per stake. All stakes together are capped at 8,000,000 {{SYMBOL}}.
 - Your target rate is fixed the moment you stake. Rewards are paid from the test reward pool and are not guaranteed.
 - Rewards count every second and can be claimed at any time, also during a lock.

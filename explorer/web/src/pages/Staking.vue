@@ -4,6 +4,7 @@ import { encodeFunctionData, parseEther, isAddress } from 'viem';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import TermPicker from '../components/TermPicker.vue';
+import RewardSplit from '../components/RewardSplit.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { net } from '../lib/net.js';
@@ -12,12 +13,15 @@ import { fundsMismatch } from '../lib/pins.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
 import { group, short, utc, dateText, validatorName } from '../lib/format.js';
 import { STAKING_ABI } from '../lib/staking-core.js';
+import { GHAI_PAGE, coins, rateNote, rateOf, rateSpan } from '../lib/ghai-core.js';
+import { splitOf } from '../lib/ghai-client.js';
 
 const info = ref(null);
 const error = ref('');
 const mine = ref(null);
 const busy = ref('');
 const msg = ref('');
+const paid = ref(null); // the parts of the reward the last transaction paid, from its receipt
 const form = ref({ signer: '', name: '', amount: '', term: -1 });
 const topUp = ref('');
 const relockTerm = ref(-1);
@@ -31,7 +35,11 @@ const apr = computed(() => (info.value && info.value.params ? info.value.params.
 const minStake = computed(() => (info.value && info.value.params ? Number(info.value.params.minStake) : 0));
 // Rewards count at most rewardCap of a stake (OysBioValidatorStaking 1.2.0).
 const rewardCap = computed(() => (info.value && info.value.params && Number(info.value.params.rewardCap) > 0 ? Number(info.value.params.rewardCap) : Infinity));
-const perYearAt = (stake, t) => (Math.min(Number(stake), rewardCap.value) * t.aprBps) / 10000;
+// Since contract version 1.5.0 a part of every reward goes to GHAI. null: a contract without it, and the page is as it was. Every large
+// figure is what the validator gets; the whole and the part of GHAI stand beside it (RewardSplit).
+const ghai = computed(() => (info.value && info.value.ghai) || null);
+const perYearAt = (stake, t, part = 'you') => (Math.min(Number(stake), rewardCap.value) * rateOf(t)[part]) / 100;
+const short_ = computed(() => !!(mine.value && mine.value.pays) && Number(mine.value.pays.reward) < Number(mine.value.rewards.reward));
 const STATUS_TEXT = {
   Pending: 'Waiting for approval', Active: 'Active, earning', Jailed: 'Jailed, not earning', Exiting: 'Leaving (unbonding)', Rejected: 'Not accepted', Withdrawn: 'Stake returned',
 };
@@ -39,7 +47,7 @@ const statusClass = (s) => ({ Active: 'ok', Jailed: 'warn', Pending: 'info', Exi
 
 // The term rows: length, yearly rate and what a full bond earns in a year.
 const termOptions = computed(() => terms.value.map((t) => ({
-  key: t.term, kicker: 'Lock', label: termText(t), rate: t.aprBps / 100,
+  key: t.term, kicker: 'Lock', label: termText(t), rate: rateOf(t).you, rest: rateOf(t).ghai, note: rateNote(t),
   foot: `${group(Math.round(perYearAt(minStake.value, t)))} ${S.value} a year`,
   attrs: { 'data-term': t.term },
 })));
@@ -78,15 +86,18 @@ async function useWallet() {
 async function tx(label, to, data, value = 0n) {
   busy.value = label;
   msg.value = '';
+  paid.value = null;
   try {
     // the contract must be the one built into the page for this chain (AW2)
     const bad = fundsMismatch((await network()).chainId, 'staking', to);
     if (bad) throw new Error(bad);
-    const h = await sendTransaction({ to, data, value });
+    // a claim also pays the GHAI pool, for which the contract wants a reserve of gas: a fixed limit with room (only the gas used is paid)
+    const h = await sendTransaction({ to, data, value, ...(ghai.value && label === 'Claim' && { gas: 500000n }) });
     msg.value = 'Waiting for the transaction…';
     const r = await waitForReceipt(h);
     if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending.');
-    msg.value = `${label}: done.`;
+    paid.value = splitOf(r, to);
+    msg.value = `${label}: done.${paid.value ? ` ${coins(paid.value.toAccount)} ${S.value} arrived in your wallet.` : ''}`;
     await load();
   } catch (e) {
     msg.value = walletError(e);
@@ -134,7 +145,7 @@ watch(() => wallet.account, () => loadMine());
 <template>
 <div>
     <PageHead art="staking" :crumbs="['Staking']" title="Validator staking" quiet="with your own node."
-      :sub="`Bond ${info && info.enabled ? group(minStake) : '1,000,000'} ${S}, choose how long to lock it, pass the OysBio check and the validator vote, and earn a target ${terms.length ? terms.map((t) => t.aprBps / 100 + '%').join(', ') : 'reward rate'} a year on your stake, paid from the reward pool, not guaranteed.`" />
+      :sub="`Bond ${info && info.enabled ? group(minStake) : '1,000,000'} ${S}, choose how long to lock it, pass the OysBio check and the validator vote, and earn a target ${terms.length ? terms.map((t) => rateOf(t).you + '%').join(', ') : 'reward rate'} a year on your stake, paid from the reward pool, not guaranteed.${ghai ? ' This is what you get after the part for GHAI.' : ''}`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />
@@ -156,6 +167,7 @@ watch(() => wallet.account, () => loadMine());
               <div><span>Lock ends</span><b>{{ termText(chosenTerm) }} <i>after activation</i></b></div>
               <div><span>Then unbonding</span><b>{{ fmt(info.params.unbondingDays, 0) }} days <i>to withdraw</i></b></div>
             </div>
+            <div v-if="chosenTerm && ghai" class="sk-split"><RewardSplit :total="`${coins(perYearAt(stakeBase, chosenTerm, 'total'))} ${S} a year`" :ghai="`${coins(perYearAt(stakeBase, chosenTerm, 'ghai'))} ${S}`" :share="rateOf(chosenTerm).ghai / rateOf(chosenTerm).total" /></div>
             <p class="pg-cap">The longer the lock, the higher the target rate. The lock starts when your validator is activated, and the stake cannot leave before it ends.<template v-if="rewardCap !== Infinity"> Rewards count on up to {{ group(rewardCap) }} {{ S }}.</template></p>
           </section>
 
@@ -170,13 +182,13 @@ watch(() => wallet.account, () => loadMine());
               </div>
             </template>
             <template v-else-if="mine">
-              <div class="sk-owed"><span>Rewards to claim</span><b>{{ fmt(mine.pendingRewards, 4) }} <i>{{ S }}</i></b></div>
+              <div class="sk-owed"><span>Rewards to claim</span><b>{{ fmt(mine.rewards ? mine.rewards.toAccount : mine.pendingRewards, 4) }} <i>{{ S }}</i></b><RewardSplit v-if="mine.rewards && Number(mine.rewards.reward) > 0" :total="`${coins(mine.rewards.reward)} ${S}`" :ghai="`${coins(mine.rewards.toGhai)} ${S}`" :share="rateOf(mine).ghai / rateOf(mine).total" /><small v-if="short_" class="pg-small" data-test="pays-now">The reward pool can pay {{ coins(mine.pays.toAccount) }} {{ S }} now. The rest stays owed to you.</small></div>
               <dl class="pg-rows">
                 <div><dt>Status</dt><dd><span class="pg-badge" :class="statusClass(mine.status)">{{ STATUS_TEXT[mine.status] || mine.status }}</span></dd></div>
                 <div><dt>Stake</dt><dd>{{ fmt(mine.stake, 0) }} {{ S }}</dd></div>
-                <div><dt>Lock term</dt><dd>{{ mine.termDays ? termText({ days: mine.termDays }) : '—' }}, target {{ mine.aprBps / 100 }}% a year</dd></div>
+                <div><dt>Lock term</dt><dd>{{ mine.termDays ? termText({ days: mine.termDays }) : '—' }}, target {{ rateOf(mine).you }}% a year</dd></div>
                 <div><dt>Locked until</dt><dd>{{ mine.lockUntil ? dateText(mine.lockUntil) : 'starts at activation' }}</dd></div>
-                <div><dt>Claimed so far</dt><dd>{{ fmt(mine.claimed, 4) }} {{ S }}</dd></div>
+                <div><dt>Claimed so far</dt><dd>{{ fmt(mine.claimedParts ? mine.claimedParts.toAccount : mine.claimed, 4) }} {{ S }}<RewardSplit v-if="mine.claimedParts && Number(mine.claimedParts.toGhai) > 0" :ghai="`${coins(mine.claimedParts.toGhai)} ${S}`" /></dd></div>
               </dl>
               <span v-if="lockShare != null" class="pg-meter" aria-hidden="true"><i :style="{ width: `${lockShare * 100}%` }"></i></span>
               <p v-if="mine.status === 'Pending'" class="sk-p">Registered with signing key <span class="mono">{{ short(mine.signer, 10, 8) }}</span>. Next: OysBio checks the operator, then the validators vote the key in; earning starts when it is activated.</p>
@@ -197,7 +209,7 @@ watch(() => wallet.account, () => loadMine());
                 <span>Relock for a longer term, counted from now</span>
                 <div class="sk-row">
                   <div class="pg-chips">
-                    <button v-for="t in relockOptions" :key="t.term" type="button" :class="{ on: relockTerm === t.term }" @click="relockTerm = t.term">{{ termText(t) }} <b>{{ t.aprBps / 100 }}%</b></button>
+                    <button v-for="t in relockOptions" :key="t.term" type="button" :class="{ on: relockTerm === t.term }" @click="relockTerm = t.term">{{ termText(t) }} <b>{{ rateOf(t).you }}%</b></button>
                   </div>
                   <button class="btn" type="button" :disabled="!!busy || relockTerm < 0" @click="relock">Relock</button>
                 </div>
@@ -211,28 +223,28 @@ watch(() => wallet.account, () => loadMine());
                 <div class="pg-amount"><input v-model="form.amount" type="number" :min="minStake" aria-label="Stake"><em>{{ S }}</em></div>
               </div>
               <dl class="pg-rows">
-                <div><dt>Lock term</dt><dd>{{ chosenTerm ? `${termText(chosenTerm)}, ${chosenTerm.aprBps / 100}%` : '—' }}</dd></div>
+                <div><dt>Lock term</dt><dd>{{ chosenTerm ? `${termText(chosenTerm)}, ${rateOf(chosenTerm).you}%` : '—' }}</dd></div>
                 <div><dt>Target reward a year, once active</dt><dd>{{ chosenTerm ? `${group(Math.round(perYearAt(stakeBase, chosenTerm)))} ${S}` : '—' }}</dd></div>
               </dl>
               <div class="pg-do">
                 <button class="btn primary pg-cta" type="button" :disabled="!!busy || !validForm || info.paused" @click="register">{{ info.paused ? (isTestnet() ? 'Registration is paused' : 'Not open yet') : `Register and bond ${form.amount ? group(form.amount) : ''} ${S}` }}</button>
               </div>
             </template>
-            <p v-if="msg" class="pg-msg">{{ msg }}</p>
+            <div v-if="msg" class="pg-msg" data-test="msg">{{ msg }}<RewardSplit v-if="paid" :total="`${coins(paid.reward)} ${S}`" :ghai="`${coins(paid.toGhai)} ${S}`" /><small v-if="paid && paid.waits" class="sk-wait">The part for GHAI waits in the contract and is sent on later. Yours is paid in full.</small></div>
           </section>
         </div>
 
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available. From the Network Launch, 25% of every reward is planned to go to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and 75% to you; your bond is never cut. Today a trial only counts, with test coins, and takes nothing from your reward.</div>
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available.<template v-if="!ghai"> From the Network Launch, 25% of every reward is planned to go to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and 75% to you; your bond is never cut. Today a trial only counts, with test coins, and takes nothing from your reward.</template><template v-else>{{ ` ${ghai.shareBps / 100}` }}% of every reward goes to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and {{ 100 - ghai.shareBps / 100 }}% to you; your bond is never cut.</template></div>
 
         <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> The staking contract is audited internally. Validator staking on Mainnet opens after an external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released (planned for December 2028). The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
 
         <div class="card pg-stats six">
           <div class="pg-stat"><span>Validator slots</span><b>{{ info.paused ? (isTestnet() ? 'Paused' : 'Not open yet') : info.totals.active < info.params.maxValidators ? 'Open' : 'Full' }}</b><small>limited; {{ info.totals.pending }} waiting for approval</small></div>
           <div class="pg-stat"><span>Minimum stake</span><b>{{ group(minStake) }} <i>{{ S }}</i></b><small>locked as bond</small></div>
-          <div class="pg-stat"><span>Target reward rate</span><b>{{ terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>from the reward pool, by lock term; not guaranteed</small></div>
+          <div class="pg-stat"><span>Target reward rate</span><b>{{ ghai && terms.length ? `${rateSpan(terms)}%` : terms.length ? `${terms[0].aprBps / 100}–${terms[terms.length - 1].aprBps / 100}%` : `${apr}%` }}</b><small>{{ ghai ? `to you, by lock term; ${rateSpan(terms, 'total')}% in total. From the reward pool, not guaranteed` : 'from the reward pool, by lock term; not guaranteed' }}</small></div>
           <div class="pg-stat"><span>Total staked</span><b>{{ fmt(info.totals.staked, 0) }} <i>{{ S }}</i></b><small>bonded by validators</small></div>
           <div class="pg-stat"><span>Reward pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.pool.coverageYears == null ? 'no active validators yet' : `covers about ${fmt(info.pool.coverageYears, 1)} years at today's rate` }}</small></div>
-          <div class="pg-stat"><span>Rewards paid</span><b>{{ fmt(info.totals.rewardsPaid, 2) }} <i>{{ S }}</i></b><small>since the start</small></div>
+          <div class="pg-stat"><span>Rewards paid</span><b>{{ ghai ? coins(ghai.toAccounts) : fmt(info.totals.rewardsPaid, 2) }} <i>{{ S }}</i></b><small v-if="!ghai">since the start</small><RewardSplit v-else :total="`${coins(ghai.rewards)} ${S}`" :ghai="`${coins(ghai.toGhai)} ${S}`" /><small v-if="ghai && Number(ghai.waiting) > 0" data-test="ghai-waits">{{ coins(ghai.waiting) }} {{ S }} of it wait here to be sent on</small></div>
         </div>
 
         <section class="card">
@@ -245,9 +257,9 @@ watch(() => wallet.account, () => loadMine());
                 <td class="c-l"><b>{{ validatorName(v.name) }}</b></td>
                 <td class="sk-keys c-w"><Addr :address="v.operator" /><Addr :address="v.signer" /></td>
                 <td class="c-r"><span class="pg-badge" :class="statusClass(v.status)">{{ STATUS_TEXT[v.status] || v.status }}</span></td>
-                <td class="c-w" data-l="Lock">{{ v.termDays ? termText({ days: v.termDays }) : '—' }} · {{ v.aprBps / 100 }}%<br><small class="faint" v-if="v.lockUntil">until {{ dateText(v.lockUntil) }}</small></td>
+                <td class="c-w" data-l="Lock">{{ v.termDays ? termText({ days: v.termDays }) : '—' }} · {{ rateOf(v).you }}%<br><small class="faint" v-if="v.lockUntil">until {{ dateText(v.lockUntil) }}</small></td>
                 <td class="r c-w" data-l="Stake">{{ fmt(v.stake, 0) }} {{ S }}</td>
-                <td class="r c-w" data-l="Earned">{{ fmt(Number(v.pendingRewards) + Number(v.claimed), 2) }} {{ S }}</td>
+                <td class="r c-w" data-l="Earned"><template v-if="v.earned"><span class="sk-earned">{{ fmt(v.earned.toAccount, 2) }} {{ S }}<RewardSplit plain :ghai="`${coins(v.earned.toGhai)} ${S}`" /></span></template><template v-else>{{ fmt(Number(v.pendingRewards) + Number(v.claimed), 2) }} {{ S }}</template></td>
                 <td class="c-w" data-l="In the set">{{ v.inSignerSet == null ? '—' : v.inSignerSet ? 'Yes' : 'No' }}</td>
               </tr>
             </tbody>
@@ -262,7 +274,7 @@ watch(() => wallet.account, () => loadMine());
               <li><b>Register and bond</b>Lock at least {{ group(minStake) }} {{ S }} with the signing key of your validator node.</li>
               <li><b>OysBio checks you</b>Validators seal blocks, so OysBio checks the operator's identity and agreement first, and the node runs on the Testnet for 30 days. If not accepted, the stake can be withdrawn at once.</li>
               <li><b>Validators vote</b>The existing validators vote your key into the validator set; then OysBio activates your stake.</li>
-              <li><b>Earn</b>While active, your stake earns the target rate of your lock term, paid from the reward pool and not guaranteed ({{ terms.map((t) => `${termText(t)} ${t.aprBps / 100}%`).join(', ') }}), counted to the second and claimable at any time.</li>
+              <li><b>Earn</b>While active, your stake earns the target rate of your lock term, paid from the reward pool and not guaranteed ({{ terms.map((t) => `${termText(t)} ${rateOf(t).you}%`).join(', ') }}), counted to the second and claimable at any time.</li>
               <li><b>Leave</b>When your lock term has ended, ask to leave; rewards stop, and the stake can be withdrawn after {{ fmt(info.params.unbondingDays, 0) }} more days. You can relock for a longer term at any time to move to its rate.</li>
             </ol>
           </div>
@@ -273,6 +285,7 @@ watch(() => wallet.account, () => loadMine());
               <li>A validator that is down is jailed and earns nothing until it is back.</li>
               <li>Misconduct, such as sealing two different blocks, can cost part of the stake (slashing). A slash goes through the public 48-hour timelock and the stake goes to the treasury.</li>
               <li v-if="rewardCap !== Infinity">Rewards count at most {{ group(rewardCap) }} {{ S }} of a stake, so the reward budget covers every slot; a larger bond earns no more.</li>
+              <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Your stake is never cut.</li>
               <li>Rewards are paid from a reward pool funded from the Validator staking rewards allocation; the chain pays no block rewards. The rate is a target from the reward pool, not guaranteed: what the pool cannot pay stays owed until it is funded, and the rate can be changed for the future through the timelock. Stakes are never used to pay rewards.</li>
             </ul>
           </div>
@@ -290,6 +303,10 @@ watch(() => wallet.account, () => loadMine());
 .sk-sum span { font-size: var(--fs-small); color: var(--t3); }
 .sk-sum b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; }
 .sk-sum b i { display: block; margin-top: 3px; font: 400 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.sk-split { padding: 16px 26px 18px; border-top: 1px solid var(--hair); }
+.sk-earned { display: block; }
+.pg-msg .rs { margin-top: 5px; }
+.sk-wait { display: block; margin-top: 5px; }
 .sk-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--hair); font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 .sk-h .mono { letter-spacing: 0; text-transform: none; font-size: var(--fs-mono); color: var(--t2); }
 .sk-tip { margin-top: -8px; }
@@ -312,6 +329,7 @@ watch(() => wallet.account, () => loadMine());
   .sk-sum > div:nth-child(odd) { border-left: 0; }
   .sk-sum > div:nth-child(n + 3) { border-top: 1px solid var(--hair); }
   .sk-owed > b { font-size: var(--fs-h2); }
+  .sk-split { padding: 14px 18px 16px; }
 }
 .sk-keys :deep(.addr) { display: flex; }
 .sk-keys :deep(.addr + .addr) { margin-top: 5px; }

@@ -8,10 +8,12 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, decodeErrorResult, decodeEventLog, encodePacked, keccak256, formatEther, parseEther, getAddress, parseAbi, toEventSelector } = require('viem');
 const { privateKeyToAccount } = require('viem/accounts');
+const { createGhai, parts } = require('./ghai.js');
 const { decryptKeystore, ipKey } = require('./faucet.js');
 const { remoteAccount } = require('./signer-client.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'mining-core.js')).href;
+const GHAI = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'ghai-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const TWO256 = 1n << 256n;
 const DAY_BLOCKS_DEFAULT = 28800;
@@ -79,6 +81,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
 
   let core = null;
   const K = async () => core || (core = await import(CORE));
+  const K2 = () => import(GHAI);
+  const G = createGhai({ rpc }); // a part of every reward for GHAI, from contract version 1.3.0 on
   const counters = { relayed: 0, refused: 0, failed: 0, topUps: 0 };
   const day = { start: Date.now(), n: 0 };
   let st = null; // { key, logs: [], scannedTo, params, at }
@@ -115,19 +119,28 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       const { MINING_ABI } = await K();
       const key = `${c.address}|${c.deployBlock}`;
       const head = numh(await rpc('eth_blockNumber'));
-      if (!st || st.key !== key) st = { key, logs: [], scannedTo: Math.max(c.deployBlock, head - dayBlocks) - 1, params: await params(c, MINING_ABI), at: 0 };
+      if (!st || st.key !== key) st = { key, logs: [], scannedTo: Math.max(c.deployBlock, head - dayBlocks) - 1, params: await params(c, MINING_ABI), share: await G.share(c.address), at: 0 };
       // Recheck the last blocks every time, so a reorg does not leave a solution that no longer exists.
       const from0 = Math.max(st.scannedTo - 64, Math.max(c.deployBlock, head - dayBlocks) - 1) + 1;
       st.logs = st.logs.filter((l) => l.block < from0 && l.block > head - dayBlocks);
       const topic = toEventSelector(MINING_ABI.find((x) => x.type === 'event' && x.name === 'Mined'));
+      // With a GHAI pool the contract logs RewardSplit right before Mined, in the same transaction: the part of GHAI is read from it.
+      const splitEvent = st.share && (await K2()).GHAI_ABI.find((x) => x.name === 'RewardSplit');
+      const splitTopic = splitEvent && toEventSelector(splitEvent);
       for (let from = from0; from <= head; from += CHUNK) {
         const to = Math.min(head, from + CHUNK - 1);
-        const logs = await rpc('eth_getLogs', [{ address: c.address, fromBlock: hexn(from), toBlock: hexn(to), topics: [topic] }]);
+        const logs = await rpc('eth_getLogs', [{ address: c.address, fromBlock: hexn(from), toBlock: hexn(to), topics: [splitTopic ? [topic, splitTopic] : topic] }]);
+        let split = null;
         for (const l of logs) {
+          if (splitTopic && l.topics[0] === splitTopic) {
+            split = { tx: l.transactionHash, at: numh(l.logIndex), ...decodeEventLog({ abi: [splitEvent], data: l.data, topics: l.topics }).args };
+            continue;
+          }
           const ev = decodeEventLog({ abi: MINING_ABI, data: l.data, topics: l.topics });
           st.logs.push({
             block: numh(l.blockNumber), tx: l.transactionHash, logIndex: numh(l.logIndex), epoch: Number(ev.args.epoch), beneficiary: ev.args.beneficiary.toLowerCase(),
             feeRecipient: ev.args.feeRecipient.toLowerCase(), reward: ev.args.reward, fee: ev.args.fee, target: ev.args.target, boostBps: Number(ev.args.boostBps),
+            ghai: split && split.tx === l.transactionHash && split.at === numh(l.logIndex) - 1 ? split.toGhai : 0n,
           });
         }
       }
@@ -140,6 +153,16 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       syncing = null;
     });
     return syncing;
+  }
+
+  // What the figures of the page say with a GHAI pool: one solution, the free limit and the whole day in their parts (as the contract
+  // splits them), and its totals. {} for a contract without one, so every answer stays as it was.
+  async function ghaiFigures(c, p, perDay) {
+    const ghai = await G.totals(c.address);
+    if (!ghai) return {};
+    const [one, cap] = await Promise.all([G.split(c.address, p.baseReward), G.split(c.address, p.freeDailyCap || 0n)]);
+    const day = (v) => perDay * Number(formatEther(v));
+    return { ghai: { ...ghai, perSolution: parts(one), freeDaily: parts(cap), perDay: { reward: day(one[0]), toAccount: day(one[1]), toGhai: day(one[2]) } } };
   }
 
   async function blockTime(n) {
@@ -189,6 +212,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
           solutionsPerDay: perDay, rewardPerDay: perDay * Number(formatEther(p.baseReward)), freeDailyCap: formatEther(p.freeDailyCap || 0n),
         },
         pool: { balance: formatEther(BigInt(balance)) },
+        ...(await ghaiFigures(c, p, perDay)),
       };
       infoCache = { at: Date.now(), body };
       return body;
@@ -198,7 +222,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       call(c.address, MINING_ABI, 'paused'),
       call(c.address, MINING_ABI, 'totalPaid'),
       call(c.address, MINING_ABI, 'totalSolutions'),
-      rpc('eth_getBalance', [c.address, 'latest']),
+      // coins that wait for the GHAI pool are not part of the reward pool
+      s.share ? call(c.address, MINING_ABI, 'rewardPool') : rpc('eth_getBalance', [c.address, 'latest']),
       relayer ? rpc('eth_getBalance', [relayer.address, 'latest']) : null,
     ]);
     if (relayer) topUpSoon(BigInt(relayerBalance));
@@ -230,9 +255,11 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       shop: await shopInfo(c),
       stats: {
         hashrate, windowSeconds: secs, solutionsLastHour: recent.length, solutions24h: s.logs.length, miners24h: miners.size,
-        paid24h: formatEther(s.logs.reduce((a, l) => a + l.reward + l.fee, 0n)),
+        paid24h: formatEther(s.logs.reduce((a, l) => a + l.reward + l.fee + l.ghai, 0n)), // whole rewards
       },
+      ...(await ghaiFigures(c, p, perDay)),
     };
+    if (s.share) body.work.split = parts(await G.split(c.address, reward));
     infoCache = { at: Date.now(), body };
     return body;
   }
@@ -243,6 +270,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const s = await sync();
     const items = s.logs.slice(-40).reverse().map((l) => ({
       block: l.block, tx: l.tx, epoch: l.epoch, beneficiary: l.beneficiary, reward: formatEther(l.reward), fee: formatEther(l.fee), relayed: !/^0x0{40}$/.test(l.feeRecipient), boostBps: l.boostBps,
+      ...(s.share && { toGhai: formatEther(l.ghai) }),
     }));
     const by = new Map();
     for (const l of s.logs) {
@@ -270,11 +298,22 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const left = await call(c.address, MINING_ABI, 'freeLeftToday', [a]).catch(() => null);
     const s = await sync();
     const mine = s.logs.filter((l) => l.beneficiary === a.toLowerCase());
+    // next: one solution of this address now, with its booster, in its parts; freeUsed: what it earned today against the free limit
+    let mineGhai = {};
+    if (s.share) {
+      const limited = left != null && left !== 2n ** 256n - 1n;
+      const [next, used] = await Promise.all([
+        call(c.address, MINING_ABI, 'rewardFor', [a]).catch((e) => { if (/revert/i.test(e.message || '')) return null; throw e; }), // not started yet
+        limited ? G.split(c.address, s.params.freeDailyCap - left) : null,
+      ]);
+      mineGhai = { next: next && parts(next), freeUsed: used && parts(used) };
+    }
     return {
       address: a, mined: formatEther(mined), solutions: Number(solutions), solutions24h: mine.length,
       boost: running ? { bps: Number(bps), untilBlock: Number(until), secondsLeft: Math.round((Number(until) - numh(head)) * period) } : null,
-      recent: mine.slice(-20).reverse().map((l) => ({ block: l.block, tx: l.tx, reward: formatEther(l.reward) })),
+      recent: mine.slice(-20).reverse().map((l) => ({ block: l.block, tx: l.tx, reward: formatEther(l.reward), ...(s.share && { toGhai: formatEther(l.ghai) }) })),
       freeLeftToday: left == null || left === 2n ** 256n - 1n ? null : formatEther(left),
+      ...mineGhai,
     };
   }
 
@@ -451,6 +490,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     async function relay() {
     const data = encodeFunctionData({ abi: MINING_ABI, functionName: 'submit', args: [epoch, getAddress(beneficiary), relayer.address, FEE_BPS, nonce] });
     const boostBps = Number(await call(c.address, MINING_ABI, 'boostOf', [getAddress(beneficiary)]));
+    // with a GHAI pool: what this solution pays, asked before it is sent
+    const pays = (await G.share(c.address)) ? await call(c.address, MINING_ABI, 'rewardFor', [getAddress(beneficiary)]) : null;
     const refuse = (e) => {
       const name = revertOf(MINING_ABI, e);
       counters.refused++;
@@ -511,6 +552,9 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       if (freeInflight.size > 5000) freeInflight.clear();
       counters.relayed++;
       infoCache = null;
+      // reward: what the relay fee is taken from. With a GHAI pool that is the miner's part (the command-line miner counts with it), the
+      // whole reward is in split, and arrives is what reaches the address
+      if (pays) return { ok: true, txHash: hash, digest, reward: formatEther(pays[1]), boostBps, feeBps: FEE_BPS, split: parts(pays), arrives: formatEther(pays[1] - (pays[1] * BigInt(FEE_BPS)) / 10000n) };
       return { ok: true, txHash: hash, digest, reward: String((Number(info.work.reward) * boostBps) / 10000), boostBps, feeBps: FEE_BPS };
     });
     }

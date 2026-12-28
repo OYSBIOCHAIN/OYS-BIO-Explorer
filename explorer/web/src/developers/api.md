@@ -151,6 +151,8 @@ Runs on the Testnet. The Mainnet contract is deployed and pays from Network Laun
 
 `OysBioMining` pays a fixed reward from a pool for each proof-of-work solution: a nonce such that `keccak256(abi.encodePacked(challenge, beneficiary, feeRecipient, uint16 feeBps, uint256 nonce))` is at or below the target. The challenge changes every epoch (100 blocks). The beneficiary, relayer and fee are part of the hash, so a solution cannot be redirected. The reference miner is `oysbio-miner.mjs` (download from oys.bio/miner); its core (`mining-core.js`) is plain JavaScript without dependencies.
 
+Of every reward the Testnet contract sends 25% to the GHAI pool and 75% to the miner; the fee of a relayer comes out of the miner's part. `rewardFor(account)` returns the reward of the next solution: the whole amount, the part of the account and the part of GHAI. `baseReward`, `freeDailyCap` and `totalPaid` count the whole reward.
+
 | Endpoint | Returns |
 |---|---|
 | `GET /mining` | `address`, `work` (`epoch`, `challenge`, `target`, `solved`, `reward`, `lastBlock`, `hashesPerSolution`), `params` (epoch length, target and maximum per epoch, reward, period, `endBlock`, `solutionsPerDay`, `rewardPerDay`), `pool` (`balance`, `totalPaid`, `daysLeft`), `stats` (`hashrate`, rewards and miners in 24 hours), `relayer` (`address`, `feeBps`), `shop` (booster tiers: `price`, `boostBps`, `days`); `enabled: false` where mining is off |
@@ -165,6 +167,8 @@ A miner with gas can also call `submit(epoch, beneficiary, feeRecipient, feeBps,
 Open on the Testnet. The Mainnet contract is deployed and closed (`paused: true`).
 
 `OysBioValidatorStaking`: a validator bonds at least 1,000,000 OYS with a lock term (`register(signer, name, term, minAprBps)` with the stake as value; the call reverts when the rate of the term is below `minAprBps`; `terms()` lists the lengths and rates: 6 months 15%, 1 year 17%, 3 years 20%; targets from the reward pool, not guaranteed), is checked by the company (registrar) and voted into the signer set, then earns its term's rate on its stake while active (`claim()`). After the lock ends, `requestExit()` stops rewards and `withdraw()` returns the stake after the unbonding period; `relock(term)` moves to a longer term and its rate.
+
+On the Testnet `claim()` pays 75% of the reward to the validator and 25% to the GHAI pool; the bond is never cut. `rewardsOf(operator)` returns the unpaid reward: the whole amount, the part of the validator and the part of GHAI. The rates and `totalRewardsPaid` count the whole reward.
 
 | Endpoint | Returns |
 |---|---|

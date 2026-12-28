@@ -35,6 +35,8 @@ export const STAKING_ABI = [
   fn('requestExit', [], [], 'nonpayable'),
   fn('withdraw', [], [], 'nonpayable'),
   fn('claim', [], [{ name: 'paid', type: 'uint256' }], 'nonpayable'),
+  // 1.5.0: what is not paid yet, in its parts (the split itself: ghai-core.js)
+  fn('rewardsOf', [ad('operator')], [{ name: 'reward', type: 'uint256' }, { name: 'toAccount', type: 'uint256' }, { name: 'toGhai', type: 'uint256' }]),
   err('ZeroAddress'), err('BadConfig', 'string'), err('NotAdmin', 'address'), err('NotRegistrar', 'address'), err('NotGuardian', 'address'),
   err('NotOperator', 'address'), err('EnforcedPause'), err('StakeTooLow', 'uint256', 'uint256'), err('BadName'), err('AlreadyRegistered', 'address'),
   err('SignerTaken', 'address', 'address'), err('QueueFull'), err('NoSlot', 'uint256'), err('WrongStatus', 'address', 'uint8'),

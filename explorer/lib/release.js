@@ -6,6 +6,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector } = require('viem');
+const { createGhai, parts } = require('./ghai.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'release-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -42,6 +43,7 @@ function createRelease({ db, rpc, rpcBatch, network, httpError, log = () => {}, 
   };
   let core = null;
   const K = async () => core || (core = await import(CORE));
+  const G = createGhai({ rpc }); // a part of every reward for GHAI, from contract version 1.4.0 on
   const config = async () => (pins || (await K()).RELEASE)[Number(network.chainId)] || null;
 
   // calls: [[to, abi, function, args?]]; answers at one block. optional: a call that may fail gives null, every other failure throws
@@ -95,6 +97,12 @@ function createRelease({ db, rpc, rpcBatch, network, httpError, log = () => {}, 
       waiting: { sale: sale.toString(), others: others.toString() }, rewardPool: pool.toString(),
       reserveDollars: dollars == null ? null : dollars.toString(),
     };
+    // rate: the whole rate a year and its two parts, as the contract splits it
+    if (await G.share(c.address, b.tag)) {
+      const [apr] = await many(b.tag, [F('APR_BPS')]);
+      body.ghai = await G.totals(c.address, { block: b.tag, text: String });
+      body.rate = { aprBps: Number(apr), split: (await G.rates(c.address, [apr], b.tag)).get(Number(apr)) };
+    }
     cache = { at: Date.now(), body };
     return body;
   }
@@ -202,11 +210,14 @@ function createRelease({ db, rpc, rpcBatch, network, httpError, log = () => {}, 
     const [[ids, owed], balance] = await Promise.all([many(tag, [F('positionsOf', account), F('owed', account)]), rpc('eth_getBalance', [account, tag])]);
     const list = ids.slice(0, MAX_POSITIONS);
     const got = await many(tag, list.flatMap((id) => [F('position', id), F('releasedOf', id), F('pendingRewards', id), F('availableOf', id)]));
+    // the rewards of each position in their parts: the owner's part is the same as rewards below
+    const split = list.length && (await G.share(c.address, tag)) ? await many(tag, list.map((id) => F('allRewardsOf', id))) : null;
     const positions = list.map((id, i) => {
       const [p, released, pending, available] = got.slice(4 * i, 4 * i + 4);
       return {
         id: Number(id), kind: KIND[p.kind], initialBps: p.initialBps, parts: p.parts, startDay: p.startDay, granted: p.granted.toString(), balance: (p.balance + pending).toString(),
         queued: p.queued.toString(), rewards: (p.earned + pending).toString(), released: released.toString(), available: available.toString(),
+        ...(split && { rewardParts: parts(split[i], String) }),
       };
     });
     const body = { enabled: true, account, block: number, time: ts, balance: BigInt(balance).toString(), owed: owed.toString(), positions, morePositions: ids.length - list.length };

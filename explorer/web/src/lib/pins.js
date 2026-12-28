@@ -129,11 +129,11 @@ export const FUNDS = {
     multiSender: '0xa45efce96cbd2bba3c5ead5c55f9fcdfbc3a3d4a',
   },
   69798: {
-    earn: '0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1',
-    staking: '0x8b221ded3c216f24e2a04ad967a8c38f9ab65d8a',
+    earn: '0x3337d5d4857232e01078b2b3a1e8920117803cc7',
+    staking: '0x8614cc4cc6c01ad16ba2ec45b3f287a06a02f25f',
     // the booster shop, the token it takes and each tier's price in that token's smallest unit (tier id = index)
     miningShop: {
-      address: '0x01b5d315fd9a791f67eeefc71d7b61fe25b9b646',
+      address: '0x96a278a7be5639af1efd738c0df320f66b8f373b',
       paymentToken: '0x1a1c6343038afcc526ff5a187e2b31d1e967e313',
       paymentDecimals: 6,
       prices: ['100000000', '500000000', '1000000000', '5000000000', '10000000000'],

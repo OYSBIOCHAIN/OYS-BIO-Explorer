@@ -134,7 +134,7 @@ const msg = ref('');
 const chainOk = ref(null);
 const balance = ref(null);
 
-const pct = (bps) => (Number(bps) / 100).toLocaleString('en-US', { maximumFractionDigits: 1 });
+const pct = (bps) => (Number(bps) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
 const span = (list) => {
   if (!list.length) return '';
   const lo = Math.min(...list);
@@ -184,14 +184,14 @@ const facts = computed(() => {
     bridge: info.value.bridge && info.value.bridge.enabled
       ? { big: '', unit: 'Test funds only', line: [] }
       : { big: '', unit: '', line: info.value.xchain && info.value.xchain.enabled ? ['Between other chains'] : [] },
-    earn: earnPlanned.value ? { big: '7%', unit: 'a year', line: ['one rate for everybody'] } : { big: span(plans.value.map((p) => p.aprBps)), unit: 'a year', line: plans.value.length > 1 ? [`${plans.value.length} plans, ${shortTerm(plans.value[0].lockDays).toLowerCase()} to ${shortTerm(plans.value[plans.value.length - 1].lockDays)}`] : [] },
+    earn: earnPlanned.value ? { big: '7%', unit: 'a year', line: ['one rate for everybody'] } : { big: span(plans.value.map((p) => (p.split ? p.split.toAccountBps : p.aprBps))), unit: 'a year', line: plans.value.length > 1 ? [`${plans.value.length} plans, ${shortTerm(plans.value[0].lockDays).toLowerCase()} to ${shortTerm(plans.value[plans.value.length - 1].lockDays)}`] : [] },
     mining: m
-      ? { big: `${group(Number(m.freeDailyCap))} ${S.value}`, unit: isTestnet() ? 'a day, free' : 'a day', line: [`${m.baseReward} ${S.value} a solution`] }
+      ? { big: `${group(Number(info.value.mining.ghai ? info.value.mining.ghai.freeDaily.toAccount : m.freeDailyCap))} ${S.value}`, unit: isTestnet() ? 'a day, free' : 'a day', line: [`${info.value.mining.ghai ? info.value.mining.ghai.perSolution.toAccount : m.baseReward} ${S.value} a solution`] }
       : { big: '', unit: '', line: [] },
     multisig: { big: '', unit: '', line: ['Safe 1.4.1', 'owners and threshold you choose'] },
     multisend: { big: '', unit: '', line: [`${S.value} or any token`, 'a list or a CSV file'] },
     staking: s
-      ? { big: span(s.terms.map((t) => t.aprBps)), unit: 'a year', line: [`bond ${group(Number(s.minStake))} ${S.value}`] }
+      ? { big: span(s.terms.map((t) => (t.split ? t.split.toAccountBps : t.aprBps))), unit: 'a year', line: [`bond ${group(Number(s.minStake))} ${S.value}`] }
       : { big: '', unit: '', line: [] },
   };
 });

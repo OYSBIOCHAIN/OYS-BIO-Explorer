@@ -87,10 +87,10 @@ pool above is a separate feature with its own balance.
 The [Bridge](/bridge) of the testnet moves test ETH between Sepolia and this network. The steps are on
 [OysBio DeFi](dex#bridge).
 
-## Health programme, a trial
+## GHAI, a trial
 
-From the Network Launch, 25% of every reward is planned to go to GHAI, the Global Health Access Initiative, and 75% to
-the person who earned it. Coins you buy, stake or bond are never cut. The testnet contracts for this are being prepared.
-Until then a first contract only counts: it adds up the staking rewards that were really paid on the testnet and writes
-down a quarter of that amount. It takes nothing from your reward, and nothing has been collected or paid to anyone. The
-live figures and the rules are on [foundation.oys.bio/health](https://foundation.oys.bio/health).
+GHAI, the Global Health Access Initiative, is the health programme of the planned OysBio Foundation. It is tried out
+here: of every reward that mining, validator staking, Stake & earn, the airdrop and the release trial pay, 25% goes to a
+public contract for GHAI and 75% to you. Coins you stake, bond or hold are never cut. The trial uses test coins, and there
+is no such contract on mainnet. The live figures and the rules are on
+[foundation.oys.bio/health](https://foundation.oys.bio/health).

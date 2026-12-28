@@ -3,12 +3,14 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { encodeFunctionData, decodeFunctionResult, isAddress } from 'viem';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
+import RewardSplit from '../components/RewardSplit.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, ensureChain, restoreAccount, sendTransaction, rpcCall, waitForReceipt, walletError } from '../lib/wallet.js';
 import { shopMismatch } from '../lib/pins.js';
 import { SHOP_ABI, ERC20_ABI } from '../lib/mining-core.js';
+import { GHAI_PAGE, coins } from '../lib/ghai-core.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
 import { short, group, dateText } from '../lib/format.js';
 import { createMiner, cores, rateText, bigText } from '../lib/miner.js';
@@ -32,7 +34,7 @@ const address = ref(store('oys.mining.address') || '');
 const threads = ref(Math.min(cores(), Number(store('oys.mining.threads')) || Math.max(1, cores() - 1)));
 const valid = computed(() => isAddress(address.value.trim()) && !/^0x0{40}$/.test(address.value.trim()));
 const found = reactive([]);
-const session = reactive({ started: 0, solutions: 0, earned: 0, refused: 0 });
+const session = reactive({ started: 0, solutions: 0, earned: 0, ghai: 0, refused: 0 });
 const tick = ref(0);
 
 const miner = createMiner({
@@ -101,7 +103,7 @@ function release(epoch) {
   for (const x of keep) send(x.s, x.entry);
 }
 function submit(s) {
-  const entry = reactive({ nonce: s.nonce, epoch: s.epoch, status: 'sending', tx: '', note: '', at: Date.now() });
+  const entry = reactive({ nonce: s.nonce, epoch: s.epoch, status: 'sending', tx: '', note: '', ghai: '', at: Date.now() });
   found.unshift(entry);
   if (found.length > 8) found.pop();
   return send(s, entry);
@@ -119,8 +121,11 @@ async function send(s, entry) {
     entry.status = 'paid';
     entry.tx = r.txHash;
     session.solutions++;
-    session.earned += Number(r.reward) * (1 - r.feeBps / 10000);
-    entry.note = `${(Number(r.reward) * (1 - r.feeBps / 10000)).toLocaleString('en-US', { maximumFractionDigits: 4 })} ${S.value}`;
+    const got = r.arrives != null ? Number(r.arrives) : Number(r.reward) * (1 - r.feeBps / 10000);
+    session.earned += got;
+    session.ghai += r.split ? Number(r.split.toGhai) : 0;
+    entry.note = `${got.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${S.value}`;
+    entry.ghai = r.split ? `${coins(r.split.toGhai)} ${S.value}` : '';
     loadAccount();
   } catch (e) {
     if (/free mining limit/i.test(e.message)) {
@@ -171,6 +176,13 @@ async function loadAccount() {
     if (seq === accountSeq) account.value = null;
   }
 }
+// Since contract version 1.3.0 a part of every reward goes to GHAI. null: a contract without it, and the page is as it was. Every large
+// figure is what the miner gets; the whole and the part of GHAI stand beside it (RewardSplit).
+const ghai = computed(() => (info.value && info.value.ghai) || null);
+const oneReward = computed(() => (info.value && info.value.work ? (info.value.work.split || { toAccount: info.value.work.reward, toGhai: 0, reward: info.value.work.reward }) : null));
+// one solution of the address typed in, with its booster; without an address the plain reward
+const next = computed(() => (ghai.value ? (account.value && account.value.next) || oneReward.value : null));
+const ghaiShare = computed(() => (ghai.value ? Number(ghai.value.perSolution.toGhai) / Number(ghai.value.perSolution.reward) : 0));
 const myBoost = computed(() => (account.value && account.value.boost ? account.value.boost.bps / 10000 : 1));
 const daysText = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} days` : `${Math.max(1, Math.round(s / 3600))} hours`);
 async function readCall(to, abi, functionName, args) {
@@ -226,7 +238,7 @@ const perDay = computed(() => {
   const share = Math.min(1, ms.rate / Math.max(info.value.stats.hashrate, ms.rate));
   const capSols = (p.solutionsPerDay * Math.min(1, share * myBoost.value)) / myBoost.value;
   const sols = Math.min((ms.rate * 86400) / info.value.work.hashesPerSolution, capSols);
-  return { sols, coins: sols * Number(info.value.work.reward) * myBoost.value * (1 - fee) };
+  return { sols, coins: sols * Number(oneReward.value.toAccount) * myBoost.value * (1 - fee), ghai: sols * Number(oneReward.value.toGhai) * myBoost.value };
 });
 const share = computed(() => {
   if (!info.value || !ms.rate) return null;
@@ -237,6 +249,9 @@ const blocksLeft = computed(() => (info.value ? Math.max(0, info.value.work.last
 const fmt = (v, d = 2) => Number(v).toLocaleString('en-US', { maximumFractionDigits: d });
 const freeCap = computed(() => (info.value && info.value.params ? Number(info.value.params.freeDailyCap || 0) : 0));
 const freeUsed = computed(() => (account.value && account.value.freeLeftToday != null ? Math.max(0, freeCap.value - Number(account.value.freeLeftToday)) : null));
+// the free limit counts whole rewards; the figures shown are the miner's part of it
+const freeCapShown = computed(() => (ghai.value ? Number(ghai.value.freeDaily.toAccount) : freeCap.value));
+const freeUsedShown = computed(() => (ghai.value && account.value && account.value.freeUsed ? Number(account.value.freeUsed.toAccount) : freeUsed.value));
 const roundShare = computed(() => (info.value ? Math.min(1, Number(info.value.work.solved) / Math.max(1, info.value.params.targetPerEpoch)) : 0));
 const threadFill = computed(() => (cores() > 1 ? ((threads.value - 1) / (cores() - 1)) * 100 : 100));
 const showAll = ref(false);
@@ -300,9 +315,9 @@ onBeforeUnmount(() => {
             <h2>Try it on the testnet first</h2>
             <p>The same rules and the same miner, with test coins that have no value.</p>
             <dl class="pg-rows">
-              <div><dt>Free mining, per address</dt><dd>{{ fmt(info.params.freeDailyCap, 1) }} {{ S }} a day</dd></div>
-              <div><dt>Per solution</dt><dd>{{ fmt(info.params.baseReward, 2) }} {{ S }}, times your booster</dd></div>
-              <div><dt>All miners together</dt><dd>{{ group(Math.round(info.params.rewardPerDay)) }} {{ S }} a day at most</dd></div>
+              <div><dt>Free mining, per address</dt><dd>{{ ghai ? coins(ghai.freeDaily.toAccount) : fmt(info.params.freeDailyCap, 1) }} {{ S }} a day<RewardSplit v-if="ghai" :total="`${coins(ghai.freeDaily.reward)} ${S}`" :ghai="`${coins(ghai.freeDaily.toGhai)} ${S}`" /></dd></div>
+              <div><dt>Per solution</dt><dd>{{ ghai ? coins(ghai.perSolution.toAccount) : fmt(info.params.baseReward, 2) }} {{ S }}, times your booster</dd></div>
+              <div><dt>All miners together</dt><dd>{{ group(Math.round(ghai ? ghai.perDay.toAccount : info.params.rewardPerDay)) }} {{ S }} a day at most</dd></div>
               <div><dt>Runs</dt><dd>{{ info.params.durationDays > 36500 ? 'until the pool is used up' : `${fmt(info.params.durationDays / 365, 1)} years` }}</dd></div>
             </dl>
             <div class="pg-do"><a class="btn primary pg-cta" :href="`${testnetPath}/mining`">Open testnet mining</a></div>
@@ -311,7 +326,7 @@ onBeforeUnmount(() => {
         <div class="card pg-stats">
           <div class="pg-stat"><span>Block now</span><b>{{ group(info.head) }}</b><small>starts at {{ group(info.startBlock) }}</small></div>
           <div class="pg-stat"><span>Mining pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>filled from the Mining rewards allocation through its 48-hour public timelock</small></div>
-          <div class="pg-stat"><span>Daily limit</span><b>{{ fmt(info.params.freeDailyCap, 1) }} <i>{{ S }}</i></b><small>per address without a booster; a booster removes it</small></div>
+          <div class="pg-stat"><span>Daily limit</span><b>{{ ghai ? coins(ghai.freeDaily.toAccount) : fmt(info.params.freeDailyCap, 1) }} <i>{{ S }}</i></b><small>per address without a booster; a booster removes it</small></div>
           <div class="pg-stat"><span>Contract</span><b class="mn-ct"><RouterLink class="mono" :to="`/address/${info.address}`">{{ short(info.address, 6, 4) }}</RouterLink></b><small>read it on the explorer</small></div>
         </div>
       </template>
@@ -324,13 +339,13 @@ onBeforeUnmount(() => {
             <div class="card-h"><h2>Your miner</h2><span v-if="ms.running" class="on-air"><i></i>Mining on {{ threads }} thread{{ threads > 1 ? 's' : '' }}</span><span v-else class="tag-r">Idle</span></div>
             <div class="mn-big"><span>Your hash rate</span><b data-test="rate">{{ rateText(ms.rate) }}</b><small>{{ share != null ? `about ${fmt(share * 100, 1)}% of the network` : 'start mining to measure' }}</small></div>
             <div class="mn-read">
-              <div><span>Rewards this session</span><b data-test="earned">{{ fmt(session.earned, 4) }} <i>{{ S }}</i></b><small>{{ group(session.solutions) }} solution{{ session.solutions === 1 ? '' : 's' }} paid</small></div>
-              <div><span>Expected per day</span><b>{{ perDay ? fmt(perDay.coins, 2) : '—' }} <i v-if="perDay">{{ S }}</i></b><small>{{ perDay ? `about ${fmt(perDay.sols, 1)} solutions a day` : 'at today’s difficulty' }}</small></div>
+              <div><span>Rewards this session</span><b data-test="earned">{{ fmt(session.earned, 4) }} <i>{{ S }}</i></b><small>{{ group(session.solutions) }} solution{{ session.solutions === 1 ? '' : 's' }} paid<RewardSplit v-if="ghai && session.ghai > 0" :ghai="`${coins(session.ghai)} ${S}`" /></small></div>
+              <div><span>Expected per day</span><b>{{ perDay ? fmt(perDay.coins, 2) : '—' }} <i v-if="perDay">{{ S }}</i></b><small>{{ perDay ? `about ${fmt(perDay.sols, 1)} solutions a day` : 'at today’s difficulty' }}<RewardSplit v-if="ghai && perDay" :ghai="`${coins(perDay.ghai)} ${S}`" /></small></div>
               <div><span>Hashes this session</span><b>{{ bigText(ms.hashes) }}</b><small>tried by this device</small></div>
             </div>
             <div v-if="account && account.boost" data-test="boosted" class="mn-band"><span>Booster <b>{{ account.boost.bps / 10000 }}x</b> active on this address for {{ daysText(account.boost.secondsLeft) }} more</span><span>No daily limit</span></div>
             <div v-else-if="freeUsed != null && freeCap > 0" data-test="free-left" class="mn-band">
-              <span>Free mining today: <b>{{ fmt(freeUsed, 2) }} of {{ fmt(freeCap, 1) }} {{ S }}</b> used on this address</span><span>A booster removes the daily limit</span>
+              <span>Free mining today: <b>{{ fmt(freeUsedShown, 2) }} of {{ fmt(freeCapShown, ghai ? 2 : 1) }} {{ S }}</b> used on this address</span><span>A booster removes the daily limit</span>
               <span class="pg-meter" aria-hidden="true"><i :style="{ width: `${Math.min(1, freeUsed / freeCap) * 100}%` }"></i></span>
             </div>
           </section>
@@ -345,7 +360,12 @@ onBeforeUnmount(() => {
               <span>Threads <b>{{ threads }} of {{ cores() }}</b></span>
               <input v-model.number="threads" type="range" min="1" :max="cores()" step="1" :style="{ '--fill': `${threadFill}%` }">
             </label>
-            <p class="pg-small">Rewards are sent straight to your address. The OysBio relayer pays the gas and keeps {{ info.relayer ? info.relayer.feeBps / 100 : 0 }}% of each reward; your address, the relayer and the fee are part of the hash, so no one can take your reward.</p>
+            <div v-if="next" class="mn-next" data-test="next-reward">
+              <span>Each solution pays you{{ account && account.boost ? ', with your booster' : '' }}</span>
+              <b>{{ coins(next.toAccount) }} <i>{{ S }}</i></b>
+              <RewardSplit :total="`${coins(next.reward)} ${S}`" :ghai="`${coins(next.toGhai)} ${S}`" :share="ghaiShare" />
+            </div>
+            <p class="pg-small">Rewards are sent straight to your address. The OysBio relayer pays the gas and keeps {{ info.relayer ? info.relayer.feeBps / 100 : 0 }}% of {{ ghai ? 'your part' : 'each reward' }}; your address, the relayer and the fee are part of the hash, so no one can take your reward.</p>
             <div class="pg-do">
               <button v-if="!ms.running" data-test="start" class="btn primary pg-cta" type="button" :disabled="!valid || !info.relayer || info.paused" @click="start">Start mining</button>
               <button v-else data-test="stop" class="btn pg-cta" type="button" @click="stop">Stop</button>
@@ -364,7 +384,7 @@ onBeforeUnmount(() => {
             <tbody>
               <tr v-for="f in found" :key="f.nonce" data-test="found" :data-status="f.status">
                 <td class="mono c-l">{{ short(f.nonce, 8, 6) }}</td>
-                <td class="c-r" :class="{ 't-ok': f.status === 'paid', 't-bad': f.status === 'refused' }">{{ f.status === 'sending' ? 'Sending…' : f.status === 'paid' ? `Paid ${f.note}` : f.note }}</td>
+                <td class="c-r" :class="{ 't-ok': f.status === 'paid', 't-bad': f.status === 'refused' }">{{ f.status === 'sending' ? 'Sending…' : f.status === 'paid' ? `Paid ${f.note}` : f.note }}<RewardSplit v-if="f.ghai" plain :ghai="f.ghai" /></td>
                 <td class="c-w"><RouterLink v-if="f.tx" class="mono" :to="`/tx/${f.tx}`">{{ short(f.tx, 10, 6) }}</RouterLink></td>
               </tr>
             </tbody>
@@ -375,10 +395,10 @@ onBeforeUnmount(() => {
           <div class="pg-stat"><span>Network hash rate</span><b>{{ rateText(info.stats.hashrate) }}</b><small>last hour</small></div>
           <div class="pg-stat"><span>Difficulty</span><b>{{ bigText(info.work.hashesPerSolution) }}</b><small>hashes per solution on average</small></div>
           <div class="pg-stat"><span>This round</span><b>{{ fmt(info.work.solved, 1) }} <i>/ {{ info.params.targetPerEpoch }}</i></b><span class="pg-meter" aria-hidden="true"><i :style="{ width: `${roundShare * 100}%` }"></i></span><small>{{ blocksLeft }} blocks left in round {{ group(info.work.epoch) }}</small></div>
-          <div class="pg-stat"><span>Reward per solution</span><b>{{ fmt(info.work.reward, 4) }} <i>{{ S }}</i></b><small>fixed until mining ends</small></div>
-          <div class="pg-stat"><span>Paid per day, all miners</span><b>{{ group(Math.round(info.params.rewardPerDay)) }} <i>{{ S }}</i></b><small>the same however many miners join</small></div>
+          <div class="pg-stat"><span>Reward per solution</span><b>{{ fmt(oneReward.toAccount, 4) }} <i>{{ S }}</i></b><small v-if="!ghai">fixed until mining ends</small><RewardSplit v-else :total="`${coins(oneReward.reward)} ${S}`" :ghai="`${coins(oneReward.toGhai)} ${S}`" /></div>
+          <div class="pg-stat"><span>Paid per day, all miners</span><b>{{ group(Math.round(ghai ? ghai.perDay.toAccount : info.params.rewardPerDay)) }} <i>{{ S }}</i></b><small v-if="!ghai">the same however many miners join</small><RewardSplit v-else :total="`${coins(ghai.perDay.reward)} ${S}`" :ghai="`${coins(ghai.perDay.toGhai)} ${S}`" /></div>
           <div class="pg-stat"><span>Mining pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.params.durationDays > 36500 ? `about ${fmt(info.pool.daysLeft, 0)} days at the full daily rate; mining runs until it is used up` : info.ended ? 'mining has ended' : `ends at block ${group(info.params.endBlock)}, about ${fmt(info.params.durationDays / 365, 1)} years` }}</small></div>
-          <div v-if="freeCap > 0" class="pg-stat" data-test="free-cap"><span>Free mining limit</span><b>{{ fmt(freeCap, 1) }} <i>{{ S }}</i></b><small>per address per day; a booster removes it</small></div>
+          <div v-if="freeCap > 0" class="pg-stat" data-test="free-cap"><span>Free mining limit</span><b>{{ fmt(freeCapShown, ghai ? 2 : 1) }} <i>{{ S }}</i></b><RewardSplit v-if="ghai" :total="`${coins(ghai.freeDaily.reward)} ${S}`" :ghai="`${coins(ghai.freeDaily.toGhai)} ${S}`" /><small>per address per day; a booster removes it</small></div>
           <div v-else class="pg-stat"><span>Mining period</span><b>{{ info.params.durationDays > 36500 ? 'Until empty' : `${fmt(info.params.durationDays / 365, 1)} years` }}</b><small>{{ info.params.durationDays > 36500 ? 'runs until the mining pool is used up' : `ends at block ${group(info.params.endBlock)}` }}</small></div>
           <div class="pg-stat"><span>Miners, last 24 hours</span><b>{{ group(info.stats.miners24h) }}</b><small>{{ group(info.stats.solutions24h) }} rewards paid</small></div>
         </div>
@@ -421,7 +441,8 @@ onBeforeUnmount(() => {
           </section>
 
           <section class="card">
-            <div class="pg-h"><h2>Latest rewards</h2><span class="sub">{{ fmt(info.pool.totalPaid, 2) }} {{ S }} paid in {{ group(info.pool.totalSolutions) }} rewards</span></div>
+            <div class="pg-h"><h2>Latest rewards</h2><span class="sub">{{ ghai ? coins(ghai.toAccounts) : fmt(info.pool.totalPaid, 2) }} {{ S }} paid in {{ group(info.pool.totalSolutions) }} rewards</span></div>
+            <div v-if="ghai" class="mn-ghai"><RewardSplit :total="`${coins(ghai.rewards)} ${S}`" :ghai="`${coins(ghai.toGhai)} ${S}`" /><span v-if="Number(ghai.waiting) > 0" data-test="ghai-waits">{{ coins(ghai.waiting) }} {{ S }} of it wait in the contract to be sent on</span></div>
             <p v-if="!recent || !recent.items.length" class="pg-empty"><b>No rewards yet</b>Every paid solution shows here.</p>
             <template v-else>
               <div class="table-wrap rows"><table>
@@ -430,7 +451,7 @@ onBeforeUnmount(() => {
                   <tr v-for="x in latest" :key="x.tx">
                     <td class="c-r" data-l="Block"><RouterLink :to="`/block/${x.block}`">{{ group(x.block) }}</RouterLink></td>
                     <td class="c-l mn-who"><Addr :address="x.beneficiary" /></td>
-                    <td class="r c-l" :title="x.relayed ? 'Sent by the relayer' : 'Sent from the miner’s own address'">{{ fmt(x.reward, 4) }} {{ S }}</td>
+                    <td class="r c-l" :title="x.relayed ? 'Sent by the relayer' : 'Sent from the miner’s own address'"><span class="mn-got">{{ fmt(x.reward, 4) }} {{ S }}<RewardSplit v-if="x.toGhai" plain :ghai="`${coins(x.toGhai)} ${S}`" /></span></td>
                     <td class="c-r"><RouterLink class="mono" :to="`/tx/${x.tx}`">{{ short(x.tx, 8, 6) }}</RouterLink></td>
                   </tr>
                 </tbody>
@@ -445,16 +466,17 @@ onBeforeUnmount(() => {
             <h3>How mining works</h3>
             <ol>
               <li><b>A round starts</b>Every {{ info.params.epochSeconds / 60 }} minutes a new round starts with a new challenge taken from a block hash, so no one can mine ahead.</li>
-              <li><b>You search</b>Your device tries nonces until <code>keccak256(challenge, your address, relayer, fee, nonce)</code> falls below the target. Each solution earns {{ fmt(info.work.reward, 4) }} {{ S }} (times your booster).</li>
-              <li><b>The pool pays</b>The network aims at {{ info.params.targetPerEpoch }} solutions per round (about {{ group(Math.round(info.params.solutionsPerDay)) }} a day, {{ group(Math.round(info.params.rewardPerDay)) }} {{ S }}) and pays at most {{ info.params.maxPerEpoch }}. When miners get faster or buy boosters the target gets harder, at most 4 times per round, so the daily payout stays the same and is shared by hash power.</li>
+              <li><b>You search</b>Your device tries nonces until <code>keccak256(challenge, your address, relayer, fee, nonce)</code> falls below the target. Each solution earns {{ fmt(oneReward.toAccount, 4) }} {{ S }} (times your booster).</li>
+              <li><b>The pool pays</b>The network aims at {{ info.params.targetPerEpoch }} solutions per round (about {{ group(Math.round(info.params.solutionsPerDay)) }} a day, {{ group(Math.round(info.params.rewardPerDay)) }} {{ S }}{{ ghai ? ' with the part for GHAI' : '' }}) and pays at most {{ info.params.maxPerEpoch }}. When miners get faster or buy boosters the target gets harder, at most 4 times per round, so the daily payout stays the same and is shared by hash power.</li>
             </ol>
           </div>
           <div>
             <h3>Rules</h3>
             <ul>
-              <li v-if="info.params.durationDays > 36500">Rewards come from the Mining rewards allocation: no new coins are created. All miners together get at most {{ group(Math.round(info.params.rewardPerDay)) }} {{ S }} a day, and mining runs until the pool is used up.</li>
+              <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it.</li>
+              <li v-if="info.params.durationDays > 36500">Rewards come from the Mining rewards allocation: no new coins are created. All miners together get at most {{ group(Math.round(ghai ? ghai.perDay.toAccount : info.params.rewardPerDay)) }} {{ S }} a day, and mining runs until the pool is used up.</li>
               <li v-else>Rewards come from the Mining rewards allocation ({{ group(Math.round(Number(info.params.scheduledTotal))) }} {{ S }}): no new coins are created. The pool is spent evenly over {{ fmt(info.params.durationDays / 365, 1) }} years, then mining ends; anything left goes back to the treasury through the timelock.</li>
-              <li v-if="freeCap > 0">Free mining pays an address at most {{ fmt(freeCap, 1) }} {{ S }} per day (UTC), whatever its device. A booster removes this limit and multiplies the rewards.</li>
+              <li v-if="freeCap > 0">Free mining pays an address at most {{ fmt(freeCapShown, ghai ? 2 : 1) }} {{ S }} per day (UTC), whatever its device. A booster removes this limit and multiplies the rewards.</li>
               <li>Mining does not make blocks and does not secure the chain: blocks are made by the validators. Mining is a fair way to hand out coins by work.</li>
               <li>Faster miner: the command-line miner (<code>node oysbio-miner.mjs --address 0x… --threads 8</code>) uses all cores of a computer or server; see the <RouterLink to="/developers">developer docs</RouterLink>. Anyone may write a faster one, for example for graphics cards: the rules are public.</li>
             </ul>
@@ -493,6 +515,12 @@ onBeforeUnmount(() => {
 .mn-band b { font-weight: 500; color: var(--t1); }
 .mn-band > span:nth-child(2) { color: var(--t3); }
 .mn-band .pg-meter { flex: 0 0 100%; margin: 6px 0 0; }
+.mn-next { display: grid; gap: 4px; }
+.mn-next > span:first-child { font-size: var(--fs-small); color: var(--t2); }
+.mn-next b { font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); font-variant-numeric: tabular-nums; }
+.mn-next b i { font: 500 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
+.mn-ghai { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 12px 26px; border-bottom: 1px solid var(--hair); font-size: var(--fs-small); color: var(--t3); }
+.mn-got { display: block; }
 .mn-mine { align-self: flex-start; height: 40px; margin-top: -6px; }
 .mn-threads > span b { float: right; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--t1); }
 .mn-act input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; min-height: 0 !important; margin: -4px 0 -8px; padding: 0 !important; border: 0 !important; border-radius: 4px !important; background: linear-gradient(90deg, #072e2b var(--fill, 50%), #dbe4d4 var(--fill, 50%)) center / 100% 4px no-repeat !important; box-shadow: none; cursor: pointer; }
@@ -534,6 +562,7 @@ onBeforeUnmount(() => {
   .mn-read > div:first-child { border-top: 0; }
   .mn-read b { grid-row: 1 / span 2; grid-column: 2; align-self: center; font-size: var(--fs-h3); text-align: right; }
   .mn-band { padding: 14px 18px 16px; }
+  .mn-ghai { padding: 12px 18px; }
   .mn-lead { padding: 18px; }
   .mn-tiers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mn-tier { padding: 18px; }
