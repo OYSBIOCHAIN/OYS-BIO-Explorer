@@ -52,7 +52,7 @@ test('a holder of many tokens starts few reads at once, each with a gas limit, a
   assert.ok(calls + logos.stats().waiting <= 64 + 4, `queue is bounded (${calls} started, ${logos.stats().waiting} waiting)`);
   await new Promise((r) => setTimeout(r, 300));
   assert.ok(most <= 4, `at most 4 reads at once (saw ${most})`);
-  assert.deepEqual([...gases], ['0x7a120'], 'every read carries a gas limit');
+  assert.deepEqual([...gases], ['0x2dc6c0'], 'every read carries a gas limit, with room for the largest logo we accept');
   for (let i = 5001; i <= 5700; i++) await logos.get(addr(i));
   const st = logos.stats();
   assert.ok(st.bytes <= 8 * 1024 * 1024, `cache kept under 8 MB (${st.bytes})`);

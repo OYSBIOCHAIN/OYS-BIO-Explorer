@@ -35,7 +35,9 @@ function pictureOf(uri) {
 // node calls with the node's full gas at once, and every answer was kept for ever. Now each call carries READ_GAS,
 // at most LOADS calls run at once, at most QUEUE wait (others are skipped and tried on a later visit), and the cache
 // keeps at most CACHE_BYTES of pictures and CACHE_ITEMS entries, dropping the oldest first.
-const READ_GAS = '0x7a120';
+// 3,000,000: a logo of 9 to 12 KB made in OysBio Studio needs between 500,000 and 1,000,000 (measured on the Testnet), the largest
+// picture we accept (MAX_IMAGE) about twice that. The first limit, 500,000, hid every logo.
+const READ_GAS = '0x2dc6c0';
 const LOADS = 4;
 const QUEUE = 64;
 const CACHE_ITEMS = 5000;
