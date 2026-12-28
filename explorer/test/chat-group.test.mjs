@@ -155,7 +155,7 @@ test('private group: a new member reads from their invite on, and the admin cann
   log.put(sealPlan(p));
   log.put([say('bob', p.group, 'early')], g.GRACE_BLOCKS + 5);
   const G = read(log, 'alice').get(p.group.g);
-  // adding starts a new epoch with a new key for everyone on the new list (GC5)
+  // adding starts a new epoch with a new key for everyone on the new list
   const a = g.planAdd({ ...p.group, rev: G.rev }, G.roster, [ADDR.dave]);
   assert.equal(a.group.epoch, 2);
   assert.notEqual(a.group.secret, p.group.secret);
@@ -294,7 +294,7 @@ test('waiting members: the admin knows who has no key yet', () => {
   assert.deepEqual(G.waiting, ['0x' + '9'.repeat(40)]);
 });
 
-// ---- regression tests of the review of 22 Dec 2026 (audit/continuous-20261222/group-chat-review.md, PoC cases) ----
+// leaving, removing and forged group messages
 const nameOf = (a) => NAMES.find((n) => ADDR[n] === a);
 
 test('GC1: a remove that stopped halfway never hands the new key to the removed member', () => {
@@ -499,7 +499,7 @@ test('GC10: names lose zero-width characters; lists are kept apart per epoch', (
   assert.deepEqual([...A.rosters.values()].map((r) => `${r.epoch}:${r.rev}:${r.sid === g.keyId(r.epoch === 1 ? p.group.secret : A.secret)}`).sort(), ['1:1:true', '2:2:true']);
 });
 
-// ---- re-review of 22 Dec 2026 (GC11-GC15, scratchpad poc2.mjs cases) ----
+// two group changes at the same time, stale messages
 const which = (X, a, b) => (X.secret === a.group.secret ? 'A' : X.secret === b.group.secret ? 'B' : 'none');
 
 test('GC11: two admin windows change one epoch: every reader picks the same key, nobody writes, the removed one stays out', () => {

@@ -1,10 +1,7 @@
-// Continuous audit 26 Dec 2026, lane AH: OysBio Chat in the browser and the installable-app layer (service workers) of every site.
-//   AH-1  stacked combining marks stay inside the message bubble (Chat page, Messages tab of an address)
-//   AH-2  the service workers serve the offline page and its style and icon only from the store of their own build and only with
-//         the hash the build gave them (explorer, oys.bio, docs, faucet, status); before, a copy written into any store of the
-//         site by a script of the page was served for every page load without a network
-//   AH-3  the time a message names is shown at most five minutes after now
-//   AH-4  invisible characters out of message texts and contact names
+// OysBio Chat in the browser and the installable-app layer (service workers) of every site: stacked combining marks stay inside
+// the message bubble; the workers serve the offline page only from the store of their own build and only with the hash the build
+// gave them; the time a message names is shown at most five minutes after now; invisible characters leave message texts and
+// contact names.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -19,7 +16,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const src = (p) => fs.readFileSync(path.join(HERE, '..', p), 'utf8');
 const ROOT = path.join(HERE, '..', '..');
 
-// ---- AH-4 ----
+// invisible characters
 test('AH-4: message texts lose invisible characters; joiners, direction marks, tabs and line breaks stay', () => {
   const hidden = ['\u0085', '\u009b', '\u00ad', '\u180e', '\u200b', '\u2060', '\u2061', '\u2064', '\ufeff', '\u202e', '\u2066', '\u2069', '\u0007', '\u007f'];
   for (const h of hidden) assert.equal(cc.cleanText(`0x12${h}34`), '0x1234', `U+${h.charCodeAt(0).toString(16).padStart(4, '0')}`);
@@ -41,7 +38,7 @@ test('AH-4: saved contact names drop the same characters as group names', () => 
   }
 });
 
-// ---- AH-3 ----
+// the shown time
 test('AH-3: the shown time of a message is never more than five minutes ahead of now, never below 0; older times stay', () => {
   const now = 1_798_300_000;
   assert.equal(cc.FUTURE_SKEW, 300);
@@ -84,7 +81,7 @@ test('AH-3: a public message dated in the year 2286 is shown at most five minute
   assert.ok(messages[0].at <= Math.floor(Date.now() / 1000) + 300, `shown time ${messages[0].at}`);
 });
 
-// ---- AH-1 ----
+// stacked marks
 test('AH-1: message texts are clipped to their box (stacked marks cannot cover the next message or the warnings)', () => {
   const rule = (file, cls) => {
     const m = new RegExp(`\\n\\.${cls} \\{([^}]*)\\}`).exec(src(file));
@@ -100,7 +97,7 @@ test('AH-1: message texts are clipped to their box (stacked marks cannot cover t
   assert.ok(!/v-html/.test(src('web/src/pages/Chat.vue')) && !/v-html/.test(src('web/src/components/AddressMessages.vue')), 'texts are text, never HTML');
 });
 
-// ---- AH-2 ----
+// the offline page
 const ORIGIN = 'https://app.oys.bio';
 const MARK = '/*__OYSBIO_SW_MANIFEST__*/null';
 const FIXED = { '/offline.html': '<title>Offline · OysBio</title>You are offline (the real page)', '/offline.css': 'body{color:#e8f6ec}', '/favicon/favicon.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>' };

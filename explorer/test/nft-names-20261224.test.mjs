@@ -1,7 +1,7 @@
-// OysBio Names on the NFT market (nft.oys.bio) and the explorer, 24 Dec 2026 (Names 1.5.0 live on the Mainnet): a name is an
+// OysBio Names on the NFT market (nft.oys.bio) and the explorer: a name is an
 // ERC-721 token whose ID is the name itself. The pages read the names contract of their own network from that network's
-// /api/names (never a fixed address), show the name where the long token ID would be, show the Expiry trait as a date,
-// mark the official collection, and keep the checks of the checkout (NBuy) bound to that contract.
+// /api/names (never a fixed address), show the name where the long token ID would be, show the Expiry trait as a date, mark the
+// official collection, and keep the checks of the checkout (NBuy) bound to that contract.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -61,8 +61,8 @@ test('the names contract comes from the network (its /api/names), never a fixed 
   assert.notEqual(main.address, testnet.address);
   assert.equal(main.standard, 'ERC-721');
   // no page carries either address: the market site and the explorer read it from the network they are on. The one exception is
-  // nft/name-guard.js (internal review round 6, NEW-services-01): it pins the Names contract, so that a name is never bought unchecked when /api/names
-  // does not answer (explorer/test/services-r6-20261224.test.mjs compares the pins with the registry)
+  // nft/name-guard.js: it pins the Names contract, so that a name is never bought unchecked when /api/names does not answer
+  // (explorer/test/services-r6-20261224.test.mjs compares the pins with the registry)
   const files = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(js|vue|mjs)$/.test(e.name)) files.push(p); } };
   walk(path.join(HERE, '..', 'web', 'src'));
@@ -101,7 +101,7 @@ test('the market site: name labels, date traits, the official mark, and the chec
   assert.match(buy, /const isName = computed\(\(\) => isNamesContract\(props\.item\.collection\)\);/);
   assert.match(buy, /await loadNamesContract\(\)\.catch\(\(\) => \{\}\);\n    if \(isName\.value\) \{/);
   assert.match(buy, /\/names\/kind\?name=\$\{encodeURIComponent\(nameText\.value\)\}/);
-  // the market contract that is approved and paid stays the pinned one of the chain (DN1)
+  // the market contract that is approved and paid stays the pinned one of the chain
   assert.match(lib, /const bad = fundsMismatch\(\(await network\(\)\)\.chainId, 'nftMarket', marketAddr\);/);
   const item = src('web/src/nft/pages/Item.vue');
   assert.match(item, /const nameText = computed\(\(\) => \(isNamesContract\(addr\.value\) \? nameOfToken\(id\.value\) : ''\)\);/);

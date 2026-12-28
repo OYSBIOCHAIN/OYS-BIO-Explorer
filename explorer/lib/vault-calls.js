@@ -1,14 +1,13 @@
 'use strict';
-// The execute() calls sent to one OysBio quantum vault, for the wallet's check that a one-time key has not signed
-// elsewhere (wallet 0.10.8, review QR5). The address list (/api/address) holds every transaction to the vault: anybody
-// could fill it with cheap deposits until the wallet's lookup gave up, and the vault could not sign again. This list
-// holds only the vault's execute() calls (selector 0x20f6c4a0, reverted ones included), so deposits do not count.
+// The execute() calls sent to one OysBio quantum vault, for the wallet's check that a one-time key has not signed elsewhere. The
+// address list (/api/address) holds every transaction to the vault, which anybody can fill with cheap deposits. This list holds
+// only the vault's execute() calls (selector 0x20f6c4a0, reverted ones included), so deposits do not count.
 //
 // GET /api/vault-calls/<address>?from=<block>&before=<block>-<index>
 //   from    the oldest block of the window (default 0)
 //   before  the cursor of the next page ("next" of the answer before)
-// Answer: { address, method, from, indexed, calls: [{ hash, block, index, status }], next, max }; newest first,
-// at most `max` calls; next is null when the window is complete.
+// Answer: { address, method, from, indexed, calls: [{ hash, block, index, status }], next, max }; newest first, at most `max`
+// calls; next is null when the window is complete.
 
 const EXECUTE = '0x20f6c4a0'; // execute(address,uint256,bytes,uint256,bytes32,bytes32[67]) of OysBioQuantumVault
 const MAX = 500;

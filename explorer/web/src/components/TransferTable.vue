@@ -17,7 +17,7 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
 </script>
 
 <template>
-  <div v-if="rows.length" class="table-wrap rows trt" :class="{ mine: me }">
+  <div v-if="rows.length" class="table-wrap rows two trt" :class="{ mine: me }">
     <table>
       <thead>
         <tr><th>Txn hash</th><th>Age</th><th>From</th><th></th><th>To</th><th class="r">Amount</th><th>Token</th></tr>
@@ -47,6 +47,16 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
 </template>
 
 <style scoped>
+@media (min-width: 721px) and (max-width: 900px) {
+  /* two lines: transaction, sender, amount; age, receiver, token */
+  .trt tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "h f v" "a t k"; }
+  .trt.mine tbody tr { grid-template-columns: 44px minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr); grid-template-areas: "d h f v" "d a t k"; }
+  .t-h { grid-area: h; } .t-f { grid-area: f; } .t-v { grid-area: v; } .t-a { grid-area: a; } .t-t { grid-area: t; }
+  .t-k { grid-area: k; justify-content: flex-end; } .t-d { grid-area: d; }
+  .trt:not(.mine) .t-d { display: none !important; }
+  .trt td:is(.t-f, .t-t)::before { width: 34px; }
+  .t-v::before { display: none; }
+}
 @media (max-width: 720px) {
   /* four lines: the transaction and its age, from, to, and what moved */
   .t-d { order: 1; flex: none !important; }

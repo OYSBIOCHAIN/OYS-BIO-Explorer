@@ -15,8 +15,8 @@ import { sym, feeVaultAt } from '../lib/store.js';
 import { isVaultTx } from '../lib/sigs.js';
 
 const { data: b, error } = useLoad((route) => api('/block/' + encodeURIComponent(route.params.id)));
-// OYS-1100: operations of the service contract (the private vault) are left out of the list, as on /txs; the count of the
-// block stays the count on chain, and "List every transaction" shows them
+// operations of the service contract (the private vault) are left out of the list, as on /txs; the count of the block stays the
+// count on chain, and "List every transaction" shows them
 const route = useRoute();
 const all = computed(() => route.query.show === 'all');
 const left = computed(() => (b.value?.transactions || []).filter((t) => isVaultTx(t)).length);

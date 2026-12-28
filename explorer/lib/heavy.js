@@ -1,7 +1,7 @@
 'use strict';
-// Long reads of the index, away from the thread that answers visitors (audit of 21 December 2026): the validator statistics of
-// weeks and the owners of a collection with very many transfers took seconds, and every page of every site waited for them. One
-// worker with its own read-only connection works one question after the other; an answer is kept, the longer it took the longer.
+// Long reads of the index (the validator statistics of weeks, the owners of a collection with very many transfers), away from the
+// thread that answers visitors. One worker with its own read-only connection works one question after the other; an answer is
+// kept, the longer it took the longer.
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -23,8 +23,7 @@ const JOBS = {
   },
   // the counts and the first token of many collections at once (the list of the NFT market)
   // At most budgetMs of work in one go, far below the worker's time limit: the collections that are left get no entry and come
-  // first the next time (internal review, 21 December 2026, L11: 500 large collections kept the worker busy until its limit,
-  // nothing was kept, and the next visitor started it again)
+  // first the next time
   counts(db, { tokens, budgetMs = 30_000 }) {
     const n = db.prepare(`SELECT COUNT(*) AS items, COUNT(DISTINCT owner) AS owners FROM (${OWNERS})`);
     const first = db.prepare(`${OWNERS} ORDER BY LENGTH(token_id), token_id LIMIT 1`);

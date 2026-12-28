@@ -20,7 +20,7 @@ const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route
       :sub="`${group(d.total)} accounts hold ${sym()}. Shares are of the fixed ${group(store.stats ? store.stats.network.totalSupply : 1e9)} ${sym()} supply.`" />
     <div class="wrap desk">
       <section class="card">
-        <div class="table-wrap rows acc">
+        <div class="table-wrap rows snug acc">
           <table>
             <thead><tr><th>Rank</th><th>Address</th><th>Name tag</th><th class="r">Balance</th><th class="r">Percentage</th><th class="r">Txn count</th></tr></thead>
             <tbody>
@@ -42,6 +42,21 @@ const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route
 </template>
 
 <style scoped>
+@media (max-width: 900px) { .a-s :deep(.meter) { display: none; } }
+@media (min-width: 721px) and (max-width: 900px) {
+  /* the name tag stands under its address, so that the last columns stay in view */
+  .acc :is(table, thead, tbody) { display: block; }
+  .acc tr { display: grid; grid-template-columns: 60px minmax(0, 1fr) 190px 96px 92px; align-items: center; border-bottom: 1px solid var(--hair); }
+  .acc tbody tr:last-child { border-bottom: 0; }
+  html.night .acc :is(th, td) { border: 0; }
+  html.night .acc td { padding-block: 0; }
+  .acc tbody tr { min-height: 50px; padding-block: 9px; }
+  .a-n, .a-b, .a-s, .a-t { grid-row: 1 / span 2; }
+  .a-a { grid-column: 2; grid-row: 1; }
+  .a-l { grid-column: 2; grid-row: 2; padding-top: 5px !important; }
+  .a-l:empty { display: none; }
+  .acc th:nth-child(3) { display: none; }
+}
 @media (max-width: 720px) {
   .a-n { order: 1; flex: 0 0 24px !important; }
   .a-a { order: 2; flex-basis: 45% !important; }
@@ -49,6 +64,12 @@ const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route
   .a-b { order: 4; }
   .a-t { order: 5; }
   .a-l { order: 6; }
-  .a-s :deep(.meter) { display: none; }
+}
+@media (max-width: 370px) {
+  /* a small phone: the address has the first line for itself, so it is not cut a second time */
+  .a-a { flex: 1 1 60% !important; }
+  .a-b { order: 3; }
+  .a-s { order: 4; }
+  .a-t { margin-left: 0 !important; justify-content: flex-start; }
 }
 </style>

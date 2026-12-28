@@ -223,12 +223,12 @@ export function checkRemoteQuote(q, info, want, pins = PINS) {
 export const paysDeposit = (q) => Number(q && q.remote && q.remote.terms && q.remote.terms.action) !== 0;
 
 /**
- * The Intents leg of a quote, checked with Intents itself (not with the server that made the quote): its
- * deposit address must carry a quote for exactly this amount of ETH on Base, to this recipient, in the destination's
- * asset built into this page, paid back to this refund address on Base, open well past the deadline on Base, and
- * losing at most `maxLossBps` of the value on the way. Returns what the recipient gets and at least gets.
- * The route is closed on every network and has no pins, and the page policy names no address of the provider (OYS-741), so this
- * fails closed; before the route opens, this check has to move to the signed quote, as in lib/xchain-client.js.
+ * The Intents leg of a quote, checked with Intents itself (not with the server that made the quote): its deposit address must
+ * carry a quote for exactly this amount of ETH on Base, to this recipient, in the destination's asset built into this page,
+ * paid back to this refund address on Base, open well past the deadline on Base, and losing at most `maxLossBps` of the value
+ * on the way. Returns what the recipient gets and at least gets.
+ * The route is closed on every network and has no pins, and the page policy names no address of the provider, so this fails
+ * closed; before the route opens, this check has to move to the signed quote, as in lib/xchain-client.js.
  */
 export async function verifyIntentsQuote(q, info, want, { pins = PINS, fetchImpl = fetch, maxLossBps = 500 } = {}) {
   const fail = (what) => { throw new Error(`The router does not confirm the quote (${what}). Nothing was sent.`); };

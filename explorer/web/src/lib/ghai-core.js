@@ -1,7 +1,7 @@
-// The part of every reward that goes to GHAI (contracts/src/OysBioGhaiShare.sol): the ABI of the split, and the words of the pages.
-// Mining, validator staking, Stake & earn and the release contract carry it from 28 December 2026 on; an older contract has no
-// ghaiPool(), and then the server names no split and the pages look as they always did. The parts are read from the contract
-// (splitReward, rewardsOf, rewardFor, rewardTotals), never worked out here. No packages: the explorer server reads this file too.
+// The part of every reward that goes to GHAI (contracts/src/OysBioGhaiShare.sol): the ABI of the split, and the words of the
+// pages. Mining, validator staking, Stake & earn and the release contract carry it; an older contract has no ghaiPool(), and then
+// the server names no split and the pages show none. The parts are read from the contract (splitReward, rewardsOf, rewardFor,
+// rewardTotals), never worked out here. No packages: the explorer server reads this file too.
 const u = (name) => ({ name, type: 'uint256' });
 const fn = (name, inputs, outputs, stateMutability = 'view') => ({ type: 'function', name, stateMutability, inputs, outputs });
 

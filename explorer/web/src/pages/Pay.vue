@@ -1,5 +1,5 @@
 <script setup>
-// Payment request (27 December 2026): the receiver and an amount become a QR code
+// Payment request: the receiver and an amount become a QR code
 // and an EIP-681 link that Pay in OysBio Wallet reads. All of it happens in this page: no server call, no signature, no fee.
 import { computed, onMounted, ref, watch } from 'vue';
 import Icon from '../components/Icon.vue';

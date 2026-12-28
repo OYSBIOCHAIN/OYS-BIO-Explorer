@@ -24,18 +24,18 @@ const { data: d, error } = useLoad((route) => api('/contracts?page=' + page(rout
     </PageHead>
     <div class="wrap desk">
       <section class="card">
-        <div v-if="d.contracts.length" class="table-wrap rows">
+        <div v-if="d.contracts.length" class="table-wrap rows two-l ctr">
           <table>
             <thead><tr><th>Contract</th><th>Name</th><th>Compiler</th><th>Match</th><th>License</th><th>Verified by</th><th>Verified</th></tr></thead>
             <tbody>
               <tr v-for="c in d.contracts" :key="c.address">
-                <td class="c-l c-2"><Addr :address="c.address" no-label /></td>
-                <td class="c-l c-1"><RouterLink :to="{ path: `/address/${c.address}`, query: { tab: 'contract' } }"><b>{{ c.name }}</b></RouterLink></td>
-                <td class="mono c-r c-2">{{ c.compiler.split('+')[0] }}</td>
-                <td class="c-l c-3"><MatchBadge :match="c.match" /></td>
-                <td class="c-r c-3">{{ c.license || '—' }}</td>
-                <td class="c-w c-4" data-l="Verified by"><Addr v-if="/^0x[0-9a-f]{40}$/i.test(c.verifiedBy || '')" :address="c.verifiedBy" /><span v-else class="faint">{{ c.verifiedBy === 'sourcify-api' ? 'Sourcify API' : c.verifiedBy || '—' }}</span></td>
-                <td class="muted c-r c-1"><Ago :ts="c.verifiedAt" /></td>
+                <td class="c-l c-2 k-a"><Addr :address="c.address" no-label /></td>
+                <td class="c-l c-1 k-n"><RouterLink :to="{ path: `/address/${c.address}`, query: { tab: 'contract' } }"><b>{{ c.name }}</b></RouterLink></td>
+                <td class="mono c-r c-2 k-c">{{ c.compiler.split('+')[0] }}</td>
+                <td class="c-l c-3 k-m"><MatchBadge :match="c.match" /></td>
+                <td class="c-r c-3 k-l">{{ c.license || '—' }}</td>
+                <td class="c-w c-4 k-b" data-l="Verified by"><Addr v-if="/^0x[0-9a-f]{40}$/i.test(c.verifiedBy || '')" :address="c.verifiedBy" /><span v-else class="faint">{{ c.verifiedBy === 'sourcify-api' ? 'Sourcify API' : c.verifiedBy || '—' }}</span></td>
+                <td class="muted c-r c-1 k-t"><Ago :ts="c.verifiedAt" /></td>
               </tr>
             </tbody>
           </table>
@@ -48,10 +48,16 @@ const { data: d, error } = useLoad((route) => api('/contracts?page=' + page(rout
 </template>
 
 <style scoped>
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* two lines: name, match, compiler, age; address, verifier, license */
+  .ctr tbody tr { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.35fr) 74px 92px; grid-template-areas: "n m c t" "a b l ."; }
+  .k-n { grid-area: n; } .k-m { grid-area: m; } .k-c { grid-area: c; } .k-t { grid-area: t; justify-content: flex-end; } .k-a { grid-area: a; } .k-b { grid-area: b; } .k-l { grid-area: l; }
+  .k-n a { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+}
 @media (max-width: 720px) {
-  .c-1 { order: 1; }
-  .c-2 { order: 2; }
-  .c-3 { order: 3; }
-  .c-4 { order: 4; }
+  /* the name and when, the address and the compiler, the match and the licence, then who verified it */
+  html.night .ctr tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n t" "a c" "m l" "b b"; column-gap: 6px; }
+  .k-n { grid-area: n; } .k-t { grid-area: t; } .k-a { grid-area: a; } .k-c { grid-area: c; } .k-m { grid-area: m; } .k-l { grid-area: l; } .k-b { grid-area: b; }
+  .k-n a { min-width: 0; overflow-wrap: anywhere; }
 }
 </style>

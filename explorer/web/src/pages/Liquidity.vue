@@ -20,7 +20,9 @@ import {
 import { nativeShort } from '../lib/dex-guard.js';
 import { quote as poolQuote } from '../lib/swap-core.js';
 import { wallet, hasWallet, connect, restoreAccount, walletError } from '../lib/wallet.js';
+import { once } from '../lib/once.js';
 import { isTestnet } from '../lib/store.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
 import { useBalanceState } from '../lib/dex-wait.js';
@@ -83,7 +85,7 @@ const action = computed(() => {
   if (!wallet.account) return { label: 'Connect wallet', ok: hasWallet() };
   if (!a.value || !b.value) return { label: 'Choose two tokens', ok: false };
   if (weiA.value === 0n || weiB.value === 0n) return { label: 'Enter the amounts', ok: false };
-  // the native coin keeps 0.05 for the network fee (DN10)
+  // the native coin keeps 0.05 for the network fee
   const lacks = (t, w) => (t === NATIVE ? nativeShort(w, balanceOf(t)) : w > balanceOf(t));
   const notEnough = (t) => `Not enough ${T(t).symbol}${t === NATIVE ? ' (keep 0.05 for fees)' : ''}`;
   if (!known.value && (lacks(a.value, weiA.value) || lacks(b.value, weiB.value))) return { label: late.value ? 'Your balances could not be read' : 'Reading your balances…', ok: false };
@@ -91,7 +93,8 @@ const action = computed(() => {
   if (lacks(b.value, weiB.value)) return { label: notEnough(b.value), ok: false };
   return { label: isNew.value ? 'Create the pool and add' : 'Add liquidity', ok: true };
 });
-async function add() {
+const add = once(addNow);
+async function addNow() {
   taking.value = false;
   msg.value = '';
   txHash.value = '';
@@ -100,13 +103,14 @@ async function add() {
     return;
   }
   if (!action.value.ok) return;
+  const gave = `${num(amtA.value)} ${T(a.value).symbol} and ${num(amtB.value)} ${T(b.value).symbol}`;
   try {
     txHash.value = await addLiquidity({
       a: a.value, b: b.value, amountA: weiA.value, amountB: weiB.value, slippageBps: prefs.slippageBps, isNew: isNew.value,
       onStep: (s) => { busy.value = s === 'approve' ? 'Approving…' : 'Confirm the deposit in your wallet…'; },
     });
     busy.value = '';
-    msg.value = `Added ${num(amtA.value)} ${T(a.value).symbol} and ${num(amtB.value)} ${T(b.value).symbol}.`;
+    msg.value = `Added ${gave}.`;
     amtA.value = '';
     amtB.value = '';
     await loadDex();
@@ -137,16 +141,18 @@ function prefill(p) {
 const positions = computed(() => (dex.info && dex.info.enabled ? dex.positions.map((x) => ({ ...x, p: dex.info.pairs.find((p) => p.address === x.pair) })).filter((x) => x.p) : []));
 const posAmount = (x, which) => fromUnits(x.p[which] === x.p.token0 ? x.amount0 : x.amount1, decimalsOf(x.p[which]));
 const posValue = (x) => (x.p.liquidityUsd == null ? null : x.p.liquidityUsd * x.share);
-async function remove(x) {
+const remove = once(removeNow);
+async function removeNow(x) {
   taking.value = true;
   msg.value = '';
   txHash.value = '';
   const lp = (BigInt(x.lp) * BigInt(removePct.value)) / 100n;
   if (lp === 0n) return;
+  const part = removePct.value;
   try {
     txHash.value = await removeLiquidity({ p: x.p, lp, slippageBps: prefs.slippageBps, onStep: (s) => { busy.value = s === 'approve' ? 'Approving the pool token…' : 'Confirm the withdrawal in your wallet…'; } });
     busy.value = '';
-    msg.value = `Took out ${removePct.value}% of your ${pairLabel(x.p)} position.`;
+    msg.value = `Took out ${part}% of your ${pairLabel(x.p)} position.`;
     removing.value = '';
     await loadDex();
     await loadAccount();
@@ -182,9 +188,9 @@ async function read() {
 onMounted(async () => {
   await restoreAccount().catch(() => {});
   await read();
-  t = setInterval(read, 15000);
+  t = everySeen(read, 15000);
 });
-onBeforeUnmount(() => clearInterval(t));
+onBeforeUnmount(() => clearSeen(t));
 watch(() => wallet.account, () => loadAccount().catch(() => {}));
 </script>
 
@@ -192,7 +198,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 <div class="dx dq">
     <div class="wrap desk pg-wrap dq-desk">
       <div class="dq-bench">
-        <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Liquidity']" title="Liquidity" quiet="and a share of every swap." :sub="`Put two tokens into a pool and earn ${lpFee()} of every swap through it, in proportion to your share.`">
+        <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Liquidity']" title="Liquidity" quiet="and a share of every swap." :sub="dex.info ? `Put two tokens into a pool and earn ${lpFee()} of every swap through it, in proportion to your share.` : 'Put two tokens into a pool and earn a fee from every swap through it, in proportion to your share.'">
           <template #after><p v-if="isTestnet()" class="dq-test"><b>Testnet.</b> Test assets with no value. Fees earned here are test coins too.</p></template>
         </PageHead>
         <template v-if="!dex.info && !dex.error">
@@ -336,6 +342,7 @@ html.night .dq .lq-pic { display: grid; grid-template-columns: minmax(0, 1.12fr)
 .lq-rm .btn { height: 48px; padding: 0 24px; border-radius: 999px; justify-content: center; }
 html.night .lq-pools tr.on td { background: rgba(232, 246, 236, .05); }
 @media (max-width: 1020px) { .lq-pools .hide-m { display: none; } }
+@media (min-width: 721px) and (max-width: 860px) { html.night .lq-pools :is(th, td):not(:first-child, :last-child) { padding-inline: 10px; } }
 .lq-foot { margin: 0; padding: 14px 24px 16px; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); text-wrap: pretty; }
 @media (max-width: 720px) {
   html.night .dq .lq-pic { grid-template-columns: minmax(0, 1fr); padding: 16px 18px 20px; } .lq-pic > :first-child { max-width: 360px; margin: 0 auto; }

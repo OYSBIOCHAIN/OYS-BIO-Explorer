@@ -111,7 +111,7 @@ function checkAction(a) {
   return { target, value, data: data.toLowerCase() };
 }
 
-// chainId (optional, on every call below): the wallet signs the call for this chain only (SDK audit 22 Dec 2026, SD1).
+// chainId (optional, on every call below): the wallet signs the call for this chain only.
 export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, delay = GOVERNANCE_DELAY_SECONDS, chainId }) {
   const a = checkAction(action);
   if (!salt) throw new Error('A salt is required (use saltOf("<proposal title and date>")).');
@@ -122,8 +122,8 @@ export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, del
     id: operationId({ ...a, predecessor, salt }),
   }, chainId);
 }
-// The coins an action sends come from the balance of the timelock. attachValue: true sends them along with the execute
-// call instead, for a timelock that holds none (SDK audit 22 Dec 2026, SD12).
+// The coins an action sends come from the balance of the timelock. attachValue: true sends them along with the execute call
+// instead, for a timelock that holds none.
 export function executeTx({ timelock, action, predecessor = zeroHash, salt, attachValue = false, chainId }) {
   const a = checkAction(action);
   return withChain({ to: getAddress(timelock), value: attachValue ? a.value : 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'execute', args: [a.target, a.value, a.data, predecessor, salt] }) }, chainId);

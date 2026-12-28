@@ -1,9 +1,9 @@
-// The standard bridge between other chains: a smart router (since 30 November 2026), so that users compare the price,
-// the fee and the speed themselves. For one transfer it asks
+// The standard bridge between other chains: a smart router, so that users compare the price, the fee and the speed themselves.
+// For one transfer it asks
 // several routers at once and lists, for each, what arrives, what it costs and how long it takes; the user picks one.
-// None of them needs liquidity of OysBio's: their solvers or relayers deliver from their own funds. OysBio's 2% goes to
-// the OysBio vault through each router's own fee field (Relay app fee, Across app fee, deBridge affiliate fee, the
-// Intents network app fee).
+// None of them needs liquidity of OysBio's: their solvers or relayers deliver from their own funds. OysBio's 2% goes to the
+// OysBio vault through each router's own fee field (Relay app fee, Across app fee, deBridge affiliate fee, the Intents network
+// app fee).
 //
 //   Relay, Across, deBridge: asked straight from this page (their APIs allow it), so the OysBio server is not in the
 //     way. The wallet sends one transaction on the origin chain (and, for a token, an approval of exactly the amount).
@@ -24,9 +24,8 @@ export const PLACEHOLDER = '0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e';
 const Z = '0x0000000000000000000000000000000000000000';
 export const ERC20 = parseAbi(['function approve(address spender, uint256 amount) returns (bool)', 'function allowance(address owner, address spender) view returns (uint256)']);
 const RELAY_DEPOSIT = parseAbi(['function depositNative(address depositor, bytes32 id)', 'function depositErc20(address depositor, address token, uint256 amount, bytes32 id)']);
-// Across's entry points, read in full (audit 1 Dec 2026; since 3 Dec 2026 every one the API uses, and nothing else is
-// signed): the coin through the SpokePoolPeriphery, a token straight into the chain's SpokePool, a swap on the origin
-// chain before the bridge (swapAndBridge).
+// Across's entry points, read in full (every one the API uses; nothing else is signed): the coin through the SpokePoolPeriphery,
+// a token straight into the chain's SpokePool, a swap on the origin chain before the bridge (swapAndBridge).
 const ACROSS_DEPOSIT = parseAbi([
   'struct AcrossFees { uint256 amount; address recipient; }',
   'struct BaseDepositData { address inputToken; bytes32 outputToken; uint256 outputAmount; address depositor; bytes32 recipient; uint256 destinationChainId; bytes32 exclusiveRelayer; uint32 quoteTimestamp; uint32 fillDeadline; uint32 exclusivityParameter; bytes message; }',
@@ -39,7 +38,7 @@ const ACROSS_DEPOSIT = parseAbi([
 const ACROSS_INSTRUCTIONS = parseAbiParameters('((address target, bytes callData, uint256 value)[] calls, address fallbackRecipient)');
 const ACROSS_HANDLER_CALLS = parseAbi(['function drainLeftoverTokens(address token, address destination)', 'function makeCallWithBalance(address target, bytes callData, uint256 value, (address token, uint256 offset)[] replacement)']);
 const TOKEN_CALLS = parseAbi(['function transfer(address to, uint256 amount)', 'function withdraw(uint256 amount)']);
-// Across's MulticallHandler per destination chain (read from Across's answers, 3 Dec 2026)
+// Across's MulticallHandler per destination chain
 const ACROSS_HANDLERS = { 4663: '0xa8ad2e87e2043711d8bec77e8bc3e2683c0ab6bd', default: '0x0f7ae28de1c8532170ad4ee566b5801485c13a0e' };
 // the wrapped coin Across delivers when the coin itself is asked for
 const WRAPPED_NATIVE = { 1: '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', 10: '0x4200000000000000000000000000000000000006', 56: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 4663: '0x0bd7d308f8e1639fab988df18a8011f41eacad73', 8453: '0x4200000000000000000000000000000000000006', 42161: '0x82af49447d8a07e3bd95bd0d56f35241523fbab1' };
@@ -48,9 +47,8 @@ const DLN_FORWARDER = parseAbi(['function strictlySwapAndCall(address _srcTokenI
 const DLN_ORDER = parseAbi(['function createSaltedOrder((address giveTokenAddress, uint256 giveAmount, bytes takeTokenAddress, uint256 takeAmount, uint256 takeChainId, bytes receiverDst, address givePatchAuthoritySrc, bytes orderAuthorityAddressDst, bytes allowedTakerDst, bytes externalCall, bytes allowedCancelBeneficiarySrc) _orderCreation, uint64 _salt, bytes _affiliateFee, uint32 _referralCode, bytes _permitEnvelope, bytes _metadata)']);
 const lc = (a) => String(a == null ? '' : a).toLowerCase();
 
-// What an asset is worth, for the check of a swap on the origin chain (audit 21 Dec 2026): its kind and its decimals. The assets
-// of the list by the end of their name, the tokens routers swap into by their address. Anything else cannot be checked and
-// its route is refused.
+// What an asset is worth, for the check of a swap on the origin chain: its kind and its decimals. The assets of the list by the
+// end of their name, the tokens routers swap into by their address. Anything else cannot be checked and its route is refused.
 const KIND_OF = { eth: ['eth', 18], usdc: ['usd', 6], usdt: ['usd', 6], bnb: ['bnb', 18], sol: ['sol', 9] };
 const kindOf = (key) => KIND_OF[String(key).split('-').pop()] || null;
 const MIDDLE = {
@@ -90,9 +88,9 @@ function worthIt(router, { sp, from, to, amount, minOut, mid, midAmount, usd }) 
   if (!ok) refuse(router, 'a swap that may give much less than you pay');
 }
 /**
- * What is delivered against what is paid, at the prices of this site (a router's own dollar values are only its word).
- * BR6 (22 Dec 2026): never skipped. The same kind on both sides (ETH to ETH, a dollar to a dollar) needs no price; across
- * kinds, a missing or stale price refuses the route instead of letting any rate through.
+ * What is delivered against what is paid, at the prices of this site (a router's own dollar values are only its word). Never
+ * skipped: the same kind on both sides (ETH to ETH, a dollar to a dollar) needs no price; across kinds, a missing or stale
+ * price refuses the route instead of letting any rate through.
  */
 function fair(router, { sp, from, to, amount, minOut, usd }) {
   const f = kindOf(from);
@@ -138,8 +136,7 @@ export function addressHex(a) {
   return null;
 }
 const carries = (data, a) => { const h = addressHex(a); return !!h && lc(data).includes(h); };
-// An EVM address held in a bytes32 (Across): the 12 bytes above it must be zero, or the word is not that address
-// (round 5 tool review: a word with other upper bytes passed while only its last 20 bytes were compared).
+// An EVM address held in a bytes32 (Across): the 12 bytes above it must be zero, or the word is not that address.
 const word = (b) => { const h = lc(b); return /^0x0{24}[0-9a-f]{40}$/.test(h) ? '0x' + h.slice(26) : null; };
 
 function refuse(router, what) {
@@ -305,7 +302,7 @@ function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
   const cap = (d.outputAmount * BigInt(feeBps + 50)) / 10000n;
   const fee = lc(feeRecipient);
   let drains = 0;
-  // BR4 (22 Dec 2026): every payment to the fee address together, not each on its own, stays within the cap
+  // every payment to the fee address together, not each on its own, stays within the cap
   let feePaid = 0n;
   const payFee = (v) => { feePaid += v; if (feePaid > cap) refuse('across', 'a fee above OysBio\'s'); };
   for (const c of ins.calls) {
@@ -378,7 +375,7 @@ export async function debridgeQuote({ sp, from, to, amount, sender, recipient, u
   if (Number(so.chainId) !== tc || !same(so.address, tcur)) refuse('debridge', 'another asset to deliver');
   const fix = big(j.fixFee);
   if (fix < 0n) refuse('debridge', 'an unreadable protocol fee');
-  // BR5 (22 Dec 2026): the fixed fee has a ceiling built into this page, per origin chain (pins.js maxFixFee)
+  // the fixed fee has a ceiling built into this page, per origin chain (pins.js maxFixFee)
   const maxFix = sp.debridge.maxFixFee && sp.debridge.maxFixFee[fc];
   if (maxFix == null || fix > big(maxFix)) refuse('debridge', 'a fixed protocol fee above what this page accepts');
   const inUsd = num(si.approximateUsdValue);
@@ -432,10 +429,10 @@ export function rank(routes, maxLossBps = 500, { usd } = {}) {
   const inUsd = ok.map((r) => r.inUsd).find((v) => v != null && v > 0) ?? null;
   for (const r of ok) {
     const extra = big(r.extraNative);
-    // RV1 (22 Dec 2026): another router's coin price first, else this site's price of the origin chain's coin (18 decimals)
+    // another router's coin price first, else this site's price of the origin chain's coin (18 decimals)
     const perWei = quoted ?? (r.nativeCoin && usd && usd[r.nativeCoin] > 0 ? usd[r.nativeCoin] / 1e18 : null);
     r.extraUsd = extra > 0n ? (perWei != null ? Number(extra) * perWei : null) : 0;
-    // BR5 (22 Dec 2026): a fixed fee in the coin that cannot be priced now is not offered (it could be any share)
+    // a fixed fee in the coin that cannot be priced now is not offered (it could be any share)
     if (r.extraUsd === null) { r.error = 'its fixed protocol fee cannot be priced right now'; r.tooCostly = false; r.totalUsd = null; r.costPct = null; continue; }
     r.totalUsd = r.costUsd != null && r.extraUsd != null ? r.costUsd + r.extraUsd : null;
     const base = r.inUsd || inUsd;

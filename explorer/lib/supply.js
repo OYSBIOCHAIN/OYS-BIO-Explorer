@@ -16,9 +16,9 @@ function unlockedShare(schedule, m) {
   return atLaunch + (1 - atLaunch) * (Math.min(Math.max(m - first + 1, 0), n) / n);
 }
 
-// Tokenomics v3 (14 December 2026): "plan" in network.json is the release plan that replaces the dates of the genesis
-// vesting contracts before the listing. While it is set, the page shows the plan, says so, and leaves out the release
-// counts of the contracts it replaces. The liquidity bound to a price (plan.rule) has no date and is never counted.
+// "plan" in network.json is the release plan that replaces the dates of the genesis
+// vesting contracts before the listing. While it is set, the page shows the plan, says so, and leaves out the release counts of
+// the contracts it replaces. The liquidity bound to a price (plan.rule) has no date and is never counted.
 const planOf = (a) => (a.plan ? { months: a.plan.months || null, atLaunchPercent: a.plan.atLaunchPercent || 0, offsetDays: 0, daily: !!a.plan.daily, dailyPercent: a.plan.dailyPercent || null, rule: a.plan.rule || null } : null);
 
 function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
@@ -61,7 +61,9 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
       let companyHere = 0n;
       let releases = null;
       const hs = holders.map((h) => {
-        const balance = res[h.i] ? BigInt(res[h.i]) : 0n;
+        // a balance that could not be read is not 0: its coins would be shown as circulating
+        if (!/^0x[0-9a-f]+$/i.test(String(res[h.i]))) throw Object.assign(new Error('The balances could not be read just now. Try again in a minute.'), { status: 503 });
+        const balance = BigInt(res[h.i]);
         if (h.kind === 'vesting' || h.kind === 'claim') {
           lockedHere += balance;
           const raw = h.t != null ? res[h.t] : null;

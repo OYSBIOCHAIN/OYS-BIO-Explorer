@@ -1,5 +1,5 @@
-// The page of private transfers where it can cost somebody money: a list that is cut off, a file that comes late, amounts that can be read in two
-// ways, another order on a second device, another disclosure key. Each test stands for a finding of the review of 20 December 2026 (P1 to P11, F1, F4).
+// The page of private transfers where it can cost somebody money: a list that is cut off, a file that comes late, amounts that
+// can be read in two ways, another order on a second device, another disclosure key.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { A, all, c, file, hooks, nextTick, page, scReal, sleep } from './shielded-page-harness.mjs';
@@ -113,7 +113,8 @@ test('P11: a thousand private addresses are decoded once', async () => {
   p.everybody.value; p.view.turn++; const t = performance.now(); p.everybody.value; assert.ok(performance.now() - t < 400, `${(performance.now() - t).toFixed(0)} ms`);
 });
 
-// OYS-573: what the service answers is not enough. An order is shown as done only when a state that stands on the anchor contract holds it.
+// what the service answers is not enough. An order is shown as done only when a state that stands on the anchor contract holds
+// it.
 test('OYS-573: "final" of the service without the order in the state on the chain: not confirmed, the form keeps it, nothing says done', async () => {
   const p = start(); hooks.unseen = true; Object.assign(p.CONFIRM, { tries: 2, pause: 5 });
   await take(p, list(1, 40)); await p.go();

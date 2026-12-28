@@ -1,12 +1,13 @@
 <script setup>
-// Portfolio (2 December 2026): what the connected address holds on OysBio Chain and on Ethereum, Base, Arbitrum,
-// OP Mainnet, BNB Chain and Robinhood Chain, valued at market prices in the visitor's currency, with how the total
-// moved in 24 hours and 7 days at today's balances. Balances: GET /api/portfolio (read live from each chain), prices:
+// Portfolio: what the connected address holds on OysBio Chain and on Ethereum, Base, Arbitrum, OP Mainnet, BNB Chain and
+// Robinhood Chain, valued at market prices in the visitor's currency, with how the total moved in 24 hours and 7 days at today's
+// balances. Balances: GET /api/portfolio (read live from each chain), prices:
 // CoinGecko through the explorer (GET /api/prices is part of the same answer). Nothing is signed here.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Icon from '../components/Icon.vue';
 import { PageHead, Loading } from '../components/Ui.js';
 import { api } from '../lib/api.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { wallet, hasWallet, connect, restoreAccount, walletError } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
 import { short } from '../lib/format.js';
@@ -81,9 +82,9 @@ let timer;
 onMounted(async () => {
   await restoreAccount().catch(() => {});
   await load();
-  timer = setInterval(() => load(true), 60000);
+  timer = everySeen(() => load(true), 60000);
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => clearSeen(timer));
 watch(() => wallet.account, () => { data.value = null; error.value = ''; load(); });
 </script>
 

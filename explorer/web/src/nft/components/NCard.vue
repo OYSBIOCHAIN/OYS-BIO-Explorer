@@ -20,7 +20,7 @@ const name = computed(() => itemName({ ...props.item, collection: c.value }, pro
 // "Gallery test #12": a long name is shortened before its number, so two cards of one collection stay apart
 const parts = computed(() => { const m = /^(.*\S)\s+(#\S+)$/.exec(name.value); return m ? [m[1], m[2]] : [name.value, '']; });
 const listing = computed(() => props.item.listing || (props.item.priceWei ? props.item : null));
-// beside the collection's name: its verified mark and short address, as names can be copied (DN6)
+// beside the collection's name: its verified mark and short address, as names can be copied
 const colInfo = computed(() => collectionOf(c.value) || { address: c.value });
 const mine = computed(() => isMe(listing.value ? listing.value.seller : props.item.owner));
 </script>

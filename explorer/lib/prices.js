@@ -1,15 +1,15 @@
 'use strict';
-// Market prices for OysBio Wallet and the Portfolio page of the app (2 December 2026): the coins and tokens of
-// web/src/lib/market-assets.json in US dollars with their 24-hour and 7-day change, and exchange rates from the US
-// dollar to the currencies offered there. Read from CoinGecko's public API at most once a minute (rates every ten
-// minutes) and kept in memory, so many visitors cost CoinGecko one request; the last good answer is served, marked
-// stale, while no source can be reached. No address or balance is sent anywhere: only the list of coins.
+// Market prices for OysBio Wallet and the Portfolio page of the app: the coins and tokens of web/src/lib/market-assets.json in US
+// dollars with their 24-hour and 7-day change, and exchange rates from the US dollar to the currencies offered there. Read from
+// CoinGecko's public API at most once a minute (rates every ten minutes) and kept in memory, so many visitors cost CoinGecko one
+// request; the last good answer is served, marked stale, while no source can be reached. No address or balance is sent anywhere:
+// only the list of coins.
 // OYS has no outside market: its price is the OysBio DeFi pool price against a stablecoin (lib/swap.js), or null.
 //
-// Backup sources (5 December 2026): when CoinGecko refuses (rate limit, HTTP 429) or is down, the prices come from
-// Coinbase's public exchange rates (every coin and currency here, in US dollars) with the 24-hour change from
-// Binance; if Coinbase fails too, from Binance alone (BTC, ETH, SOL, BNB in USDT, taken as dollars). The 7-day change
-// is known only from CoinGecko and is null meanwhile. After a 429 CoinGecko is left alone for geckoBackoffMs.
+// Backup sources: when CoinGecko refuses (rate limit, HTTP 429) or is down, the prices come from Coinbase's public exchange rates
+// (every coin and currency here, in US dollars) with the 24-hour change from Binance; if Coinbase fails too, from Binance alone
+// (BTC, ETH, SOL, BNB in USDT, taken as dollars). The 7-day change is known only from CoinGecko and is null meanwhile. After a
+// 429 CoinGecko is left alone for geckoBackoffMs.
 // The answer says which source it came from ("source").
 const ASSETS = require('../web/src/lib/market-assets.json');
 
@@ -20,14 +20,14 @@ const BINANCE = 'https://api.binance.com/api/v3/ticker/24hr';
 const BINANCE_PAIRS = { btc: 'BTCUSDT', eth: 'ETHUSDT', sol: 'SOLUSDT', bnb: 'BNBUSDT' };
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const numStr = (v) => (typeof v === 'string' && /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(v) ? num(Number(v)) : num(v));
-// a price change in percent: a price cannot fall by 100% or more and stay listed, and the pages divide by (1 + change),
-// so anything at or below -100 (or absurdly high) is treated as unknown
-// a price in dollars: above zero and below a billion; a coin quoted at 1e300 is a broken source (audit 5 Dec 2026)
+// a price change in percent: a price cannot fall by 100% or more and stay listed, and the pages divide by (1 + change), so
+// anything at or below -100 (or absurdly high) is treated as unknown
+// a price in dollars: above zero and below a billion; a coin quoted at 1e300 is a broken source
 const sane = (usd) => usd != null && usd > 0 && usd < 1e9;
 const change = (v) => { const x = num(v); return x != null && x > -100 && x < 1e6 ? x : null; };
 
-// Coins quoted here and on the RPC (oys_getPrices, 5 Dec 2026) that no wallet chain list holds: kept out of
-// market-assets.json, which the wallet carries a copy of.
+// Coins quoted here and on the RPC (oys_getPrices) that no wallet chain list holds: kept out of market-assets.json, which the
+// wallet carries a copy of.
 const QUOTE_ONLY = { btc: 'bitcoin', sol: 'solana' };
 
 function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = null, fetchImpl = fetch, now = Date.now, ttlMs = 60000, fxTtlMs = 600000, retryMs = 60000, geckoBackoffMs = 300000 } = {}) {
@@ -128,8 +128,8 @@ function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = n
       const v = num(r[f] && r[f].value);
       if (v != null && v > 0) fx[f] = v / usd; // the rates are per bitcoin: one dollar in currency f
     }
-    // an answer with the dollar but none of our currencies would replace good rates with nothing; Coinbase is asked
-    // instead, as when CoinGecko fails (continuous audit 25 Dec 2026, F2)
+    // an answer with the dollar but none of our currencies would replace good rates with nothing; Coinbase is asked instead, as
+    // when CoinGecko fails
     if (Object.keys(fx).length < 2) throw new Error('no currency rates in the answer');
     return fx;
   }
@@ -156,9 +156,8 @@ function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = n
       state.coinsTry = t;
       jobs.push(refreshCoins().then((c) => {
         if (state.coinsSource && c.source !== state.coinsSource) log(`Prices: source now ${c.source} (was ${state.coinsSource})`);
-        // a coin the answering source does not price (Binance alone has no stablecoins) keeps its last price only as long
-        // as a price counts as fresh (5 minutes, the same as stale); after that it is left out, not shown with an old
-        // price as if new (audit 5 Dec 2026: an hour was too long)
+        // a coin the answering source does not price (Binance alone has no stablecoins) keeps its last price only as long as a
+        // price counts as fresh (5 minutes, the same as stale); after that it is left out, not shown with an old price as if new
         const at = now();
         const coins = {};
         for (const [k, v] of Object.entries(state.coins || {})) if (at - (state.coinAt[k] || 0) <= ttlMs * 5) coins[k] = v;
@@ -186,12 +185,12 @@ function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = n
     try { oys = num(await oysUsd()); } catch {}
     const assets = { ...(state.coins || {}) };
     assets.oys = { usd: oys != null && oys > 0 ? oys : null, change24h: null, change7d: null, source: 'OysBio DeFi' };
-    // the price OysBio sets for OYS while no pool prices it (decided 5 Dec 2026: $0.30), in its own field: "usd" stays
-    // the market price only, so the wallet and the Portfolio page do not value holdings at it
+    // the price OysBio sets for OYS while no pool prices it, in its own field: "usd" stays the market price only, so the wallet
+    // and the Portfolio page do not value holdings at it
     if (referenceUsd) assets.oys.referenceUsd = referenceUsd;
-    // "stale" is about the coin prices in dollars (the bridge and the wallet use it for dollar amounts); the exchange
-    // rates have their own age: kept for an hour without a fresh answer (six refreshes), then "fiatStale", so a price
-    // in another currency is not shown as live with rates of any age (continuous audit 25 Dec 2026, F2)
+    // "stale" is about the coin prices in dollars (the bridge and the wallet use it for dollar amounts); the exchange rates have
+    // their own age: kept for an hour without a fresh answer (six refreshes), then "fiatStale", so a price in another currency is
+    // not shown as live with rates of any age
     return {
       source: state.coinsSource || ASSETS.source,
       updatedAt: state.coinsAt ? Math.floor(state.coinsAt / 1000) : null,

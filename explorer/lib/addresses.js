@@ -1,6 +1,6 @@
 'use strict';
-// Addresses somebody typed or pasted, as the place money goes to (audit of 21 December 2026). Most kinds carry a checksum: one
-// with a typing error must be refused, because what is sent there is lost.
+// Addresses somebody typed or pasted, as the place money goes to. Most kinds carry a checksum: one with a typing error must be
+// refused, because what is sent there is lost.
 const crypto = require('node:crypto');
 const { isAddress } = require('viem');
 

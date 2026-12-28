@@ -1,6 +1,5 @@
-// Page side of the proof worker (privacy-worker.js).
-// The circuit files are checked against the SHA-256 values fixed in this script when it is built (privacy-pins.js), here for the list on
-// the site and in the worker for the downloaded bytes (continuous audit 25 Dec 2026, J1; the same check as OYS-932 for version 2).
+// Page side of the proof worker (privacy-worker.js). The circuit files are checked against the SHA-256 values fixed in this
+// script when it is built (privacy-pins.js), here for the list on the site and in the worker for the downloaded bytes.
 import { KINDS, PARTS, pinned } from './privacy-pins.js';
 let worker = null;
 let seq = 0;
@@ -43,7 +42,7 @@ export async function circuits() {
     const m = await r.json().catch(() => null);
     const good = (f) => !!f && typeof f === 'object' && /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(f?.file) && Number.isSafeInteger(f.bytes) && f.bytes > 0 && /^[0-9a-f]{64}$/.test(f.sha256);
     if (!KINDS.every((k) => PARTS.every((p) => good(m?.circuits?.[k]?.[p])))) throw new Error('The list of the circuit files on this site cannot be read. Nothing was proven.');
-    // J1 (25 Dec 2026), as OYS-932: the list must name exactly the files whose SHA-256 is fixed in this page's script (privacy-pins.js)
+    // the list must name exactly the files whose SHA-256 is fixed in this page's script (privacy-pins.js)
     if (!KINDS.every((k) => PARTS.every((p) => pinned(k, p, m.circuits[k][p])))) throw new Error('The circuit files on this site are not the ones this page expects. Nothing was proven.');
     manifest = m;
   }

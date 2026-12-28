@@ -1,5 +1,5 @@
 # OysBio Explorer, App, DEX and NFT market. Search engines and answer engines that name their source are welcome on the pages;
-# the API is for programs with a key (https://explorer.oys.bio/developers/api). Crawling for AI training is not allowed.
+# the API is for programs, with or without a key (https://explorer.oys.bio/developers/api). Crawling for AI training is not allowed.
 User-agent: GPTBot
 User-agent: CCBot
 User-agent: ClaudeBot

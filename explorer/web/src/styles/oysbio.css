@@ -1,5 +1,5 @@
-/* The OYS BIO CHAIN palette (logo package, 28 Nov 2026): ivory ground, forest ink, teal brand, and lime kept
-   for the live state and the one primary action. Dark mode is forest at night, not an inverted light theme. */
+/* The OYS BIO CHAIN palette: ivory ground, forest ink, teal brand, and lime kept for the live state and the one primary action.
+   Dark mode is forest at night, not an inverted light theme. */
 :root {
   --bg: #f3f7ee;
   --surface: #fdfefb;
@@ -371,7 +371,7 @@ tbody tr:hover { background: var(--brand-soft); }
   .menu a.active::after { left: 8px; right: 8px; }
   .tools-btn.active::after { left: 8px; right: 24px; }
 }
-/* The grouped menu (2 December 2026) leaves room for the live block number from 1280 px; below that it gives way. */
+/* The grouped menu leaves room for the live block number from 1280 px; below that it gives way. */
 @media (min-width: 1181px) and (max-width: 1279px) {
   html:not(.apphost) .nav-right .live { display: none; }
 }
@@ -461,8 +461,8 @@ tbody tr:hover { background: var(--brand-soft); }
 .feed .end-v { color: var(--text); font: 500 var(--fs-mono) var(--mono); letter-spacing: 0; font-variant-numeric: tabular-nums; }
 @media (max-width: 720px) { .feed li { padding: 12px 16px; } }
 
-/* Explorer header, 2 December 2026: grouped menus (Explorer, Tokens), a search panel opened from the header (Ctrl K),
-   and a thinner band on inner pages now that the search left it. */
+/* Explorer header: grouped menus (Explorer, Tokens), a search panel opened from the header (Ctrl K), and a thin band on inner
+   pages. */
 .dd { position: relative; }
 .dd-btn .icon { width: 14px; height: 14px; transition: transform .15s; }
 .dd.open .dd-btn { color: #ffffff; }
@@ -529,11 +529,10 @@ tbody tr:hover { background: var(--brand-soft); }
 }
 .hsearch, .hsearch kbd { white-space: nowrap; flex: none; }
 
-/* Explorer home hero (2 December 2026). Shorter, with the chain itself on the right instead of empty field: the live
-   seal panel shows the latest block, a bar that fills over the block period, the last 24 blocks as a tape (lime =
-   newest, solid = safe, outlined = becoming safe; taller tiles carry transactions) and the validators taking turns
-   (Clique hands block n to signers[n % count]). Search is the one primary action (lime); Add to wallet is the second
-   pill. The facts row moved out: the chain ID sits in the eyebrow, the rest in Network details and the footer. */
+/* Explorer home hero: the live seal panel shows the latest block, a bar that fills over the block period, the last 24 blocks as
+   a tape (lime = newest, solid = safe, outlined = becoming safe; taller tiles carry transactions) and the validators taking
+   turns (Clique hands block n to signers[n % count]). Search is the one primary action (lime); Add to wallet is the second
+   pill. */
 .hero { padding-block: 144px 152px; }
 .hero-grid { position: relative; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 440px); gap: 64px; align-items: center; }
 .hero-grid .hero-inner { max-width: 620px; }

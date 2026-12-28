@@ -33,9 +33,9 @@ export function txTypeName(type) {
 
 export const isPQType = (type) => typeNumber(type) === PQ_TX_TYPE;
 
-// S-3 (continuous audit 25 Dec 2026): what a type 0x50 transaction did besides its call, from the `hybrid` field of
-// /api/tx (lib/pqaccount.js pqTxDetails on the server): { text, title } for the enrolment of the ML-DSA-44 key or a
-// key change, otherwise null (an ordinary hybrid transaction: the type label already says it).
+// What a type 0x50 transaction did besides its call, from the `hybrid` field of /api/tx (lib/pqaccount.js pqTxDetails on the
+// server): { text, title } for the enrolment of the ML-DSA-44 key or a key change, otherwise null (an ordinary hybrid
+// transaction: the type label already says it).
 const size = (n) => (Number.isSafeInteger(n) && n > 0 ? `${n.toLocaleString('en-US')}-byte ` : '');
 export function pqTxNote(type, hybrid) {
   if (!isPQType(type) || !hybrid || typeof hybrid !== 'object') return null;

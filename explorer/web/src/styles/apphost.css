@@ -1,7 +1,6 @@
-/* app.oys.bio: a lighter shell than the explorer, after the owner's reference (kora.trade, 27 Nov 2026):
-   white page, large inset rounded sheets with a faint dot grid, a light glass nav and ink buttons.
-   Colors from the OYS BIO CHAIN logo package (28 Nov 2026): ivory sheets, forest ink, lime for the live state.
-   Dark mode keeps the explorer's dark glass. Everything is scoped to html.apphost (set in App.vue). */
+/* app.oys.bio: a lighter shell than the explorer: white page, large inset rounded sheets with a faint dot grid, a light glass
+   nav and ink buttons. Ivory sheets, forest ink, lime for the live state. Dark mode keeps the explorer's dark glass. Everything
+   is scoped to html.apphost (set in App.vue). */
 html.apphost {
   --page: #ffffff;
   --hair: rgba(7, 46, 43, 0.08);

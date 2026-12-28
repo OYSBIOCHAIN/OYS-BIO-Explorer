@@ -8,10 +8,9 @@ export const QR_INK = '#0b2b26';
 export const LOGO_MAX_SHARE = 0.22;
 export const LOGO_MIN_VERSION = 2;
 export const LOGO_MAX_VERSION = 12;
-// Corner radius of a data module, in modules. Only a corner with no dark neighbour on either side is rounded, so
-// every module keeps its full square centre (that is where a scanner samples) and touching modules stay one shape.
-// 0.15, not 0.3: drawn by Chrome at 178 px and 1x, 0.3 read back 38 of 40 version-12 token requests; 0.15 read 40 of 40
-// there and 48 of 48 at every width from 148 to 196 px, the same as square modules.
+// Corner radius of a data module, in modules. Only a corner with no dark neighbour on either side is rounded, so every module
+// keeps its full square centre (that is where a scanner samples) and touching modules stay one shape. Do not raise it: at 0.3
+// some codes of a small picture could not be read, at 0.15 all could, the same as square modules.
 const RADIUS = 0.15;
 // The finder patterns stay solid squares: a 7x7 ring and a 3x3 centre, only their outer corners slightly softened.
 const FINDER_RADIUS = 1.5;

@@ -145,7 +145,6 @@ export function privateClient({ chainId, get, box, ask, typed, now = () => Math.
     };
   }
 
-  // ---- orders ----
   // Hands over a signed order, the same one again until it is clear what happened.
   //   { state: 'final', receipt, signers }   two validators signed exactly this order
   //   { state: 'waiting', heard }            hand over the same order again. heard: the service has said that it has it; false:
@@ -185,13 +184,14 @@ export function privateClient({ chainId, get, box, ask, typed, now = () => Math.
   return { info, open, sign, submit, counted, network, time };
 }
 
-// ---- "Check my balance" ----
-// Compares four things that do not come from the same place: the sum two validators signed, the proof of the own balance in it,
-// the entries of the history (each with a signed receipt) since then, and the coins of the vault, read by the wallet.
+// "Check my balance" compares four things that do not come from the same place: the sum two validators signed, the proof of the
+// own balance in it, the entries of the history (each with a signed receipt) since then, and the coins of the vault, read by the
+// wallet.
 //   listed   of balance(): { amount (null: not in the sum), at, block, owed, held }     balance, open   of balance() too
 //   entries  the history, newest first, back to one that is older than the sum; all of it when the own balance is not in the
 //            sum (that nothing was in it is only a claim then). complete: they go back that far
-//   coins    { then, now, left }: the vault at the block of the sum and now, and what it has paid since; then, left null: not known
+//   coins    { then, now, left }: the vault at the block of the sum and now, and what it has paid since; then, left null: not
+//   known
 // Returns { bad, unsure, lines: [{ ok, head, text }] }. unsure: something is on its way; look again in some seconds.
 const SOON = 1800; // seconds; a new sum comes every ten minutes
 export function verdict({ listed, balance, open = [], entries, complete, coins, now, show = (v) => c.formatAmount(v), when = (t) => new Date(t * 1000).toISOString() }) {

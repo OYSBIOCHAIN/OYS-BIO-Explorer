@@ -1,11 +1,9 @@
 // Hyperlane bridge page (Testnet <-> Sepolia): what a transfer kept in this browser shows, and the fee sent with it.
-// Audit continuous-20261225 lane AG (26 Dec 2026):
-//  AG-3  a transfer whose origin receipt was not seen in the waiting time was marked "Not sent", although the wallet had
-//        sent it and the bridge usually delivered it; a user could send the same amount again. Now it stays
-//        "not confirmed yet" and is settled from the explorer's own index of the account's transfers (same origin), or
-//        from a receipt read later. Only a receipt with status 0x0 says "failed".
-//  AG-4  the fee sent was the server's cached quote. The page now asks the bridge contract for the fee just before
-//        signing and sends exactly that (the Merkle tree hook refuses any extra coin), never more than shown or pinned.
+// A transfer whose origin receipt is not seen in the waiting time stays "not confirmed yet", so nobody sends the same amount
+// twice; it is settled from the explorer's own index of the account's transfers, or from a receipt read later. Only a receipt
+// with status 0x0 says "failed".
+// The fee is read from the bridge contract just before signing and sent exactly (the Merkle tree hook refuses any extra coin),
+// never more than shown or pinned.
 // Pure functions only: explorer/test/continuous-20261226-ag.test.mjs tests them without a browser.
 
 const HASH = /^0x[0-9a-f]{64}$/i;
@@ -20,7 +18,7 @@ export function afterReceipt(rc, dispatchTopic) {
   return { id: log.topics[1], step: 2 };
 }
 
-// A transfer saved before AG-3 with failed: true and no reason may well have gone through: it is checked again.
+// A stored transfer with failed: true and no reason may well have gone through: it is checked again.
 export function reviveLegacy(j) {
   if (j && j.failed && !j.reverted && !j.noMessage && !j.id && HASH.test(String(j.hash || ''))) return { ...j, failed: false, unconfirmed: true };
   return j;

@@ -1,10 +1,10 @@
 <script setup>
-// Market prices on the explorer home (5 December 2026): BTC, ETH, SOL and BNB, from GET /api/prices (CoinGecko, with Coinbase
-// and Binance as backups; lib/prices.js on the server). OYS stands at the top of the page since 17 December 2026. The same
-// prices are on the RPC (oys_getPrices). Display only: nothing here signs or settles anything.
-// In US dollars only (5 December 2026: the IDR switch was removed).
+// Market prices on the explorer home: BTC, ETH, SOL and BNB in US dollars, from GET /api/prices (CoinGecko, with Coinbase and
+// Binance as backups; lib/prices.js on the server). The same prices are on the RPC (oys_getPrices). Display only: nothing here
+// signs or settles anything.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../lib/api.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { money, pct, fiatOf } from '../lib/portfolio-core.js';
 import { ago } from '../lib/format.js';
 
@@ -30,11 +30,11 @@ async function load() {
 }
 onMounted(() => {
   load();
-  timer = setInterval(load, 60000);
+  timer = everySeen(load, 60000);
   clock = setInterval(() => { nowTs.value = Math.floor(Date.now() / 1000); }, 15000);
 });
 onBeforeUnmount(() => {
-  clearInterval(timer);
+  clearSeen(timer);
   clearInterval(clock);
 });
 

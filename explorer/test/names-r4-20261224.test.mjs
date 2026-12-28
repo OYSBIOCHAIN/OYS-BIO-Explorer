@@ -1,7 +1,6 @@
-// The free name relay after round 4 of 24 Dec 2026 (audit/agents-20261224/round4/findings.md), against a stand-in node (no
-// chain): a relayed transaction that reverts because a copy got in first is no failure of the wallet (OYS-1204), /held
-// answers are cached until a names log names the address (OYS-1205), "had a name before" finds the log past 500 other rows
-// (OYS-1212), and a reservation is relayed once in 72 hours (OYS-1213).
+// The free name relay against a stand-in node (no chain): a relayed transaction that reverts because a copy got in first is no
+// failure of the wallet, /held answers are cached until a names log names the address, "had a name before" finds the log past 500
+// other rows, and a reservation is relayed once in 72 hours.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -131,7 +130,7 @@ test('OYS-1204: a revert because a copy got in first is no failure; a real rever
   r.st.logs.push(released('copyname2', w.address, 1003));
   r.st.latest = 1003;
   r.st.receipts[r.st.sent[1]] = REVERT;
-  // the wallet is not paused after two copied reverts (two real ones pause it, OYS-1188)
+  // the wallet is not paused after two copied reverts (two real ones pause it)
   await r.n.apiRelay(releaseReq('copyname3', w, '203.0.113.62'));
   assert.deepEqual(statuses(r), [2, 2, null]);
   // 3) a real revert: the log is for another owner, or older than the block it was sent in, or in the relay's own transaction

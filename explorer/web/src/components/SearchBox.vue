@@ -1,9 +1,8 @@
 <script setup>
-import { onBeforeUnmount, ref } from 'vue';
+import { onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from './Icon.vue';
 import { api } from '../lib/api.js';
-import { toast } from '../lib/store.js';
 
 const props = defineProps({ id: { type: String, default: 'q' }, hint: { type: String, default: '' }, short: { type: String, default: '' } });
 const router = useRouter();
@@ -19,16 +18,20 @@ if (props.short && narrow) {
   onBeforeUnmount(() => narrow.removeEventListener('change', onChange));
 }
 
+// why there is no result: under the field and there until something else is typed (a toast would be behind the search panel)
+const miss = ref('');
+watch(q, () => { miss.value = ''; });
 async function submit() {
   const v = q.value.trim();
   if (!v) return;
+  miss.value = '';
   try {
     const r = await api('/search?q=' + encodeURIComponent(v));
     q.value = '';
     input.value && input.value.blur();
     router.push(`/${r.type}/${r.id}`);
   } catch (e) {
-    toast(e.message);
+    miss.value = e.message;
   }
 }
 defineExpose({ focus: () => input.value && input.value.focus() });
@@ -40,5 +43,6 @@ defineExpose({ focus: () => input.value && input.value.focus() });
     <input :id="id" ref="input" v-model="q" :placeholder="shown" aria-label="Search" autocomplete="off">
     <kbd>/</kbd>
     <button type="submit">Search</button>
+    <p v-if="miss" class="search-miss" role="alert" data-test="search-miss">{{ miss }}</p>
   </form>
 </template>

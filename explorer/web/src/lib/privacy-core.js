@@ -178,8 +178,8 @@ export function seedFromSignature(signature) {
   return keccak256(concatHex([toHex(r, { size: 32 }), toHex(s, { size: 32 })]));
 }
 
-// A fresh recovery key from the browser's random source. Balances of wallets other than OysBio Wallet start from one (OYS-101):
-// no signature leads to it, so a copied site gains nothing by asking for a signature.
+// A fresh recovery key from the browser's random source. Balances of wallets other than OysBio Wallet start from one: no
+// signature leads to it, so a copied site gains nothing by asking for a signature.
 export function newSeed(random = (b) => globalThis.crypto.getRandomValues(b)) {
   const b = new Uint8Array(32);
   random(b);

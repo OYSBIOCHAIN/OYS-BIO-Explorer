@@ -134,10 +134,10 @@ const APP_REMOTE_URL = new Map(
     .map((it) => [it.slice(0, it.indexOf('=')).trim(), it.slice(it.indexOf('=') + 1).trim().replace(/\/+$/, '')])
     .filter(([k, u]) => APP_URL && APP_REMOTE.has(k) && /^https?:\/\/[^\s/]+$/.test(u)),
 );
-// NFT market host (NFT_URL, e.g. https://nft.oys.bio; 1 December 2026): the same process serves the NFT market there
-// (collections, items, accounts, activity), and the market page of the explorer and of the app host moves to it.
-// NFT_URL may carry a path for a network whose NFT pages another server's NFT host serves (testnet explorer:
-// NFT_URL=https://nft.oys.bio/testnet). On the NFT host the remote networks of APP_REMOTE are served under /<key>/ too.
+// NFT market host (NFT_URL, e.g. https://nft.oys.bio): the same process serves the NFT market there (collections, items,
+// accounts, activity), and the market page of the explorer and of the app host moves to it. NFT_URL may carry a path for a
+// network whose NFT pages another server's NFT host serves (testnet explorer: NFT_URL=https://nft.oys.bio/testnet). On the NFT
+// host the remote networks of APP_REMOTE are served under /<key>/ too.
 const NFT_URL = String(process.env.NFT_URL || '').replace(/\/+$/, '');
 if (NFT_URL && (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?(\/[a-z0-9-]+)?$/i.test(NFT_URL) || !EXPLORER_URL)) {
   console.error('NFT_URL is not valid or EXPLORER_URL is empty (for example NFT_URL=https://nft.oys.bio or https://nft.oys.bio/testnet)');
@@ -147,9 +147,9 @@ const NFT_HOST = NFT_URL ? new URL(NFT_URL).host.toLowerCase() : '';
 const NFT_ORIGIN = NFT_URL ? new URL(NFT_URL).origin : '';
 // pages of the NFT market site (the home page "/" is the market's own on the NFT host)
 const NFT_PAGE = /^\/(collections|activity|collection\/0x[0-9a-fA-F]{40}|item\/0x[0-9a-fA-F]{40}\/\d{1,78}|account(\/0x[0-9a-fA-F]{40})?)\/?$/;
-// The exchange on its own host (DEX_URL, e.g. https://dex.oys.bio; 1 December 2026): Trade, Swap, Bridge and Liquidity
-// move there from the app host, the same way as the NFT market (a path for a network served by another server's DEX
-// host: DEX_URL=https://dex.oys.bio/testnet on the testnet explorer, which then accepts POSTs from that origin too).
+// The exchange on its own host (DEX_URL, e.g. https://dex.oys.bio): Trade, Swap, Bridge and Liquidity move there from the app
+// host, the same way as the NFT market (a path for a network served by another server's DEX host:
+// DEX_URL=https://dex.oys.bio/testnet on the testnet explorer, which then accepts POSTs from that origin too).
 const DEX_URL = String(process.env.DEX_URL || '').replace(/\/+$/, '');
 if (DEX_URL && (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?(\/[a-z0-9-]+)?$/i.test(DEX_URL) || !EXPLORER_URL)) {
   console.error('DEX_URL is not valid or EXPLORER_URL is empty (for example DEX_URL=https://dex.oys.bio or https://dex.oys.bio/testnet)');
@@ -177,17 +177,17 @@ const ownHostPost = ownHostFor([DEX_ORIGIN, NFT_ORIGIN]);
 const WALLET_ORIGIN = process.env.WALLET_ORIGIN || 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
 // and, since wallet 0.10.0, its Chat hands locked messages to the chat relay (lib/cross-origin.js)
 const walletPost = walletPostFor(WALLET_ORIGIN);
-// only a real extension origin counts, so a wrong WALLET_ORIGIN (null, a web site) opens nothing (internal review 21 Dec 2026)
+// only a real extension origin counts, so a wrong WALLET_ORIGIN (null, a web site) opens nothing
 const fromWallet = fromWalletFor(WALLET_ORIGIN);
 const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MAX_BODY = 10 * 1024 * 1024;
 // quotes, deposit reports and relayed withdrawals are a few kilobytes at most
 const SMALL_BODY = 64 * 1024;
-// /call carries at most 32 KB of call data (64 KB of hex); only contract verification needs MAX_BODY (tenth audit, C6)
+// /call carries at most 32 KB of call data (64 KB of hex); only contract verification needs MAX_BODY
 const CALL_BODY = 256 * 1024;
-// /api/call: node time per client a minute and calls at once (OYS-245); see lib/callguard.js. Each network has its own
-// guard (createNetwork), so a flood on one network does not slow the other; a node call that hangs gives up after
-// CALL_TIMEOUT_MS so it cannot hold the slots (review 12 Dec 2026).
+// /api/call: node time per client a minute and calls at once; see lib/callguard.js. Each network has its own guard
+// (createNetwork), so a flood on one network does not slow the other; a node call that hangs gives up after CALL_TIMEOUT_MS so it
+// cannot hold the slots.
 const CALL_GUARD_OPTS = {
   msPerMinute: Number(process.env.CALL_MS_PER_MIN) || 15000,
   perClient: Number(process.env.CALL_PER_CLIENT) || 4,
@@ -221,26 +221,25 @@ const hex = (n) => '0x' + n.toString(16);
 // gas for a read of somebody's token (a normal one uses well under 50,000)
 const READ_GAS = '0x7a120';
 const httpError = (status, message) => Object.assign(new Error(message), { status });
-// what the public sees instead of internal error text (continuous audit 22 Dec 2026, F4): errors we raise on purpose
-// (with a status) keep their own words; anything else is logged on the server and answered with this
+// what the public sees instead of internal error text: errors we raise on purpose (with a status) keep their own words; anything
+// else is logged on the server and answered with this
 const PUBLIC_INDEXER_ERROR = 'The indexer is waiting for its node.';
 const PUBLIC_INTERNAL_ERROR = 'Internal error. Try again in a minute.';
 const publicError = (e) => (e && e.status ? e.message : PUBLIC_INTERNAL_ERROR);
 // the backup state in /api/health without the raw error text: a failed copy names server paths ("EACCES: permission denied,
-// rename '/var/lib/...'"); the full text stays in the server log and the internal metrics (continuous audit 25 Dec 2026, F3)
+// rename '/var/lib/...'"); the full text stays in the server log and the internal metrics
 const PUBLIC_BACKUP_ERROR = 'The last copy failed; the server log has the reason.';
 const publicBackupStatus = (b) => ({ ...b, error: b.error ? PUBLIC_BACKUP_ERROR : null, snapshotError: b.snapshotError ? PUBLIC_BACKUP_ERROR : null });
-// OYS-1010: a contract call that reverted is the caller's answer, not a server fault: 400 with the revert text of the node,
-// cut to printable characters and 200 of them; every other unexpected error stays "Internal error"
+// a contract call that reverted is the caller's answer, not a server fault: 400 with the revert text of the node, cut to
+// printable characters and 200 of them; every other unexpected error stays "Internal error"
 const revertError = (e) => {
   const m = e && !e.status && /execution reverted(?::\s*(.*))?$/s.exec(String(e.message || ''));
   if (!m) return null;
   const why = String(m[1] || '').replace(/[^\x20-\x7e]/g, '').trim().slice(0, 200);
   return httpError(400, why ? 'The contract call reverted: ' + why : 'The contract call reverted.');
 };
-// 400 pages of 25 = the 10,000 rows the CSV gives; deeper pages only cost the database (internal review 22 Dec 2026 evening, E1)
-// A whole number: SQLite refuses a LIMIT or OFFSET such as 12.5 ("datatype mismatch"), so ?page=1.5 answered 502
-// (continuous audit 25 Dec 2026, F1).
+// 400 pages of 25 = the 10,000 rows the CSV gives; deeper pages only cost the database A whole number: SQLite refuses a LIMIT or
+// OFFSET such as 12.5 ("datatype mismatch").
 const clampPage = (p) => Math.floor(Math.max(1, Math.min(400, Number(p) || 1)));
 
 const verifier = createVerifier({ dataDir: path.join(__dirname, 'data'), log: logLine });
@@ -248,8 +247,7 @@ const verifier = createVerifier({ dataDir: path.join(__dirname, 'data'), log: lo
 const clientIp = (req) =>
   (TRUST_PROXY && String(req.headers['x-forwarded-for'] || '').split(',')[0].trim()) || req.socket.remoteAddress || '?';
 
-// continuous audit 26 Dec 2026 (AC-2): live connections are also limited per network (an IPv6 /48) and shared fairly when
-// all are held (lib/live-slots.js)
+// live connections are also limited per network (an IPv6 /48) and shared fairly when all are held (lib/live-slots.js)
 const liveSlots = createLiveSlots({
   max: Number(process.env.LIVE_MAX) || 2000,
   perIp: Number(process.env.LIVE_PER_IP) || 20,
@@ -257,13 +255,13 @@ const liveSlots = createLiveSlots({
 });
 const rankKey = (v) => (v > 0n ? v.toString().padStart(80, '0') : null);
 
-// limits count an IPv6 /64 as one client, as the faucet, mining and privacy limits do (audit 3 Dec 2026, E6)
-// OYS-994: the counter map has a hard size (RATE_KEYS, default 50000) with least-recently-used eviction (lib/ratelimit.js)
+// limits count an IPv6 /64 as one client, as the faucet, mining and privacy limits do. The counter map has a hard size
+// (RATE_KEYS, default 50000) with least-recently-used eviction (lib/ratelimit.js)
 const limiter = createRateLimiter({ httpError, maxKeys: Number(process.env.RATE_KEYS) || 50000 });
 function rateLimit(req, bucket, max, windowSec) {
   limiter.hit(bucket + '|' + ipKey(clientIp(req)), max, windowSec);
 }
-// only windows that are over are dropped: an hourly limit is never reset in the middle of its hour (internal review 21 Dec 2026)
+// only windows that are over are dropped: an hourly limit is never reset in the middle of its hour
 setInterval(() => limiter.sweep(), 600e3).unref();
 
 // max: the largest body an endpoint takes (10 MB for contract verification; endpoints with small bodies pass less)
@@ -332,8 +330,8 @@ function createNetwork(NETWORK, prefix) {
   const TOTAL_SUPPLY = Number(TOTAL_SUPPLY_WEI / 10n ** 18n);
   const FEE_VAULT = feeVaultOf(network); // null on a network without the fee vault rule
   if (FEE_VAULT) labels[FEE_VAULT.address] = 'Fee vault';
-  const SERVICE = network.privateVault ? network.privateVault.address.toLowerCase() : ''; // a service contract whose operations the pages of the explorer do not list (decided 20 December 2026)
-  // the address of the first service for private balances, in use on 14 December 2026 only (testnet)
+  const SERVICE = network.privateVault ? network.privateVault.address.toLowerCase() : ''; // a service contract whose operations the pages of the explorer do not list
+  // the address of the first service for private balances(testnet), out of use
   if (network.testnet) labels['0x390c872728abc558e618526c79caf02b518faf5c'] = 'Private balance, retired (OysBio)';
 
   const callGuard = createCallGuard(CALL_GUARD_OPTS);
@@ -445,7 +443,7 @@ function createNetwork(NETWORK, prefix) {
   async function traceTx(hash) {
     return ipcCall('debug_traceTransaction', [hash, { tracer: 'callTracer' }]);
   }
-  // Internal review, 21 December 2026 (M2): a trace that fails because the trace door is busy or the connection was lost is
+  // A trace that fails because the trace door is busy or the connection was lost is
   // tried again, and if it stays so, the whole batch is indexed again on the next round, never stored without its internal
   // transfers. Any other error (the node cannot trace this transaction) is logged and the transaction stored without them.
   const TRANSIENT = /busy|IPC closed|IPC timeout|ECONNREFUSED|ECONNRESET|EPIPE|ENOENT/i;
@@ -610,7 +608,7 @@ function createNetwork(NETWORK, prefix) {
       ORDER BY rank_key DESC LIMIT ? OFFSET ?`),
     tbCount: db.prepare('SELECT COUNT(*) AS n FROM token_balances WHERE token = ? AND rank_key IS NOT NULL'),
     tbAll: db.prepare('SELECT bal FROM token_balances WHERE token = ? AND rank_key IS NOT NULL'),
-    // At most 500 tokens per address, the first it received (internal review of 22 December 2026: holdings had no limit).
+    // At most 500 tokens per address, the first it received.
     tbHolder: db.prepare('SELECT token, bal FROM token_balances WHERE holder = ? AND rank_key IS NOT NULL ORDER BY rowid LIMIT 500'),
     accTouch: db.prepare(`INSERT INTO accounts (addr, txs, dirty) VALUES (?, ?, 1)
       ON CONFLICT(addr) DO UPDATE SET txs = max(0, txs + excluded.txs), dirty = 1`),
@@ -632,7 +630,7 @@ function createNetwork(NETWORK, prefix) {
     // the same without the operations of one service contract
     plainCount: db.prepare('SELECT COUNT(*) AS n FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?'),
     plainSpan: db.prepare('SELECT MIN(ts) AS first, MAX(ts) AS last FROM txs WHERE (sender = ? OR recipient = ? OR contract = ?) AND recipient IS NOT ? AND contract IS NOT ?'),
-    plainInternalCount: db.prepare('SELECT COUNT(*) AS n FROM internal_txs WHERE (sender = ? OR recipient = ?) AND sender IS NOT ? AND recipient IS NOT ? AND ' + NOT_CHILD), // OYS-1101
+    plainInternalCount: db.prepare('SELECT COUNT(*) AS n FROM internal_txs WHERE (sender = ? OR recipient = ?) AND sender IS NOT ? AND recipient IS NOT ? AND ' + NOT_CHILD),
     creator: db.prepare('SELECT hash, sender FROM txs WHERE contract = ? LIMIT 1'),
     internalCreator: db.prepare("SELECT tx, sender FROM internal_txs WHERE recipient = ? AND type LIKE 'CREATE%' LIMIT 1"),
     daily: db.prepare('SELECT ts / 86400 AS d, COUNT(*) AS n FROM txs WHERE ts >= ? GROUP BY d'),
@@ -646,13 +644,13 @@ function createNetwork(NETWORK, prefix) {
 
   const vstats = createValidatorStats({ db, rpc, rpcBatch, hex, clique, log });
   const heavy = createHeavy({ file: path.join(DATA_DIR, 'index.db'), log });
-  const vaultCalls = createVaultCalls({ db, httpError, indexed: () => indexed }); // wallet 0.10.8, review QR5
-  // bodies sized to what each API needs (audit 3 Dec 2026, E2): a Safe transaction carries at most 64 KB of call data
+  const vaultCalls = createVaultCalls({ db, httpError, indexed: () => indexed });
+  // bodies sized to what each API needs: a Safe transaction carries at most 64 KB of call data
   const msig = createMultisig({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, httpError, rateLimit, readJson: (r) => readJson(r, 512 * 1024), log });
   const studio = createStudio({ db, Q, rpc, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), httpError, log });
   const logos = createTokenLogos({ rpc });
   const faucet = createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log, logos });
-  // the names contract's metadata (Kind, Expiry) is read live, never from the six-hour cache (Names 1.5.0, review IR-2)
+  // the names contract's metadata (Kind, Expiry) is read live, never from the six-hour cache
   const namesLive = (token) => {
     const r = systemContracts();
     const n = r && r.contracts && r.contracts.OysBioNames;
@@ -690,13 +688,13 @@ function createNetwork(NETWORK, prefix) {
   }
   // the private bridge between other chains (Intents 1Click): quotes and their state, no funds held here
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
-  // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on
-  // Mainnet only (Testnet coins have no value), and what one address holds across chains for the Portfolio page
-  // OYS_REFERENCE_USD_<NETWORK>: the OYS reference price shown while no pool prices OYS (Mainnet: $0.30, 5 Dec 2026)
+  // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on Mainnet only
+  // (Testnet coins have no value), and what one address holds across chains for the Portfolio page OYS_REFERENCE_USD_<NETWORK>:
+  // the OYS reference price shown while no pool prices OYS
   const prices = createPrices({ log, oysUsd: async () => (network.testnet ? null : ((await swap.apiInfo()) || {}).oysUsd), oysReferenceUsd: network.testnet ? null : envFor('OYS_REFERENCE_USD', NETWORK) || null });
   const portfolio = createPortfolio({
     network: { ...network, name: network.name || 'OysBio Chain' }, prices, httpError, rateLimit, log,
-    clientKey: (req) => ipKey(clientIp(req)), // F3: each client's share of the fresh reads (an IPv6 /64 is one client)
+    clientKey: (req) => ipKey(clientIp(req)), // each client's share of the fresh reads (an IPv6 /64 is one client)
     own: async (a) => {
       const [balance] = await rpcBatch([['eth_getBalance', [a, 'latest']]]);
       const sc = systemContracts() || {};
@@ -775,8 +773,8 @@ function createNetwork(NETWORK, prefix) {
   const regEntry = (a) => registry().find((v) => v.address === a) || null;
 
   const liveClients = new Set();
-  // a reader that stops reading is dropped once 1 MB waits for it, instead of the process holding its backlog without
-  // a limit (audit 3 Dec 2026, E9); the browser reconnects on its own
+  // a reader that stops reading is dropped once 1 MB waits for it, instead of the process holding its backlog without a limit;
+  // the browser reconnects on its own
   const LIVE_BACKLOG = Number(process.env.LIVE_BACKLOG) || 1024 * 1024;
   function liveWrite(res, msg) {
     if (res.writableLength > LIVE_BACKLOG) {
@@ -854,7 +852,6 @@ function createNetwork(NETWORK, prefix) {
   let lastHeadSeen = null;
   let indexerError = null;
   // public answers say only that the indexer waits; the node's own error text (paths, sqlite, fetch) stays in the log
-  // (continuous audit 22 Dec 2026, F4)
   const publicIndexerError = () => (indexerError ? PUBLIC_INDEXER_ERROR : null);
 
   async function checkGenesis() {
@@ -937,9 +934,8 @@ function createNetwork(NETWORK, prefix) {
       for (const t of ['txs', 'transfers', 'internal_txs']) db.prepare(`DELETE FROM ${t} WHERE block > ?`).run(back);
       db.prepare('DELETE FROM blocks WHERE number > ?').run(back);
       db.prepare('DELETE FROM tokens WHERE first_block > ?').run(back);
-      // The pointer moves in the same transaction as the rows, to the hash this index keeps
-      // for that block, so a failed node read can no longer leave it on the old tip
-      // (continuous audit 25 Dec 2026, M1).
+      // The pointer moves in the same transaction as the rows, to the hash this index keeps for that block: a failed node read
+      // must not leave it on the old tip.
       const kept = back >= 0 ? Q.blockHash.get(back) : null;
       setMeta('last_block', back);
       setMeta('last_hash', kept ? kept.hash : '');
@@ -1252,8 +1248,7 @@ function createNetwork(NETWORK, prefix) {
       }
       entry = { abi, fns, events, name: row.name };
     }
-    // Bounded: every distinct address seen on tx pages and lists gets an entry, so the
-    // oldest entries go first (continuous audit 25 Dec 2026, M4).
+    // Bounded: every distinct address seen on tx pages and lists gets an entry, so the oldest entries go first.
     while (abiCache.size >= ABI_CACHE_MAX) abiCache.delete(abiCache.keys().next().value);
     abiCache.set(address, entry);
     return entry;
@@ -1333,7 +1328,7 @@ function createNetwork(NETWORK, prefix) {
     }
   }
   // the standard contracts every chain has at the same address (chain/<network>/contracts.json "standard"), named as on
-  // oys.bio/contracts (OYS-307, 12 December 2026)
+  // oys.bio/contracts
   const STANDARD_NAMES = {
     DeterministicDeployer: 'Deterministic deployment proxy (Arachnid)', Multicall3: 'Multicall3', CreateX: 'CreateX', Permit2: 'Permit2 (Uniswap)',
     EntryPointV06: 'ERC-4337 EntryPoint v0.6', EntryPointV07: 'ERC-4337 EntryPoint v0.7', EntryPointV08: 'ERC-4337 EntryPoint v0.8',
@@ -1353,7 +1348,7 @@ function createNetwork(NETWORK, prefix) {
     const gl = govern.labelOf(a);
     if (gl) return gl;
     const r = regEntry(a);
-    if (r && r.name) return r.name.replace(/^Validator \d+$/, 'Validator'); // the pages do not number them (decided 20 December 2026); /api/validators does
+    if (r && r.name) return r.name.replace(/^Validator \d+$/, 'Validator'); // the pages do not number them; /api/validators does
     if (signers && signers.includes(a)) return 'Validator';
     return null;
   }
@@ -1375,9 +1370,8 @@ function createNetwork(NETWORK, prefix) {
   }
   const share = (v, total) => (total > 0n ? Number((v * 1000000n) / total) / 10000 : 0);
 
-  // the index totals (four COUNT(*) and a SUM over every transaction) are read again only when the indexer has moved on (and
-  // not more often than every 2 s), or after 30 s; before, every /stats, /txs and /supply request ran them on the main thread
-  // (continuous audit 26 Dec 2026, AM-2)
+  // the index totals (four COUNT(*) and a SUM over every transaction) are read again only when the indexer has moved on (and not
+  // more often than every 2 s), or after 30 s: they are too heavy for every request
   let indexTotals = null;
   function totals() {
     const t = Date.now();
@@ -1451,7 +1445,7 @@ function createNetwork(NETWORK, prefix) {
 
   async function apiBlocks(params) {
     const head = num(await rpc('eth_blockNumber'));
-    // whole numbers only: a block number such as 0.5 became "0x0.8", which the node refuses (F1, 25 Dec 2026)
+    // whole numbers only: a block number such as 0.5 becomes "0x0.8", which the node refuses
     const limit = Math.floor(Math.min(50, Math.max(1, Number(params.get('limit')) || PAGE)));
     const before = params.has('before') ? Math.floor(Number(params.get('before'))) : head + 1;
     const start = Math.min(head, before - 1);
@@ -1570,7 +1564,7 @@ function createNetwork(NETWORK, prefix) {
       nonce: num(tx.nonce),
       index: tx.transactionIndex != null ? num(tx.transactionIndex) : null,
       type: num(tx.type),
-      hybrid: pqTxDetails(tx), // type 0x50: enrolment / key change and the ML-DSA-44 sizes, else null (lib/pqaccount.js, S-3)
+      hybrid: pqTxDetails(tx), // type 0x50: enrolment / key change and the ML-DSA-44 sizes, else null
       r: tx.r, s: tx.s, // the signature of the sender
       input: tx.input,
       decodedInput: tx.to ? decodeInputWithAbi(tx.to.toLowerCase(), tx.input) : null,
@@ -1585,9 +1579,9 @@ function createNetwork(NETWORK, prefix) {
   const approvalsCache = new Map();
   const UINT_HALF = 1n << 255n;
   const addrWord = (a) => a.slice(2).toLowerCase().padStart(64, '0');
-  // What an address lets contracts spend (Approval and ApprovalForAll events since block 0), each with what is
-  // allowed now (allowance or isApprovedForAll, read at the head), the token and the spender, for OysBio Wallet's
-  // permissions and the Token approvals page of the app (2 December 2026). ?fresh=1 reads
+  // What an address lets contracts spend (Approval and ApprovalForAll events since block 0), each with what is allowed now
+  // (allowance or isApprovedForAll, read at the head), the token and the spender, for OysBio Wallet's permissions and the Token
+  // approvals page of the app. ?fresh=1 reads
   // again at once, after a revoke; it counts against the same limit.
   async function apiApprovals(addr, req, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address (0x followed by 40 hex characters).');
@@ -1609,7 +1603,7 @@ function createNetwork(NETWORK, prefix) {
         tokenName: t.name ? String(t.name).slice(0, 60) : null, tokenSymbol: t.symbol ? String(t.symbol).slice(0, 20) : null,
         tokenDecimals: Number.isInteger(t.decimals) ? t.decimals : null, tokenKind: t.kind || null,
         // spenderName: only an official label of this explorer. The name a verified contract gives itself is spenderContract and
-        // never stands in for the address: anyone can verify a contract named "UniswapV2Router02" (internal review 22 Dec 2026, WF2).
+        // never stands in for the address: anyone can verify a contract named "UniswapV2Router02".
         spenderName: labelFor(a.spender, null) || null, spenderContract: c && c.name ? String(c.name).slice(0, 60) : null, spenderVerified: !!(c && c.match),
       };
     });
@@ -1619,7 +1613,7 @@ function createNetwork(NETWORK, prefix) {
     return body;
   }
 
-  // the counts and first/last seen of an address read its whole history: kept 30 s (E1)
+  // the counts and first/last seen of an address read its whole history: kept 30 s
   const addrStats = new Map();
   function statsOf(a, plain, V) {
     const k = a + (plain ? '|p' : '');
@@ -1714,7 +1708,7 @@ function createNetwork(NETWORK, prefix) {
     const frac = (v % base).toString().padStart(decimals, '0').replace(/0+$/, '');
     return (v / base).toString() + (frac ? '.' + frac : '');
   }
-  // the same file asked again within 15 s is not built again; a few files at most (up to ~2.5 MB each) (continuous audit 22 Dec 2026, F2)
+  // the same file asked again within 15 s is not built again; a few files at most (up to ~2.5 MB each)
   const csvCache = createTtlCache({ ttlMs: 15000, max: 8 });
   function apiAddressCsv(addr, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address.');
@@ -1752,7 +1746,7 @@ function createNetwork(NETWORK, prefix) {
     };
   }
 
-  // the whole pool is read at most once every 2 seconds, however many visitors ask (audit 3 Dec 2026, E11)
+  // the whole pool is read at most once every 2 seconds, however many visitors ask
   let pendingCache = null;
   function apiPending() {
     const now = Date.now();
@@ -1792,7 +1786,7 @@ function createNetwork(NETWORK, prefix) {
     };
   }
 
-  // OYS-133: a token made with OysBio Studio (verified by its template) is shown as such, with its creator as the issuer
+  // a token made with OysBio Studio (verified by its template) is shown as such, with its creator as the issuer
   const studioMade = (a) => { const c = Q.contract.get(a); return !!(c && c.verified_by === 'OysBio Studio'); };
   async function apiToken(addr, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not a token contract address.');
@@ -1943,7 +1937,7 @@ function createNetwork(NETWORK, prefix) {
   let msHistoryQ = null;
   async function apiMultisend(params) {
     const reg = systemContracts();
-    // version 3 (OYS-60, Testnet since 24 Dec 2026) when the network has it, then version 2, then version 1
+    // version 3 when the network has it, then version 2, then version 1
     const c = (reg && reg.contracts) || {};
     const v3 = c.OysBioMultiSenderV3 && isAddr(c.OysBioMultiSenderV3.address) ? c.OysBioMultiSenderV3 : null;
     const v2 = v3 || (c.OysBioMultiSenderV2 && isAddr(c.OysBioMultiSenderV2.address) ? c.OysBioMultiSenderV2 : null);
@@ -2007,14 +2001,13 @@ function createNetwork(NETWORK, prefix) {
       if (await rpc('eth_getTransactionByHash', [q])) return { type: 'tx', id: q };
       if (await rpc('eth_getBlockByHash', [q, false])) return { type: 'block', id: q };
     }
-    // two tokens with one symbol: none is opened for the other (internal review 22 Dec 2026, EB10); the address finds the right one
+    // two tokens with one symbol: none is opened for the other; the address finds the right one
     const ts = q ? Q.tokenBySymbol.all(q, q) : [];
     if (ts.length > 1) throw httpError(409, 'More than one token uses that name or symbol. Search by its contract address.');
     if (ts.length === 1) return { type: 'token', id: ts[0].address };
-    // an ENS name (vitalik.eth): the address it points to on Ethereum, only to open its page. A key-held address is the
-    // same key here; a contract on Ethereum (a Safe, a smart account) may not be, so the answer says so (continuous audit
-    // 22 Dec 2026, F5). ENS is never used to choose where funds go.
-    // an OysBio name (yourname): the address that holds it on this chain
+    // an ENS name (vitalik.eth): the address it points to on Ethereum, only to open its page. A key-held address is the same key
+    // here; a contract on Ethereum (a Safe, a smart account) may not be, so the answer says so. ENS is never used to choose where
+    // funds go. an OysBio name (yourname): the address that holds it on this chain
     if (names.looksLikeName(q)) {
       rateLimit(req, 'names-resolve', 60, 60);
       const r = await names.resolve(q).catch(() => null);
@@ -2077,11 +2070,11 @@ function createNetwork(NETWORK, prefix) {
       const tx = await rpc('eth_getTransactionByHash', [c.hash]);
       creationInput = tx ? tx.input : null;
     }
-    // per wallet and per IP: sign-in is free, so one IP with several wallets is still one caller (review 12 Dec 2026)
+    // per wallet and per IP: sign-in is free, so one IP with several wallets is still one caller
     const r = await verifier.verify({ address, code, creationInput, request: body },
       { callers: ['addr:' + String(session.address).toLowerCase(), 'ip:' + ipKey(clientIp(req))] });
-    // read again after the compile (which waits in a queue): another request may have saved a match meanwhile, and an
-    // exact match must never be replaced by a partial one (audit 3 Dec 2026, E7)
+    // read again after the compile (which waits in a queue): another request may have saved a match meanwhile, and an exact match
+    // must never be replaced by a partial one
     const now = Q.contract.get(address);
     if (now && now.match === 'exact') throw httpError(409, 'This contract is already verified with an exact match.');
     if (now && now.match === 'partial' && r.match === 'partial') {
@@ -2104,7 +2097,7 @@ function createNetwork(NETWORK, prefix) {
     if (!RE_ADDR.test(to)) throw httpError(400, 'Bad contract address.');
     if (!/^0x([0-9a-fA-F]{2}){4,32768}$/.test(data)) throw httpError(400, 'Bad call data.');
     const from = RE_ADDR.test(String(body.from || '')) ? body.from : undefined;
-    const tag = body.tag === 'finalized' ? 'finalized' : 'latest'; // a final block for the check of the private ledger against its anchor contract (OYS-573); the answer names it
+    const tag = body.tag === 'finalized' ? 'finalized' : 'latest'; // a final block for the check of the private ledger against its anchor contract; the answer names it
     return callGuard.run(ipKey(clientIp(req)), async () => {
       try {
         return { result: await rpc('eth_call', [{ to, data, from, gas: '0x1c9c380' }, tag], { timeoutMs: CALL_TIMEOUT_MS }), tag };
@@ -2195,7 +2188,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/stats') return apiStats();
     if (p === '/status') return status.apiStatus();
     if (p === '/governance') {
-      rateLimit(req, 'governance', 60, 60); // continuous audit 22 Dec 2026, M8
+      rateLimit(req, 'governance', 60, 60);
       return govern.apiGovernance();
     }
     if (p === '/supply') return supply.apiSupply();
@@ -2225,7 +2218,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/privacy/set') return privacy.apiSet();
     if (p === '/mining') return mining.apiInfo();
     if (p === '/staking') {
-      rateLimit(req, 'staking', 60, 60); // continuous audit 22 Dec 2026, M8
+      rateLimit(req, 'staking', 60, 60);
       return staking.apiInfo();
     }
     if (p === '/earn') return earn.apiInfo();
@@ -2315,7 +2308,7 @@ function createNetwork(NETWORK, prefix) {
       return market.apiActivity(params);
     }
     if ((m = p.match(/^\/earn\/account\/([^/]+)$/))) {
-      rateLimit(req, 'earn-account', 60, 60); // continuous audit 22 Dec 2026, M8
+      rateLimit(req, 'earn-account', 60, 60);
       return earn.apiAccount(m[1]);
     }
     if ((m = p.match(/^\/release\/account\/([^/]+)$/))) {
@@ -2323,14 +2316,14 @@ function createNetwork(NETWORK, prefix) {
       return release.apiAccount(m[1]);
     }
     if ((m = p.match(/^\/staking\/operator\/([^/]+)$/))) {
-      rateLimit(req, 'staking-operator', 60, 60); // continuous audit 22 Dec 2026, M8
+      rateLimit(req, 'staking-operator', 60, 60);
       return staking.apiOperator(m[1]);
     }
     // each reads the node (logs of the last blocks; four calls and the logs for one address): limited per client like earn and
-    // staking above; the page asks /mining/recent every 6 s (continuous audit 26 Dec 2026, AM-1)
+    // staking above; the page asks /mining/recent every 6 s
     if (p === '/mining/recent') { rateLimit(req, 'mining-recent', 120, 60); return mining.apiRecent(); }
     if ((m = p.match(/^\/mining\/address\/([^/]+)$/))) { rateLimit(req, 'mining-address', 60, 60); return mining.apiAccount(m[1]); }
-    // both read the node (logs, owners of many Safes): limited per client (continuous audit 22 Dec 2026, F1)
+    // both read the node (logs, owners of many Safes): limited per client
     if (p === '/multisig/safes') { rateLimit(req, 'multisig-safes', 30, 60); return msig.apiSafes(params); }
     if ((m = p.match(/^\/multisig\/safe\/(0x[0-9a-fA-F]{40})$/))) { rateLimit(req, 'multisig-safe', 30, 60); return msig.apiSafe(m[1]); }
     if (p === '/search') return apiSearch(req, params.get('q'));
@@ -2444,20 +2437,20 @@ const SECURITY_HEADERS = {
   'x-frame-options': 'DENY',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), serial=(), hid=()',
-  // (AW4) no page opens a window that talks back to it (wallets are extensions, links open with noopener)
+  // no page opens a window that talks back to it (wallets are extensions, links open with noopener)
   'cross-origin-opener-policy': 'same-origin',
   'content-security-policy': [
     "default-src 'self'",
     "script-src 'self' 'wasm-unsafe-eval'",
     "worker-src 'self'",
-    // fonts come from the host itself (OYS-310, 24 December 2026: web/src/fonts, no Google font server)
+    // fonts come from the host itself
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     // NFT pictures of a remote network come from its explorer (the NFT host's testnet pages)
     `img-src 'self' data:${[...APP_REMOTE_URL.values()].map((u) => ' ' + u).join('')}`,
     // the Private page asks Intents itself about a quote it routes through it (lib/intents-client.js verifyIntentsQuote);
-    // the Bridge page's smart router asks Relay, Across and deBridge for quotes itself (lib/smart-bridge.js);
-    // (AG-5) receipts are read from the networks' own public RPC (wallet.js waitForReceipt): lib/csp-origins.js
+    // the Bridge page's smart router asks Relay, Across and deBridge for quotes itself (lib/smart-bridge.js); receipts are read
+    // from the networks' own public RPC (wallet.js waitForReceipt): lib/csp-origins.js
     `connect-src 'self'${[...APP_REMOTE_URL.values(), ...rpcOrigins(process.env)].map((u) => ' ' + u).join('')} https://api.relay.link https://app.across.to https://dln.debridge.finance`,
     "frame-ancestors 'none'",
     "base-uri 'none'",
@@ -2467,9 +2460,9 @@ const SECURITY_HEADERS = {
   ].join('; '),
 };
 
-// The home-screen manifest (installable app, 21 December 2026): its name and start follow the host that serves the page (the
-// explorer, the app, the DEX or the NFT market) and the network (a remote network that the app, DEX and NFT hosts serve under
-// /<key>/ gets its own, so that the Testnet app opens on the Testnet). public/sw.js is the service worker.
+// The home-screen manifest: its name and start follow the host that serves the page (the explorer, the app, the DEX or the NFT
+// market) and the network (a remote network that the app, DEX and NFT hosts serve under /<key>/ gets its own, so that the Testnet
+// app opens on the Testnet). public/sw.js is the service worker.
 function manifestFor(host, seg) {
   const remote = seg && APP_REMOTE_URL.has(seg) && [APP_HOST, NFT_HOST, DEX_HOST].includes(host) ? seg : '';
   const test = (remote || nets[0].key) !== 'mainnet';
@@ -2496,7 +2489,7 @@ function send(res, status, body, type, extra = {}) {
   res.end(body);
 }
 
-// (27 December 2026) index.html with the title, description, preview tags and first text of the page asked for: lib/seo.js.
+// index.html with the title, description, preview tags and first text of the page asked for: lib/seo.js.
 const seoData = seo.reader(PUBLIC_DIR);
 // Which of the four sites answers, and whether for the Testnet (its own server, or a remote network under /<key>/).
 function siteOf(host, seg, net) {
@@ -2574,8 +2567,8 @@ const REMOTE = String(process.env.REMOTE_NETWORKS || '').split(',').map((s) => s
   const K = key.toUpperCase().replace(/-/g, '_');
   const pubs = String(process.env[`PUBLIC_RPC_URLS_${K}`] || process.env[`PUBLIC_RPC_URL_${K}`] || '').split(',').map((s) => s.trim()).filter(Boolean);
   return {
-    // without chain/<key>/network.json the chain id still comes from the environment or the two known OysBio chains:
-    // an "Add network" button must never offer chain 0x0 (audit 3 Dec 2026)
+    // without chain/<key>/network.json the chain id still comes from the environment or the two known OysBio chains: an "Add
+    // network" button must never offer chain 0x0
     key, name: n.name || key, chainId: n.chainId || Number(process.env[`CHAIN_ID_${K}`]) || { mainnet: 69797, testnet: 69798 }[key] || null, symbol: n.symbol || '', testnet: n.testnet != null ? !!n.testnet : key !== 'mainnet',
     path: url, ready: true, remote: true, publicRpcUrl: pubs[0] || '', publicRpcUrls: pubs,
   };
@@ -2596,8 +2589,8 @@ const networksView = () => ({
 });
 // A POST from the app host when it is on another origin (the testnet tools on app.oys.bio/testnet).
 // Sign-in stays same-site only.
-// POSTs that use no session or cookie and change nothing here, taken from any origin: a quote for the bridge between
-// chains, which OysBio Wallet asks for from its own extension page (30 November 2026, the bridge inside the wallet).
+// POSTs that use no session or cookie and change nothing here, taken from any origin: a quote for the bridge between chains,
+// which OysBio Wallet asks for from its own extension page.
 // The answer is Intents' signed quote, which the asker checks itself; the rate limit of the endpoint still applies.
 const OPEN_POST = new Set(['/xchain/quote']);
 // crossAppPost(req, p): a POST from the app host, the DEX host or the faucet site on another origin: the origin to
@@ -2650,7 +2643,7 @@ function explorerMetrics() {
   g('oysbio_explorer_bridge_relayer_gas_remote', 'Gas money of the bridge relayer on the other chain', 'gauge', br((m) => m.gasRemote));
   g('oysbio_explorer_bridge_pending', 'Bridge transfers sent and not yet delivered', 'gauge', br((m) => m.pending));
   g('oysbio_explorer_bridge_data_age_seconds', 'Age of the bridge figures above', 'gauge', br((m) => m.age));
-  // (AG-7) the bridge agents on this server (BRIDGE_AGENT_METRICS, lib/bridge-agents.js)
+  // the bridge agents on this server (BRIDGE_AGENT_METRICS, lib/bridge-agents.js)
   const ag = (fn) => ms.filter(([, m]) => m.bridge && Array.isArray(m.bridge.agents)).flatMap(([key, m]) => m.bridge.agents.map((a) => [`{network="${key}",agent="${a.name}"}`, fn(a)]));
   g('oysbio_explorer_bridge_agent_up', 'Bridge agent on this server answers on its local metrics port (1)', 'gauge', ag((a) => a.up));
   g('oysbio_explorer_bridge_agent_sign_lag', 'Bridge validator: messages seen on its chain and not signed yet', 'gauge', ag((a) => a.signLag));
@@ -2698,15 +2691,15 @@ function explorerMetrics() {
   g('oysbio_explorer_nft_media_refused_total', 'NFT addresses refused before connecting (private, reserved, not https)', 'counter', nv((m) => m.refused));
   g('oysbio_explorer_nft_media_failed_total', 'NFT pictures that could not be fetched or were not images', 'counter', nv((m) => m.failed));
   g('oysbio_explorer_nft_media_cache_bytes', 'Memory held by the NFT picture cache', 'gauge', nv((m) => m.cacheBytes));
-  // OYS-795: chat relay use, so a flood of paid-for messages shows on the dashboard and in the alerts
+  // chat relay use, so a flood of paid-for messages shows on the dashboard and in the alerts
   const cv = (fn) => ms.filter(([, m]) => m.chat).map(([key, m]) => [`{network="${key}"}`, fn(m.chat)]);
   g('oysbio_explorer_chat_relayed_total', 'Chat messages the relay put on the chain since the explorer started', 'counter', cv((m) => m.relayed || 0));
   g('oysbio_explorer_chat_relayed_bytes_total', 'Chat envelope bytes the relay put on the chain (the relay pays the gas)', 'counter', cv((m) => m.bytes || 0));
   g('oysbio_explorer_chat_busy_total', 'Chat messages refused because the relay limits were reached', 'counter', cv((m) => m.busy || 0));
   g('oysbio_explorer_chat_failed_total', 'Chat relay batches that failed after being sent', 'counter', cv((m) => m.failed || 0));
   g('oysbio_explorer_chat_queue', 'Chat messages waiting for the relay', 'gauge', cv((m) => m.queue || 0));
-  // continuous audit 25 Dec 2026 (W-6): the gas money of the chat and names relays and of the faucet, and what the relays spent
-  // in the last 24 hours, for the alerts OysbioChatRelayLow, OysbioChatRelayBudget, OysbioNamesRelayLow and OysbioFaucetLow
+  // the gas money of the chat and names relays and of the faucet, and what the relays spent in the last 24 hours, for the alerts
+  // OysbioChatRelayLow, OysbioChatRelayBudget, OysbioNamesRelayLow and OysbioFaucetLow
   g('oysbio_explorer_chat_relay_balance', 'Gas money of the chat relay', 'gauge', cv((m) => m.balance));
   g('oysbio_explorer_chat_relay_spent_24h', 'Gas money the chat relay booked in the last 24 hours (the most a batch can cost until it is mined)', 'gauge', cv((m) => m.spent24h));
   g('oysbio_explorer_chat_relay_daily_budget', 'The most gas money the chat relay spends in any 24 hours', 'gauge', cv((m) => m.dailyBudget));
@@ -2748,8 +2741,8 @@ const server = http.createServer(async (req, res) => {
   try {
     url = new URL(req.url, 'http://localhost');
   } catch {
-    // a request target that is no path ("//", "//%/", "//@/") must not reach the code below: new URL throws there,
-    // and a throw outside the try below ended the whole process (audit 3 Dec 2026, E1)
+    // a request target that is no path ("//", "//%/", "//@/") must not reach the code below: new URL throws there, and a throw
+    // outside the try below ends the whole process
     res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', ...SECURITY_HEADERS });
     return res.end('Bad request\n');
   }
@@ -2823,7 +2816,7 @@ const server = http.createServer(async (req, res) => {
     if (p === '/api/live') return net.live(req, res);
     const csv = p.match(/^\/api\/address\/([^/]+)\/export\.csv$/);
     if (csv) {
-      // up to 10,000 rows built on the main thread: 10 a minute per client, answers kept 15 s (continuous audit 22 Dec 2026, F2)
+      // up to 10,000 rows built on the main thread: 10 a minute per client, answers kept 15 s
       rateLimit(req, 'csv', 10, 60);
       return send(res, 200, net.csv(csv[1], url.searchParams), 'text/csv; charset=utf-8', {
         'content-disposition': `attachment; filename="oysbio-${net.prefix ? net.key + '-' : ''}${csv[1].toLowerCase()}.csv"`,
@@ -2919,8 +2912,7 @@ server.on('error', (e) => {
   logLine(`The explorer cannot use port ${PORT}: ${e.message}`);
   process.exit(1);
 });
-// Safety net: an error that escapes a request handler is logged; it must not end the process that serves every
-// network and host (audit 3 Dec 2026, E1).
+// Safety net: an error that escapes a request handler is logged; it must not end the process that serves every network and host.
 process.on('unhandledRejection', (e) => logLine(`unhandled error: ${(e && e.stack) || e}`));
 
 for (const sig of ['SIGINT', 'SIGTERM']) {
@@ -2941,7 +2933,8 @@ if (METRICS_LISTEN && METRICS_LISTEN !== 'off') {
   } else {
     http
       .createServer((req, res) => {
-        if (new URL(req.url, 'http://localhost').pathname !== '/metrics') {
+        // compared as text: new URL() throws for a target such as "//", and an uncaught error here ends the process
+        if (String(req.url).split('?')[0] !== '/metrics') {
           res.writeHead(404, { 'content-type': 'text/plain' });
           return res.end('only /metrics\n');
         }

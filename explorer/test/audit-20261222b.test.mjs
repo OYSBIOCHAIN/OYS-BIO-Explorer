@@ -1,4 +1,4 @@
-// What the evening review of 22 December 2026 found in the explorer (register 12.7), as tests.
+// Shared limits, page sizes and escaping in the explorer and the app host.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -102,7 +102,7 @@ test('G4: the private payment texts of the pages and the sequencer never count t
   if (fs.existsSync(SEQUENCER)) assert.doesNotMatch(texts(fs.readFileSync(SEQUENCER, 'utf8')), bad);
 });
 
-// ---- app.oys.bio review (AW1-AW4) ----
+// app.oys.bio
 
 test('AW1: values from /stats are escaped before the docs markdown is drawn, and odd values fall back to the built-in text', async () => {
   const { fillDoc, plainValue, escapeHtml } = await import('../web/src/lib/doc-values.js');

@@ -1,5 +1,5 @@
-/* The bench of Swap, Liquidity and Trade (28 December 2026): the headline and a picture of the pool on the left, the ivory ticket
-   on the right, already in view. Every rule stands under .dq, so Bridge and the other pages that use dex.css keep their look. */
+/* The bench of Swap, Liquidity and Trade: the headline and a picture of the pool on the left, the ivory ticket on the right,
+   already in view. Every rule stands under .dq, so Bridge and the other pages that use dex.css keep their look. */
 html.night .dq-desk { margin-top: 34px; gap: 9px; }
 html.night .dq-bench { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 468px); grid-template-rows: auto minmax(0, 1fr); gap: 0 9px; }
 html.night .dq-bench > * { min-width: 0; }
@@ -27,7 +27,7 @@ html.night .dq .dx-ticket.pg-act.dq-fault > p { margin: 0 0 12px; font-size: var
 .dq .dq-say { margin: 0; padding: 22px 28px 4px; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); text-wrap: pretty; } .dq .dq-say b { font-weight: 600; color: var(--t1); }
 @media (max-width: 720px) { .dq .dq-say { padding: 18px 18px 4px; } }
 
-/* ---------- the ticket ---------- */
+/* the ticket */
 html.night .dq .dx-ticket.pg-act { padding: 22px 22px 22px; }
 .dq .st-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 14px; min-height: 44px; }
 html.night .dq .dx-ticket h2 { margin: 0 0 0 6px; font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); color: var(--t1); }
@@ -62,7 +62,7 @@ html.night .dq .dx-ticket .st-go.busy[disabled] { background: #0c5f5a; color: #f
 .dq .dx-ticket .st-msg { position: relative; padding-left: 42px; } .dq .st-msg::before { content: '!'; position: absolute; left: 16px; top: 15px; width: 17px; height: 17px; border-radius: 50%; background: #5f736b; color: #fff; font: 700 11px/17px var(--font); text-align: center; }
 .dq .dx-ticket .st-msg.ok { background: var(--ok-soft); } .dq .st-msg.ok::before { content: '✓'; background: #17784b; }
 
-/* ---------- pools as rows: name, price, what is in it ---------- */
+/* pools as rows: name, price, what is in it */
 html.night .dq .dx-win .card-h h2, html.night .dq .dq-h { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); text-transform: none; color: var(--t1); }
 html.night .dq .dx-win .card-h { min-height: 64px; }
 html.night .dq .dx-win td { height: 64px; }
@@ -112,11 +112,15 @@ html.night .dq .dx-win .btn.sm { height: 40px; padding: 0 18px; border-radius: 9
 @media (max-width: 720px) { html.night .dq .dx-ticket .st-side button { height: 44px; } .dq .dx-ticket .st-facts .st-link { padding: 13px 0; margin: -13px 0; } .dq .dx-rows dd a { display: inline-block; padding: 12px 0; margin: -12px 0; } }
 /* a long amount is smaller, never cut under the token button */
 .dq .dx-ticket .st-in { --tok: 152px; }
-.dq .dx-ticket .st-in input { font-size: clamp(16px, calc((100cqw - var(--tok)) / (var(--n, 1) * .6)), 40px); }
+.dq .dx-ticket .st-in input { font-size: clamp(16px, calc((100cqw - var(--tok)) / (var(--n, 1) * .6)), 40px); text-overflow: ellipsis; }
 @media (max-width: 720px) { .dq .dx-ticket .st-in input { font-size: clamp(16px, calc((100cqw - var(--tok)) / (var(--n, 1) * .6)), 32px); } }
+/* beside the wider list of coins of the bridge a long amount gets smaller too, instead of being cut */
+.dq .dx-ticket .st-in:has(.xc-sel) { --tok: 196px; } @media (max-width: 720px) { .dq .dx-ticket .st-in:has(.xc-sel) { --tok: 166px; } }
 .dq .dq-nm i { font-style: normal; }
 @media (max-width: 374px) {
   .dq .dq-nm i, .dq .lq-p .dx-icons, .dq .dx-ticket .st-tok > .icon:last-child { display: none; }
   .dq .dx-ticket .st-in { --tok: 124px; } .dq .dx-ticket .st-tok { gap: 6px; padding: 0 12px 0 7px; }
-  html.night .dq .tr-last :is(th, td) { padding-inline: 5px; } html.night .dq .tr-last :is(th, td):first-child { padding-left: 16px; white-space: normal; } html.night .dq .tr-last :is(th, td):last-child { padding-right: 16px; } .dq .tr-last .tr-u { display: none; }
+  html.night .dq .tr-last :is(th, td) { padding-inline: 4px; } html.night .dq .tr-last :is(th, td):first-child { min-width: 54px; padding-left: 8px; white-space: normal; } html.night .dq .tr-last :is(th, td):last-child { padding-right: 8px; } html.night .dq .br-recent :is(th, td) { padding-inline: 5px; } html.night .dq .br-recent :is(th, td):first-child { padding-left: 8px; } html.night .dq .br-recent :is(th, td):last-child, html.night .dq .br-recent :is(th, td):nth-child(2) { padding-right: 8px; } html.night .dq .br-dir i { margin: 0 2px; } html.night .dq .dx-ticket .st-slip > div { grid-template-columns: repeat(3, minmax(0, 1fr)); } html.night .dq .dx-ticket .st-slip-in { grid-column: 1 / -1; } .dq .tr-last .tr-u { display: none; }
 }
+/* a narrow window with the ticket beside the chart: the whole transaction hash is in view */
+@media (min-width: 1021px) and (max-width: 1180px) { html.night .dq .tr-last :is(th, td) { padding-inline: 9px; } html.night .dq .tr-last :is(th, td):first-child { padding-left: 24px; } html.night .dq .tr-last :is(th, td):last-child { padding-right: 24px; } }

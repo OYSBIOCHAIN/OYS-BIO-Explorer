@@ -1,5 +1,5 @@
-// The NFT market API (lib/market.js) against a small fake node: the listing layouts (OysBioNFTMarketV3, version 2 of 12 December
-// 2026 and version 1), a listing waiting for its approval, and the change from one market contract to another (its sales stay) and back.
+// The NFT market API (lib/market.js) against a small fake node: the listing layouts of the three market versions, a listing
+// waiting for its approval, and the change from one market contract to another (its sales stay) and back.
 //   node --test explorer/test/market.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

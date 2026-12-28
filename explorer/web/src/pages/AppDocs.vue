@@ -39,7 +39,7 @@ const title = computed(() => {
   return m ? m[1] : meta.value[1];
 });
 
-// built-in text, used when the network values are not loaded yet or are not plain text (lib/doc-values.js, AW1)
+// built-in text, used when the network values are not loaded yet or are not plain text (lib/doc-values.js)
 const DEFAULTS = { NAME: 'OysBio Chain', CHAIN_ID: '…', SYMBOL: 'OYS', BASE_SYMBOL: 'OYS', LP: 'OysBio DeFi LP (OYS-LP)', RPC_URL: '…', PRIVATE_VAULT: '…', EXPLORER: 'explorer.oys.bio' };
 const values = computed(() => {
   const n = store.stats ? store.stats.network : null;
@@ -64,7 +64,7 @@ renderer.heading = ({ tokens, depth }) => {
   const text = tokens.map((x) => x.raw).join('');
   return `<h${depth} id="${slug(text)}">${marked.parseInline(text)}</h${depth}>`;
 };
-// every value HTML-escaped, and only plain ones (AW1)
+// every value HTML-escaped, and only plain ones
 const md = computed(() => fillDoc(source(doc.value), values.value, DEFAULTS));
 // The first paragraph is the lead, shown under the title.
 const parts = computed(() => {
@@ -103,13 +103,16 @@ async function decorate() {
     b.textContent = 'Copy';
     pre.appendChild(b);
   }
-  // Each table in its own full-width frame that scrolls sideways on a phone instead of being cut.
+  // Each table in its own full-width frame. Its text wraps, so nothing is cut or has to be dragged sideways.
   for (const t of body.value.querySelectorAll('table')) {
     if (t.parentElement.classList.contains('ad-table')) continue;
     const w = document.createElement('div');
     w.className = 'ad-table';
     t.replaceWith(w);
     w.appendChild(t);
+    // on a phone a row is a block of its own: every cell then carries the name of its column (three columns and more)
+    const heads = [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim());
+    if (heads.length > 2) for (const tr of t.querySelectorAll('tbody tr')) [...tr.children].forEach((td, i) => { if (i && heads[i] && !td.dataset.l) { td.dataset.l = heads[i]; const v = document.createElement('span'); v.append(...td.childNodes); td.append(v); } });
   }
   const on = nav.value && nav.value.querySelector('.on');
   if (on && nav.value.scrollWidth > nav.value.clientWidth) nav.value.scrollLeft += on.getBoundingClientRect().left - nav.value.getBoundingClientRect().left - 12;
@@ -188,7 +191,7 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 
 .ad-doc { min-width: 0; }
 .ad-doc :deep(> *:first-child) { margin-top: 0; }
-.ad-doc :deep(h2) { scroll-margin-top: 110px; }
+.ad-doc :deep(h2) { scroll-margin-top: 30px; } /* the page itself keeps 100px free for the header */
 .ad-doc :deep(p) { max-width: 70ch; margin: 0 0 16px; }
 .ad-doc :deep(p:last-child), .ad-doc :deep(> *:last-child) { margin-bottom: 0; }
 .ad-doc :deep(strong) { font-weight: 500; }
@@ -215,8 +218,11 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 .ad-doc :deep(.ad-table) { margin: 4px 0 26px; overflow-x: auto; }
 .ad-doc :deep(.ad-table table) { width: 100%; border-collapse: collapse; line-height: 1.55; }
 .ad-doc :deep(.ad-table th) { letter-spacing: .08em; text-align: left; text-transform: uppercase; white-space: nowrap; }
-.ad-doc :deep(.ad-table td) { vertical-align: top; }
+.ad-doc :deep(.ad-table td) { vertical-align: top; white-space: normal; }
 .ad-doc :deep(.ad-table td:first-child) { color: var(--t1); }
+.ad-doc :deep(.ad-table:has(+ ul) tbody tr:last-child), .ad-doc :deep(.ad-table:has(+ ul) tbody tr:last-child td) { border-bottom: 0; }
+.ad-doc :deep(.ad-table table:has(tr > :nth-child(3)) td:first-child) { font-weight: 500; }
+@media (min-width: 721px) { .ad-doc :deep(.ad-table td:first-child) { min-width: 148px; } }
 
 .ad-pager { display: flex; overflow: hidden; }
 .ad-pg { flex: 1 1 0; display: grid; gap: 5px; padding: 22px 26px 24px; color: var(--t1); text-decoration: none; transition: background-color .2s; }
@@ -232,6 +238,9 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 @media (max-width: 720px) {
   .ad-doc.ad-doc :deep(pre) { padding-top: 58px; }
   .ad-doc.ad-doc :deep(.ad-copy) { min-height: 40px; padding: 0 16px; }
+  /* a table of three columns and more: the name of the column and its value share a line, a long value goes under the name */
+  .ad-doc.ad-doc.ad-doc :deep(.ad-table td[data-l]) { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; margin-top: 8px; }
+  .ad-doc.ad-doc.ad-doc :deep(.ad-table td[data-l]::before) { margin: 0; }
 }
 @media (max-width: 900px) {
   .ad-nav { position: static; display: flex; }

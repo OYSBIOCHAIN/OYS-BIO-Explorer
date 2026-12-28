@@ -27,9 +27,9 @@ function ipKey(ip) {
   return groups.slice(0, 4).map((g) => parseInt(g || '0', 16).toString(16)).join(':') + '::/64';
 }
 
-// Continuous audit 26 Dec 2026 (AC-1, AC-2): the network a client is in. An IPv6 /64 (ipKey) is one client, but one
-// subscriber or one free tunnel broker account holds a whole /48 (65,536 /64s), so a limit that counts /64s alone can be
-// taken over from one /48. IPv6: the /48; IPv4: the address itself (as ipKey).
+// The network a client is in. An IPv6 /64 (ipKey) is one client, but one
+// subscriber or one free tunnel broker account holds a whole /48 (65,536 /64s), so a limit that counts /64s alone can be taken
+// over from one /48. IPv6: the /48; IPv4: the address itself (as ipKey).
 function netKey(ip) {
   const k = ipKey(ip);
   return k.endsWith('::/64') ? k.split(':').slice(0, 3).join(':') + '::/48' : k;
@@ -53,10 +53,10 @@ function decryptKeystore(json, password) {
   return '0x' + Buffer.concat([d.update(ct), d.final()]).toString('hex');
 }
 
-// OYS-311 (24 Dec 2026): an optional proof of work instead of a captcha (no third party, no tracking). With FAUCET_POW_BITS
-// above 0 a request carries pow = { ts, nonce }: sha256("oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>") must start
-// with that many zero bits and ts must be within POW_WINDOW seconds of the server clock. The work is bound to the address,
-// so one solution serves one address once (the address limit is 24 hours). 0 (the default) = off, as before.
+// An optional proof of work instead of a captcha (no third party, no tracking). With FAUCET_POW_BITS above 0 a request carries
+// pow = { ts, nonce }: sha256("oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>") must start with that many zero bits and
+// ts must be within POW_WINDOW seconds of the server clock. The work is bound to the address, so one solution serves one address
+// once (the address limit is 24 hours). 0 (the default) = off.
 const POW_WINDOW = 600;
 function powMessage(chainId, address, ts, nonce) { return `oysbio-faucet:${chainId}:${String(address).toLowerCase()}:${ts}:${nonce}`; }
 function zeroBits(hex) {
@@ -74,11 +74,11 @@ function checkPow({ bits, chainId, address, pow, now }) {
   return zeroBits(h) >= bits ? null : 'The proof of work is not valid; reload the page and try again.';
 }
 
-// 28 Dec 2026 (owner: strict, without a limit on how many people): FAUCET_POW_ALGORITHM=scrypt asks for a proof of work that
+// FAUCET_POW_ALGORITHM=scrypt asks for a proof of work that
 // needs memory (8 MB a try), so a fast machine gains little over a phone. pow = { alg: 'scrypt', ts, nonce } and
-// scrypt(powMessage, SCRYPT.salt, N, r, p, 32 bytes) must start with the asked number of zero bits. The number rises by 2
-// (four times the work) for every request the connection made in the waiting time, and by 1 for every FAUCET_POW_STEP
-// requests of everybody in the hour before ts; at most 6 above FAUCET_POW_BITS.
+// scrypt(powMessage, SCRYPT.salt, N, r, p, 32 bytes) must start with the asked number of zero bits. The number rises by 2 (four
+// times the work) for every request the connection made in the waiting time, and by 1 for every FAUCET_POW_STEP requests of
+// everybody in the hour before ts; at most 6 above FAUCET_POW_BITS.
 const SCRYPT = { salt: 'oysbio-faucet-v2', N: 8192, r: 8, p: 1 };
 const SCRYPT_WINDOW = 1800;
 const POW_RELOAD = 'reload the page and try again.';
@@ -98,7 +98,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
   const off = { apiInfo: () => ({ available: false, reason: network.testnet ? 'The faucet is not set up on this server.' : 'The faucet is for the testnet only.' }), apiDrip: () => { throw httpError(404, 'The faucet is for the testnet only.'); }, metrics: () => ({ faucet: false, balance: null }) };
   if (!network.testnet || String(envFor('FAUCET', NETWORK) || '').toLowerCase() === 'off') return off;
   const keyDir = envFor('FAUCET_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK, 'faucet');
-  // OYS-71: with SIGNER_SOCKET set the key stays in oysbio-keysigner and is never opened here
+  // with SIGNER_SOCKET set the key stays in oysbio-keysigner and is never opened here
   let account = remoteAccount({ envFor, NETWORK, role: 'faucet', chainId: network.chainId, log });
   if (account === null) return off;
   if (!account) try {
@@ -119,19 +119,18 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
   const PER_IP = num('FAUCET_PER_IP', 1);
   // FAUCET_DAILY=off: no limit on the requests of a day (the proof of work gets harder instead)
   const DAILY = String(envFor('FAUCET_DAILY', NETWORK) || '').toLowerCase() === 'off' ? Infinity : num('FAUCET_DAILY', 1000);
-  // 28 Dec 2026: how long an address and a connection wait between two drips, in hours (24 = once a day). The daily limit
-  // of the whole faucet always counts 24 hours
+  // how long an address and a connection wait between two drips, in hours (24 = once a day). The daily limit of the whole faucet
+  // always counts 24 hours
   const WAIT_HOURS = Math.min(24 * 90, Math.max(1, Math.round(num('FAUCET_WAIT_HOURS', 24))));
   const WAIT = WAIT_HOURS * 3600;
   const LAST = WAIT_HOURS >= 48 && WAIT_HOURS % 24 === 0 ? `${WAIT_HOURS / 24} days` : `${WAIT_HOURS} hour${WAIT_HOURS > 1 ? 's' : ''}`;
-  // AC-1: drips per network (IPv6 /48) per 24 hours. Before, 1000 requests from 1000 /64s of one /48 took the whole daily
-  // limit: the faucet was closed for everyone for a day and 2000 tOYS were gone
+  // drips per network (IPv6 /48) per 24 hours, so many /64s of one /48 cannot take the whole daily limit
   const PER_NET = Math.max(PER_IP, num('FAUCET_PER_NET', 10));
   const POW_SCRYPT = String(envFor('FAUCET_POW_ALGORITHM', NETWORK) || '').toLowerCase() === 'scrypt';
   const POW_BITS = Math.min(POW_SCRYPT ? 14 : 28, Math.floor(num('FAUCET_POW_BITS', 0)));
   const POW_STEP = num('FAUCET_POW_STEP', 100);
-  // continuous audit 25 Dec 2026 (W-7): above this price of gas the faucet sends nothing (the drip is not counted), and no
-  // transfer or mint is given more than FAUCET_MAX_GAS gas
+  // above this price of gas the faucet sends nothing (the drip is not counted), and no transfer or mint is given more than
+  // FAUCET_MAX_GAS gas
   const MAX_FEE = BigInt(Math.round(num('FAUCET_MAX_GWEI', 50) * 1e9));
   const MAX_GAS = BigInt(Math.round(num('FAUCET_MAX_GAS', 1_000_000)));
   const saltFile = path.join(DATA_DIR, 'faucet-salt');
@@ -143,7 +142,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
   db.exec(`CREATE TABLE IF NOT EXISTS faucet_drips (id INTEGER PRIMARY KEY, address TEXT NOT NULL, ip TEXT NOT NULL, at INTEGER NOT NULL, tx TEXT, token_tx TEXT);
            CREATE INDEX IF NOT EXISTS faucet_drips_addr ON faucet_drips(address, at);
            CREATE INDEX IF NOT EXISTS faucet_drips_ip ON faucet_drips(ip, at);`);
-  // AC-1: the network of each drip (a salted hash, as ip); rows from before have none and do not count for it
+  // the network of each drip (a salted hash, as ip); older rows have none and do not count for it
   if (!db.prepare('PRAGMA table_info(faucet_drips)').all().some((c) => c.name === 'net')) db.exec('ALTER TABLE faucet_drips ADD COLUMN net TEXT');
   db.exec('CREATE INDEX IF NOT EXISTS faucet_drips_net ON faucet_drips(net, at)');
   const Q = {
@@ -193,10 +192,10 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     chain = p.catch(() => {});
     return p;
   };
-  // Continuous audit 25 Dec 2026 (L1): a send whose answer is lost (a timeout, a dropped connection) may still reach the
-  // chain. send() -> the transaction hash; a failure carries sent: false only when the transaction certainly did not
-  // leave (refused or failed before it was signed, or the node answered with an error and does not have it). Any other
-  // failure may have gone out, and carries its hash where it is known.
+  // A send whose answer is lost (a timeout, a dropped connection) may still reach the
+  // chain. send() -> the transaction hash; a failure carries sent: false only when the transaction certainly did not leave
+  // (refused or failed before it was signed, or the node answered with an error and does not have it). Any other failure may have
+  // gone out, and carries its hash where it is known.
   const SEND_MS = 15000;
   const notSent = (e) => Object.assign(e instanceof Error ? e : new Error(String(e)), { sent: false });
   async function known(hash) {
@@ -228,7 +227,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
         rpc('eth_gasPrice'),
         data ? rpc('eth_estimateGas', [{ from: account.address, to, data }]) : Promise.resolve('0x5208'),
       ]);
-      // W-7: the price of gas and the gas are capped; nothing is signed above them
+      // the price of gas and the gas are capped; nothing is signed above them
       if (BigInt(fee) > MAX_FEE) throw new Error(`gas costs ${BigInt(fee)} wei now, above the faucet's limit of ${MAX_FEE}`);
       const limit = (BigInt(gas) * 12n) / 10n;
       if (limit > MAX_GAS) throw new Error(`the transaction needs ${limit} gas, above the faucet's limit of ${MAX_GAS}`);
@@ -258,7 +257,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     }
   }
 
-  // continuous audit 25 Dec 2026 (W-6): the last balance read, for the metrics (oysbio_explorer_faucet_balance)
+  // the last balance read, for the metrics (oysbio_explorer_faucet_balance)
   let lastBal = null;
   let lastBalAt = 0;
   const seen = (v) => { lastBal = v; lastBalAt = Date.now(); return v; };
@@ -357,7 +356,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     });
   }
 
-  // W-6: for the alerts (OysbioFaucetLow); the balance is read again in the background when it is older than a minute
+  // for the alerts (OysbioFaucetLow); the balance is read again in the background when it is older than a minute
   function metrics() {
     if (Date.now() - lastBalAt > 60_000) rpc('eth_getBalance', [account.address, 'latest']).then((v) => seen(BigInt(v)), () => {});
     let drips = null;

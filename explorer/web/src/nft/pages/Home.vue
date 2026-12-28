@@ -13,6 +13,7 @@ import Icon from '../../components/Icon.vue';
 import { api } from '../../lib/api.js';
 import { appHref, explorerHref } from '../../lib/net.js';
 import { isTestnet } from '../../lib/store.js';
+import { everySeen, clearSeen } from '../../lib/seen.js';
 import { ago, short } from '../../lib/format.js';
 import { market, loadCollections, img, avatar, price, pctOf, coin, itemName, collectionOf, RETIRED } from '../lib.js';
 
@@ -71,19 +72,24 @@ let t;
 let auto;
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hold = ref(false);
+const stopped = ref(reduce); // for good once the person has turned it by hand
 const stage = ref(null);
 const onScreen = () => { const r = stage.value && stage.value.getBoundingClientRect(); return !!r && r.bottom > 0 && r.top < window.innerHeight; };
 function go(i) {
   if (!featured.value.length) return;
   slide.value = (i + featured.value.length) % featured.value.length;
 }
+function turn(d) {
+  stopped.value = true;
+  go(slide.value + d);
+}
 onMounted(async () => {
   await again();
-  t = setInterval(() => { load(); loadCollections(true); }, 30000);
+  t = everySeen(() => { load(); loadCollections(true); }, 30000);
   // the next collection comes only while the stage is on the screen: a change of picture out of sight would move the page under the reader
-  if (!reduce) auto = setInterval(() => { if (!hold.value && !document.hidden && onScreen()) go(slide.value + 1); }, 8000);
+  if (!reduce) auto = setInterval(() => { if (!stopped.value && !hold.value && !document.hidden && onScreen()) go(slide.value + 1); }, 8000);
 });
-onBeforeUnmount(() => { clearInterval(t); clearInterval(auto); });
+onBeforeUnmount(() => { clearSeen(t); clearInterval(auto); });
 const bought = async () => { await Promise.all([load(), loadCollections(true)]); };
 </script>
 
@@ -104,9 +110,9 @@ const bought = async () => { await Promise.all([load(), loadCollections(true)]);
           <header class="n-label-h">
             <span>Featured collection</span>
             <span v-if="featured.length > 1" class="n-turn">
-              <button type="button" aria-label="Previous collection" @click="go(slide - 1)"><Icon name="chevL" /></button>
-              <b aria-live="polite">{{ slide + 1 }} / {{ featured.length }}</b>
-              <button type="button" aria-label="Next collection" @click="go(slide + 1)"><Icon name="chevR" /></button>
+              <button type="button" aria-label="Previous collection" title="Previous collection. The collections then stay until you turn them." @click="turn(-1)"><Icon name="chevL" /></button>
+              <b :aria-live="stopped ? 'polite' : 'off'">{{ slide + 1 }} / {{ featured.length }}</b>
+              <button type="button" aria-label="Next collection" title="Next collection. The collections then stay until you turn them." @click="turn(1)"><Icon name="chevR" /></button>
             </span>
           </header>
           <div class="n-label-t">

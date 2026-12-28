@@ -25,9 +25,9 @@ const { data: t, error } = useLoad(() => api('/tx/' + encodeURIComponent(hash.va
 const tab = computed(() => (['logs', 'internal'].includes(route.query.tab) ? route.query.tab : 'overview'));
 // type 0x50 (80) is a hybrid account transaction: ECDSA + ML-DSA-44 (web/src/lib/pq-core.js)
 const typeName = computed(() => (!t.value ? '' : txTypeName(t.value.type)));
-// and whether it registered or changed the sender's ML-DSA-44 key (the API's `hybrid` field, S-3)
+// and whether it registered or changed the sender's ML-DSA-44 key (the API's `hybrid` field)
 const pqNote = computed(() => (!t.value ? null : pqTxNote(t.value.type, t.value.hybrid)));
-// coins that really moved: a call that was rolled back (or inside one, or in a failed transaction) moved nothing (internal review, 21 Dec 2026, M6)
+// coins that really moved: a call that was rolled back (or inside one, or in a failed transaction) moved nothing
 const valueMoves = computed(() => (t.value && t.value.status !== 0 ? t.value.internals.filter((c) => BigInt(c.value) > 0n && !c.error) : []));
 // what "Failed" means for the sender; all of the gas limit used is the mark of a call that ran out of gas
 const failNote = computed(() => {
@@ -42,7 +42,7 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
   <ErrorState v-if="error" :message="error" />
   <Loading v-else-if="!t" />
   <div v-else>
-    <PageHead :crumbs="[{ to: '/txs', label: 'Transactions' }, short(t.hash)]">
+    <PageHead :crumbs="[{ to: '/txs', label: 'Transactions' }, short(t.hash, 8, 6)]">
       <h1>Transaction details <StatusBadge :status="t.status" /></h1>
     </PageHead>
     <div class="wrap desk">
@@ -58,8 +58,8 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
                 <template v-if="l.decoded">
                   <dt>Name</dt>
                   <dd>
-                    <span class="ev">{{ l.decoded.name }} <span>({{ Object.entries(l.decoded.args).map(([k, v]) => `${v.type} ${k}`).join(', ') }})</span></span>
-                    <span v-if="l.decoded.verified" class="badge b-ok" style="margin-left:8px">from verified ABI</span>
+                    <span class="ev lg-sig">{{ l.decoded.name }} <span>({{ Object.entries(l.decoded.args).map(([k, v]) => `${v.type} ${k}`).join(', ') }})</span></span>
+                    <span v-if="l.decoded.verified" class="badge b-ok lg-abi">from verified ABI</span>
                   </dd>
                 </template>
                 <dt>Topics</dt>
@@ -67,11 +67,11 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
                 <template v-if="l.decoded && Object.keys(l.decoded.args).length">
                   <dt>Decoded</dt>
                   <dd>
-                    <div class="inner-table">
+                    <div class="inner-table rows">
                       <table><tbody>
                         <tr v-for="(v, k) in l.decoded.args" :key="k">
-                          <td style="width:120px">{{ k }}</td>
-                          <td class="mono">
+                          <td class="c-l" style="width:120px">{{ k }}</td>
+                          <td class="mono c-w">
                             <RouterLink v-if="v.type === 'address'" :to="`/address/${String(v.value).toLowerCase()}`">{{ v.value }}</RouterLink>
                             <template v-else>{{ plain(v.value) }}</template>
                           </td>
@@ -143,7 +143,7 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
             <template v-else>{{ group(t.gasLimit) }}</template>
           </Kv>
           <Kv v-if="t.maxFeePerGas" icon="coins" label="Gas fees">
-            <span class="faint">Base:</span> {{ gwei(t.baseFee) }} <span class="faint">| Max:</span> {{ gwei(t.maxFeePerGas) }} <span class="faint">| Max priority:</span> {{ gwei(t.maxPriorityFeePerGas) }}
+            <span class="gfs"><span class="gf"><span class="faint">Base</span> {{ gwei(t.baseFee) }}</span><span class="gf"><span class="faint">Max</span> {{ gwei(t.maxFeePerGas) }}</span><span class="gf"><span class="faint">Max priority</span> {{ gwei(t.maxPriorityFeePerGas) }}</span></span>
           </Kv>
           <Kv v-if="t.toFeeVault != null" icon="wallet" label="To the fee vault">{{ units(t.toFeeVault, 18, 18) }} {{ sym() }} <Addr v-if="feeVaultAt(t.block)" :address="feeVaultAt(t.block).address" /></Kv>
           <Kv v-else-if="t.burned != null" icon="flame" label="Burnt fees">{{ units(t.burned, 18, 18) }} {{ sym() }}</Kv>
@@ -166,9 +166,14 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
 .mv > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
 .mv span { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .mv i { font-style: normal; color: var(--text-3); }
+.mv b + .addr :deep(a) { white-space: nowrap; }
+.gf { white-space: nowrap; }
+.lg-sig { margin-right: 8px; word-break: normal; overflow-wrap: anywhere; }
+.gfs { display: inline-flex; flex-wrap: wrap; gap: 2px 12px; }
 @media (max-width: 720px) {
   .mv { gap: 14px; width: 100%; }
   .mv > div { display: grid; gap: 4px; }
+  .mv > div > span:first-child { flex-wrap: wrap; overflow-wrap: anywhere; }
   .mv i { width: 36px; }
 }
 </style>

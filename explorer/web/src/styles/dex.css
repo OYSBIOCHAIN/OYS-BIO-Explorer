@@ -1,5 +1,5 @@
-/* The exchange (dex.oys.bio): what Trade, Swap, Liquidity and Bridge share. On the night desk since 13 December 2026:
-   one ivory ticket for the action, glass windows for the markets. Windows, tables and stats come from night.css. */
+/* The exchange (dex.oys.bio): what Trade, Swap, Liquidity and Bridge share. On the night desk: one ivory ticket for the action,
+   glass windows for the markets. Windows, tables and stats come from night.css. */
 
 /* ticket left, markets right; on Trade the chart comes first (pg-deal) */
 html.night .dx-deal { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 9px; }
@@ -9,7 +9,7 @@ html.night .dx-deal.tall > .dx-ticket { align-self: start; position: sticky; top
 
 .dx :is(.page-head p, .pg-empty) { text-wrap: balance !important; }
 
-/* ---------- the ticket ---------- */
+/* the ticket */
 html.night .dx-ticket.pg-act { gap: 0; }
 .dx-ticket .st { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .dx-ticket .st-side, .dx-ticket .dx-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 2px; margin: 0 0 16px; padding: 4px; border-radius: 999px; background: #eaf0e4; }
@@ -74,7 +74,7 @@ html.night .dx-ticket :is(.st-warn, .lq-new) { margin: 14px 0 0; padding: 14px 1
 .dx-ticket .st-msg { margin: 12px 0 0; padding: 14px 18px; border-radius: 16px; background: var(--fill-2); color: var(--t1); font-size: var(--fs-small); line-height: var(--lh-small); overflow-wrap: anywhere; }
 html.night .dx-ticket .st-note { margin: 14px 0 0; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); text-wrap: pretty; }
 
-/* ---------- pool names, rows that act, small parts ---------- */
+/* pool names, rows that act, small parts */
 .dx-pair { display: inline-flex; align-items: center; gap: 11px; min-width: 0; }
 .dx-pair b { font-weight: 500; white-space: nowrap; }
 .dx-icons { display: inline-flex; flex: none; }

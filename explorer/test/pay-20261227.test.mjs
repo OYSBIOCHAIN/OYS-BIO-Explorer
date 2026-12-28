@@ -1,4 +1,4 @@
-// app.oys.bio/pay and the Chat, Mail, Payments cards (27 Dec 2026).
+// app.oys.bio/pay and the Chat, Mail, Payments cards.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

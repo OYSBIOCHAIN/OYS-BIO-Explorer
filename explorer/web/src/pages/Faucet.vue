@@ -42,7 +42,7 @@ async function addToWallet(t) {
   }
 }
 
-// OYS-311: when the faucet asks for a proof of work (info.pow), find a nonce so that
+// when the faucet asks for a proof of work (info.pow), find a nonce so that
 // sha256("oysbio-faucet:<chainId>:<address>:<ts>:<nonce>") starts with info.pow.bits zero bits. No third party, no tracking.
 let clockSkew = 0;
 const zeroBits = (b) => { let n = 0; for (const x of b) { if (x === 0) { n += 8; continue; } return n + Math.clz32(x) - 24; } return n; };
@@ -131,7 +131,7 @@ onMounted(async () => {
               <li v-for="t in tokens" :key="t.address" :data-test="`coin-${t.symbol}`">
                 <img v-if="t.logo" class="fc-logo" :src="t.logo" alt="" width="36" height="36">
                 <span v-else class="fc-logo fc-letter">{{ t.symbol.replace(/^t/, '').slice(0, 1) }}</span>
-                <span class="fc-c"><b>{{ num(t.amount) }} {{ t.symbol }}</b><small><RouterLink class="mono" :to="`/token/${t.address}`">{{ short(t.address, 6, 4) }}</RouterLink> · {{ t.decimals }} decimals</small></span>
+                <span class="fc-c"><b>{{ num(t.amount) }} {{ t.symbol }}</b><small><RouterLink class="mono" :to="`/token/${t.address}`">{{ short(t.address, 6, 4) }}</RouterLink> · {{ t.decimals }}&nbsp;decimals</small></span>
                 <button v-if="hasWallet()" type="button" class="btn sm fc-add" :aria-label="`Add ${t.symbol} to your wallet`" @click="addToWallet(t)">Add</button>
               </li>
             </ul>
@@ -194,7 +194,7 @@ onMounted(async () => {
 .fc-letter { display: grid; place-items: center; background: var(--fill-2); color: var(--t1); font: 500 var(--fs-body) var(--display); }
 .fc-c { display: grid; gap: 2px; min-width: 0; flex: 1; }
 .fc-c b { font: 500 var(--fs-body)/var(--lh-body) var(--display); letter-spacing: var(--ls-body); }
-.fc-c small { overflow: hidden; font-size: var(--fs-small); color: var(--t3); text-overflow: ellipsis; white-space: nowrap; }
+.fc-c small { overflow: hidden; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
 .fc-add { flex: none; }
 .fc-mine { align-self: flex-start; height: 40px; margin-top: -6px; }
 .fc-ok { display: grid; gap: 5px; padding: 15px 17px; border-radius: 16px; background: var(--ok-soft); font-size: var(--fs-small); line-height: var(--lh-small); }

@@ -1,14 +1,6 @@
-// Continuous audit of 26 December 2026, lane AI (private money paths after OYS-134), as tests.
+// What the pages and documents say about the fees of the Testnet privacy pool must be what the contract holds: 5% of each deposit
+// (vettingFeeBPS 500), relay fee 0 (maxRelayFeeBPS 0), the owner role with the 48-hour timelock.
 //   node --test explorer/test/continuous-20261226-ai.test.mjs
-// OYS-134 (executed 26 Dec 00:12 WIB): the Testnet privacy pool takes 5% of each DEPOSIT (vettingFeeBPS 500) and the relay fee
-// is 0 (maxRelayFeeBPS 0).
-// AI-1: app.oys.bio/private (Private.vue) still described only the relay fee: "The rules" said "Relayer fee 0% of each private
-//       payment, to the OysBio vault" and the facts of the Add tab had no fee line at all, so the 5% the pool takes from a
-//       direct add was never named before signing (only the quoted add had it, in its review). The rules and the Add facts now
-//       name the deposit fee (with the amount), and the relayer fee reads "none" when it is 0.
-// AI-2: oys.bio/technical still said each private payment is "sent by the relayer (5% fee)".
-// AI-3: docs/audit-brief-privacy.md named the demo Safe as the Testnet Entrypoint owner; the owner role is held by the
-//       48-hour Treasury timelock (read on the chain: hasRole(OWNER_ROLE, timelock) true, the Safe false).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -60,7 +52,7 @@ test('AI-1: the facts of the Add tab name the deposit fee for every add, direct 
   const other = facts.slice(facts.indexOf('<template v-else>'));
   assert.match(other, /<dd v-if="feeBps > 0n">/);
   assert.match(other, /data-test="pr-no-relay-fee">none/);
-  // the review of a send, swap or bridge: no "0 tOYS 0%" row any more
+  // the review of a send, swap or bridge has no "0 tOYS 0%" row
   assert.match(tpl, /<dd v-if="review.W > review.amountIn" class="mono">\{\{ fmt\(review.W - review.amountIn\) \}\}/);
 });
 

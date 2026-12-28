@@ -1,8 +1,9 @@
 'use strict';
-// A Sourcify-compatible verification API on the explorer (2 December 2026). The tools that verify on Sourcify
+// A Sourcify-compatible verification API on the explorer. The tools that verify on Sourcify
 // (Foundry `forge verify-contract --verifier sourcify`, Hardhat's sourcify option) speak Sourcify's API v2; pointed at
 // https://explorer.oys.bio/api/sourcify they verify on OysBio Chain with this explorer's own verifier (the same compiler
-// run and bytecode match as the Verify page), and the contract shows as verified here. Until Sourcify itself lists OysBio Chain, this is the Sourcify route for the chain.
+// run and bytecode match as the Verify page), and the contract shows as verified here. Until Sourcify itself lists OysBio Chain,
+// this is the Sourcify route for the chain.
 //   POST /api/sourcify/v2/verify/{chainId}/{address}   { stdJsonInput, compilerVersion, contractIdentifier,
 //                                                        creationTransactionHash? }  -> 202 { verificationId }
 //   GET  /api/sourcify/v2/verify/{verificationId}      the job: isJobCompleted, contract, error
@@ -59,9 +60,9 @@ function createSourcifyApi({ chainId, rpc, verify, refusal = () => null, reserve
       const code = await rpc('eth_getCode', [address, 'latest']);
       if (!code || code === '0x') throw fail(400, 'contract_not_deployed', `There is no contract at ${address} on chain ${chainId}.`);
       let creationInput = null;
-      // The creation transaction is the one this explorer indexed. A hash the caller names is used only when that
-      // transaction itself created this address: any other transaction could carry the creation code with made-up
-      // constructor arguments, which an exact match would then show for ever (internal review of 22 December 2026, EB2).
+      // The creation transaction is the one this explorer indexed. A hash the caller names is used only when that transaction
+      // itself created this address: any other transaction could carry the creation code with made-up constructor arguments,
+      // which an exact match would then show for ever.
       let txHash = getCreatorTx(address);
       if (!txHash && RE_HASH.test(String(body.creationTransactionHash || ''))) {
         const rc = await rpc('eth_getTransactionReceipt', [body.creationTransactionHash]).catch(() => null);
@@ -98,8 +99,8 @@ function createSourcifyApi({ chainId, rpc, verify, refusal = () => null, reserve
     let m;
     if (req.method === 'POST' && (m = sub.match(/^\/v2\/verify\/(\d{1,12})\/(0x[0-9a-fA-F]{40})$/))) {
       checkChain(m[1]);
-      // no sign-in here: these callers share at most half of the verifier queue, at most 2 jobs each (OYS-246); a
-      // request the queue would refuse anyway is answered before it counts against the hourly limit
+      // no sign-in here: these callers share at most half of the verifier queue, at most 2 jobs each; a request the queue would
+      // refuse anyway is answered before it counts against the hourly limit
       const who = { caller: 'ip:' + callerKey(req), anonymous: true };
       const pre = refusal(who);
       if (pre) throw fail(pre.status || 503, 'too_many_requests', pre.message);

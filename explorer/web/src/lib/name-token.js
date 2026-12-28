@@ -1,8 +1,8 @@
-// OysBio Names as NFTs (contract 1.3.0 and later, docs/oysbio-names.md): pure helpers shared by the explorer and the NFT
-// market site (nft.oys.bio). No imports, so the tests can load this file directly (explorer/test/nft-names-20261224.test.mjs).
+// OysBio Names as NFTs (docs/oysbio-names.md): pure helpers shared by the explorer and the NFT market site (nft.oys.bio). No
+// imports, so the tests can load this file directly (explorer/test/nft-names-20261224.test.mjs).
 //
-// A name's token ID is the name itself as left-aligned bytes32 (a-z and 0-9, 5 to 10 characters), so the name can be read
-// from the ID alone, before or without the metadata. Anything else gives ''.
+// A name's token ID is the name itself as left-aligned bytes32 (a-z and 0-9, 5 to 10 characters), so the name can be read from
+// the ID alone, before or without the metadata. Anything else gives ''.
 export function nameOfToken(id) {
   let h = '';
   try { h = BigInt(id).toString(16).padStart(64, '0'); } catch { return ''; }

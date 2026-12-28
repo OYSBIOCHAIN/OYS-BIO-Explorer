@@ -1,9 +1,9 @@
 'use strict';
-// Time-weighted average price (TWAP) of a Uniswap V2 pool from its own price accumulators (OYS-332). A pool adds
-// price x seconds to price0CumulativeLast / price1CumulativeLast at the first trade of each block, in UQ112x112 fixed
-// point, so the average price between two readings is (cumulative difference) / (seconds between them) whatever happened
-// in between. One trade, or a pool emptied and refilled, moves this average only by its share of the window: to move
-// the published OYS price an attacker has to hold the pool price for the whole window while others can trade against it.
+// Time-weighted average price (TWAP) of a Uniswap V2 pool from its own price accumulators. A pool adds price x seconds to
+// price0CumulativeLast / price1CumulativeLast at the first trade of each block, in UQ112x112 fixed point, so the average price
+// between two readings is (cumulative difference) / (seconds between them) whatever happened in between. One trade, or a pool
+// emptied and refilled, moves this average only by its share of the window: to move the published OYS price an attacker has to
+// hold the pool price for the whole window while others can trade against it.
 // Readings are kept in memory; after a restart no TWAP is published until one reading is a full window old.
 
 const Q112 = 1n << 112n;

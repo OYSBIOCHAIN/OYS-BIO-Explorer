@@ -17,7 +17,7 @@ const routes = [
   { path: '/trade', name: 'trade', component: () => import('./pages/Trade.vue'), meta: { title: 'Trade' } },
   { path: '/swap', name: 'swap', component: () => import('./pages/Swap.vue'), meta: { title: 'Swap' } },
   { path: '/bridge', name: 'bridge', component: () => import('./pages/Bridge.vue'), meta: { title: 'Bridge' } },
-  // the NFT market moved to its own site (nft.oys.bio) when the server names one; the old page stays for a server without
+  // the NFT market has its own site (nft.oys.bio) when the server names one; this page stays for a server without
   { path: '/market', name: 'market', component: () => import('./pages/Market.vue'), meta: { title: 'Market' }, beforeEnter: () => (net.nftUrl ? (location.assign(nftHref('/')), false) : true) },
   { path: '/liquidity', name: 'liquidity', component: () => import('./pages/Liquidity.vue'), meta: { title: 'Liquidity' } },
   { path: '/multisend', name: 'multisend', component: () => import('./pages/MultiSend.vue'), meta: { title: 'Multi-Send' } },
@@ -74,7 +74,24 @@ export function makeRouter(base) {
     routes,
     scrollBehavior(to, from, saved) {
       if (saved) return saved;
-      if (to.path === from.path) return false;
+      // an address like /docs/dex#bridge opens at that heading (its scroll-margin keeps it below the header)
+      const mark = /^#[a-z0-9][\w-]*$/i.test(to.hash) && to.fullPath !== from.fullPath && document.getElementById(to.hash.slice(1));
+      if (mark) {
+        mark.scrollIntoView();
+        // what arrives after that (the web font, a table) moves the text above the heading: stay at the heading for a moment, unless the reader does something
+        const settle = new ResizeObserver(() => { if (mark.isConnected) mark.scrollIntoView(); });
+        const acts = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+        const leave = () => { settle.disconnect(); for (const a of acts) removeEventListener(a, leave, true); };
+        for (const a of acts) addEventListener(a, leave, { capture: true, passive: true });
+        settle.observe(document.body);
+        setTimeout(leave, 3000);
+        return false;
+      }
+      if (to.path === from.path) {
+        // the next page of a list begins at the top of that list, not at the buttons below it
+        const list = to.query.page !== from.query.page && document.querySelector('main .pager')?.closest('.card');
+        return list && list.getBoundingClientRect().top < 0 ? { el: list, top: 100 } : false;
+      }
       return { top: 0 };
     },
   });

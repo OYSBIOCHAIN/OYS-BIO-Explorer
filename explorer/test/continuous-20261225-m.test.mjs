@@ -1,14 +1,6 @@
-// What the continuous audit of 25 December 2026 (area m-explorer, round 2) found in the explorer indexer and modules, as
-// tests. No node and no network: the RPCs are stand-ins.
+// The explorer indexer after a reorg, raw error texts, input that passes the checks but not the ABI encoder, and the limit of the
+// ABI cache. No node and no network: the RPCs are stand-ins.
 //   node --test explorer/test/continuous-20261225-m.test.mjs
-// M1: after a reorg the index pointer (meta last_block/last_hash) was written after the COMMIT and after one more node
-//     read; when that read failed the pointer stayed on the old tip: the next round recorded a reorg that never happened
-//     in the public reorg log, and a restart in that window could skip blocks. A failed statement in the rewind also
-//     left the transaction open (no ROLLBACK).
-// M2: /api/privacy gave the raw text of the last failed refresh (file paths, node answers) in "error".
-// M3: input that passes the checks reached the ABI encoder and came back as 502 "Internal error": a mixed-case address
-//     with a wrong checksum on /api/earn/account, a multisig amount above 2^256-1 on propose/sign.
-// M4: the ABI cache of the API kept an entry for every distinct address it was asked about, without a limit.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -29,7 +21,7 @@ const httpError = (status, message) => Object.assign(new Error(message), { statu
 const keepAlive = setInterval(() => {}, 1000);
 after(() => clearInterval(keepAlive));
 
-// ---------- pieces of server.js, taken from its source (server.js starts a server when loaded) ----------
+// pieces of server.js, taken from its source (server.js starts a server when loaded)
 function block(startText, what) {
   const at = SERVER.indexOf(startText);
   assert.ok(at > 0, `${what} not found in server.js`);
@@ -50,7 +42,7 @@ const sqlOf = (name) => {
 const REWIND = block('  async function rewindIfReorg() {', 'rewindIfReorg');
 const { commonAncestor } = require('../lib/status.js');
 
-// ---------- M1: the index pointer after a reorg ----------
+// the index pointer after a reorg
 const A = '0x' + 'aa'.repeat(20);
 const B = '0x' + 'bb'.repeat(20);
 const ours = (n) => '0x' + n.toString(16).padStart(64, '0');
@@ -162,7 +154,7 @@ test('M1: a statement that fails inside the rewind rolls the whole rewind back a
   assert.equal(meta('last_block'), '7');
 });
 
-// ---------- M2: no raw error text in /api/privacy ----------
+// no raw error text in /api/privacy
 const ENTRY = '0x' + '11'.repeat(20);
 const POOL = '0x' + '22'.repeat(20);
 test('M2: /api/privacy says that the last refresh failed, without the raw text (paths, node answers)', async () => {
@@ -210,7 +202,7 @@ test('M2: /api/privacy says that the last refresh failed, without the raw text (
   }
 });
 
-// ---------- M3: input that passes the checks is answered 400 or served, never 502 ----------
+// input that passes the checks is answered 400 or served, never 502
 test('M3: /api/earn/account accepts any letter case, as its check says (a wrong checksum stopped in the encoder: 502)', async () => {
   const { createEarn } = require('../lib/earn.js');
   const STAKING = '0x' + '55'.repeat(20);
@@ -323,7 +315,7 @@ test('M3: with a real Safe the amount above 2^256-1 gets 400, the largest amount
   }
 });
 
-// ---------- M4: the ABI cache has a limit ----------
+// the ABI cache has a limit
 test('M4: the ABI cache of the API keeps at most its limit, the oldest entries go first, a verified contract is read again', () => {
   const src = block('  const abiCache = new Map();', 'abiCache and abiOf');
   assert.match(src, /function abiOf\(address\)/);

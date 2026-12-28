@@ -1,5 +1,4 @@
-// Batch E of the P/A plan (audit/continuous-20261222/p-and-a-plan.md), 23 Dec 2026: explorer backend rows that were
-// Dimitigasi or Diterima and are now fixed in code. One test (or more) per row; behaviour on stubs where possible.
+// Backend limits, nonces, bridge backing and checks, one test (or more) per rule; behaviour on stubs where possible.
 //   node --test explorer/test/batch-e-20261223.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +14,7 @@ const require = createRequire(import.meta.url);
 const src = (f) => fs.readFileSync(path.join(EXPLORER, f), 'utf8');
 const httpError = (code, message) => Object.assign(new Error(message), { status: code, code });
 
-// ---- OYS-994: the rate-limit map has a hard size with LRU eviction ----
+// the rate-limit map has a hard size with LRU eviction
 test('OYS-994: rate limiter keeps at most maxKeys counters and evicts the least recently used', () => {
   const { createRateLimiter } = require('../lib/ratelimit.js');
   let t = 1_000_000_000;
@@ -39,7 +38,7 @@ test('OYS-994: server.js uses the bounded limiter', () => {
   assert.doesNotMatch(s, /const hits = new Map\(\)/);
 });
 
-// ---- OYS-796: chat reads have a node budget per request, a log cache and a per-client limit ----
+// chat reads have a node budget per request, a log cache and a per-client limit
 test('OYS-796: chat message list calls the node at most CHAT_NODE_CALLS times per request and caches block logs', async () => {
   const { createChat } = require('../lib/chat.js');
   const ABI = parseAbi(['function lastIn(address) view returns (uint64)']);
@@ -91,7 +90,7 @@ test('OYS-796: chat message list calls the node at most CHAT_NODE_CALLS times pe
   assert.match(src('server.js'), /chat\.get\(p\.slice\(5\), params, req\)/);
 });
 
-// ---- OYS-1006: the privacy relay keeps its own nonce ----
+// the privacy relay keeps its own nonce
 test('OYS-1006: nonce keeper gives quick sends different nonces when the node lags, and goes back after a gap', () => {
   const { createNonceKeeper } = require('../lib/nonce.js');
   const k = createNonceKeeper({ gapMs: 30_000 });

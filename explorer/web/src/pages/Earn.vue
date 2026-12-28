@@ -1,10 +1,9 @@
 <script setup>
-// Stake & earn (OysBioHolderStaking): any holder stakes OYS in a plan, from flexible at 5% (unstake any
-// time) to locked for 2 years at 12%, and earns per second from the reward pool. These plans run on the Testnet. On
-// Mainnet everybody earns one rate, 7% a year, inside the release contract that is installed before the listing: until
-// then the page says only that.
+// Stake & earn (OysBioHolderStaking): any holder stakes OYS in a plan, from flexible at 5% (unstake any time) to locked for 2
+// years at 12%, and earns per second from the reward pool. These plans run on the Testnet. On Mainnet everybody earns one rate,
+// 7% a year, inside the release contract that is installed before the listing: until then the page says only that.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { encodeFunctionData, parseEther, formatEther } from 'viem';
+import { encodeFunctionData, formatEther } from 'viem';
 import Icon from '../components/Icon.vue';
 import TermPicker from '../components/TermPicker.vue';
 import RewardSplit from '../components/RewardSplit.vue';
@@ -17,13 +16,17 @@ import { dateText, lockText, short } from '../lib/format.js';
 import { EARN_ABI } from '../lib/earn-core.js';
 import { GHAI_PAGE, coins, rateNote, rateOf, rateSpan } from '../lib/ghai-core.js';
 import { splitOf } from '../lib/ghai-client.js';
+import { typedNumber, typedUnits } from '../lib/amount.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 
 // Testnet: the earlier Stake & earn contracts that still hold stakes of testers (registry "holderStakingPrevious")
-const BEFORE = ['0xfec39a67fd2266abe870fb94f03750d898c785af', '0x36ae9c42fdcde5d0644871ef96fb536d55443699'];
+const BEFORE = ['0xfec39a67fd2266abe870fb94f03750d898c785af', '0x36ae9c42fdcde5d0644871ef96fb536d55443699', '0x0d84ab536b2dda15b7e8f96d13a288f82d8b61a1'];
 
 const info = ref(null);
 const error = ref('');
 const mine = ref(null);
+const mineFailed = ref(false); // the stakes could not be read: that is not "no stakes"
+let mineOf = null;
 const busy = ref('');
 const msg = ref('');
 const paid = ref(null); // the parts of the reward the last transaction paid, from its receipt
@@ -40,11 +43,12 @@ const chosen = computed(() => (info.value ? info.value.plans.find((p) => p.id ==
 // figure is what the person gets; the whole and the part of GHAI stand beside it (RewardSplit).
 const ghai = computed(() => (info.value && info.value.ghai) || null);
 const rate = computed(() => rateOf(chosen.value));
-const perYear = computed(() => (Number(amount.value || 0) * rate.value.you) / 100);
-const perYearGhai = computed(() => (Number(amount.value || 0) * rate.value.ghai) / 100);
+const typed = computed(() => typedNumber(amount.value));
+const perYear = computed(() => (typed.value * rate.value.you) / 100);
+const perYearGhai = computed(() => (typed.value * rate.value.ghai) / 100);
 const lowHigh = computed(() => { const v = open.value.map((p) => rateOf(p).you); return [Math.min(...v), Math.max(...v)]; });
 const room = computed(() => (info.value ? Number(info.value.cap) - Number(info.value.totalStaked) : 0));
-const valid = computed(() => info.value && Number(amount.value) >= Number(info.value.minStake) && Number(amount.value) <= room.value && chosen.value && chosen.value.open);
+const valid = computed(() => info.value && typedUnits(amount.value) != null && typed.value >= Number(info.value.minStake) && typed.value <= room.value && chosen.value && chosen.value.open);
 const unlockOn = (days) => dateText(now.value + days * 86400);
 // The plan rows: flexible first, then the locks; each says when a stake made today unlocks.
 const planOptions = computed(() => (info.value ? info.value.plans.map((p) => ({
@@ -83,7 +87,17 @@ async function loadMine() {
   if (!info.value || !info.value.enabled || !wallet.account) { mine.value = null; balance.value = null; return; }
   // the account as it was when this started (a disconnect meanwhile must not ask for /address/null)
   const who = wallet.account;
-  mine.value = await api(`/earn/account/${who}`);
+  if (mineOf !== who) { mine.value = null; mineFailed.value = false; mineOf = who; }
+  let got;
+  try {
+    got = await api(`/earn/account/${who}`);
+  } catch (e) {
+    if (wallet.account === who) mineFailed.value = true;
+    throw e;
+  }
+  if (wallet.account !== who) return; // a late answer for the account before
+  mine.value = got;
+  mineFailed.value = false;
   loadedAt.value = Date.now() / 1000;
   try {
     const a = await api(`/address/${who}`);
@@ -105,14 +119,15 @@ function useMax() {
 const GAS = { Stake: 300000n, Claim: 200000n, Unstake: 250000n };
 const gasFor = (label) => (ghai.value && label !== 'Stake' ? 500000n : GAS[label]);
 async function tx(label, data, value = 0n) {
+  const me = wallet.account; // the account at the click
   busy.value = label;
   msg.value = '';
   paid.value = null;
   try {
-    // the contract must be the one built into the page for this chain (AW2)
+    // the contract must be the one built into the page for this chain
     const bad = fundsMismatch((await network()).chainId, 'earn', info.value.address);
     if (bad) throw new Error(bad);
-    const h = await sendTransaction({ to: info.value.address, data, value, gas: gasFor(label) });
+    const h = await sendTransaction({ to: info.value.address, data, value, gas: gasFor(label), expect: me });
     msg.value = 'Waiting for the transaction…';
     const r = await waitForReceipt(h);
     if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending.');
@@ -127,8 +142,8 @@ async function tx(label, data, value = 0n) {
     busy.value = '';
   }
 }
-// OYS-857: the rate shown is the least the contract may give; a rate lowered in between makes the stake revert
-const stake = () => valid.value && tx('Stake', encodeFunctionData({ abi: EARN_ABI, functionName: 'stake', args: [BigInt(plan.value), BigInt(chosen.value.aprBps)] }), parseEther(String(amount.value)));
+// the rate shown is the least the contract may give; a rate lowered in between makes the stake revert
+const stake = () => valid.value && tx('Stake', encodeFunctionData({ abi: EARN_ABI, functionName: 'stake', args: [BigInt(plan.value), BigInt(chosen.value.aprBps)] }), typedUnits(amount.value));
 const claim = (p) => tx('Claim', encodeFunctionData({ abi: EARN_ABI, functionName: 'claim', args: [BigInt(p.id)] }));
 const unstake = (p) => tx('Unstake', encodeFunctionData({ abi: EARN_ABI, functionName: 'unstake', args: [BigInt(p.id)] }));
 async function onConnect() {
@@ -139,11 +154,11 @@ let t2;
 onMounted(async () => {
   await restoreAccount().catch(() => {});
   await load();
-  t1 = setInterval(load, 15000);
+  t1 = everySeen(load, 15000);
   t2 = setInterval(() => { now.value = Date.now() / 1000; }, 1000);
 });
-onBeforeUnmount(() => { clearInterval(t1); clearInterval(t2); });
-watch(() => wallet.account, () => loadMine());
+onBeforeUnmount(() => { clearSeen(t1); clearInterval(t2); });
+watch(() => wallet.account, () => loadMine().catch(() => {}));
 </script>
 
 <template>
@@ -179,7 +194,7 @@ watch(() => wallet.account, () => loadMine());
 
         <section class="card iv pg-act" aria-label="Stake">
           <div class="field"><span>Amount to stake</span>
-            <div class="pg-amount"><input v-model="amount" type="number" :min="info.minStake" inputmode="decimal" placeholder="0" aria-label="Amount to stake" data-test="amount"><em>{{ S }}</em></div>
+            <div class="pg-amount"><input v-model="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount to stake" data-test="amount"><em>{{ S }}</em></div>
           </div>
           <div class="ea-hint">
             <span>At least {{ fmt(info.minStake, 0) }} {{ S }}<template v-if="room < Number(info.cap)"> · {{ fmt(room, 0) }} {{ S }} of room left</template></span>
@@ -197,7 +212,7 @@ watch(() => wallet.account, () => loadMine());
           </dl>
           <div class="pg-do">
             <button v-if="!wallet.account" class="btn primary pg-cta" type="button" :disabled="!hasWallet()" @click="onConnect">Connect wallet</button>
-            <button v-else class="btn primary pg-cta" type="button" :disabled="!!busy || !valid || info.paused" data-test="stake" @click="stake">{{ info.paused ? 'New stakes are paused' : `Stake ${amount ? fmt(amount) : ''} ${S}` }}</button>
+            <button v-else class="btn primary pg-cta" type="button" :disabled="!!busy || !valid || info.paused" data-test="stake" @click="stake">{{ info.paused ? 'New stakes are paused' : `Stake ${typed ? fmt(typed) : ''} ${S}` }}</button>
             <p v-if="!wallet.account && !hasWallet()" class="pg-small">Install a wallet such as OysBio Wallet to stake.</p>
             <div v-if="msg" class="pg-msg" data-test="msg">{{ msg }}<RewardSplit v-if="paid" :total="`${coins(paid.reward)} ${S}`" :ghai="`${coins(paid.toGhai)} ${S}`" /><small v-if="paid && paid.waits" class="ea-wait">The part for GHAI waits in the contract and is sent on later. Yours is paid in full.</small></div>
           </div>
@@ -218,7 +233,8 @@ watch(() => wallet.account, () => loadMine());
       <section class="card">
         <div class="pg-h"><h2>Your stakes</h2><span v-if="wallet.account" class="sub mono">{{ short(wallet.account, 8, 6) }}</span></div>
         <p v-if="!wallet.account" class="pg-empty"><Spot k="wallet" />Connect your wallet to see your stakes.</p>
-        <p v-else-if="!mine || !mine.positions.length" class="pg-empty"><Spot k="empty" /><b>No stakes yet</b>Choose a plan above to make the first one.</p>
+        <p v-else-if="!mine" class="pg-empty" role="status">{{ mineFailed ? 'Your stakes could not be read just now. This page tries again by itself.' : 'Reading your stakes…' }}</p>
+        <p v-else-if="!mine.positions.length" class="pg-empty"><Spot k="empty" /><b>No stakes yet</b>Choose a plan above to make the first one.</p>
         <div v-else class="ea-list">
           <div v-for="p in mine.positions" :key="p.id" class="ea-pos" :data-pos="p.id">
             <div class="ea-amt"><b>{{ fmt(p.amount) }} <i>{{ S }}</i></b><small>{{ posPlan(p) }} · {{ rateOf(p).you }}% · since {{ dateText(p.start) }}</small></div>

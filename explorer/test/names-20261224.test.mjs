@@ -1,7 +1,6 @@
-// OysBio Names in the explorer after the internal security review of 24 Dec 2026 (contract 1.2.0): the relay offers the
-// two-step registration (commit, then register), short names need more proof of work, /api/names/of is bounded and
-// cached least-recently-used first (NAMES-08), and names in their grace period are marked on the pages (NAMES-11).
-// Contract 1.5.0 (separate internal review IR-1..IR-5, not live yet): see the last test.
+// OysBio Names in the explorer: the relay offers the two-step registration (commit, then register), short names need more proof
+// of work, /api/names/of is bounded and cached least-recently-used first, and names in their grace period are marked on the
+// pages.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -50,7 +49,7 @@ test('NAMES-02: the server routes the commitment; the relay sends commit and reg
   assert.match(r, /'function registerFor\(string name, address owner, uint256 deadline, uint256 powNonce, bytes32 secret, bytes sig\) returns \(uint64\)'/);
   assert.match(r, /'function renewFor\(string name, address owner, uint256 deadline, uint256 powNonce, bytes sig\) returns \(uint64\)'/);
   assert.match(r, /NoCommit: 'This name was not reserved first/);
-  // 1.5.0 relay (IR-3): an unsigned reservation is stored with no owner ('') and counts against the connection only
+  // an unsigned reservation is stored with no owner ('') and counts against the connection only
   assert.match(r, /const who = signed \? owner\.toLowerCase\(\) : '';/);
   assert.match(r, /Q\.add\.run\(ip, who, action, now\(\), txHash\)/, 'the commitment counts against the limits like any relayed request');
   assert.match(r, /list\.length > 20/);
@@ -103,7 +102,7 @@ test('Names 1.3.0: names are NFTs; a further name is paid from the wallet; trans
 
 test('Names 1.4.0: extra names cost the fee once and never expire; renewals are free only; history says Bought / Renewed free', () => {
   const v = src('web/src/pages/Names.vue');
-  // renew() is non-payable; since SR-04 the wallet renews a received name itself (gas only), never with a value
+  // renew() is non-payable: the wallet renews a received name itself (gas only), never with a value
   assert.doesNotMatch(v, /own\(owner, 'renew', \[[^\]]*\], /, 'no paid renewal from the wallet');
   assert.doesNotMatch(v, /a year unless|renews for \{\{ price \}\}|Renewed for \$\{/);
   assert.match(v, /Extra names cost <b>\{\{ price \}\}<\/b> once; no yearly fee\./);
@@ -122,12 +121,12 @@ test('Names 1.4.0: extra names cost the fee once and never expire; renewals are 
 
 test('Names 1.5.0 (review IR-1..IR-5): signed reservations, the secret in the signature, cancel, received names, live kind on the market', () => {
   const r = src('lib/names-relay.js');
-  // IR-3: the reservation counts against a wallet only with its off-chain Commit signature; unsigned ones have a daily budget
+  // the reservation counts against a wallet only with its off-chain Commit signature; unsigned ones have a daily budget
   assert.match(r, /async function commitSigned\(c, owner, commitment, deadlineIn, sigIn\)/);
   assert.match(r, /const signed = await commitSigned\(c, owner, commitment, body\.deadline, body\.sig\);/);
   assert.match(r, /NAMES_RELAY_UNSIGNED_DAILY/);
   assert.match(r, /return \{ ok: true, action: 'commit', owner: owner\.toLowerCase\(\), signed, txHash \};/);
-  // IR-2: the kind and expiry of a name, live, with the buyer's renewal
+  // the kind and expiry of a name, live, with the buyer's renewal
   assert.match(r, /if \(p === '\/kind'\) return apiKind\(params\);/);
   assert.match(r, /b\.renewal = b\.renewOpensAt < out\.expiry \? 'in-time' : b\.renewOpensAt < out\.graceEnds \? 'late' : 'lost';/);
   assert.match(r, /registerSignsSecret: atLeast\(s\.version, 1, 5\)/);
@@ -176,7 +175,7 @@ test('Names on the app host of both networks: menu, app home, guide; the page as
   assert.doesNotMatch(v, /isTestnet/);
   assert.match(v, /info\.value = await api\('\/names'\);/);
   assert.match(v, /const w = info\.value\.relay && info\.value\.relay\.commitWork;/);
-  // review NR3-07: the relay's bits (at most 24) and the relay's day
+  // the relay's bits (at most 24) and the relay's day
   assert.match(v, /pow\(\{ kind: 'commit', commitment, owner, chainId: info\.value\.chainId, contract: info\.value\.contract, bits: Math\.min\(MAX_WORK_BITS, Number\(w\.bits\)\), day,/);
   for (const p of ['names', 'chat']) assert.match(src('web/src/lib/net.js'), new RegExp(`APP_PAGES = new Set\\(\\[[^\\]]*'${p}'`));
 });

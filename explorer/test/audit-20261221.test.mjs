@@ -1,4 +1,4 @@
-// What the review of 21 December 2026 found in the explorer, as tests: each one failed on the code before it.
+// Limits, address filters and input checks of the explorer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -159,7 +159,6 @@ test('hundreds of empty pools cannot hide the pools of checked tokens, nor the o
   assert.equal(b.pairs[1].address, ad(FILLED), 'then the one that holds coins');
   assert.ok(Math.abs(b.oysUsd - 0.3) < 1e-9, 'and the price is there');
   // the scan of their events never reads the logs of the whole chain: always an address filter, at most 400 pools each
-  // (internal review of 21 December 2026, M5)
   assert.ok(filters.length >= 3, `${filters.length} log requests`);
   for (const f of filters) assert.ok(Array.isArray(f.address) && f.address.length >= 1 && f.address.length <= 400, JSON.stringify(Object.keys(f)));
   assert.equal(new Set(filters.flatMap((f) => f.address)).size, N, 'every pool is asked for');
@@ -230,7 +229,7 @@ test('one address cannot use up the key of the bridge with made-up deposit addre
   up = 0;
   for (let i = 0; i < 50; i++) await x.apiStatus({}, new URLSearchParams({ depositAddress: 'made-up-0' }));
   assert.equal(up, 0, 'the same question within seconds is answered from the last answer');
-  // one address within its own limits cannot use the whole status share of everybody (L13): 30 a minute of the key
+  // one address within its own limits cannot use the whole status share of everybody: 30 a minute of the key
   const hits = new Map();
   const limit = (req, bucket, max) => { const n = (hits.get(bucket) || 0) + 1; hits.set(bucket, n); if (n > max) throw httpError(429, 'Too many requests.'); };
   let up2 = 0;

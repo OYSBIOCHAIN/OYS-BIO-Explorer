@@ -13,6 +13,7 @@ import {
 import { withSlippage } from '../lib/swap-core.js';
 import { nativeShort, slippageFromPercent, NATIVE_RESERVE, WARN_SLIPPAGE_BPS, exactOutAllowed } from '../lib/dex-guard.js';
 import { wallet, hasWallet, connect, walletError } from '../lib/wallet.js';
+import { once } from '../lib/once.js';
 import { explorerHref } from '../lib/net.js';
 import { api } from '../lib/api.js';
 import { useBalanceState } from '../lib/dex-wait.js';
@@ -73,18 +74,18 @@ const inWei = computed(() => (route.value ? route.value.amounts[0] : toUnits(amo
 const outWei = computed(() => (route.value ? route.value.amounts[route.value.amounts.length - 1] : 0n));
 const balIn = computed(() => balanceOf(fromT.value));
 const balOut = computed(() => balanceOf(toT.value));
-// The native coin must also cover the network fee, and an exact-output swap sends the whole "Maximum paid" (the router
-// refunds what it does not use), so that is what the balance is checked against (DN4).
+// The native coin must also cover the network fee, and an exact-output swap sends the whole "Maximum paid" (the router refunds
+// what it does not use), so that is what the balance is checked against.
 const spendIn = computed(() => (exact.value === 'out' && route.value && !route.value.wrap ? withSlippage(inWei.value, prefs.slippageBps, true) : inWei.value));
 const short = computed(() => wallet.account && (fromT.value === NATIVE ? nativeShort(spendIn.value, balIn.value) : spendIn.value > balIn.value));
 const { known, late, again } = useBalanceState();
 const impact = computed(() => (route.value ? route.value.impact : 0));
-// AK-2: the price impact is said in words from 3%, not only by the colour of the number
+// the price impact is said in words from 3%, not only by the colour of the number
 const impactWarn = computed(() => !!route.value && !route.value.wrap && impact.value > 0.03);
-// AK-3: an exact amount to receive only on a route of trusted tokens; otherwise the visitor types the amount paid
+// an exact amount to receive only on a route of trusted tokens; otherwise the visitor types the amount paid
 const exactOutBlocked = computed(() => exact.value === 'out' && !!route.value && !route.value.wrap && !exactOutAllowed(route.value.path, tokenOf, dex.info && dex.info.woys));
 const hops = computed(() => (shown.value && !shown.value.wrap ? shown.value.path.length - 1 : 0));
-// OYS-133: an unlisted token made with OysBio Studio names its creator as the issuer, read from the explorer token API
+// an unlisted token made with OysBio Studio names its creator as the issuer, read from the explorer token API
 const issuers = ref({});
 const unlisted = computed(() => [fromT.value, toT.value].filter((a) => a && !isListed(a)).map((a) => ({ symbol: (showToken(a) || {}).symbol || 'This token', address: a, issuer: issuers.value[String(a).toLowerCase()] || null })));
 watch(() => [fromT.value, toT.value], (list) => {
@@ -96,7 +97,7 @@ watch(() => [fromT.value, toT.value], (list) => {
     api(`/token/${k}`).then((t) => { if (t && t.studio) issuers.value = { ...issuers.value, [k]: { studio: true, creator: (t.creator && t.creator.address) || '' } }; }).catch(() => {});
   }
 }, { immediate: true });
-// middle tokens of the route that the OysBio list does not name (only used when no listed route exists, DN8)
+// middle tokens of the route that the OysBio list does not name (only used when no listed route exists)
 const hopsUnlisted = computed(() => ((shown.value && shown.value.unlistedHops) || []).map((a) => ({ symbol: symbolOf(a), address: a })));
 // before an amount is typed the ticket shows what one whole unit would get, and the way it would go
 const idle = computed(() => (!route.value && dex.info && fromT.value && toT.value ? quoteRoute(fromT.value, toT.value, 10n ** BigInt(decIn.value)) : null));
@@ -152,7 +153,8 @@ const action = computed(() => {
   return { label: needsApproval.value ? `Approve ${T(fromT.value).symbol}, then ${verb[0].toLowerCase()}${verb.slice(1)}` : verb, ok: true };
 });
 
-async function go() {
+const go = once(goNow);
+async function goNow() {
   msg.value = '';
   txHash.value = '';
   if (!wallet.account) {
@@ -160,6 +162,9 @@ async function go() {
     return;
   }
   if (!action.value.ok) return;
+  // the fields can change while the block is awaited: the message names what was sent
+  const gave = `${num(fromUnits(inWei.value, decIn.value))} ${T(fromT.value).symbol}`;
+  const got = `${num(fromUnits(outWei.value, decOut.value))} ${T(toT.value).symbol}`;
   try {
     const h = await executeSwap({
       from: fromT.value, to: toT.value, route: route.value, exactOut: exact.value === 'out', slippageBps: prefs.slippageBps,
@@ -167,7 +172,7 @@ async function go() {
     });
     txHash.value = h;
     busy.value = '';
-    msg.value = `Done: ${num(fromUnits(inWei.value, decIn.value))} ${T(fromT.value).symbol} for about ${num(fromUnits(outWei.value, decOut.value))} ${T(toT.value).symbol}.`;
+    msg.value = `Done: ${gave} for about ${got}.`;
     amountIn.value = '';
     amountOut.value = '';
     await loadDex();
@@ -200,7 +205,7 @@ function useMax() {
   amountIn.value = trimZeros(fromUnits(m, decIn.value));
 }
 const slipOptions = [10, 50, 100];
-// a whole number of basis points from 0.01% to 15% (DN9); anything else is refused with a reason
+// a whole number of basis points from 0.01% to 15%; anything else is refused with a reason
 const slipErr = ref('');
 function customSlip() {
   const r = slippageFromPercent(slipText.value);
@@ -267,6 +272,7 @@ const noWallet = computed(() => !wallet.account && !hasWallet());
           <div class="st-min"><dt>{{ exact === 'in' ? 'Minimum received' : 'Maximum paid' }}</dt><dd>{{ limitText }}</dd></div>
           <div><dt>Price impact</dt><dd class="st-imp" :class="{ warn: impact > 0.03, bad: impact > 0.1 }"><i aria-hidden="true"><u :style="{ width: impactBar }"></u></i><span data-test="impact">{{ impact < 0.0001 ? '< 0.01%' : percent(impact) }}</span></dd></div>
           <div><dt>Pool fee</dt><dd>{{ percent(0.003 * hops) }} <small>{{ dex.info && dex.info.protocolFee === 'on' ? `${lpFee()} to liquidity providers, 0.05% to the FeeVault${hops > 1 ? ', per pool' : ''}` : 'to liquidity providers' }}</small></dd></div>
+          <div><dt>Time limit</dt><dd>20 minutes <small>after that it no longer goes through</small></dd></div>
         </template>
         <div><dt>Route</dt><dd data-test="route">{{ routeText }}</dd></div>
       </template>

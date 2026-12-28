@@ -1,5 +1,24 @@
 // The drawing has the width it is shown at (so the axis text keeps its size in narrow cards and on phones), measured
-// when it is drawn; a later resize scales it. 640 is used while the host has no width yet.
+// when it is drawn. 640 is used while the host has no width yet.
+// When that width changes later (a phone is turned, a window is resized) the chart is drawn again.
+const shown = new WeakMap(); // host -> { w, draw }
+const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver((list) => {
+  for (const { target, contentRect } of list) {
+    const s = shown.get(target), w = Math.round(contentRect.width);
+    if (!s || !target.isConnected) { sizes.unobserve(target); continue; }
+    if (!w || w === s.w) continue;
+    const first = s.w === undefined;
+    s.w = w;
+    if (!first) requestAnimationFrame(() => target.isConnected && s.draw());
+  }
+});
+const follow = (chart) => (host, ...rest) => {
+  chart(host, ...rest);
+  const s = shown.get(host), draw = () => chart(host, ...rest);
+  if (s) s.draw = draw;
+  else { shown.set(host, { w: undefined, draw }); sizes?.observe(host); }
+};
+
 function dims(host, ticks, perLabel, n) {
   host.innerHTML = '<div class="chart"><svg viewBox="0 0 640 220"></svg></div>';
   const seen = host.querySelector('svg').getBoundingClientRect().width;
@@ -74,7 +93,7 @@ function bindHover(ctx, n, xOf, onIndex) {
 }
 
 // floor: the smallest top of the scale (1 by default; a tiny floor lets fees of a few thousandths fill the chart)
-export function areaChart(host, points, { label = 'Chart', xLabelEvery = 2, fmtY = fmt, floor = 1 } = {}) {
+export const areaChart = follow((host, points, { label = 'Chart', xLabelEvery = 2, fmtY = fmt, floor = 1 } = {}) => {
   const n = points.length;
   const max = niceCeil(Math.max(...points.map((p) => p.value), floor));
   const d = dims(host, ticksOf(max).map((t) => String(fmtY(t))), 48, n), { W, H, PAD } = d;
@@ -107,9 +126,9 @@ export function areaChart(host, points, { label = 'Chart', xLabelEvery = 2, fmtY
     xd.setAttribute('cx', x(i)); xd.setAttribute('cy', y(p.value)); xd.style.opacity = 1;
     showTip(ctx, x(i), y(p.value), p.tipValue, p.tipLabel);
   });
-}
+});
 
-export function barChart(host, points, { label = 'Chart', ref = null, xLabelEvery = 10 } = {}) {
+export const barChart = follow((host, points, { label = 'Chart', ref = null, xLabelEvery = 10 } = {}) => {
   const n = points.length;
   const max = niceCeil(Math.max(...points.map((p) => p.value), ref ? ref.value * 1.5 : 1, 1));
   const d = dims(host, ticksOf(max).map(fmt), 58, n), { W, H, PAD } = d;
@@ -143,11 +162,11 @@ export function barChart(host, points, { label = 'Chart', ref = null, xLabelEver
     const p = points[i];
     showTip(ctx, x(i), y(p.value), p.tipValue, p.tipLabel);
   });
-}
+});
 
-// Stacked bars, one per day (the Stats page, 2 December 2026): points [{ label, tipLabel, values: { key: number } }],
-// series [{ key, label, color }] drawn bottom up. The tooltip lists every series of the hovered day and the total.
-export function stackChart(host, points, { series, label = 'Chart', xLabelEvery = 5, fmtY = fmt } = {}) {
+// Stacked bars, one per day: points [{ label, tipLabel, values: { key: number } }], series [{ key, label, color }] drawn bottom
+// up. The tooltip lists every series of the hovered day and the total.
+export const stackChart = follow((host, points, { series, label = 'Chart', xLabelEvery = 5, fmtY = fmt } = {}) => {
   const n = points.length;
   const tot = (p) => series.reduce((s, x) => s + (Number(p.values[x.key]) || 0), 0);
   const max = niceCeil(Math.max(...points.map(tot), 1));
@@ -183,4 +202,4 @@ export function stackChart(host, points, { series, label = 'Chart', xLabelEvery 
     const parts = series.filter((s) => Number(p.values[s.key]) > 0).map((s) => `${s.label} ${fmtY(Number(p.values[s.key]))}`);
     showTip(ctx, x(i), y(tot(p)), `${fmtY(tot(p))} total`, `${p.tipLabel}${parts.length ? ' · ' + parts.join(' · ') : ''}`);
   });
-}
+});

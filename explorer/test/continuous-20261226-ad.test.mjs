@@ -1,12 +1,9 @@
-// Continuous audit of 26 December 2026, lane AD (money paths), as tests.
+// Token locks and amounts of the Studio.
 //   node --test explorer/test/continuous-20261226-ad.test.mjs
-// AD-1: the Studio "Release unlocked" button read only releasable(): a lock made with the first lock template (1.0.0, before
-//       SC2) whose owner was given up pays a release to the zero address, so the coin is burned. release() now reads
-//       owner() first and sends nothing when it is the zero address.
-// AD-2: amounts with more digits after the dot than the token has were rounded by parseUnits (half up), so a token lock
-//       sent more than typed and a supply differed from what was typed; decimals were not checked (19, 1.5, empty), and
-//       the capped supply was compared as floats. A token lock of more than the wallet holds left an empty lock.
-// AD-3: a linear lock could end in the past, which makes a "lock" that is unlocked in full the moment it is made.
+//   - "Release unlocked" reads owner() first and sends nothing when it is the zero address (the coins would be burned);
+//   - amounts with more digits after the dot than the token has are refused, never rounded; decimals are checked, the capped
+//     supply is compared exactly, and a lock of more than the wallet holds is refused;
+//   - a linear lock cannot end in the past.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -63,7 +60,7 @@ test('AD-1: release reads owner() first and sends nothing for a lock without an 
 });
 
 test('AD-2: an amount with more digits after the dot than the token has is refused, never rounded', () => {
-  // the rounding the page used to send: 1.5 of a 0-decimal token became 2
+  // parseUnits rounds: 1.5 of a 0-decimal token becomes 2
   assert.equal(parseUnits('1.5', 0), 2n);
   const lock0 = problemsFor({ kind: { value: 'lock' }, lk: { asset: 'token', tokenInfo: { symbol: 'ZD', decimals: 0, balance: 100n }, amount: '1.5' } });
   assert.ok(lock0.some((m) => /ZD has 0 decimals: the amount has no digits after the dot/.test(m)), lock0.join(' | '));

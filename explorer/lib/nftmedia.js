@@ -1,5 +1,5 @@
 'use strict';
-// every node read here carries a gas limit, as the token reads of server.js do (internal review of 22 December 2026, EB7)
+// every node read here carries a gas limit, as the token reads of server.js do
 const READ_GAS = '0x7a120';
 // NFT pictures stored outside the chain, fetched by the explorer so that wallets and browsers do not
 // have to contact the host named by an NFT contract (that host only ever sees this server).
@@ -173,8 +173,8 @@ function sniffImage(buf) {
   if (buf.length >= 6 && /^GIF8[79]a$/.test(buf.subarray(0, 6).toString('latin1'))) return 'image/gif';
   if (buf.length >= 12 && buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return 'image/webp';
   const head = buf.subarray(0, 1024).toString('utf8').replace(/^﻿/, '').trimStart();
-  // an SVG: the declaration and the comments before <svg> are skipped step by step. One pattern for all of them took longer than the
-  // life of the process for a picture that is nothing but comments (audit of 21 December 2026)
+  // an SVG: the declaration and the comments before <svg> are skipped step by step; one pattern for all of them can take
+  // exponential time on a picture that is nothing but comments
   let at = (/^<\?xml[^>]*>\s*/i.exec(head) || [''])[0].length;
   while (head.startsWith('<!--', at)) {
     const end = head.indexOf('-->', at + 4);
@@ -214,8 +214,8 @@ function dataUri(s, max) {
 
 const clean = (v, max) => (typeof v === 'string' ? [...v.replace(HIDDEN, '').trim()].slice(0, max).join('') || null : null);
 
-// live(token): true for a contract whose metadata changes with its state (OysBio Names: Kind and Expiry), read anew on
-// every request (only one read at a time per token) instead of cached for six hours (independent review IR-2)
+// live(token): true for a contract whose metadata changes with its state (OysBio Names: Kind and Expiry), read anew on every
+// request (only one read at a time per token) instead of cached for six hours
 function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get = httpsGet, now = () => Date.now(), live = () => false } = {}) {
   const isLive = (token) => {
     try {
@@ -390,8 +390,8 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
   }
 
   function remember(key, value) {
-    // what the entry really holds: the picture and the metadata (traits, links and description can be several KB each),
-    // so entries without a picture cannot grow the cache far past its byte cap (audit 3 Dec 2026, E5)
+    // what the entry really holds: the picture and the metadata (traits, links and description can be several KB each), so
+    // entries without a picture cannot grow the cache far past its byte cap
     let rest = 200;
     try {
       rest += JSON.stringify({ ...value, image: undefined }).length;

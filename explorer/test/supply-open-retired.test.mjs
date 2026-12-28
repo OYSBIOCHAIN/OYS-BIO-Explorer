@@ -1,4 +1,4 @@
-// Owner, 28 December 2026: the supply opens without a wallet, and the replaced names collection is not on the NFT home page.
+// The supply opens without a wallet, and the replaced names collection is not on the NFT home page.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

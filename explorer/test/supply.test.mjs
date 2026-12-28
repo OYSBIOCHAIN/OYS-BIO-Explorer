@@ -9,8 +9,8 @@ const mainnet = require('../../chain/mainnet/network.json');
 
 const A = (n) => '0x' + n.toString(16).padStart(40, '0');
 
-// Tokenomics v3 (14 December 2026): 8.62% is released at the listing (8.5% to sellers and the pool, 0.12% into the mining
-// pool), the sale is out after month 18, and 7.5% of the supply (liquidity) is bound to a price, not to a date.
+// 8.62% is released at the listing (8.5% to sellers and the pool, 0.12% into the mining pool), the sale is out after month 18,
+// and 7.5% of the supply (liquidity) is bound to a price, not to a date.
 test('release plan from network.json: 8.62% at the listing, sale out by month 18, 92.5% by month 48', async () => {
   const s = createSupply({ rpcBatch: async (calls) => calls.map(() => '0x0'), network: { ...mainnet, allocations: mainnet.allocations.map(({ address, ...a }) => a) }, totalSupplyWei: parseEther('100000000'), burnedWei: () => 0 });
   const r = await s.apiSupply();

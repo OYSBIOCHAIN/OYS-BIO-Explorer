@@ -14,8 +14,7 @@ const props = defineProps({
   showHex: Boolean,
 });
 const label = computed(() => (props.noLabel ? null : labelOf(props.address)));
-// an official OysBio label first; else the address's OysBio name (23 December 2026, held on this chain); else its primary
-// ENS name (2 December 2026); both asked for in batches
+// an official OysBio label first; else the address's OysBio name; else its primary ENS name; both asked for in batches
 watchEffect(() => { if (props.address && !props.noLabel && !label.value) { wantName(props.address); wantEns(props.address); } });
 const oys = computed(() => (props.address && !props.noLabel && !label.value ? oysNames[props.address.toLowerCase()] || null : null));
 const ens = computed(() => (props.address && !props.noLabel && !label.value && !oys.value ? ensNames[props.address.toLowerCase()] || null : null));

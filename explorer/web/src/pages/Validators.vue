@@ -22,18 +22,34 @@ const setWin = (w) => router.replace({ query: { ...route.query, w } });
 const { data: d, error, reload } = useLoad(() => api('/validators'));
 const perf = ref(null);
 const votes = ref(null);
+const perfFailed = ref(false);
+const votesFailed = ref(false);
+// what stands in place of a list that is not there: "none" only when the answer says so
+const none = (got, failed, text) => (got ? text : failed ? 'This could not be read just now. The page tries again by itself.' : 'Loading…');
 async function loadPerf() {
+  const w = win.value;
   try {
-    perf.value = await api(`/validators/performance?window=${win.value}`);
+    const got = await api(`/validators/performance?window=${w}`);
+    if (win.value !== w) return; // a late answer for the window before
+    perf.value = got;
+    perfFailed.value = false;
   } catch {
+    if (win.value !== w) return;
     perf.value = null;
+    perfFailed.value = true;
   }
 }
 async function loadVotes() {
+  const page = route.query.page;
   try {
-    votes.value = await api(`/validators/votes?page=${Math.max(1, Number(route.query.page) || 1)}`);
+    const got = await api(`/validators/votes?page=${Math.max(1, Number(page) || 1)}`);
+    if (route.query.page !== page) return;
+    votes.value = got;
+    votesFailed.value = false;
   } catch {
+    if (route.query.page !== page) return;
     votes.value = null;
+    votesFailed.value = true;
   }
 }
 watch(win, loadPerf, { immediate: true });
@@ -55,8 +71,8 @@ const tabItems = computed(() => [
   { key: 'voting', label: 'Voting', count: d.value ? d.value.pending.length : null },
   { key: 'lifecycle', label: 'Onboarding & removal', count: d.value && d.value.pipeline ? d.value.pipeline.length : null },
 ]);
-// All validators together: this page does not count or number them (decided 20 December 2026). Every value is the sum, or the
-// worst one, so a validator that is offline shows. The explorer reads the set from its own node (the public RPC has no clique_*, OYS-1043).
+// All validators together: this page does not count or number them. Every value is the sum, or the worst one, so a validator that
+// is offline shows. The explorer reads the set from its own node (the public RPC has no clique_*).
 const all = computed(() => {
   const p = perf.value;
   if (!p || !p.validators.length) return null;
@@ -195,6 +211,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               <span class="faint">Each cell is {{ dur(perf.cellSeconds) }}; hover a cell for the exact time.</span>
             </div>
           </div>
+          <p v-else-if="perfFailed" class="faint vnote">{{ none(null, true, '') }}</p>
           <Loading v-else />
 
           <h3 class="vh3">Offline periods</h3>
@@ -211,7 +228,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               </tbody>
             </table>
           </div>
-          <p v-else class="faint vnote">No validator was offline in this window.</p>
+          <p v-else class="faint vnote">{{ none(perf, perfFailed, 'No validator was offline in this window.') }}</p>
         </div>
 
         <div v-if="tab === 'voting'" class="vbody">
@@ -257,7 +274,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               </tbody>
             </table>
           </div>
-          <p v-else class="faint vnote">The validator set has not changed since genesis.</p>
+          <p v-else class="faint vnote">{{ none(votes, votesFailed, 'The validator set has not changed since genesis.') }}</p>
 
           <h3 class="vh3">Vote history</h3>
           <div v-if="votes && votes.votes.length" class="table-wrap rows">
@@ -274,7 +291,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
               </tbody>
             </table>
           </div>
-          <p v-else class="faint vnote">No votes have been cast yet.</p>
+          <p v-else class="faint vnote">{{ none(votes, votesFailed, 'No votes have been cast yet.') }}</p>
           <Pager v-if="votes" :total="votes.total" :size="votes.pageSize" :page="votes.page" />
         </div>
 
@@ -325,7 +342,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
             <article class="vcard inset">
               <h3><Icon name="users" />Onboarding</h3>
               <ol>
-                <li>The operator applies with the public form, <a href="https://oys.bio/validator-application">step by step</a>, and creates the keys on its own server: <code>./oysbio-node.sh init --validator</code>.</li>
+                <li>The operator applies with the public form, <a href="https://oys.bio/validator-application">step by step</a>, and creates the keys on its own server: <code>./oysbio-node.sh init <span style="white-space:nowrap">--validator</span></code>.</li>
                 <li>The public keys of the node come as a pull request, which an automatic check reads. The papers go to OysBio in private.</li>
                 <li>The node runs on the Testnet for 30 days in a row. Then two people of OysBio must agree.</li>
                 <li>A node release with the new public key goes out, and the validators vote on their servers; it passes with more than half of the votes.</li>

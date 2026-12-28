@@ -1,13 +1,14 @@
 <script setup>
-// Chain statistics (2 December 2026): the network right now, its totals, and a row per day
-// over a chosen window, in sections (blocks and transactions, fees, gas, addresses, contracts, tokens) with the top
-// lists of the window. Every figure comes from this explorer's index: GET /api/chainstats?days=7|30|90|365|all.
+// Chain statistics: the network right now, its totals, and a row per day
+// over a chosen window, in sections (blocks and transactions, fees, gas, addresses, contracts, tokens) with the top lists of the
+// window. Every figure comes from this explorer's index: GET /api/chainstats?days=7|30|90|365|all.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
-import { Loading } from '../components/Ui.js';
+import { Loading, NO_ANSWER } from '../components/Ui.js';
 import { api } from '../lib/api.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { net } from '../lib/net.js';
 import { sym, chainName, isTestnet, feeVault, labelOf } from '../lib/store.js';
 import { areaChart, stackChart } from '../lib/charts.js';
@@ -19,6 +20,7 @@ const WINDOWS = [['7', '7 days'], ['30', '30 days'], ['90', '90 days'], ['365', 
 const win = computed(() => (WINDOWS.some(([k]) => k === route.query.days) ? String(route.query.days) : '30'));
 const s = ref(null);
 const error = ref('');
+const failed = ref(false);
 const loading = ref(false);
 const els = {};
 const host = (k) => (el) => { if (el) els[k] = el; };
@@ -26,19 +28,21 @@ const host = (k) => (el) => { if (el) els[k] = el; };
 async function load() {
   loading.value = true;
   error.value = '';
+  failed.value = false;
   try {
     const d = await api(`/chainstats?days=${win.value}`);
     s.value = d;
   } catch (e) {
-    error.value = e.message;
+    error.value = NO_ANSWER.test(e.message) ? '' : e.message;
+    failed.value = true;
   } finally {
     loading.value = false;
   }
 }
 watch(win, load);
 let timer;
-onMounted(() => { load(); timer = setInterval(load, 5 * 60 * 1000); });
-onBeforeUnmount(() => clearInterval(timer));
+onMounted(() => { load(); timer = everySeen(load, 5 * 60 * 1000); });
+onBeforeUnmount(() => clearSeen(timer));
 const setWin = (k) => router.replace({ query: { ...route.query, days: k } });
 
 // numbers
@@ -85,7 +89,7 @@ function draw() {
       series: [{ key: 'calls', label: 'contract calls', color: COL.calls }, { key: 'coin', label: `${sym()} transfers`, color: COL.coin }, { key: 'deploys', label: 'deployments', color: COL.deploys }],
     });
   }
-  const small = (v) => sig(v, 6);
+  const small = (v) => (v > 0 && v < 1e-6 ? `${sig(v * 1e9, 3)} gwei` : sig(v, 6)); // 1 gwei = 0.000000001: a label with nine zeros runs out of the card
   area('fees', 'fees', `Fees per day in ${sym()}`, coin, small);
   area('burned', 'burned', `Base fee burned per day in ${sym()}`, coin, small);
   if (els.avgfee) areaChart(els.avgfee, d.daily.map((r) => ({ label: dayLabel(r.day), value: r.txs ? r.fees / r.txs : 0, tipLabel: dayLabel(r.day, true), tipValue: coin(r.txs ? r.fees / r.txs : 0) })), { label: 'Average transaction fee', xLabelEvery: every, fmtY: small, floor: 1e-18 });
@@ -100,6 +104,8 @@ function draw() {
   area('newtok', 'newTokens', 'New tokens per day');
 }
 watch(s, () => nextTick(draw));
+// an address like /stats#st-gas opens at that section, once the figures are there
+watch(s, () => nextTick(() => { if (/^#st-\w+$/.test(route.hash)) document.getElementById(route.hash.slice(1))?.scrollIntoView(); }), { once: true });
 const sections = [['overview', 'Overview'], ['blocks', 'Blocks and transactions'], ['fees', 'Fees'], ['gas', 'Gas'], ['accounts', 'Addresses'], ['contracts', 'Contracts'], ['tokens', 'Tokens']];
 // the second line only when it says more than the label the address already shows
 const named = (r) => r.label && r.label !== labelOf(r.address);
@@ -125,12 +131,12 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
     </nav>
 
     <div class="wrap st-body">
-      <div v-if="error && !s" class="notice err" role="alert" data-test="page-error"><b>Could not read the statistics just now.</b> {{ error }} Try again in a moment.</div>
+      <div v-if="failed && !s" class="notice err" role="alert" data-test="page-error"><b>Could not read the statistics just now.</b> {{ error }} <button class="btn sm st-again" type="button" :disabled="loading" @click="load">Try again</button></div>
       <Loading v-else-if="!s" />
       <template v-else>
         <div v-if="quiet" class="notice st-quiet" data-test="st-quiet">
           Few transactions on {{ chainName() }} so far: until Network Launch most activity is on the Testnet.
-          <RouterLink v-if="testnetPath && !isTestnet()" :to="testnetPath">See the Testnet statistics</RouterLink>
+          <a v-if="testnetPath && !isTestnet()" :href="testnetPath">See the Testnet statistics</a>
         </div>
 
         <section id="st-overview" class="st-tiles" data-test="st-tiles">
@@ -167,7 +173,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
             <div :ref="host('burned')" class="st-chart"></div>
           </section>
         </div>
-        <p class="st-note">A plain {{ sym() }} transfer cost {{ s.sums.transferCost ? coin(s.sums.transferCost) : '—' }} on average over the window. <template v-if="feeVault()">Before block {{ group(feeVault().block) }} the base fee of every block is burned; from that block on every gas fee, base fee and tip, goes to the <RouterLink :to="`/address/${feeVault().address}`">fee vault</RouterLink> and nothing is burned.</template><template v-else>The base fee of every block is burned: it leaves the supply.</template></p>
+        <p class="st-note">A plain {{ sym() }} transfer cost {{ s.sums.transferCost ? coin(s.sums.transferCost) : '—' }} on average over the window. <template v-if="feeVault()">Before block {{ group(feeVault().block) }} the base fee of every block was burned; since that block every gas fee, base fee and tip, goes to the <RouterLink :to="`/address/${feeVault().address}`">fee vault</RouterLink> and nothing is burned.</template><template v-else>The base fee of every block is burned: it leaves the supply.</template></p>
 
         <h2 id="st-gas" class="st-h">Gas <small>{{ winText }}</small></h2>
         <div class="st-gas">
@@ -196,16 +202,16 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
           <section class="card st-card st-list">
             <h3>Top gas spenders</h3>
             <p v-if="!s.topSpenders.length" class="st-empty">No transactions in this window.</p>
-            <table v-else class="st-table"><thead><tr><th>#</th><th>Address</th><th class="r">Fees paid</th><th class="r">Txns</th></tr></thead>
-              <tbody><tr v-for="(r, i) in s.topSpenders" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r">{{ coin(r.fees) }}</td><td class="r">{{ group(r.txs) }}</td></tr></tbody>
-            </table>
+            <div v-else class="rows"><table class="st-table"><thead><tr><th>#</th><th>Address</th><th class="r">Fees paid</th><th class="r">Txns</th></tr></thead>
+              <tbody><tr v-for="(r, i) in s.topSpenders" :key="r.address"><td class="c-x">{{ i + 1 }}</td><td class="c-w"><Addr :address="r.address" /><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r c-l" data-l="Fees paid">{{ coin(r.fees) }}</td><td class="r c-r" data-l="Txns">{{ group(r.txs) }}</td></tr></tbody>
+            </table></div>
           </section>
           <section class="card st-card st-list">
             <h3>Gas-heavy contracts</h3>
             <p v-if="!s.gasHeavy.length" class="st-empty">No contract calls in this window.</p>
-            <table v-else class="st-table"><thead><tr><th>#</th><th>Contract</th><th class="r">Gas used</th><th class="r">Fees</th></tr></thead>
-              <tbody><tr v-for="(r, i) in s.gasHeavy" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r">{{ group(r.gas) }}</td><td class="r">{{ coin(r.fees) }}</td></tr></tbody>
-            </table>
+            <div v-else class="rows"><table class="st-table"><thead><tr><th>#</th><th>Contract</th><th class="r">Gas used</th><th class="r">Fees</th></tr></thead>
+              <tbody><tr v-for="(r, i) in s.gasHeavy" :key="r.address"><td class="c-x">{{ i + 1 }}</td><td class="c-w"><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r c-l" data-l="Gas used">{{ group(r.gas) }}</td><td class="r c-r" data-l="Fees">{{ coin(r.fees) }}</td></tr></tbody>
+            </table></div>
           </section>
         </div>
         <p class="st-note">Fees paid count every transaction an address sent, failed ones included. Gas-heavy contracts count the gas of transactions sent straight to them.</p>
@@ -238,9 +244,9 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
         <section class="card st-card st-list">
           <h3>Busiest contracts</h3>
           <p v-if="!s.busiest.length" class="st-empty">No contract calls in this window.</p>
-          <table v-else class="st-table" data-test="st-busiest"><thead><tr><th>#</th><th>Contract</th><th class="r">Transactions</th><th class="r">Callers</th></tr></thead>
-            <tbody><tr v-for="(r, i) in s.busiest" :key="r.address"><td>{{ i + 1 }}</td><td><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r">{{ group(r.txs) }}</td><td class="r">{{ group(r.callers) }}</td></tr></tbody>
-          </table>
+          <div v-else class="rows"><table class="st-table" data-test="st-busiest"><thead><tr><th>#</th><th>Contract</th><th class="r">Transactions</th><th class="r">Callers</th></tr></thead>
+            <tbody><tr v-for="(r, i) in s.busiest" :key="r.address"><td class="c-x">{{ i + 1 }}</td><td class="c-w"><Addr :address="r.address" /><span v-if="r.verified" class="st-ok">verified</span><small v-if="named(r)" class="st-name">{{ r.label }}</small></td><td class="r c-l" data-l="Transactions">{{ group(r.txs) }}</td><td class="r c-r" data-l="Callers">{{ group(r.callers) }}</td></tr></tbody>
+          </table></div>
         </section>
         <p class="st-note">Successful transactions sent straight to a contract; callers are the distinct addresses that sent them. New contracts include those made by other contracts (factories).</p>
 
@@ -259,9 +265,9 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
         <section class="card st-card st-list">
           <h3>Most moved tokens</h3>
           <p v-if="!s.topTokens.length" class="st-empty">No token transfers in this window.</p>
-          <table v-else class="st-table"><thead><tr><th>#</th><th>Token</th><th class="r">Transfers</th><th class="r">Senders</th><th class="r">Holders</th></tr></thead>
-            <tbody><tr v-for="(r, i) in s.topTokens" :key="r.address"><td>{{ i + 1 }}</td><td><RouterLink :to="`/token/${r.address}`"><b>{{ r.symbol || 'Token' }}</b></RouterLink> <small class="faint">{{ r.name }}<template v-if="r.kind"> · {{ r.kind }}</template></small></td><td class="r">{{ group(r.transfers) }}</td><td class="r">{{ group(r.senders) }}</td><td class="r">{{ group(r.holders) }}</td></tr></tbody>
-          </table>
+          <div v-else class="rows"><table class="st-table"><thead><tr><th>#</th><th>Token</th><th class="r">Transfers</th><th class="r">Senders</th><th class="r">Holders</th></tr></thead>
+            <tbody><tr v-for="(r, i) in s.topTokens" :key="r.address"><td class="c-x">{{ i + 1 }}</td><td class="c-w"><RouterLink :to="`/token/${r.address}`"><b>{{ r.symbol || 'Token' }}</b></RouterLink> <small class="faint">{{ r.name }}<template v-if="r.kind"> · {{ r.kind }}</template></small></td><td class="r c-n" data-l="Transfers">{{ group(r.transfers) }}</td><td class="r c-n" data-l="Senders">{{ group(r.senders) }}</td><td class="r c-r" data-l="Holders">{{ group(r.holders) }}</td></tr></tbody>
+          </table></div>
         </section>
 
         <p class="st-foot">Updated every five minutes{{ loading ? ' · reading…' : '' }} · {{ group(s.totals.tokens) }} tokens · {{ group(s.totals.tokenTransfers) }} token transfers in all · API <code>GET /api/chainstats?days=30</code></p>
@@ -334,7 +340,8 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
   .st-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-tile:nth-child(4) { border-left: 0; }
   .st-tile:nth-child(n + 4) { border-top: 1px solid var(--border); }
-  .st-grid.three { grid-template-columns: 1fr; }
+  .st-grid.three { grid-template-columns: minmax(0, 1fr); }
+  .st-grid.two:has(> .st-list) { grid-template-columns: minmax(0, 1fr); }
   .st-gas { grid-template-columns: 1fr; }
   .st-tiers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .st-tiers small { grid-column: 1 / -1; }
@@ -344,7 +351,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
   .st-tile:nth-child(odd) { border-left: 0; }
   .st-tile:nth-child(4) { border-left: 1px solid var(--border); }
   .st-tile:nth-child(n + 3) { border-top: 1px solid var(--border); }
-  .st-grid.two { grid-template-columns: 1fr; }
+  .st-grid.two { grid-template-columns: minmax(0, 1fr); }
   .st-tiers { grid-template-columns: 1fr; }
   .st-win span { display: none; }
 }

@@ -47,9 +47,9 @@ function createPQAccountProxy({ rpc, httpError, ttlMs = 15000, max = 5000, timeo
   return { read, size: () => cache.size };
 }
 
-// S-3 (continuous audit 25 Dec 2026): the hybrid part of a transaction for /api/tx, read from the node's transaction JSON
-// (eth_getTransactionByHash: pqPublicKey only on the enrolment, pqNewPublicKey + pqNewSignature only on a key change,
-// pqSignature on every type 0x50 transaction). Only what it did and the sizes, never the bytes. null for any other type.
+// the hybrid part of a transaction for /api/tx, read from the node's transaction JSON (eth_getTransactionByHash: pqPublicKey only
+// on the enrolment, pqNewPublicKey + pqNewSignature only on a key change, pqSignature on every type 0x50 transaction). Only what
+// it did and the sizes, never the bytes. null for any other type.
 const HEX_BYTES = /^0x(?:[0-9a-f]{2})+$/i;
 const bytesOf = (v) => (typeof v === 'string' && HEX_BYTES.test(v) ? (v.length - 2) / 2 : null);
 function pqTxDetails(tx) {

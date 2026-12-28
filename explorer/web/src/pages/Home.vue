@@ -9,8 +9,9 @@ import AddToWallet from '../components/AddToWallet.vue';
 import BlockLine from '../components/BlockLine.vue';
 import MarketStrip from '../components/MarketStrip.vue';
 import { BlockLink, TxLink } from '../components/Links.js';
-import { EmptyState } from '../components/Ui.js';
+import { EmptyState, NO_ANSWER } from '../components/Ui.js';
 import { api } from '../lib/api.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { store, onBlock, onReorg, sym, chainName, isTestnet, feeVault, feeVaultAt } from '../lib/store.js';
 import { areaChart } from '../lib/charts.js';
 import { dayLabel, group, gwei, units } from '../lib/format.js';
@@ -22,8 +23,8 @@ const vaultWei = ref(null); // balance of the fee vault; null until read (and on
 const blocks = ref([]);
 const last50 = ref([]); // for the line of blocks
 const txs = ref([]);
-// Payments and contract calls between accounts (decided 17 December 2026). Operations of the private vault are not listed here: they are in their
-// blocks, at their addresses and by their hash, and in the full list of the Transactions page.
+// Payments and contract calls between accounts. Operations of the private vault are not listed here: they are in their blocks, at
+// their addresses and by their hash, and in the full list of the Transactions page.
 const plainTxs = computed(() => txs.value.filter((t) => !isVaultTx(t)).slice(0, ROWS.txs));
 const charts = ref(null);
 const error = ref(null);
@@ -32,6 +33,7 @@ const newTxs = ref(new Set());
 const price = ref(null); // the price of the coin, from /api/prices
 const dailyEl = ref(null);
 let timers = [];
+let gone = false;
 let statTimer = 0;
 
 async function loadVault() {
@@ -75,23 +77,28 @@ function mark(set, key) {
   setTimeout(() => set.value.delete(key), 1900);
 }
 
-onMounted(async () => {
+onMounted(begin);
+// without an answer the page asks again every 10 seconds, as its notice says
+async function begin() {
   try {
     await loadAll();
+    error.value = '';
   } catch (e) {
-    error.value = e.message;
+    error.value = NO_ANSWER.test(e.message) ? 'The server did not answer.' : e.message;
+    if (!gone) timers.push(setTimeout(begin, 10000));
     return;
   }
+  if (gone) return;
   await nextTick();
   drawCharts();
-  timers.push(setInterval(async () => {
+  timers.push(everySeen(async () => {
     try {
       const ch = await api('/charts'); // the chart is drawn again only when its numbers changed
       if (JSON.stringify(ch) !== JSON.stringify(charts.value)) charts.value = ch;
     } catch {
     }
   }, 15000));
-});
+}
 
 const offBlock = onBlock((b) => {
   if (!stats.value) return;
@@ -115,9 +122,10 @@ const offBlock = onBlock((b) => {
 const offReorg = onReorg(() => loadAll().catch(() => {}));
 
 onBeforeUnmount(() => {
+  gone = true;
   offBlock();
   offReorg();
-  timers.forEach(clearInterval);
+  timers.forEach((x) => clearSeen(x));
   clearTimeout(statTimer);
 });
 
@@ -147,7 +155,7 @@ const oys = computed(() => {
           <AddToWallet compact />
         </div>
       </div>
-      <div class="iv hb-search"><SearchBox id="hero-q" hint="Search by address, OysBio name, transaction hash, block, token or ENS name" short="Address, tx hash or block" /></div>
+      <div class="iv hb-search"><SearchBox id="hero-q" hint="Search by address, OysBio name, transaction hash, block, token or ENS name" short="Address, tx or block" /></div>
       <a class="hb-chat" :href="appHref('/chat')" data-test="home-chat"><Icon name="chat" /><span><b>OysBio Chat</b> Messages written into the chain, public or private. Every address page has a Messages tab.</span><em>Open Chat<Icon name="arrowRight" /></em></a>
       <div v-if="error" class="notice err" style="margin-top:20px"><b>{{ error }}</b><p style="margin:6px 0 0">The explorer cannot reach the chain right now. It retries on its own; reload in a moment.</p></div>
     </section>
@@ -206,8 +214,8 @@ const oys = computed(() => {
 </template>
 
 <style>
-/* The explorer's home page since 17 December 2026, in the order people know from other explorers: search, the network in figures, the
-   market, the newest blocks and transactions. Only this page uses these names. */
+/* The explorer's home page, in the order people know from other explorers: search, the network in figures, the market, the
+   newest blocks and transactions. Only this page uses these names. */
 html.night .hb { padding-bottom: 10px; }
 html.night .hb h1, html.night .hb h2 { margin: 0; font-family: var(--display); font-weight: 500; color: var(--t1); }
 html.night .hb h1 { font-size: var(--fs-h1); line-height: var(--lh-h1); letter-spacing: var(--ls-h1); }
@@ -282,7 +290,7 @@ html.night .hb-lists li.new::after { content: ""; position: absolute; inset: 0; 
 html.night .hb-all { display: flex; align-items: center; justify-content: center; height: 56px; border-top: 1px solid var(--hair-2); font-size: var(--fs-small); font-weight: 500; color: var(--t2); transition: color .2s, background .2s; }
 html.night .hb-all:hover { color: var(--t1); background: rgba(232, 246, 236, .03); }
 
-/* the market sits right under the summary box, above the lists (decided 25 December 2026); same gap as the lists, 22 px (14 px on a phone) */
+/* the market sits right under the summary box, above the lists; same gap as the lists, 22 px (14 px on a phone) */
 html.night .hb-low { padding-top: 22px; }
 html.night .hb .mkt { margin: 0; border: 1px solid var(--hair-2); border-radius: 18px; background: rgba(232, 246, 236, .022); box-shadow: none; }
 html.night .hb .mkt-h { min-height: 58px; border-bottom-color: var(--hair-2); }
@@ -291,7 +299,7 @@ html.night .hb .mkt-src { font-family: var(--font); font-size: var(--fs-small); 
 html.night .hb .mkt-t { font-family: var(--font); font-size: var(--fs-small); }
 html.night .hb .mkt-p { font-size: var(--fs-h3); }
 html.night .hb .mkt-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-/* add to wallet: a small pair of buttons next to the network line; the values open in a card under them (25 Dec 2026) */
+/* add to wallet: a small pair of buttons next to the network line; the values open in a card under them */
 html.night .hb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 html.night .hb-h { position: relative; align-items: center; }
 /* the card hangs from the title row, not from the buttons: when they wrap under the title it still never runs off the page */
@@ -361,5 +369,8 @@ html.night .hb .atw-compact .atw-others button { color: var(--t1); font-weight: 
 @media (max-width: 360px) {
   html.night .hb-blocks li { grid-template-columns: 82px minmax(0, 1fr) auto; column-gap: 6px; padding: 0 14px; white-space: nowrap; }
   html.night .hb-blocks .f { white-space: normal; }
+  /* the whole supply fits its tile */
+  html.night .hb-sum dl > div { padding-inline: 16px; }
+  html.night .hb-sum dd > :is(a, b) { font-size: 18px; }
 }
 </style>

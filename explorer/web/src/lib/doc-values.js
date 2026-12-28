@@ -1,6 +1,6 @@
 // Live network values put into the bundled guides ({{NAME}}, {{RPC_URL}}, ...) before marked renders them for v-html.
-// The values come from the /stats answer, which on the app host's /testnet/ is another server: a value that is not
-// plain text is dropped for the page's own default, and every value is HTML-escaped (review of 22 December 2026, AW1).
+// The values come from the /stats answer, which on the app host's /testnet/ is another server: a value that is not plain text is
+// dropped for the page's own default, and every value is HTML-escaped.
 export const PLAIN = /^[\w .:/,()\u2026-]{1,120}$/;
 
 export const escapeHtml = (s) => String(s).replace(/[&<>"'`]/g, (c) => '&#' + c.charCodeAt(0) + ';');

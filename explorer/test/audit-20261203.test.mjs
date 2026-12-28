@@ -1,6 +1,4 @@
-// Fixes from the audit of 3 Dec 2026: numbers from request bodies are checked before BigInt (E2), ENS CCIP-Read only
-// reaches public https gateways (E3). E1 (a "//" request target ending the process) is checked against a real server
-// process by audit/full-audit-20261203/e1-verify.mjs.
+// Numbers from request bodies are checked before BigInt, and ENS CCIP-Read only reaches public https gateways.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

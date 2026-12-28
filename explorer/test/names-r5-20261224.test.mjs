@@ -1,8 +1,8 @@
-// Round 5 of 24 Dec 2026, OYS-1172: the name buy guard (contracts/src/OysBioNameBuyGuard.sol) in the explorer. /api/names
-// and /api/names/kind name the guard of the network only when contracts.OysBioNameBuyGuard is bound to this Names contract
-// and to the registry's market; the pages pin its address per chain (recomputed here from the artifact, since it is a
-// deterministic deployment) and buy a listed name through it with the mintBlock the buyer was shown; the checkout compares
-// the mintBlock in its second read as well. The guard itself, on a real node, is in contracts/test/name-buy-guard.test.mjs.
+// The name buy guard (contracts/src/OysBioNameBuyGuard.sol) in the explorer. /api/names
+// and /api/names/kind name the guard of the network only when contracts.OysBioNameBuyGuard is bound to this Names contract and to
+// the registry's market; the pages pin its address per chain (recomputed here from the artifact, since it is a deterministic
+// deployment) and buy a listed name through it with the mintBlock the buyer was shown; the checkout compares the mintBlock in its
+// second read as well. The guard itself, on a real node, is in contracts/test/name-buy-guard.test.mjs.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

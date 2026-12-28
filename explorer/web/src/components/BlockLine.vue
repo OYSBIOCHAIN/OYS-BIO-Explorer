@@ -12,7 +12,7 @@ import { isTestnet, onBlock } from '../lib/store.js';
 
 const props = defineProps({ blocks: { type: Array, default: () => [] }, safe: { type: Number, default: null }, period: { type: Number, default: 3 } });
 
-// ---------- the drawing: one unit of the floor is 100 here; the middle of a plate is 0, 0 ----------
+// the drawing: one unit of the floor is 100 here; the middle of a plate is 0, 0
 const K = 100, STEP = [1.8, -3], BLOCK = 2.15, TALL = 1.15, SEAL = 0.33;
 const [DX, DY] = px(STEP[0], 0, STEP[1], K); // from one plate to the next: right, and a little up
 const VIEW = `0 0 ${DX.toFixed(2)} 100`;
@@ -31,7 +31,7 @@ const band = shades(mix(TONE.foot, TONE.mint, 0.55)), foot = shades(TONE.foot);
 // the floor: the same crossed lines as on the map, a third of a station apart
 const TW = 2 * 1.5 * A * K, TH = TW * S;
 
-// ---------- which blocks stand there ----------
+// which blocks stand there
 const host = ref(null), shown = ref([]), run = ref(0), going = ref(false), rest = ref(true), safe = ref(props.safe), fit = ref(1); // fit: the oldest block that stands wholly in the page
 let line = [], wait = 0, moved = 0, asked = null, eye = null, sizer = null, seen = false;
 const PACE = 1000; // one move at a time: what arrives during a move joins the next one
@@ -194,6 +194,7 @@ a.bl-b:hover, .now .bl-b { color: var(--t1); }
   .bl-key svg { width: 18px; height: 18px; }
   .bl-key i { display: none; }
 }
+@media (max-width: 370px) { .bl-key { flex-wrap: wrap; gap: 0 16px; } .bl-key li { white-space: nowrap; } }
 @media (prefers-reduced-motion: reduce) {
   .bl *, .bl ol li { animation: none !important; transition: none !important; }
   .bl-level { transform: translateY(calc(var(--rise) * .45)); }

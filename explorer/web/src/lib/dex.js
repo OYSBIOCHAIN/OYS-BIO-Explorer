@@ -9,11 +9,11 @@ import { fundsMismatch } from './pins.js';
 import { ROUTER_ABI, ERC20_ABI, PAIR_ABI, WOYS_ABI, NATIVE, bestExactIn, bestExactOut, priceImpact, withSlippage as rawSlippage, swapCall } from './swap-core.js';
 import { trustedPool, routePairs, untrustedHops, storedSlippage, safeBps, removeOutputs, exactOutAllowed, importedTokenFacts } from './dex-guard.js';
 
-// the tolerance always reaches BigInt as a whole number in range (DN9)
+// the tolerance always reaches BigInt as a whole number in range
 const withSlippage = (amount, bps, up = false) => rawSlippage(amount, safeBps(bps), up);
 
 export { NATIVE };
-// readAt: when the pools were last read; stale: the last read failed, so the prices shown are from readAt (OYS-908)
+// readAt: when the pools were last read; stale: the last read failed, so the prices shown are from readAt
 export const dex = reactive({ info: null, error: '', balances: {}, positions: [], loadedFor: null, readAt: 0, stale: false });
 
 // Fixed gas limits with room: a pool writes its time-weighted price only when the block second changes, so an
@@ -43,15 +43,18 @@ export async function loadAccount() {
     dex.loadedFor = null;
     return;
   }
-  const a = await api(`/swap/account/${wallet.account}`);
+  const who = wallet.account;
+  const a = await api(`/swap/account/${who}`);
   const balances = a.balances || {};
   // tokens added by address are not known to the server: their balances are read here
   for (const t of imported.values()) {
-    if (balances[t.address] == null) balances[t.address] = String(await call(t.address, ERC20_ABI, 'balanceOf', [wallet.account]).catch(() => 0n));
+    if (balances[t.address] == null) balances[t.address] = String(await call(t.address, ERC20_ABI, 'balanceOf', [who]).catch(() => 0n));
   }
+  // the account was changed meanwhile: its own answer is on its way, this one belongs to the account before
+  if (wallet.account !== who) return;
   dex.balances = balances;
   dex.positions = a.positions || [];
-  dex.loadedFor = wallet.account;
+  dex.loadedFor = who;
 }
 
 export const tokenOf = (addr) => (dex.info && dex.info.enabled ? dex.info.tokens.find((t) => t.address === String(addr || '').toLowerCase()) : null) || null;
@@ -97,7 +100,7 @@ export const feeText = () => {
 };
 export const lpFee = () => (dex.info && dex.info.protocolFee === 'on' ? '0.25%' : '0.30%');
 export const isListed = (addr) => { const t = tokenOf(addr); return !!t && !!(t.listed || t.native); };
-// a pool whose two sides the OysBio list names (or the native coin / WOYS): the only ones chosen by default (DN2)
+// a pool whose two sides the OysBio list names (or the native coin / WOYS): the only ones chosen by default
 export const isTrustedPool = (p) => !!dex.info && trustedPool(p, tokenOf, dex.info.woys);
 export const percent = (v, d = 2) => (v == null || !Number.isFinite(Number(v)) ? '—' : `${(Number(v) * 100).toFixed(d)}%`);
 
@@ -110,8 +113,8 @@ export function quoteRoute(from, to, amount, exactOut = false) {
   if (!dex.info || !from || !to || from === to || amount <= 0n) return null;
   const a = poolSide(from), b = poolSide(to);
   if (a === b) return { wrap: from === NATIVE ? 'wrap' : 'unwrap', path: [a], amounts: [amount, amount], impact: 0 };
-  // Middle hops go only through tokens the OysBio list names (DN8). Only when no such route exists is a route through
-  // other tokens offered, and the ticket then names those tokens with their addresses.
+  // Middle hops go only through tokens the OysBio list names. Only when no such route exists is a route through other tokens
+  // offered, and the ticket then names those tokens with their addresses.
   const best = (list) => (exactOut ? bestExactOut(list, a, b, amount) : bestExactIn(list, a, b, amount));
   const r = best(routePairs(pools(), a, b, tokenOf, dex.info.woys)) || best(pools());
   if (!r) return null;
@@ -131,35 +134,36 @@ export async function confirmRoute(route, exactOut) {
   return call(dex.info.router, ROUTER_ABI, fnName, [amount, route.path]);
 }
 
-export async function allowance(token, spender) {
-  return call(token, ERC20_ABI, 'allowance', [wallet.account, spender]);
+export async function allowance(token, spender, owner = wallet.account) {
+  return call(token, ERC20_ABI, 'allowance', [owner, spender]);
 }
 
-async function send(to, data, value, gas) {
-  const h = await sendTransaction({ to, data, value, gas });
+// me: the account that reviewed it. The wallet may have been switched since; then nothing is sent.
+async function send(me, to, data, value, gas) {
+  const h = await sendTransaction({ to, data, value, gas, expect: me });
   const r = await waitForReceipt(h);
   if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending. Check it on the explorer.');
   return h;
 }
 // Approve `spender` for exactly `amount` of `token` when the current allowance is short (never an unlimited
 // approval: nothing stays approved after the transaction uses it). Returns true when a transaction was needed.
-export async function approveIfNeeded(token, spender, amount, onStep) {
-  const current = await allowance(token, spender);
+export async function approveIfNeeded(token, spender, amount, onStep, me = wallet.account) {
+  const current = await allowance(token, spender, me);
   if (current >= amount) return false;
   onStep && onStep('approve');
   const data = (v) => encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [spender, v] });
   // A few tokens (USDT on Ethereum is the known one) refuse to change an allowance that is not zero. When a trial
   // run of the approval fails for a token that already has a smaller allowance, the allowance is set to zero first.
   if (current > 0n) {
-    const trial = await post('/call', { to: token, data: data(amount), from: wallet.account }).catch(() => ({}));
-    if (trial.error) await send(token, data(0n), 0n, GAS.approve);
+    const trial = await post('/call', { to: token, data: data(amount), from: me }).catch(() => ({}));
+    if (trial.error) await send(me, token, data(0n), 0n, GAS.approve);
   }
-  await send(token, data(amount), 0n, GAS.approve);
+  await send(me, token, data(amount), 0n, GAS.approve);
   return true;
 }
 
-// The router and wrapped OYS the API names must be the ones built into the page for this chain (AW2); nothing is
-// signed otherwise. Returns [router, woys].
+// The router and wrapped OYS the API names must be the ones built into the page for this chain; nothing is signed otherwise.
+// Returns [router, woys].
 async function pinnedDex() {
   const id = (await network()).chainId;
   const bad = fundsMismatch(id, 'dexRouter', dex.info.router) || fundsMismatch(id, 'dexWoys', dex.info.woys);
@@ -175,13 +179,13 @@ export async function executeSwap({ from, to, route, exactOut, slippageBps, onSt
   const [R] = await pinnedDex();
   if (route.wrap === 'wrap') {
     onStep && onStep('swap');
-    return send(dex.info.woys, encodeFunctionData({ abi: WOYS_ABI, functionName: 'deposit' }), route.amounts[0], GAS.wrap);
+    return send(me, dex.info.woys, encodeFunctionData({ abi: WOYS_ABI, functionName: 'deposit' }), route.amounts[0], GAS.wrap);
   }
   if (route.wrap === 'unwrap') {
     onStep && onStep('swap');
-    return send(dex.info.woys, encodeFunctionData({ abi: WOYS_ABI, functionName: 'withdraw', args: [route.amounts[0]] }), 0n, GAS.wrap);
+    return send(me, dex.info.woys, encodeFunctionData({ abi: WOYS_ABI, functionName: 'withdraw', args: [route.amounts[0]] }), 0n, GAS.wrap);
   }
-  // An exact output only on a route of trusted tokens: the router cannot see a token keeping part of a transfer (AK-3).
+  // An exact output only on a route of trusted tokens: the router cannot see a token keeping part of a transfer.
   if (exactOut && !exactOutAllowed(route.path, tokenOf, dex.info.woys)) throw new Error(EXACT_OUT_REFUSED);
   // The limits are the ones the visitor reviewed on the ticket (route.amounts): "Minimum received" or "Maximum paid".
   // The router's fresh numbers only stop a swap that could no longer meet them, before anything is signed.
@@ -195,10 +199,10 @@ export async function executeSwap({ from, to, route, exactOut, slippageBps, onSt
   const amtOut = shownOut;
   const gas = GAS.base + GAS.hop * BigInt(route.path.length - 1);
   const path = route.path;
-  if (from !== NATIVE) await approveIfNeeded(from, R, exactOut ? maxIn : amtIn, onStep);
+  if (from !== NATIVE) await approveIfNeeded(from, R, exactOut ? maxIn : amtIn, onStep, me);
   onStep && onStep('swap');
   const c = swapCall({ from, to, exactOut, amountIn: amtIn, amountOut: amtOut, minOut, maxIn, path, recipient: me, deadline: deadline() });
-  return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: c.functionName, args: c.args }), c.value, gas);
+  return send(me, R, encodeFunctionData({ abi: ROUTER_ABI, functionName: c.functionName, args: c.args }), c.value, gas);
 }
 export const EXACT_OUT_REFUSED = 'A token on this route is not on the OysBio list, so an exact amount to receive cannot be guaranteed. Type the amount you pay instead.';
 
@@ -217,38 +221,38 @@ export function reservesFrom(p, a) {
 export async function addLiquidity({ a, b, amountA, amountB, slippageBps, isNew, onStep }) {
   const me = wallet.account;
   const [R] = await pinnedDex();
-  if (a !== NATIVE) await approveIfNeeded(a, R, amountA, onStep);
-  if (b !== NATIVE) await approveIfNeeded(b, R, amountB, onStep);
+  if (a !== NATIVE) await approveIfNeeded(a, R, amountA, onStep, me);
+  if (b !== NATIVE) await approveIfNeeded(b, R, amountB, onStep, me);
   onStep && onStep('add');
   const gas = isNew ? GAS.addNew : GAS.add;
   const min = (x) => (isNew ? x : withSlippage(x, slippageBps));
   if (a === NATIVE || b === NATIVE) {
     const [token, amtT, amtN] = a === NATIVE ? [b, amountB, amountA] : [a, amountA, amountB];
-    return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'addLiquidityETH', args: [token, amtT, min(amtT), min(amtN), me, deadline()] }), amtN, gas);
+    return send(me, R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'addLiquidityETH', args: [token, amtT, min(amtT), min(amtN), me, deadline()] }), amtN, gas);
   }
-  return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'addLiquidity', args: [a, b, amountA, amountB, min(amountA), min(amountB), me, deadline()] }), 0n, gas);
+  return send(me, R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'addLiquidity', args: [a, b, amountA, amountB, min(amountA), min(amountB), me, deadline()] }), 0n, gas);
 }
 
 // Remove `lp` pool tokens of pool p; the native side comes back as the coin.
 export async function removeLiquidity({ p, lp, slippageBps, onStep }) {
   const me = wallet.account;
   const [R] = await pinnedDex();
-  // The minimums come from the pool itself, read just before signing, not from the API's copy (DN3).
+  // The minimums come from the pool itself, read just before signing, not from the API's copy.
   const [[r0, r1], supply] = await Promise.all([call(p.address, PAIR_ABI, 'getReserves'), call(p.address, PAIR_ABI, 'totalSupply')]);
   const [out0, out1] = removeOutputs(lp, r0, r1, supply);
   if ((await call(p.address, PAIR_ABI, 'allowance', [me, R])) < lp) {
     onStep && onStep('approve');
-    await send(p.address, encodeFunctionData({ abi: PAIR_ABI, functionName: 'approve', args: [R, lp] }), 0n, GAS.approve);
+    await send(me, p.address, encodeFunctionData({ abi: PAIR_ABI, functionName: 'approve', args: [R, lp] }), 0n, GAS.approve);
   }
   onStep && onStep('remove');
   const w = dex.info.woys;
   if (p.token0 === w || p.token1 === w) {
     const [token, outT, outN] = p.token0 === w ? [p.token1, out1, out0] : [p.token0, out0, out1];
-    // the "supporting fee-on-transfer" form passes on the tokens the router really received, so the pool tokens of a
-    // token that keeps part of every transfer can still be taken out (removeLiquidityETH stops for it, AK-3)
-    return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'removeLiquidityETHSupportingFeeOnTransferTokens', args: [token, lp, withSlippage(outT, slippageBps), withSlippage(outN, slippageBps), me, deadline()] }), 0n, GAS.remove);
+    // the "supporting fee-on-transfer" form passes on the tokens the router really received, so the pool tokens of a token that
+    // keeps part of every transfer can still be taken out
+    return send(me, R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'removeLiquidityETHSupportingFeeOnTransferTokens', args: [token, lp, withSlippage(outT, slippageBps), withSlippage(outN, slippageBps), me, deadline()] }), 0n, GAS.remove);
   }
-  return send(R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'removeLiquidity', args: [p.token0, p.token1, lp, withSlippage(out0, slippageBps), withSlippage(out1, slippageBps), me, deadline()] }), 0n, GAS.remove);
+  return send(me, R, encodeFunctionData({ abi: ROUTER_ABI, functionName: 'removeLiquidity', args: [p.token0, p.token1, lp, withSlippage(out0, slippageBps), withSlippage(out1, slippageBps), me, deadline()] }), 0n, GAS.remove);
 }
 
 // A token by address that is not in the list yet (pasted by the visitor): read its symbol and decimals from the chain.
@@ -257,7 +261,7 @@ export async function importToken(address) {
   if (!/^0x[0-9a-f]{40}$/.test(a)) throw new Error('Paste a token contract address (0x followed by 40 characters).');
   if (tokenOf(a)) return tokenOf(a);
   const [symbol, decimals, name] = await Promise.all([call(a, ERC20_ABI, 'symbol'), call(a, ERC20_ABI, 'decimals'), call(a, ERC20_ABI, 'name').catch(() => '')]);
-  // hidden characters removed and decimals checked, as the server does for the tokens it lists (AK-1)
+  // hidden characters removed and decimals checked, as the server does for the tokens it lists
   const t = { address: a, ...importedTokenFacts({ symbol, decimals, name }), imported: true, logo: null };
   imported.set(a, t);
   dex.info.tokens.push(t);

@@ -1,8 +1,8 @@
-// OysBio Names 1.6.0 (OYS-1172, OYS-1180, owner approval 24 Dec 2026) in the explorer, against a stand-in node that
-// answers VERSION 1.6.0: a free name renews free only for the address that registered it (the relay refuses any other
-// holder with a 409 before any gas), /held gives each name its registrant, /kind tells a buyer that it keeps a free name by
-// paying the fee once, the client ABI carries makePermanent, registrant, mintBlock and the new errors, and the Names page
-// and the market checkout use them. The relay against a real 1.6.0 contract is in contracts/test/names-relay.test.mjs.
+// OysBio Names 1.6.0 in the explorer, against a stand-in node that
+// answers VERSION 1.6.0: a free name renews free only for the address that registered it (the relay refuses any other holder with
+// a 409 before any gas), /held gives each name its registrant, /kind tells a buyer that it keeps a free name by paying the fee
+// once, the client ABI carries makePermanent, registrant, mintBlock and the new errors, and the Names page and the market
+// checkout use them. The relay against a real 1.6.0 contract is in contracts/test/names-relay.test.mjs.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

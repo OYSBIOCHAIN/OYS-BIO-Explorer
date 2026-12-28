@@ -1,6 +1,6 @@
 'use strict';
 // Token transfers out of events and payments out of traces, as the index keeps them. Anyone's contract writes these events, so
-// nothing here may take longer, or keep more, than one word of it (audit of 21 December 2026).
+// nothing here may take longer, or keep more, than one word of it.
 const TOPIC = {
   Transfer: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef',
   TransferSingle: '0xc3d58168c5ae7397731d063d5bbf3d657854427343f4c083240f7aacaa2d0f62',

@@ -1,5 +1,5 @@
-// The part of every reward for GHAI (owner's order of 28 December 2026): the four libraries of the server and the pages read the split
-// from a contract that has a GHAI pool, and say exactly what they always said for one that has none.
+// The part of every reward for GHAI: the four libraries of the server and the pages read the split from a contract that has a
+// GHAI pool, and say nothing about a split for one that has none.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

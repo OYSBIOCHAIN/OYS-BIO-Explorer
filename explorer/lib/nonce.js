@@ -1,8 +1,8 @@
 'use strict';
-// A local nonce per sending account (OYS-1006, 23 Dec 2026), as the mining relayer keeps one (lib/mining.js pickNonce).
-// The chain's `pending` count is taken when it is ahead of ours; when it stays behind (a node behind a gateway that has
-// not seen our last transaction yet), our own next nonce is used, so two quick sends never get the same nonce. When the
-// chain stays behind for longer than gapMs (a transaction was dropped), we go back to the chain's count.
+// A local nonce per sending account, as the mining relayer keeps one (lib/mining.js pickNonce).
+// The chain's `pending` count is taken when it is ahead of ours; when it stays behind (a node behind a gateway that has not seen
+// our last transaction yet), our own next nonce is used, so two quick sends never get the same nonce. When the chain stays behind
+// for longer than gapMs (a transaction was dropped), we go back to the chain's count.
 function createNonceKeeper({ gapMs = 30_000, log = () => {} } = {}) {
   const state = new Map(); // address (lower case) -> { next, gapSince }
   const keyOf = (a) => String(a).toLowerCase();

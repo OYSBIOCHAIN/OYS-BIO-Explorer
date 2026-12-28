@@ -204,14 +204,14 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     })() };
   }
 
-  // Holdings of the Treasury and the timelocks: listed tokens only, chosen before the cap of 20, so a token anybody can
-  // make and send ("USDT", 1,000,000) is never shown as held and cannot push real ones out (continuous audit 22 Dec 2026, M1)
+  // Holdings of the Treasury and the timelocks: listed tokens only, chosen before the cap of 20, so a token anybody can make and
+  // send ("USDT", 1,000,000) is never shown as held and cannot push real ones out
   function heldListed(cfg, address) {
     return Q.tokens.all(address).filter((x) => cfg.listed.has(lc(x.token))).slice(0, 20).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal }));
   }
 
   let cache = null;
-  // one computation at a time, shared by everyone who asks meanwhile (continuous audit 22 Dec 2026, M8)
+  // one computation at a time, shared by everyone who asks meanwhile
   let computing = null;
   function apiGovernance() {
     return computing || (computing = computeGovernance().finally(() => { computing = null; }));
@@ -373,7 +373,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     if (!cfg || !cfg.treasury.length) return { available: false, rows: [], total: 0 };
     const addrs = cfg.treasury.map((t) => t.address);
     const ph = addrs.map(() => '?').join(',');
-    // a whole page number: SQLite refuses an OFFSET such as 12.5 (continuous audit 25 Dec 2026, F1)
+    // a whole page number: SQLite refuses an OFFSET such as 12.5
     const page = Math.floor(Math.max(1, Math.min(1000, Number(params.get('page')) || 1)));
     const size = 25;
     const sql = `

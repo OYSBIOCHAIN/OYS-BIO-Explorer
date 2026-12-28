@@ -1,4 +1,4 @@
-// What the internal review of 22 December 2026 found in the explorer (register 12.3), as tests.
+// Limits, caches and checks of the explorer's API and pages.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

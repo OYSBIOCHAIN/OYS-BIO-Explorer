@@ -1,4 +1,5 @@
-// OYS-535: which proving keys the page and the wallet take when the keys of a new setup are on their way.   node --test explorer/test/shielded-key-step.test.mjs
+// which proving keys the page and the wallet take when the keys of a new setup are on their way.   node --test
+// explorer/test/shielded-key-step.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';

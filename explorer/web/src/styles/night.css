@@ -1,12 +1,11 @@
-/* The night look of oys.bio/buy on the explorer and, site by site, the app, the DEX and the NFT market (decided
-   13 December 2026): forest at night from edge to
-   edge, light from above, a floating glass bar, a centred headline with a quiet second part, and the content in glass
-   windows with a small mono bar that stand together in one double-edged desk. The ivory object is kept for the thing the
-   visitor can do; lime is kept for what is live. Everything is scoped to html.night (public/night-*.js sets it). */
+/* The night look of oys.bio/buy on the explorer, the app, the DEX and the NFT market: forest at night from edge to edge, light
+   from above, a floating glass bar, a centred headline with a quiet second part, and the content in glass windows with a small
+   mono bar that stand together in one double-edged desk. The ivory object is kept for the thing the visitor can do; lime is
+   kept for what is live. Everything is scoped to html.night (public/night-*.js sets it). */
 
-/* ---------- type: the shared scale of all OysBio sites (audit/continuous-20261228/TYPE-TABLE.md), the values for application screens ----------
-   h1: the heading of a page, or the one figure it is about. h2: a section. h3: a card title, a figure in a tile. lead: the paragraph
-   under the heading. body: text people read, fields, main buttons. small: tables, menus, notes. label: mono capitals, states.
+/* Type: the shared scale of all OysBio sites, the values for application screens. h1: the heading of a page, or the one figure
+   it is about. h2: a section. h3: a card title, a figure in a tile. lead: the paragraph under the heading. body: text people
+   read, fields, main buttons. small: tables, menus, notes. label: mono capitals, states.
    mono: an address or number beside small text, one step (.92) below it. */
 :root {
   --fs-h1: clamp(34px, 3.6vw, 46px); --fs-h2: clamp(25px, 2.2vw, 28px); --fs-h3: 20px; --fs-lead: clamp(16.5px, 1.37vw, 17.5px);
@@ -19,19 +18,19 @@ small { font-size: var(--fs-small); }
 h1, h2, h3 { text-wrap: balance; }
 p, li, dd { text-wrap: pretty; }
 
-/* ---------- tokens ---------- */
+/* tokens */
 html.night {
   --n0: #031513;
   --g: max(20px, env(safe-area-inset-left, 0px));
   --hair: rgba(232, 246, 236, .08); --hair-2: rgba(232, 246, 236, .14);
   --t1: #f3f7ee; --t2: rgba(232, 246, 236, .74); --t3: rgba(232, 246, 236, .62);
   --mint: #d3f5e3; --link: rgba(232, 246, 236, .34);
-  /* Soft colour transitions (27 December 2026). --dither: a 64 px tile of blue noise at one or two levels of 255; it breaks up the
-     steps of a slow gradient and is not seen as grain. --quiet: the second clause of a headline, at least 3:1 at its foot. */
+  /* Soft colour transitions. --dither: a 64 px tile of blue noise at one or two levels of 255; it breaks up the steps of a slow
+     gradient and is not seen as grain. --quiet: the second clause of a headline, at least 3:1 at its foot. */
   --dither: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAgMAAADXB5lNAAAADFBMVEX///////////8AAAD1GyhhAAAABHRSTlMAAQIB92BeuQAABCVJREFUeNoFwd9PGgccAPCvFoum4MAzovMQVzR7oatXj2IjNCLoYbzzF13Sh2vVuaUvutz1sGIUo5OGJpW56YN7sf4L4lx82JZI75ASYYKHyiJorWZmSZOJUGkTTfb5gP/uR9rKydV7SXPER5vVMOCgsPG2oehM6/uH2WjGAqvBlk2prtnILiNkc+ibE0AK38SOgpGKpMmx6vlMKQcqyVG4oOPVxA15it0agTf9J1797ZbtQnFYXeepqYYhVP+aj5Ufog3aKBqngmDNMqkK+eV1F4FrFm8zSTCSL+3su3wx/0j/Dl8vXwCVJ/5GlH2doNXLbvNuLh+YKEnV7lxd2+RUBte0+QDKD+8kwvNwoeiWymrS7RZg5/pFWvbK3ns/94TpndEBKmNlREoQVvJsXcHJ4WF49WFz8K3bOyYdrD4nKmU8+Ml4rYsjC/bUVyYMj5/ArXL5mSS0c15ntnavRRIs9JgSxL9YMVqZQadDFTINGAJGChGPy7JD2qyyLhUFwY6E8FaCsVpY1VJKWANy5bmhoQGtMkVqeUWJxQy4w+XeSGaPkQXSOcGPFcOonMc487bKlh8OWmlsDRCfp7OrVivkHGWS+lG3Fbx49BfDeDqiyKxN7EpSEWDVJtIptKhudq+bLVRxPXC8B/d3kOlce2XiIsc8hLK2OpEWTS8QDNX1NReE4deRClsohGl6UJ+F/O4yCWxe+ENQa4vPoqJLY7SqwLL/WEHSdHiVRQi9ZH8SFnGFxpdcodmNjz9gTosG6qYPzvYKKb5ZV5qzZXwO2PmnqHQaFdpmKa7EIGE3QKs8C5TNJZLxrhAZe1SFQT31/L9LzBWo/yQG2jdLNTA33tlkGQdvjeWLcLr+fhQoxUlZ/HqKE+KOmvmeplHI5ux/vHyC/Ny4f4MO1hxcA7kZawmEcUqQC2m7Bk/AwFfhGSPrfN/DqqXHbSo9CCx6akWnhD+PMn0xHtPCkqWC0/0WQWRofwMVGXSA5DSpNFgI77e4d+9OW2EAsoz1IoZnTfqg8JrjUrNQqfqS1N4qJorj9GLNlH8b8nGeamx5wSyTPl6RMBRArnJw4cFMsOrB73l4jpufAGK9lMSTh4ot89ijp3KbFaK9XNofULgC+Ha+kkkaoWGFpJdunrrJWeJArJTHoNO6oWAZ/4ZofRttnHJ8Dy135Y221B4SuafXdLnKeUj6shzuR1cL42jMS2biwJPzAfUoVvWsI3ssDxVogVChc2GpyDBnXfNRz9HfMOBwc4hTR2ElWuVSd/01wKsvg4/tj9sXl1xXksvRSyAMPY46WVMcZUtLPiGKVsiw5C3Pbo4j+Wa/tEhEoWL63nraiBfEnFcHouMvH0QdAr0TKDrXBX7qQztwCowHIwGZ56lzfEaqeea2fw7qScWPx9uiNI+68Mu2lpj/Admvy2mcYwawAAAAAElFTkSuQmCC");
   --quiet: linear-gradient(180deg, rgba(232, 246, 236, .66), rgba(232, 246, 236, .4));
   --win: var(--dither), linear-gradient(180deg, rgba(13, 52, 47, .92), rgba(6, 34, 31, .94));
-  --cell: linear-gradient(180deg, rgba(232, 246, 236, .045), rgba(232, 246, 236, .012));
+  --cell: rgba(232, 246, 236, .03);
   --fill: rgba(232, 246, 236, .045); --fill-2: rgba(232, 246, 236, .085);
   --pop: #072521; --ease: cubic-bezier(.2, .7, .2, 1);
   /* the main button: ivory on the night ground, forest inside an ivory panel */
@@ -61,13 +60,16 @@ html.night .iv {
   box-shadow: inset 0 1px 0 #fff, 0 2px 4px rgba(0, 0, 0, .1), 0 40px 80px -36px rgba(0, 0, 0, .75);
 }
 
-/* ---------- ground ---------- */
+/* ground */
 html.night body { background: var(--n0); color: var(--t1); }
 html.night ::selection { background: rgba(211, 245, 227, .32); color: #fff; }
 html.night .iv ::selection { background: rgba(12, 95, 90, .2); color: #072e2b; }
 html.night :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+/* a field in a frame of its own has one ring, round the frame */
+html.night :is(.st-leg, .ps-leg, .sh-leg, .n-price, .n-find) input:focus-visible { outline: none; }
+html.night :is(.st-leg, .ps-leg, .sh-leg, .n-price, .n-find):has(input:focus-visible) { outline: 2px solid var(--mint); outline-offset: 2px; }
 html.night main { position: relative; min-height: 62vh; }
-/* while a page is being fetched its place fills the screen, so the footer does not jump down when it arrives (layout shift, 27 Dec 2026) */
+/* while a page is being fetched its place fills the screen, so the footer does not jump down when it arrives */
 html.night main:empty, html.night main:has(.loading) { min-height: 100vh; }
 html.night main.sheet { margin-top: 0; padding-top: 0; border-radius: 0; background: none; }
 html.night #app { position: relative; isolation: isolate; overflow-x: clip; background: var(--n0); }
@@ -78,9 +80,10 @@ html.night .sky-dots { position: absolute; inset: 0; background-image: radial-gr
 html.night .n-ph { display: inline-block; width: 100%; height: 100%; border-radius: 6px; background: rgba(232, 246, 236, .08); animation: seal-ph 1.6s ease-in-out infinite alternate; }
 html.night .skeleton { background: rgba(232, 246, 236, .05); }
 html.night .skeleton::after { background: linear-gradient(90deg, transparent, rgba(232, 246, 236, .014) 18%, rgba(232, 246, 236, .05) 38%, rgba(232, 246, 236, .06) 50%, rgba(232, 246, 236, .05) 62%, rgba(232, 246, 236, .014) 82%, transparent); }
-html.night .loading { justify-items: center; padding-block: 120px 180px; }
+/* width: inside a desk (a grid) the auto margins of .wrap would shrink it to nothing */
+html.night .loading { justify-items: center; width: 100%; padding-block: 120px 180px; }
 
-/* ---------- the bar ---------- */
+/* the bar */
 html.night .nav, html.night .nav.over { padding: 14px 0 0; }
 html.night .nav .nav-row.wrap { width: calc(100% - 2 * var(--g)); max-width: 1200px; height: 60px; gap: 10px; padding: 0 9px 0 22px; border-radius: 30px; background: rgba(5, 30, 27, .62); border-color: var(--hair-2);
   -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 18px 40px -22px rgba(0, 0, 0, .7); }
@@ -142,15 +145,20 @@ html.night .pop a:hover, html.night .pop button:hover { background: var(--fill-2
 
 /* the search panel (Ctrl K): the same ivory bar as on the home page */
 html.night .skp { background: rgba(2, 12, 11, .74); }
+html.night .search { position: relative; }
+html.night ul[aria-hidden] li > div { min-width: 0; } html.night .n-ph { max-width: 100%; } /* bars that wait for the figures stay in their card */
+html.night .search-miss { position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 10px); margin: 0; padding: 13px 20px; border: 1px solid rgba(232, 246, 236, .2); border-radius: 18px; background: #0b2f2c; color: #f3f7ee; box-shadow: 0 24px 48px -20px rgba(0, 0, 0, .7); font: 500 var(--fs-small)/var(--lh-small) var(--font); overflow-wrap: anywhere; }
 html.night .skp .search { height: 72px; padding: 0 10px 0 26px; border-radius: 26px; background: #fbfdf8; }
 html.night .skp-in { grid-template-columns: minmax(0, 1fr); }
 html.night .skp .search { width: 100%; min-width: 0; }
-html.night .skp .search input { min-width: 0; }
+html.night .skp .search input { min-width: 0; text-overflow: ellipsis; }
 html.night .skp .search button { flex: none; height: 52px; padding: 0 26px; border-radius: 999px; }
 html.night .skp .search input { font-size: var(--fs-h3); }
+html.night .skp .search input:focus-visible { outline: none; } /* the ring goes round the whole field, not over its edge */
+html.night .skp .search:has(input:focus-visible) { outline: 2px solid var(--mint); outline-offset: 3px; }
 html.night .skp-hint { color: var(--t2); }
 
-/* ---------- heads ---------- */
+/* heads */
 html.night .page-head { display: flex; flex-direction: column; align-items: center; padding-block: 72px 48px; text-align: center; }
 html.night .crumbs, html.night .n-chip { display: inline-flex; align-items: center; gap: 9px; min-height: 34px; margin: 0; padding: 0 16px; border-radius: 999px; border: 1px solid var(--hair-2); background: rgba(232, 246, 236, .035); font: 500 var(--fs-small) var(--font); color: var(--t1); }
 html.night .crumbs a { color: var(--t3); transition: color .2s; }
@@ -180,10 +188,12 @@ html.night .vcard .idline { justify-content: flex-start; }
 html.night .page-head .idline { flex-wrap: nowrap; margin-top: 18px; padding: 5px 6px 5px 16px; border-radius: 22px; border: 1px solid var(--hair); background: var(--fill); }
 html.night .page-head .idline .mono { font-size: var(--fs-mono); line-height: var(--lh-mono); color: var(--t1); text-align: left; }
 
-/* ---------- the desk ---------- */
+/* the desk
+   One even colour, not a see-through gradient: a browser that draws without a graphics card painted such a gradient differently
+   from tile to tile, and light grey patches stood beside the cards of long pages. */
 html.night .desk { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; padding-block: 9px; padding-inline: calc(var(--g) + 9px); }
 html.night .desk::before, html.night :is(.n-sec-desk, .st-body > .st-grid, .st-body > .st-tiles, .st-body > .st-gas, .st-body > .st-list) { border-radius: 38px; border: 1px solid var(--hair-2);
-  background: linear-gradient(180deg, rgba(232, 246, 236, .085), rgba(232, 246, 236, .025) 60%, rgba(232, 246, 236, .05)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 48px 110px -56px rgba(0, 8, 7, .6); }
+  background: rgba(232, 246, 236, .05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 48px 110px -56px rgba(0, 8, 7, .6); }
 html.night .desk::before { content: ""; position: absolute; z-index: -1; inset: 0 var(--g); pointer-events: none; }
 html.night .desk > * { min-width: 0; }
 html.night .n-sec-desk { display: grid; gap: 9px; padding: 9px; }
@@ -267,7 +277,7 @@ html.night .seg button { padding: 6px 13px; font: 500 var(--fs-small) var(--font
 html.night .seg button:hover { color: var(--t1); }
 html.night .seg button.on { background: rgba(232, 246, 236, .12); color: var(--t1); }
 
-/* ---------- controls ---------- */
+/* controls */
 html.night .btn { border-color: var(--hair-2); background: var(--fill); color: var(--t1); font-weight: 500; transition: background .2s, border-color .2s, color .2s; }
 html.night .btn:hover { border-color: rgba(232, 246, 236, .34); background: var(--fill-2); color: var(--t1); }
 html.night .btn.primary { border-color: var(--pri); background: var(--pri); color: var(--pri-ink); box-shadow: inset 0 -1px 0 rgba(7, 46, 43, .12); font-weight: 600; }
@@ -310,11 +320,16 @@ html.night .notice.warn > b { color: #f0d9a3; }
 html.night .empty { padding: 72px 24px; font-size: var(--fs-body); color: var(--t3); }
 html.night .empty .icon { display: none; }
 html.night .empty b { margin-bottom: 6px; font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
-html.night .toast { border-radius: 999px; padding: 13px 20px; background: #f3f7ee; color: #072e2b; font: 500 var(--fs-small) var(--font); }
+/* As wide as the message needs: centred with left: 50% it would only get half of a phone. */
+html.night .toast { width: max-content; max-width: min(560px, calc(100vw - 32px)); text-align: center; border-radius: 26px; padding: 13px 20px; background: #f3f7ee; color: #072e2b; font: 500 var(--fs-small) var(--font); }
 
 /* contracts: source, ABI, functions */
 html.night :is(.src-file, .fn) { border-radius: 18px; border-color: var(--hair-2); background: rgba(2, 14, 13, .35); }
 html.night .src-h { padding: 8px 10px 8px 16px; background: var(--fill); border-bottom-color: var(--hair); }
+/* a long path is cut at its start, so the file's name, the count and the copy button stay in view */
+html.night .src-h .mono { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; unicode-bidi: plaintext; text-align: left; }
+html.night .src-h :is(.icon, .faint, .copy) { flex: none; }
+html.night .src-h .faint { white-space: nowrap; }
 html.night pre.src { font: 400 var(--fs-mono)/var(--lh-mono) var(--mono); color: var(--t2); }
 html.night pre.src .ln::before { border-right-color: var(--hair); color: rgba(232, 246, 236, .3); }
 html.night .fn summary { padding: 13px 16px; background: none; font-weight: 500; }
@@ -357,7 +372,7 @@ html.night .chart-meta b { font: 500 var(--fs-h2)/var(--lh-h2) var(--display); l
 html.night .chart-meta > :only-child b { margin-bottom: 8px; }
 html.night .chart-table { scrollbar-width: thin; }
 
-/* ---------- home ---------- */
+/* home */
 html.night .hx { position: relative; }
 html.night .hx-field { position: absolute; z-index: 0; left: 0; right: 0; top: 340px; height: 900px; opacity: 0; transition: opacity 1.8s ease; pointer-events: none;
   -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .038) 4.8%, rgba(0, 0, 0, .146) 9.5%, rgba(0, 0, 0, .309) 14.3%, rgba(0, 0, 0, .5) 19%, rgba(0, 0, 0, .691) 23.8%, rgba(0, 0, 0, .854) 28.5%, rgba(0, 0, 0, .962) 33.3%, rgba(0, 0, 0, 1) 38%, rgba(0, 0, 0, 1) 58%, rgba(0, 0, 0, .962) 63%, rgba(0, 0, 0, .854) 68%, rgba(0, 0, 0, .691) 73%, rgba(0, 0, 0, .5) 78%, rgba(0, 0, 0, .309) 83%, rgba(0, 0, 0, .146) 88%, rgba(0, 0, 0, .038) 93%, rgba(0, 0, 0, 0) 98%); mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, .038) 4.8%, rgba(0, 0, 0, .146) 9.5%, rgba(0, 0, 0, .309) 14.3%, rgba(0, 0, 0, .5) 19%, rgba(0, 0, 0, .691) 23.8%, rgba(0, 0, 0, .854) 28.5%, rgba(0, 0, 0, .962) 33.3%, rgba(0, 0, 0, 1) 38%, rgba(0, 0, 0, 1) 58%, rgba(0, 0, 0, .962) 63%, rgba(0, 0, 0, .854) 68%, rgba(0, 0, 0, .691) 73%, rgba(0, 0, 0, .5) 78%, rgba(0, 0, 0, .309) 83%, rgba(0, 0, 0, .146) 88%, rgba(0, 0, 0, .038) 93%, rgba(0, 0, 0, 0) 98%); }
@@ -483,7 +498,7 @@ html.night .hx-txs .r b { font: 500 var(--fs-mono) var(--mono); color: var(--t1)
 html.night .hx-cw { min-height: 383px; }
 html.night .hx-net { min-height: 483px; }
 
-/* ---------- sections below the desk ---------- */
+/* sections below the desk */
 html.night .n-sec { padding-top: 132px; }
 html.night .n-sec-h > p { margin: 0 0 12px; font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 html.night .n-sec-h h2 { margin: 0; max-width: 15em; font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); text-wrap: balance; }
@@ -493,7 +508,7 @@ html.night .n-sec-i { margin-top: 20px; max-width: 34em; font-size: var(--fs-bod
 html.night .n-sec-i p { margin: 0; text-wrap: pretty; }
 html.night .n-split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: center; }
 
-/* ---------- add to wallet ---------- */
+/* add to wallet */
 html.night .atw.atw-panel { display: flex; flex-direction: column; margin: 0; }
 html.night .atw-panel .atw-details { order: -1; max-width: none; margin: 0; padding: 6px 24px 0; border: 0; border-radius: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.night .atw-panel .atw-details dl > div { grid-template-columns: 170px minmax(0, 1fr); padding: 13px 0; border-top-color: var(--hair); }
@@ -510,7 +525,7 @@ html.night .atw-panel .atw-main:hover:not(:disabled) { border-color: #fff; backg
 html.night .atw-pick { background: #fbfdf8; border-radius: 22px; }
 html.night .atw-h { font: 500 var(--fs-label) var(--mono); letter-spacing: var(--ls-label); color: #5f736b; }
 
-/* ---------- validators ---------- */
+/* validators */
 html.night .vtool { padding: 18px 24px 0; }
 html.night .vbody { padding: 18px 24px 26px; }
 html.night .vgrid { gap: 9px; }
@@ -539,7 +554,7 @@ html.night .steps h3 .icon { display: none; }
 html.night .steps h3 { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
 html.night .steps ol { font-size: var(--fs-body); line-height: var(--lh-body); }
 
-/* ---------- network status, governance, supply: the row of figures is one window ---------- */
+/* network status, governance, supply: the row of figures is one window */
 html.night #app :is(.st-wrap .st-tiles, .gv-tiles, .sp-tiles) { display: grid; grid-template-columns: repeat(var(--cols, 6), minmax(0, 1fr)); gap: 0; overflow: hidden; border-radius: 29px; border: 1px solid var(--hair); background: var(--win); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); }
 html.night #app :is(.st-wrap .st-tile, .gv-tile, .sp-tile) { gap: 8px; padding: 22px 22px 24px; border: 0; border-radius: 0; background: none; box-shadow: -1px 0 0 var(--hair), 0 -1px 0 var(--hair); }
 html.night #app :is(.st-wrap .st-k, .gv-k, .sp-k) { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
@@ -592,7 +607,7 @@ html.night .sw-company { background: #f3f7ee; }
 html.night .sw-burned { background: #f0d9a3; }
 html.night .sp-legend b { font-weight: 500; }
 
-/* ---------- stats ---------- */
+/* stats */
 html.night .st-nav { top: 88px; z-index: 20; border: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
 html.night .st-nav-in { pointer-events: auto; width: fit-content; max-width: calc(100% - 2 * var(--g)); margin: 0 auto; padding: 5px 6px 5px 8px; border-radius: 999px; border: 1px solid var(--hair-2); background: rgba(5, 30, 27, .8); -webkit-backdrop-filter: blur(18px) saturate(150%); backdrop-filter: blur(18px) saturate(150%); box-shadow: 0 18px 40px -22px rgba(0, 0, 0, .7); }
 html.night .st-tabs button { min-height: 36px; padding: 0 13px; border-radius: 999px; font: 500 var(--fs-small) var(--font); color: var(--t2); }
@@ -603,11 +618,11 @@ html.night .st-win option { background: #072521; }
 html.night .st-body { gap: 0; padding-top: 36px; padding-bottom: 0; grid-template-columns: minmax(0, 1fr); }
 html.night .st-body > .notice { margin-bottom: 20px; }
 html.night .st-quiet a { color: var(--t1); font-weight: 500; border-bottom: 1px solid var(--link); }
-html.night .st-h { display: block; margin: 104px 0 26px; font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); scroll-margin-top: 160px; }
+html.night .st-h { display: block; margin: 104px 0 26px; font: 500 var(--fs-h2)/var(--lh-h2) var(--display); letter-spacing: var(--ls-h2); scroll-margin-top: 50px; }
 html.night .st-h small { margin-left: 10px; font: 500 var(--fs-mono) var(--mono); letter-spacing: 0; color: var(--t3); vertical-align: middle; }
 html.night .st-body > :is(.st-grid, .st-tiles, .st-gas) { gap: 9px; padding: 9px; background-color: transparent; overflow: visible; }
 html.night .st-body > .st-grid + .st-grid, html.night .st-body > .st-gas + .st-grid, html.night .st-body > .st-grid + .st-list { margin-top: 16px; }
-html.night .st-body > .st-tiles { position: relative; isolation: isolate; gap: 0; scroll-margin-top: 160px; }
+html.night .st-body > .st-tiles { position: relative; isolation: isolate; gap: 0; scroll-margin-top: 50px; }
 html.night .st-body > .st-tiles::before { content: ""; position: absolute; z-index: -1; inset: 9px; border-radius: 29px; border: 1px solid var(--hair); background: var(--win); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05); pointer-events: none; }
 html.night .st-body > .st-tiles .st-tile { position: relative; gap: 8px; padding: 22px 22px 24px; border: 0 solid var(--hair); background: none; }
 html.night .st-body > .st-tiles .st-tile:nth-child(n + 2) { border-left-width: 1px; }
@@ -655,7 +670,7 @@ html.night .st-ok { background: var(--ok-soft); color: #d3f5e3; font-weight: 500
 html.night .st-foot { margin: 40px 0 0; font-size: var(--fs-small); text-align: center; }
 html.night .st-foot code, html.night .pg-foot code, html.night .mkt-f code { font: 500 var(--fs-mono) var(--mono); color: var(--t2); margin-left: .2em; }
 
-/* ---------- token approvals ---------- */
+/* token approvals */
 html.night .rv-top { padding: 22px 24px 24px 28px; }
 html.night .rv-form label { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 html.night .rv-input input { min-height: 52px; }
@@ -667,6 +682,9 @@ html.night .rv-stats b { font: 500 var(--fs-h2)/var(--lh-h2) var(--display); let
 html.night .tool-err { padding-block: 130px 40px; }
 html.night .desk .tool-err { width: 100%; max-width: none; margin: 0; padding: 0; }
 html.night .desk .tool-err .notice { border-radius: 29px; }
+html.night .tool-err-go { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 12px 0 0; }
+html.night .tool-err-go .btn { height: 44px; }
+@media (min-width: 721px) { html.night:not([data-site="tool"]) .page-head .tool-err-go { justify-content: center; } }
 html.night .pg-na { display: grid; justify-items: center; gap: 0; padding: 72px 24px; text-align: center; }
 html.night .pg-na > .icon { display: none; }
 html.night .pg-na h3 { margin: 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
@@ -683,7 +701,7 @@ html.night .rv-foot { padding: 14px 26px; border-top-color: var(--hair); }
 html.night .pg-help h3 { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
 html.night .tag { font-weight: 500; background: var(--fill-2); }
 
-/* ---------- verify ---------- */
+/* verify */
 html.night .verify-grid { grid-template-columns: minmax(0, 1fr) 380px; align-items: stretch; }
 html.night .verify-grid > .iv .card-b { padding: 30px; }
 html.night .vstart { display: flex; flex-direction: column; height: 100%; }
@@ -702,9 +720,9 @@ html.night .verify-help li { padding: 14px 0; border-top: 1px solid var(--hair);
 html.night .verify-help li:first-child { border-top: 0; }
 html.night .verify-help b { color: var(--t1); font-weight: 600; }
 
-/* ---------- developers ---------- */
+/* developers */
 html.night .dv-grid { grid-template-columns: 230px minmax(0, 1fr); gap: 9px; position: relative; padding-block: 9px; padding-inline: calc(var(--g) + 9px); }
-html.night .dv-grid::before { content: ""; position: absolute; z-index: -1; inset: 0 var(--g); border-radius: 38px; border: 1px solid var(--hair-2); background: linear-gradient(180deg, rgba(232, 246, 236, .085), rgba(232, 246, 236, .025) 60%, rgba(232, 246, 236, .05)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 48px 110px -56px rgba(0, 8, 7, .6); }
+html.night .dv-grid::before { content: ""; position: absolute; z-index: -1; inset: 0 var(--g); border-radius: 38px; border: 1px solid var(--hair-2); background: rgba(232, 246, 236, .05); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06), 0 48px 110px -56px rgba(0, 8, 7, .6); }
 html.night .dv-nav { top: 96px; gap: 2px; padding: 14px 10px; }
 html.night .dv-nav a { min-height: 40px; padding: 0 14px; border-radius: 14px; font: 500 var(--fs-small) var(--font); color: var(--t2); transition: color .2s, background .2s; }
 html.night .dv-nav a .icon { display: none; }
@@ -720,12 +738,13 @@ html.night .dv-doc a:hover { border-bottom-color: var(--t1); }
 html.night .dv-doc code { padding: 2px 6px; border-radius: 7px; background: var(--fill-2); color: var(--t1); font-size: .86em; }
 html.night .dv-doc pre { padding: 18px 20px; border-radius: 18px; border-color: var(--hair); background: rgba(2, 14, 13, .5); }
 html.night .dv-doc pre code { background: none; color: var(--t2); font-size: var(--fs-mono); line-height: var(--lh-mono); }
-html.night .dv-doc .dv-copy { top: 10px; right: 10px; padding: 5px 12px; border-radius: 999px; border-color: var(--hair-2); background: #0a2925; font: 500 var(--fs-label) var(--font); }
+html.night .dv-doc .dv-copy { top: 10px; right: 10px; padding: 5px 12px; border-radius: 999px; border-color: var(--hair-2); background: #0a2925; font: 500 var(--fs-label) var(--font); opacity: 1; box-shadow: 0 0 0 10px #041b18; }
 html.night .dv-doc table { font-size: var(--fs-small); }
 html.night .dv-doc :is(th, td) { padding: 12px 18px 12px 0; border: 0; border-bottom: 1px solid var(--hair); }
 html.night .dv-doc :is(th, td):first-child { padding-left: 0; }
 html.night .dv-doc th { background: none; font: 500 var(--fs-label)/var(--lh-label) var(--mono); color: var(--t3); border-bottom-color: var(--hair-2); }
 html.night .dv-doc tbody tr:hover { background: none; }
+html.night .dv-doc :is(td, th) code { overflow-wrap: break-word; } /* a short name (oys_getPrices) is never broken in the middle */
 
 /* the native coin row on the token list */
 html.night .tk-native { margin: 0; }
@@ -733,12 +752,12 @@ html.night .tk-native .card-b { padding: 18px 24px; }
 html.night .tk-n b { font: 500 var(--fs-h3) var(--display); letter-spacing: var(--ls-h3); }
 html.night .tk-n small { font-size: var(--fs-small); }
 
-/* ---------- foot ---------- */
+/* foot */
 /* styles/footer.css, shared with the other OysBio sites */
 html.night .of { --of-top: 120px; }
 html:has(.ah-offer) .of { padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)); } /* the offer of a tour floats over the end of the page */
 
-/* ---------- the app host (app.oys.bio, and dex.oys.bio when it joins) ---------- */
+/* the app host (app.oys.bio, and dex.oys.bio when it joins) */
 html.night.apphost[data-theme] {
   --page: #031513; --hair: rgba(232, 246, 236, .08); --dots: transparent; --sheen: transparent; --stage-1: #072522; --stage-2: #031210;
   --ink-btn: #f3f7ee; --ink-btn-fg: #072e2b; --nav-h: 0px; --nav-fg: #f3f7ee; --nav-fg-2: rgba(232, 246, 236, .74); --nav-fg-3: rgba(232, 246, 236, .54);
@@ -771,7 +790,7 @@ html.night .gt-dots i.on { background: var(--t1); }
 html.night .gt-dots i.done { background: var(--mint); }
 html.night .gt-next:hover { background: #fff; color: #072e2b; }
 
-/* ---------- the app's program pages (stake, validators, mining, private, create, portfolio) ---------- */
+/* the app's program pages (stake, validators, mining, private, create, portfolio) */
 html.night .pg-wrap { gap: 9px; }
 html.night .pg-wrap > .notice { margin: 0; }
 html.night .pg-deal { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 9px; }
@@ -831,8 +850,11 @@ html.night .pg-help :is(ol, ul) li::before { display: none; }
 html.night .pg-help ol li:has(> b:first-child) { padding-left: 150px; }
 html.night .pg-help ol li > b:first-child { position: absolute; left: 0; top: 14px; width: 136px; font-weight: 500; color: var(--t1); }
 html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair); font-size: var(--fs-small); color: var(--t3); }
+@media (min-width: 380px) { html.night :is(.pg-foot, .pg-cap) :is(a, code) { white-space: nowrap; } } /* an address or an API path stays in one piece */
+/* without this the font writes the x of 0x7a… as a multiplication sign */
+html.night :is(input, textarea) { font-variant-ligatures: none; }
 
-/* ---------- narrower ---------- */
+/* narrower */
 @media (min-width: 1181px) and (max-width: 1320px) {
   html.night .brand .bl-full { display: none; }
   html.night .brand .bl-sym { display: inline-flex; }
@@ -842,7 +864,7 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night.apphost .menu { background: #041916; border-color: var(--hair-2); }
   html.night.apphost .menu .tools-pop { margin-top: 0; padding-top: 0; border-top: 0; }
   html.night .nav .live { display: inline-flex; }
-  html.night .menu { top: calc(100% + 8px); left: 0; right: 0; margin: 0; padding: 18px 20px 20px; border-radius: 28px; border: 1px solid var(--hair-2); background: rgba(4, 25, 22, .98); box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .8); max-height: calc(100svh - 96px); overflow-y: auto; overscroll-behavior: contain; }
+  html.night .menu { top: calc(100% + 8px); left: 0; right: 0; margin: 0; padding: 18px 20px 20px; border-radius: 28px; border: 1px solid var(--hair-2); background: #041916; box-shadow: 0 30px 60px -20px rgba(0, 0, 0, .8); max-height: calc(100svh - 96px); overflow-y: auto; overscroll-behavior: contain; }
   html.night .menu.open { display: block; columns: 2; column-gap: 24px; }
   html.night .menu .dd, html.night .menu .tools { break-inside: avoid; }
   html.night .menu .dd-pop, html.night .tools-pop { padding: 0; border: 0; background: none; box-shadow: none; }
@@ -854,6 +876,7 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .menu a, html.night .nav.over .menu.open a, html.night .menu .dd-pop a, html.night .nav.over .menu .dd-pop a, html.night .nav.over .menu.open .dd-pop a { display: block; height: auto; padding: 9px 0; border-radius: 0; background: none !important; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1) !important; }
   html.night .menu a.active, html.night .menu .dd-pop a.active { color: #a9e9c9 !important; background: none !important; }
   html.night .menu a.active::before { display: none; }
+  html.night .menu a:focus-visible, html.night .nav .tools-pop :is(a, button):focus-visible { border-radius: 8px !important; outline-offset: 3px; }
   html.night .tools-pop { min-width: 0; margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--hair); border-radius: 0; }
   html.night .nav .tools-pop :is(a, button) { display: block; padding: 9px 0; background: none !important; }
   html.night .nav .tools-pop :is(a, button) b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
@@ -878,7 +901,6 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .nav .hsearch kbd { display: none; }
   html.night .hx-lists { grid-template-columns: minmax(0, 1fr); }
   html.night .n-split { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  html.night .ov { grid-template-columns: minmax(0, 1fr); }
   html.night .pg-deal { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 900px) {
@@ -912,10 +934,18 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .nav .nav-row.wrap { height: 56px; padding: 0 7px 0 16px; gap: 8px; border-radius: 28px; }
   html.night .nav .btn, html.night .nav .btn.icon-only { height: 42px; }
   html.night .nav .hsearch { width: 42px; height: 42px; padding: 0; border: 0; }
-  html.night .nav .net-btn { height: 34px; }
+  html.night .nav .net-btn { height: 40px; }
+  /* a small button, a tab, a switch: 40 px high for a finger; the links above a title take the whole height of their row */
+  html.night .btn.sm { min-height: 40px; }
+  html.night .tabs a { height: 40px; }
+  html.night .nav .nav-right:has(.menu-toggle) :is(.hsearch, .btn.icon-only.menu-toggle) { width: 40px; height: 40px; }
+  html.night .btn.sm.icon-only { min-width: 40px; }
+  html.night :is(.st-tabs button, .st-win select, .seg button, .subtabs button) { min-height: 40px; }
+  html.night .crumbs a { position: relative; }
+  html.night .crumbs a::after { content: ""; position: absolute; inset: -11px -6px; }
   html.night .net-menu { top: 76px; left: 10px; right: 10px; width: auto; }
   html.night .nav .btn.primary { width: 42px; padding: 0; justify-content: center; }
-  html.night.apphost .aw-acct + .aw-pop { right: -50px; }
+  html.night.apphost .aw-acct + .aw-pop { right: -50px; max-width: calc(100vw - 26px); }
   html.night .page-head { padding: 44px 20px 34px; }
   html.night .page-head h1 { font-size: var(--fs-h1); }
   html.night .page-head h1:has(> em) > em { display: block; }
@@ -927,7 +957,7 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .desk::before, html.night .dv-grid::before, html.night .n-sec-desk { border-radius: 30px; }
   html.night .n-sec-desk { gap: 6px; padding: 6px; }
   html.night .card, html.night .mkt.section, html.night .desk > .callout, html.night .desk > .notice, html.night #app :is(.st-wrap .st-tiles, .gv-tiles, .sp-tiles), html.night .gv-flow, html.night .rv-stats { border-radius: 24px; }
-  html.night .ov { gap: 6px; }
+  html.night .ov { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   html.night .card-h { padding: 8px 18px; }
   html.night .pg-wrap, html.night .pg-deal, html.night .pg-col { gap: 6px; }
   html.night .pg-act { padding: 22px 18px 20px; }
@@ -1041,12 +1071,17 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .st-legend { margin-inline: 18px; }
   html.night .st-body > :is(.st-grid, .st-tiles, .st-gas) { gap: 6px; padding: 6px; border-radius: 30px; }
   html.night .st-body > .st-list { border-radius: 30px; padding: 6px; }
-  html.night .st-list { overflow-x: auto; }
+  html.night .st-list .rows tbody tr { padding: 14px 18px; }
+  html.night .st-list .rows tbody td { width: auto; padding: 0; font-size: var(--fs-small); color: inherit; }
+  html.night .st-list .rows tbody td.c-l { flex: 1 1 auto; }
+  html.night .st-list .rows { min-width: 0; }
+  html.night .st-list .rows tbody td.c-w .addr a { white-space: normal; }
+  html.night .st-list .rows .st-name { flex: 1 1 100%; margin: 0 0 0 26px; }
   html.night .rv-top { padding: 18px; }
   html.night .verify-grid > .iv .card-b { padding: 20px 18px; }
   html.night .dv-doc { padding: 24px 18px 28px; font-size: var(--fs-body); }
   html.night .dv-doc h2 { font-size: var(--fs-h2); }
-  html.night .dv-doc td code { white-space: nowrap; }
+  html.night .dv-doc td code { white-space: normal; }
   /* a list of endpoints: the path above, what it returns below */
   html.night .dv-doc table:not(:has(tr > :nth-child(3))) :is(tbody, tr, td) { display: block; min-width: 0; }
   html.night .dv-doc table:not(:has(tr > :nth-child(3))) thead { display: none; }
@@ -1077,12 +1112,27 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .nav-right:has(.aw-connect) { gap: 4px; }
   html.night .nav .aw-connect { padding-inline: 14px; }
 }
+/* phone menu in two columns: a long name (Pending transactions) stays inside its own column */
+@media (max-width: 480px) {
+  html.night .menu.open { column-gap: 18px; }
+  html.night .menu a, html.night .nav.over .menu.open a, html.night .menu .dd-pop a, html.night .nav.over .menu .dd-pop a, html.night .nav.over .menu.open .dd-pop a, html.night .nav .tools-pop :is(a, button) b { font-size: var(--fs-body); line-height: 24px; letter-spacing: 0; white-space: normal; }
+}
+/* a low window (a small phone, a phone on its side, a page made larger): the menu scrolls down. Text columns would go on to the
+   right, out of the panel, so it is a grid here */
+@media (max-width: 1180px) and (max-height: 760px) {
+  html.night .menu.open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; align-content: start; align-items: start; }
+  html.night .menu.grouped.open { grid-template-rows: repeat(5, auto) 1fr; }
+  html.night .menu.grouped > .dd:first-child { grid-row: 1 / -1; }
+  html.night .menu.open:not(.grouped) > .tools { grid-column: 1 / -1; }
+  html.night .menu.open:not(.grouped) .tools-pop { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+}
 /* connected, on a narrow phone: the account and the menu button stay inside the bar */
 @media (max-width: 374px) {
   html.night .nav .nav-row.wrap:has(.aw-acct) { gap: 4px; padding-left: 12px; }
   html.night .nav-right:has(.aw-acct) { gap: 4px; }
 }
 @media (max-width: 356px) {
+  html.night .sh-who :is(th, td):first-child { width: 92px; padding-right: 12px; }
   html.night .nav .btn.aw-acct { gap: 4px; padding: 0 4px; }
   html.night .nav-right:has(.menu-toggle):has(.aw-connect) [data-test="help"] { display: none; }
   html.night .dv-doc td code { white-space: normal; }
@@ -1098,22 +1148,30 @@ html.night .pg-foot { padding: 16px 30px 18px; border-top: 1px solid var(--hair)
   html.night .hx-txs :is(.t .badge, .r > :nth-child(2)) { display: none; }
   html.night .hx-txs .p .addr a { font-size: var(--fs-mono); }
   html.night .mkt .mkt-p { font-size: var(--fs-h3); }
+  html.night .n-kk > * { padding-inline: 14px; }
+  html.night .n-kk b { font-size: 18px; }
   html.night .st-body .st-tile b { font-size: var(--fs-h3); white-space: nowrap; }
   html.night .st-body > .st-tiles .st-tile { padding-inline: 14px; }
+  html.night .st-body .st-tile b.long { font-size: var(--fs-small); }
+  html.night :is(.sp-tile, .gv-tile, .st-wrap .st-tile) .badge { height: auto; min-height: 23px; padding-block: 3px; line-height: 1.3; white-space: normal; }
+  /* a long label gives way, the figure beside it stays whole */
+  html.night .ov.ov .row > span:first-child { flex: 0 1 auto; }
+  html.night .ov.ov .row > .big { flex: none; max-width: 70%; }
+  html.night .ov.ov .row > div:not(.big) { flex: 0 0 auto; max-width: 64%; }
   /* long labels of the main button take a second line instead of running out of the card */
   html.night .pg-cta { height: auto; min-height: 56px; padding: 10px 18px; line-height: 1.25; white-space: normal; text-wrap: balance; }
 }
 @media (prefers-reduced-motion: reduce) {
   html.night .hx-fill { display: none; }
 }
-/* A new page fades in, 200 ms, opacity only (27 December 2026). Only after the first page (main.js sets html.moved), so the first
-   paint is never held back, and never under reduced motion. */
+/* A new page fades in, 200 ms, opacity only. Only after the first page (main.js sets html.moved), so the first paint is never
+   held back, and never under reduced motion. */
 @media (prefers-reduced-motion: no-preference) {
   html.night.moved main > * { animation: n-page .2s cubic-bezier(.2, .7, .2, 1); }
 }
 @keyframes n-page { from { opacity: 0; } }
 
-/* ---------- text layout (28 December 2026, TYPE-RULES.md) ---------- */
+/* text layout */
 /* reading text at most about 72 characters wide */
 html.night :is(.st-wrap .st-note, .gv-note, .sp-note, .pg-cap, .pg-foot) { max-width: none; padding-right: max(26px, calc(100% - 68ch)); }
 html.night .st-body > .st-note, html.night .vnote { max-width: 68ch; padding-right: 0; }
@@ -1151,6 +1209,7 @@ html.night .gv-op :is(b, p, li, span) { overflow-wrap: anywhere; min-width: 0; }
   html.night .id-head { align-items: flex-start; align-self: stretch; margin-top: 18px; } html.night .id-head > div { justify-items: start; }
   html.night .crumbs { max-width: 100%; flex-wrap: nowrap; gap: 7px; padding-inline: 14px; white-space: nowrap; }
   html.night .crumbs > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  html.night .crumbs > a:nth-child(3) { flex: 0 20 auto; min-width: 4em; overflow: hidden; text-overflow: ellipsis; }
   /* a full address and a hash break into two even halves */
   html.night :is(.kv, .log) .addr a:not(.as-label), html.night .page-head .idline .mono { max-width: 21.5ch; }
   html.night .kv > dd > .mono { max-width: 33ch; }
@@ -1158,7 +1217,7 @@ html.night .gv-op :is(b, p, li, span) { overflow-wrap: anywhere; min-width: 0; }
   html.night .pg-help ol li > b:first-child { width: auto; }
 }
 
-/* ---------- drawings of the heads and the quiet states (28 December 2026) ---------- */
+/* drawings of the heads and the quiet states */
 /* one object of components/AppSpot.vue; its place is kept while the file with the objects is on its way */
 html.night .spot { display: block; flex: none; width: 132px; height: 130px; margin: 0 auto 14px; }
 html.night .spot.sm { position: absolute; left: 12px; top: 8px; width: 60px; height: 59px; margin: 0; }
@@ -1202,7 +1261,7 @@ html.night .page-head.has-art:has(+ :is(.desk-search, .n-door)), html.night .pag
 /* a full address beside a long name keeps its width; the name goes to the next line */
 @media (max-width: 1000px) { html.night :is(.kv, .log) .addr:has(> .lbl) { flex-wrap: wrap; } }
 
-/* ---------- a long table on a phone (28 December 2026) ---------- */
+/* a long table on a phone */
 /* .rows on a .table-wrap: up to 720 px every row of the table is a block of its own, nothing has to be dragged sideways. The cells
    stand two to a line: .c-l left, .c-r right, .c-w the whole line, .c-n as wide as its words, .c-x not shown there; order puts them in line; data-l is the label in front of the value. */
 @media (max-width: 720px) {
@@ -1234,7 +1293,60 @@ html.night .page-head.has-art:has(+ :is(.desk-search, .n-door)), html.night .pag
   html.night .inner-table.rows tbody tr { gap: 3px 14px; padding: 11px 14px; }
   html.night .inner-table.rows tbody td { min-height: 0; }
   html.night .inner-table.rows tbody td.c-w { word-break: break-all; }
+  html.night .log .inner-table.rows tbody td.c-l { flex: 1 1 100%; color: var(--t3); }
   /* a copy button is small to the eye, not to the finger */
   html.night .copy { position: relative; }
   html.night .copy::after { content: ""; position: absolute; inset: -6px; }
 }
+
+/* on a narrow phone two long facts do not stand side by side: each has a line of its own, the label left, the value right */
+@media (max-width: 370px) {
+  html.night :is(.rows.pair, .st-list .rows) tbody td[data-l]:not(.c-x) { flex: 1 1 100%; justify-content: flex-end; margin: 0; text-align: right; }
+  html.night :is(.rows.pair, .st-list .rows) tbody td[data-l]::before { margin-right: auto; }
+  html.night :is(.rows.pair, .st-list .rows) tbody tr { row-gap: 4px; }
+  html.night .ct-demo-b { max-width: 90%; }
+  html.night .ct-demo-b small { white-space: normal; flex-wrap: wrap; justify-content: flex-end; }
+  html.night .vstart dl > div { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 12px 0; }
+}
+
+/* a wide table on a tablet */
+/* A table with more columns than a tablet has room for shows two lines to a row, so no column hides behind the right edge: .two up to
+   900 px, .two-l up to 1100 px. The component says which cell stands where (grid-area); data-l is the label in front of a value. */
+@media (min-width: 721px) and (max-width: 900px) {
+  html.night .rows.two { position: relative; overflow: visible; -webkit-mask-image: none; mask-image: none; animation: none !important; }
+  html.night .rows.two :is(table, tbody) { display: block; }
+  html.night .rows.two thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html.night .rows.two tbody tr { display: grid; align-items: center; gap: 5px 18px; padding: 13px 24px; border-bottom: 1px solid var(--hair); }
+  html.night .rows.two tbody tr:last-child { border-bottom: 0; }
+  html.night .rows.two tbody td { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 0 !important; border: 0 !important; }
+  html.night .rows.two tbody td.r { justify-content: flex-end; flex-wrap: wrap; }
+  html.night .rows.two tbody td[data-l]::before { content: attr(data-l); flex: none; color: var(--t3); }
+  html.night .rows.two .addr { min-width: 0; }
+  html.night .rows.two .addr a { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  html.night .rows.two-l { position: relative; overflow: visible; -webkit-mask-image: none; mask-image: none; animation: none !important; }
+  html.night .rows.two-l :is(table, tbody) { display: block; }
+  html.night .rows.two-l thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html.night .rows.two-l tbody tr { display: grid; align-items: center; gap: 5px 18px; padding: 13px 24px; border-bottom: 1px solid var(--hair); }
+  html.night .rows.two-l tbody tr:last-child { border-bottom: 0; }
+  html.night .rows.two-l tbody td { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 24px; padding: 0 !important; border: 0 !important; }
+  html.night .rows.two-l tbody td.r { justify-content: flex-end; flex-wrap: wrap; }
+  html.night .rows.two-l tbody td[data-l]::before { content: attr(data-l); flex: none; color: var(--t3); }
+  html.night .rows.two-l .addr { min-width: 0; }
+  html.night .rows.two-l .addr a { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* a few rows with many facts: every value under its label */
+  html.night .rows.lab tbody tr { gap: 14px 18px; padding-block: 18px; }
+  html.night .rows.lab tbody td { flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 3px; text-align: left; white-space: normal; }
+  html.night .rows.lab tbody td[data-l]::before { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; }
+  /* a table that fits once its columns stand closer */
+  html.night .rows.snug :is(th, td) { padding-inline: 8px; }
+  html.night .rows.snug :is(th, td):first-child { padding-left: 24px; }
+  html.night .rows.snug :is(th, td):last-child { padding-right: 24px; }
+}
+/* the narrowest phones: three steps do not fit beside the drawing; the logo leads home, so the first step gives way */
+@media (max-width: 360px) { html.night .crumbs:has(> a:nth-child(3)) > :nth-child(-n + 2) { display: none; } }
+/* a tablet: the three summary cards of an address or a token stand side by side */
+@media (min-width: 721px) and (max-width: 1020px) { html.night .ov { grid-template-columns: repeat(3, minmax(0, 1fr)); } html.night .ov .row { overflow-wrap: anywhere; } }

@@ -1,6 +1,6 @@
 // The standard bridge's smart router (web/src/lib/smart-bridge.js): each router's answer is turned into the same shape
-// and checked before the wallet is asked to sign. Stand-in answers in the form Relay, Across and deBridge gave on
-// 30 November 2026; each test changes one thing a dishonest or broken API could change and expects a refusal.
+// and checked before the wallet is asked to sign. Stand-in answers in the form of Relay, Across and deBridge; each test changes
+// one thing a dishonest or broken API could change and expects a refusal.
 //   node --test explorer/test/smart-bridge.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +22,7 @@ const RELAY = parseAbi(['function depositNative(address depositor, bytes32 id)',
 const pad = (a) => a.slice(2).toLowerCase().padStart(64, '0');
 const json = (body, status = 200) => async () => ({ ok: status < 400, status, json: async () => body });
 const clone = (o) => JSON.parse(JSON.stringify(o));
-// BR6 (22 Dec 2026): a route between two kinds (a dollar to the coin) is refused without current prices
+// a route between two kinds (a dollar to the coin) is refused without current prices
 const PRICES = { usd: 1, eth: 2000, sol: 150 };
 
 // ---- Relay ----
@@ -86,10 +86,9 @@ test('Relay: refused when the API answers with anything else', async () => {
   await assert.rejects(relayQuote({ ...relayAsk({ from: 'base-usdc', amount: '20000000' }), usd: PRICES, fetchImpl: json(evilApprove) }), /approval for another contract/);
 });
 
-// ---- Across ----
-// Encoded as Across's API encoded them on 3 December 2026 (audit 3 Dec 2026: every transaction is decoded and read in
-// full; data that does not decode is refused). OysBio's fee is paid on the destination chain by Across's
-// MulticallHandler, so the deposit's recipient is the handler and its message holds the instructions.
+// Across: answers encoded as its API encodes them. Every transaction is decoded and read in full; data that does not decode is
+// refused. OysBio's fee is paid on the destination chain by Across's MulticallHandler, so the deposit's recipient is the handler
+// and its message holds the instructions.
 const ACROSS = parseAbi([
   'struct AcrossFees { uint256 amount; address recipient; }',
   'struct BaseDepositData { address inputToken; bytes32 outputToken; uint256 outputAmount; address depositor; bytes32 recipient; uint256 destinationChainId; bytes32 exclusiveRelayer; uint32 quoteTimestamp; uint32 fillDeadline; uint32 exclusivityParameter; bytes message; }',
@@ -153,7 +152,7 @@ test('Across: accepted as asked (periphery or the chain\'s SpokePool); refused f
   await bad(acrossAnswer({ data: native({ drainTo: EVIL }) }), /without your address or the recipient/);
   await bad(acrossAnswer({ outChain: 10 }), /another asset to deliver/);
   await bad({ ...tokenAnswer(token()), approvalTxns: [{ to: USDC, data: approveData('0x' + '99'.repeat(20), '20000000') }] }, /approval for another contract/, tokenAsk);
-  // what the API used to be allowed to send without being read: data with the right selector and both addresses in it
+  // data with the right selector and both addresses in it, but nothing that decodes
   await bad(acrossAnswer({ data: `0x609ea081${pad(SENDER)}${pad(RCPT)}${'0'.repeat(64)}` }), /cannot read/);
   await bad(acrossAnswer({ data: `0x12345678${pad(SENDER)}${pad(RCPT)}` }), /cannot read/);
 });
@@ -206,7 +205,7 @@ test('Across: a swap on the origin chain before the bridge (swapAndBridge) is re
   await assert.rejects(sw(swap({ amount: 1n })), /another asset or amount/);
   await assert.rejects(sw(swap({ swapToken: '0x' + '33'.repeat(20) })), /another asset or amount/);
   await assert.rejects(sw(swap({ drainTo: EVIL, fallback: RCPT })), /hand the asset to someone else/);
-  // the swap has to give at least what the deposit promises, and what the payment is worth (audit 21 Dec 2026)
+  // the swap has to give at least what the deposit promises, and what the payment is worth
   await assert.rejects(sw(swap({ minIn: 1n })), /much less than you pay/);
   await assert.rejects(sw(swap({ minIn: OUT - 10n ** 9n })), /less than the deposit promises/);
   await assert.rejects(sw(swap({ inputToken: '0x' + '33'.repeat(20) })), /asset this page does not know/);
@@ -279,7 +278,7 @@ test('deBridge: the order is read in full (audit 3 Dec 2026): what is given and 
   await assert.rejects(f(fwd({ target: EVIL })), /contract this page does not know/);
   await assert.rejects(f(fwd({ target: FORWARDER })), /contract this page does not know/);
   await assert.rejects(f(fwd({ receiver: EVIL, authority: RCPT })), /another recipient/);
-  // what the swap gives above the expected amount is not the user's: the expected amount has to be worth the payment (audit 21 Dec 2026)
+  // what the swap gives above the expected amount is not the user's: the expected amount has to be worth the payment
   await assert.rejects(f(fwd({ giveAmount: 1n })), /much less than you pay/);
   await assert.rejects(f(fwd({ giveAmount: 15_000_000n })), /much less than you pay/);
   await assert.rejects(f(fwd({ give: '0x' + '33'.repeat(20) })), /asset this page does not know/);
@@ -316,7 +315,7 @@ test('status: each router\'s answer in the page\'s terms', async () => {
   assert.equal((await st('debridge', { status: 'ClaimedOrderCancel' })).state, 'refunded');
 });
 
-// ---- audit continuous-20261222 (BR4, BR5, BR6) ----
+// fee payments, unknown calls and current prices
 test('BR4 Across: fee payments are summed; two payments that each pass alone are refused together', async () => {
   const twice = instructions([
     ...coinCalls().slice(0, 2),

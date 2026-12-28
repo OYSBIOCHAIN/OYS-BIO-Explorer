@@ -1,6 +1,6 @@
-// The web app is built from explorer/web alone (the build box on Validator 2, the public repository's CI), so nothing it
-// imports at build time may come from outside that folder: an import.meta.glob that reaches out finds no file there and
-// the page is built empty, without an error. That happened to the Developers page until 22 December 2026.
+// The web app is built from explorer/web alone (the build box, the public repository's CI), so nothing it imports at build time
+// may come from outside that folder: an import.meta.glob that reaches out finds no file there and the page is built empty,
+// without an error.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -33,7 +33,7 @@ function sized(cv, w, h) {
   return g;
 }
 
-// ---------- the things, drawn with the pen at the middle of their place on the floor ----------
+// the things, drawn with the pen at the middle of their place on the floor
 function block(g, o, color, edge = EDGE) {
   const s = solid(o), c = shades(color);
   g.fillStyle = c.right; g.fill(new Path2D(s.all)); g.fillStyle = c.left; g.fill(new Path2D(s.left)); g.fillStyle = c.top; g.fill(new Path2D(s.top));
@@ -59,7 +59,7 @@ function tile(g, k, name, color) {
   g.transform(A * q, A * S * q, 0, C * q, 0, 0); g.translate(-12, -12); g.strokeStyle = INK; g.lineWidth = 1.9; g.stroke(new Path2D(ICON[name])); g.restore();
 }
 
-// ---------- where everything stands ----------
+// where everything stands
 // side: -1 left, 1 right; up: above the card or below it; out: beside the card when there is room, its line goes round a corner
 const PLACES = [
   { name: 'swap', side: -1, up: true, tone: TONE.sand }, { name: 'create', side: 1, up: true, out: true, tone: TONE.mint },

@@ -1,4 +1,4 @@
-// The GHAI logo in the bars of explorer, app, dex and nft.oys.bio (28 December 2026): next to the brand, to oys.bio/ghai, with one heartbeat.
+// The GHAI logo in the bars of explorer, app, dex and nft.oys.bio: next to the brand, to oys.bio/ghai, with one heartbeat.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

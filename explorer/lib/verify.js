@@ -39,18 +39,18 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
   let listCache = { at: 0, list: null };
   let waiting = 0;
   const maxWaiting = Number(process.env.VERIFY_MAX_WAITING) || 8;
-  // OYS-245/246 (audit 3 Dec 2026): the Sourcify API verifies without sign-in, so its callers may fill at most
-  // `maxAnon` of the places (the rest stay free for signed-in users of the Verify page), and every caller (a wallet
-  // address, or for the API an IP) has at most `perCaller` verifications waiting or compiling at once.
+  // The Sourcify API verifies without sign-in, so its callers may fill at most `maxAnon` of the places (the rest stay free for
+  // signed-in users of the Verify page), and every caller (a wallet address, or for the API an IP) has at most `perCaller`
+  // verifications waiting or compiling at once.
   const maxAnon = Number(process.env.VERIFY_MAX_ANON) || Math.max(1, Math.floor(maxWaiting / 2));
   const perCaller = Number(process.env.VERIFY_PER_CALLER) || 2;
   const anonCompileMs = Number(process.env.VERIFY_ANON_COMPILE_MS) || 60000;
   let anonWaiting = 0;
   const byCaller = new Map();
 
-  // OYS-27 (24 Dec 2026): the compiler builds and their SHA-256 come from lib/solc-pins.json in this repository, made by
-  // scripts/solc-pins.sh from the official list cross-checked with the GitHub mirror. The list on the internet is no
-  // longer read: a changed list or a changed file on the download host is refused, only a pinned file is ever run.
+  // The compiler builds and their SHA-256 come from lib/solc-pins.json in this repository, made by scripts/solc-pins.sh from the
+  // official list cross-checked with the GitHub mirror. Only a pinned file is ever run: a changed list or file on the download
+  // host is refused.
   const PINNED = pins || require('./solc-pins.json');
   async function solcList() {
     if (PINNED) return PINNED;
@@ -89,13 +89,12 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
     const build = list.builds.find((b) => 'v' + b.longVersion === (version.startsWith('v') ? version : 'v' + version));
     if (!build) throw verifyError(`Unknown compiler version ${version} (this explorer runs only the pinned solc releases; ask OysBio to add a newer one).`);
     const file = path.join(solcDir, path.basename(build.path));
-    // A build is used only with the SHA-256 of the official compiler list (OYS-312, 12 Dec 2026): before, a list
-    // entry without a checksum was accepted unchecked.
+    // A build is used only with the SHA-256 of the official compiler list.
     const want = String(build.sha256 || '').replace(/^0x/, '').toLowerCase();
     if (!/^[0-9a-f]{64}$/.test(want)) throw Object.assign(new Error(`The compiler list has no SHA-256 for solc ${version}; it is not used.`), { status: 503 });
     const ok = (buf) => crypto.createHash('sha256').update(buf).digest('hex') === want;
     if (fs.existsSync(file) && ok(fs.readFileSync(file))) return file;
-    log(`Mengunduh compiler ${version} ...`);
+    log(`Downloading the compiler ${version} ...`);
     const r = await fetchRetry(BIN_URL + build.path, 120000);
     if (!r.ok) throw Object.assign(new Error(`Could not download solc ${version} (HTTP ${r.status}).`), { status: 503 });
     const buf = Buffer.from(await r.arrayBuffer());
@@ -110,8 +109,8 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
   function compile(soljson, input, timeoutMs = COMPILE_TIMEOUT_MS) {
     return new Promise((resolve, reject) => {
       const p = fork(path.join(__dirname, 'compile-worker.js'), [], { env: {}, execArgv: ['--no-warnings', '--max-old-space-size=1024'], stdio: ['ignore', 'ignore', 'ignore', 'ipc'], serialization: 'advanced' });
-      // OYS-26 (24 Dec 2026): the compiler runs at the lowest CPU priority, inside the CPU and memory limits of the
-      // explorer service (CPUQuota, MemoryMax), so a compilation only ever uses time nothing else wants
+      // the compiler runs at the lowest CPU priority, inside the CPU and memory limits of the explorer service (CPUQuota,
+      // MemoryMax), so a compilation only ever uses time nothing else wants
       try { require('node:os').setPriority(p.pid, 19); } catch { /* not allowed or already ended: the limits above still hold */ }
       let done = false;
       const end = (f, v) => {
@@ -171,7 +170,7 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
     delete settings.modelChecker;
     settings.outputSelection = {
       '*': {
-        // no 'metadata': nothing reads it, and its size grows with the square of the number of files (EB9)
+        // no 'metadata': nothing reads it, and its size grows with the square of the number of files
         '*': ['abi', 'evm.bytecode.object', 'evm.bytecode.linkReferences',
           'evm.deployedBytecode.object', 'evm.deployedBytecode.linkReferences', 'evm.deployedBytecode.immutableReferences'],
       },
@@ -194,8 +193,8 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
     return null;
   }
 
-  // takes a place in the queue at once (throws the refusal); release() gives it back, once. The Sourcify API reserves
-  // when it accepts a request, before its RPC reads, so a refused caller never gets a job (review 12 Dec 2026).
+  // takes a place in the queue at once (throws the refusal); release() gives it back, once. The Sourcify API reserves when it
+  // accepts a request, before its RPC reads, so a refused caller never gets a job.
   function reserve(who = {}) {
     const no = refusal(who);
     if (no) throw no;
@@ -220,8 +219,8 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
     };
   }
 
-  // one compile at a time; a signed-in job starts before API jobs that have not started yet, so API callers cannot
-  // keep a Verify page user waiting behind a long line (review 12 Dec 2026)
+  // one compile at a time; a signed-in job starts before API jobs that have not started yet, so API callers cannot keep a Verify
+  // page user waiting behind a long line
   const line = [];
   let compiling = false;
   function pump() {
@@ -264,15 +263,15 @@ function createVerifier({ dataDir, log = () => {}, pins = null }) {
     }
     const onchain = code.slice(2).toLowerCase();
     const wanted = String(request.contractName || '').trim();
-    // With settings.metadata.appendCBOR set to false the compiled code carries no metadata at all, so nothing may be
-    // cut off or masked as "metadata" (B1, 25 Dec 2026): the code must then match exactly.
+    // With settings.metadata.appendCBOR set to false the compiled code carries no metadata at all, so nothing may be cut off or
+    // masked as "metadata": the code must then match exactly.
     const cbor = !(input.settings.metadata && input.settings.metadata.appendCBOR === false);
 
-    // B1 (25 Dec 2026): a second compilation of the same input with one newline added at the end of every source. It
-    // changes every metadata hash and no instruction, so the bytes that differ between the two builds show where the
-    // metadata hashes are (the way Sourcify finds them for viaIR builds). It runs only when the first build already
-    // matches the code everywhere outside metadata-hash-shaped bytes (the pre-checks below), at most once per job, with
-    // the same time limit as the first one. If it fails, nothing is masked.
+    // A second compilation of the same input with one newline added at the end of every source. It changes every metadata hash
+    // and no instruction, so the bytes that differ between the two builds show where the metadata hashes are (the way Sourcify
+    // finds them for viaIR builds). It runs only when the first build already matches the code everywhere outside
+    // metadata-hash-shaped bytes (the pre-checks below), at most once per job, with the same time limit as the first one. If it
+    // fails, nothing is masked.
     let second;
     const confirmBuild = () => {
       if (second === undefined) {
@@ -382,13 +381,12 @@ function stripMetadata(hex) {
   return hex;
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Partial match with every compiler metadata hash ignored (B1, 25 Dec 2026)
+// Partial match with every compiler metadata hash ignored
 //
-// solc ends the code of every contract with a CBOR block that holds the hash of the contract's metadata (sources,
-// comments, settings). A contract that embeds another one (type(C).creationCode, `new C()`) carries the child's block
-// inside its own code too, so a changed comment changes bytes in the middle of the parent, not only at its end. A
-// partial match ignores these hashes and nothing else:
+// solc ends the code of every contract with a CBOR block that holds the hash of the contract's metadata (sources, comments,
+// settings). A contract that embeds another one (type(C).creationCode, `new C()`) carries the child's block inside its own code
+// too, so a changed comment changes bytes in the middle of the parent, not only at its end. A partial match ignores these hashes
+// and nothing else:
 //   1. The places come from the compiled output only, never from the on-chain code. Strict solc CBOR blocks are looked
 //      for in the compiled code (findEnvelopes), and a place counts only if a second build of the same input with a
 //      newline added to every source (this changes the metadata and no instruction) changes its hash bytes, while
@@ -398,10 +396,10 @@ function stripMetadata(hex) {
 //   2. Only the 32 hash bytes are masked. The block around them (map byte, keys, the multihash prefix 1220, the solc
 //      version bytes, the 2-byte length) must be byte-identical in the on-chain code at the same offset, and so must
 //      every other byte; the lengths must be equal (maskedEqual).
-// So every instruction and every jump target is the same as in the compiled code. The masked bytes are data that solc
-// places after the code and never runs; code may read them (an embedded child's code, and with it a CREATE2 address),
-// which is what a partial match states: the same code, built from sources whose comments or metadata differ. An exact
-// match still needs every byte equal.
+// So every instruction and every jump target is the same as in the compiled code. The masked bytes are data that solc places
+// after the code and never runs; code may read them (an embedded child's code, and with it a CREATE2 address), which is what a
+// partial match states: the same code, built from sources whose comments or metadata differ. An exact match still needs every
+// byte equal.
 
 // the bytes of a hex string; -1 for a pair that is not hex (link placeholders such as __$...$__)
 function toBytes(hex) {
@@ -630,6 +628,6 @@ function licenseOf(source) {
 
 module.exports = {
   createVerifier, stripMetadata, compareRuntime, toPlain,
-  // B1 (25 Dec 2026), exported for the tests
+  // exported for the tests
   constructorArgs, findEnvelopes, hashRegions, metadataHashRegions, maskedEqual, refsOf,
 };

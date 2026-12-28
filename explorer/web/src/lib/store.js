@@ -22,8 +22,8 @@ export async function loadStats() {
 }
 
 export const sym = () => (store.stats ? store.stats.network.symbol : 'OYS');
-// Fee vault (from 2 December 2026): from network.feeVault.block on, all gas fees go to the vault contract and nothing
-// is burned. feeVaultAt(n): the vault ({ block, address }) when block n pays it, otherwise null.
+// Fee vault: from network.feeVault.block on, all gas fees go to the vault contract and nothing is burned. feeVaultAt(n): the
+// vault ({ block, address }) when block n pays it, otherwise null.
 export const feeVault = () => (store.stats && store.stats.network.feeVault) || null;
 export const feeVaultAt = (n) => {
   const f = feeVault();
@@ -37,12 +37,13 @@ export const siteName = () => (onNftHost() ? (isTestnet() ? 'OysBio NFT Testnet'
 export function labelOf(a) {
   const s = store.stats;
   if (!s || !a) return null;
-  if (s.labels && s.labels[a]) return s.labels[a].replace(/^Validator \d+$/, 'Validator'); // not numbered (decided 20 December 2026)
+  if (s.labels && s.labels[a]) return s.labels[a].replace(/^Validator \d+$/, 'Validator');
   if (s.signers && s.signers.includes(a)) return 'Validator';
   return null;
 }
 
-// the service contract of this network, whose operations the lists of the explorer leave out; its old name: a server from before 20 December 2026
+// the service contract of this network, whose operations the lists of the explorer leave out; `privateVault` is its old name in
+// older servers
 export function isService(a) {
   const s = store.stats;
   return !!s && !!a && (s.service === a || (!!s.labels && s.labels[a] === 'Private vault'));
@@ -75,9 +76,9 @@ export function onReorg(fn) {
   return () => reorgListeners.delete(fn);
 }
 
-// AC-3 (26 Dec 2026): after a dropped connection the browser reconnects by itself (readyState 0), but after a refusal
-// (429, any non-200 answer) it closes the EventSource for good (readyState 2). Then connect again after 30 seconds, with at
-// most one pending timer and one open connection, so a refusal never turns into a tight loop.
+// After a dropped connection the browser reconnects by itself (readyState 0), but after a refusal (429, any non-200 answer) it
+// closes the EventSource for good (readyState 2). Then connect again after 30 seconds, with at most one pending timer and one
+// open connection, so a refusal never turns into a tight loop.
 export const LIVE_RETRY_MS = 30000;
 let liveSource = null;
 let liveRetry = null;

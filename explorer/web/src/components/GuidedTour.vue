@@ -1,6 +1,7 @@
 <script setup>
 // The spotlight of a guided tour (lib/tour.js): dims the page except the current part, with a small card
 // that says what it is. Keyboard: Enter or → next, ← back, Esc closes.
+import { focusBack } from '../lib/keep-focus.js';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import Icon from './Icon.vue';
 import { tour, TOURS, endTour } from '../lib/tour.js';
@@ -65,19 +66,34 @@ const back = () => {
 function onKey(e) {
   if (!tour.active) return;
   if (e.key === 'Escape') endTour();
+  // Enter on Back, Close or Next presses that button; it does not always mean "next"
+  else if (e.key === 'Enter' && card.value && card.value.contains(e.target) && e.target.closest('button')) return;
+  else if (e.key === 'Tab' && card.value) {
+    // the page behind is covered, so the keyboard stays in the window (aria-modal)
+    const b = [...card.value.querySelectorAll('button')];
+    const at = b.indexOf(document.activeElement);
+    if (e.shiftKey ? at <= 0 : at < 0 || at === b.length - 1) {
+      e.preventDefault();
+      b[e.shiftKey ? b.length - 1 : 0].focus();
+    }
+  }
   else if (e.key === 'ArrowRight' || e.key === 'Enter') {
     e.preventDefault();
     next();
   } else if (e.key === 'ArrowLeft') back();
 }
+let from = null; // the button that started the tour gets the focus back
 watch(() => tour.active && tour.name, (on) => {
   if (on) {
+    from = document.activeElement;
     window.addEventListener('keydown', onKey);
     setTimeout(show, 60);
   } else {
     window.removeEventListener('keydown', onKey);
     cancelAnimationFrame(raf);
     el = null;
+    if (from && from !== document.body) focusBack(from);
+    from = null;
   }
 });
 onBeforeUnmount(() => {

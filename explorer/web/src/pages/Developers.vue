@@ -8,8 +8,8 @@ import { net } from '../lib/net.js';
 import { store, copy } from '../lib/store.js';
 import { fillDoc } from '../lib/doc-values.js';
 
-// The pages live inside the web folder: a build that gets only explorer/web (the build box, the public repository) has them too.
-// They were outside it until 22 December 2026, and builds made from explorer/web alone showed an empty page.
+// The pages live inside the web folder: a build that gets only explorer/web (the build box, the public repository) needs them
+// there.
 const files = import.meta.glob('../developers/*.md', { query: '?raw', import: 'default', eager: true });
 const DOCS = [
   ['index', 'Overview'],
@@ -58,12 +58,18 @@ renderer.heading = ({ tokens, depth }) => {
   return `<h${depth} id="${id}">${marked.parseInline(text)}</h${depth}>`;
 };
 const html = computed(() => {
-  // every value HTML-escaped, and only plain ones; others keep the built-in text (AW1)
+  // every value HTML-escaped, and only plain ones; others keep the built-in text
   const md = fillDoc(source(doc.value), values.value, { NETWORK: 'mainnet', NAME: 'OysBio Chain', SYMBOL: 'OYS' });
   return marked.parse(md.replace(/^# .*\n/, ''), { renderer, gfm: true });
 });
 
 const body = ref(null);
+const nav = ref(null);
+// on a phone the row of pages is wider than the screen: it opens at the page that is read
+function showPage() {
+  const row = nav.value, a = row && row.querySelector('a.on');
+  if (a && row.scrollWidth > row.clientWidth) row.scrollLeft += a.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - a.offsetWidth) / 2;
+}
 function onClick(e) {
   const a = e.target.closest('a[data-route]');
   if (a) {
@@ -76,6 +82,7 @@ function onClick(e) {
 }
 async function decorate() {
   await nextTick();
+  showPage();
   if (!body.value) return;
   for (const pre of body.value.querySelectorAll('pre')) {
     if (pre.querySelector('.dv-copy')) continue;
@@ -85,6 +92,8 @@ async function decorate() {
     b.textContent = 'Copy';
     pre.appendChild(b);
   }
+  // an address in a table is one line: smaller type, so three columns fit beside the menu
+  for (const c of body.value.querySelectorAll('td code')) if (/^0x[0-9a-f]{40}$/i.test(c.textContent.trim())) c.classList.add('dv-addr');
   // phones show a wide table as one block per row: every cell then needs the name of its column
   for (const t of body.value.querySelectorAll('table')) {
     const heads = [...t.querySelectorAll('thead th')].map((x) => x.textContent.trim());
@@ -101,7 +110,7 @@ onMounted(decorate);
   <div>
     <PageHead :art="doc === 'index' ? 'developers' : ''" :crumbs="doc === 'index' ? ['Developers'] : [{ to: '/developers', label: 'Developers' }, title]" :title="doc === 'index' ? 'Build on OysBio Chain' : title" />
     <div class="wrap dv-grid">
-      <nav class="dv-nav" aria-label="Developer docs">
+      <nav ref="nav" class="dv-nav" aria-label="Developer docs">
         <RouterLink v-for="[k, label] in DOCS" :key="k" :to="k === 'index' ? '/developers' : `/developers/${k}`" :class="{ on: doc === k }">{{ label }}</RouterLink>
         <RouterLink to="/faucet"><Icon name="download" />Testnet faucet</RouterLink>
         <RouterLink to="/verify"><Icon name="badgeCheck" />Verify a contract</RouterLink>
@@ -134,6 +143,10 @@ onMounted(decorate);
 /* Cells wrap inside the card (the app's data tables are nowrap); a minimum width keeps short labels on one line. */
 .dv-doc :deep(th), .dv-doc :deep(td) { border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top; white-space: normal; min-width: 12ch; }
 .dv-doc :deep(th) { background: var(--surface-2); font-weight: 600; }
+/* An endpoint keeps its line in the API tables, and the second column starts at one place in all of them. */
+@media (min-width: 1100px) { .dv-doc :deep(tbody td:first-child:nth-last-child(2):has(> code)) { width: 300px; min-width: 300px; max-width: 300px; } .dv-doc :deep(tbody td:first-child:nth-last-child(2):has(> a:only-child)) { min-width: 180px; } }
+@media (min-width: 1280px) { .dv-doc :deep(tbody td:first-child:nth-last-child(2):has(> code)) { width: 340px; min-width: 340px; max-width: 340px; } }
+@media (min-width: 1100px) { .dv-doc.dv-doc.dv-doc :deep(td code.dv-addr) { padding-inline: 4px; font-size: 12px; } }
 /* On a phone the Copy button has a line of its own above the code, so it never covers the command. */
 @media (max-width: 720px) {
   .dv-doc.dv-doc.dv-doc :deep(pre) { padding-top: 58px; }

@@ -107,7 +107,7 @@ export function checkRows(rows, { mode, decimals, equalAmount, contract, token, 
   };
 }
 
-// The decimals of the coin or token are required: without them "1.5" became 2 whole units (SDK audit 22 Dec 2026, SD2).
+// The decimals of the coin or token are required: without them "1.5" would become 2 whole units.
 export function checkDecimals(decimals) {
   if (!Number.isInteger(decimals) || decimals < 0 || decimals > 77) throw new Error('decimals must be a whole number from 0 to 77 (read decimals() of the token).');
   return decimals;
@@ -152,8 +152,8 @@ export function toCsv(rows, decimals) {
 
 export const batchIdOf = (jobId, index) => keccak256(stringToHex(`oysbio-multisend:${jobId}:${index}`));
 
-// contract and chainId are optional: with them the result is a whole call { to, value, data, chainId } that a wallet signs
-// for this chain only (SDK audit 22 Dec 2026, SD1).
+// contract and chainId are optional: with them the result is a whole call { to, value, data, chainId } that a wallet signs for
+// this chain only.
 export function callFor({ native, mode, token, rows, start, end, batchId, contract, chainId }) {
   const slice = rows.slice(start, end);
   if (!slice.length) throw new Error('Batch is empty.');
@@ -244,6 +244,42 @@ export function explainRevert(data) {
   } catch {
     return { name: null, args: [], message: 'The transaction would fail.' };
   }
+}
+
+/**
+ * What to do with a batch before it is sent (again). receipt, pending: what the chain answered for the hash of the batch
+ * (null: the chain knows none), or undefined when no answer came. log: the BatchDispersed event of this batch and sender
+ * (null: none, undefined: not read). asked: the wallet was asked for this batch and the page never got the answer.
+ *   'settle' a receipt is there · 'resend' the earlier transaction failed on the chain, so nobody was paid
+ *   'wait' it is still on its way · 'paid' the event is on the chain · 'confirm' ask the person first
+ *   'send' · 'unsure' not every answer came: send nothing
+ */
+export function beforeSending({ hash, receipt, pending, log, asked = false }) {
+  if (log) return 'paid';
+  if (hash) {
+    if (receipt === undefined) return 'unsure';
+    if (receipt && receipt.blockNumber) return receipt.status === '0x1' ? 'settle' : 'resend';
+    if (pending === undefined) return 'unsure';
+    if (pending) return 'wait';
+  }
+  if ((hash || asked) && log === undefined) return 'unsure';
+  return asked && !hash ? 'confirm' : 'send';
+}
+
+const BATCH_TOPIC = keccak256(stringToHex('BatchDispersed(bytes32,address,address,uint256,uint256)'));
+const LOG_STEP = 5000; // blocks per request, below the limit of the public RPC
+/** The payment of a batch on the chain, found by its event (batch and sender are indexed). -> log, or null when there is none */
+export async function findPaid(rpc, { contract, batchId, sender, fromBlock }) {
+  const head = Number(await rpc('eth_blockNumber', []));
+  const hex = (n) => '0x' + n.toString(16);
+  const topics = [BATCH_TOPIC, batchId, '0x' + String(sender).toLowerCase().slice(2).padStart(64, '0')];
+  if (!Number.isSafeInteger(head) || head < fromBlock) throw new Error('The chain gave no usable answer.');
+  for (let at = fromBlock; at <= head; at += LOG_STEP) {
+    const logs = await rpc('eth_getLogs', [{ address: contract, topics, fromBlock: hex(at), toBlock: hex(Math.min(head, at + LOG_STEP - 1)) }]);
+    if (!Array.isArray(logs)) throw new Error('The chain gave no usable answer.');
+    if (logs.length) return logs[0];
+  }
+  return null;
 }
 
 export function checkReceipt(receipt, { contract, batchId, sender, token, count, total }) {

@@ -1,13 +1,13 @@
 <script setup>
-// OysBio Chat (app.oys.bio/chat, 21 December 2026): messages locked on this device for one receiver and kept on OysBio
-// Chain for good (contracts/src/OysBioChat.sol). Two ways: a public message (plain text anyone can read, to any address, even
-// without opening Chat) and a private one (locked for the receiver and the sender: through the relay the chain shows neither
-// side; with coins it goes from the wallet and shows both addresses, never the text; to an address without a chat key it
-// waits, locked for the sender, until they have one). The chat keys come from one signature of a fixed text and stay in this
-// tab; the server never sees a key or a text (lib/chat-client.js).
-// 25 December 2026: a full chat app around the same protocol: pinned, archived and muted chats, read marks, search and
-// filters, menus on every chat and message, replies, an info panel, messages on their way drawn in the thread with their true
-// state (sending, on the chain, not sent). All of that is kept in this browser only (lib/chat-view.js), never on the chain.
+// OysBio Chat (app.oys.bio/chat): messages locked on this device for one receiver and kept on OysBio Chain for good
+// (contracts/src/OysBioChat.sol). Two ways: a public message (plain text anyone can read, to any address, even without opening
+// Chat) and a private one (locked for the receiver and the sender: through the relay the chain shows neither side; with coins it
+// goes from the wallet and shows both addresses, never the text; to an address without a chat key it waits, locked for the
+// sender, until they have one). The chat keys come from one signature of a fixed text and stay in this tab; the server never sees
+// a key or a text (lib/chat-client.js).
+// Around it a full chat app: pinned, archived and muted chats, read marks, search and filters, menus, replies, an info panel, and
+// messages on their way drawn with their true state (sending, on the chain, not sent). All of that is kept in this browser only
+// (lib/chat-view.js), never on the chain.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { parseEther, formatEther, isAddress } from 'viem';
@@ -54,7 +54,7 @@ const peer = ref({ address: null, key: undefined });
 // never sent anywhere; another browser or device has its own list. (The messages themselves are on the chain.)
 const contactsKey = () => `oys_chat_contacts:${String(wallet.account || '').toLowerCase()}`;
 const MAX_CONTACTS = 500;
-// control, bidi and zero-width characters out, the same set as group names (chat-group.js cleanName; audit AH-4, 26 Dec 2026)
+// control, bidi and zero-width characters out, the same set as group names
 const cleanName = (n) => String(n || '').replace(/[\u0000-\u001f\u007f-\u009f\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').trim().slice(0, 40);
 function readContacts() {
   try {
@@ -73,9 +73,9 @@ const nameOf = (a) => (a ? contacts.value[String(a).toLowerCase()] || '' : '');
 // there is no saved contact name, never stored
 const typedNames = ref({});
 const oysOf = (a) => (a ? typedNames.value[String(a).toLowerCase()] || '' : '');
-// OYS-1158, 1159 (internal review round 6, NEW-services-02): the warnings of a typed name (another held name that looks almost the
-// same and points elsewhere, or a holder that changed in the last 90 days; chat.resolveChatName -> warn). Shown in the conversation
-// header; a public message or a group change to such a name goes out only on a second press, after the warning was shown.
+// the warnings of a typed name (another held name that looks almost the same and points elsewhere, or a holder that changed in
+// the last 90 days; chat.resolveChatName -> warn). Shown in the conversation header; a public message or a group change to such a
+// name goes out only on a second press, after the warning was shown.
 const nameWarn = ref({});
 const warnOf = (a) => (a ? nameWarn.value[String(a).toLowerCase()] || [] : []);
 function noteName(r) {
@@ -183,7 +183,7 @@ const gAdd = ref('');
 const gConfirm = ref(''); // an address to remove, or 'leave'
 const gReplyTo = ref(null);
 const followDraft = ref('');
-// a group link in the address of the page (?group=): read only when the user says so (review 22 Dec 2026, GC8)
+// a group link in the address of the page (?group=): read only when the user says so
 const linkAsk = ref('');
 const copied = ref(false);
 const gThreadEl = ref(null);
@@ -271,7 +271,7 @@ function followGroup() {
     chat.groupCatchUp(me.value).then(() => {
       bumpGroups();
       const G = groupList.value.find((x) => x.g === g);
-      // the link is kept only for a group that its admin made public; a private group I am in shows by its invite (GC2)
+      // the link is kept only for a group that its admin made public; a private group I am in shows by its invite
       if (G && G.follow && !readFollows().includes(s)) saveFollows([...readFollows(), s]);
       if (G) { gFollowOpen.value = false; pickGroup(g); return; }
       gErr.value = 'No public group was found for this link.';
@@ -341,12 +341,12 @@ async function changeMembers(kind, list) {
       await chat.removeMembers({ keys: keys.value, me: me.value, g: G.g, remove: list, onStep: gStep });
       gOk.value = G.pub ? 'Removed: what they write is not shown any more.' : 'Removed: the group has a new key they do not get.';
     } else if (kind === 'rekey') {
-      // GC11: two changes made at once; one new key for the winning list less everyone either change removed
+      // two changes made at once; one new key for the winning list less everyone either change removed
       await chat.rekeyGroup({ keys: keys.value, me: me.value, g: G.g, onStep: gStep });
       gOk.value = 'The group has one new key again.';
     } else {
       await chat.leaveGroup({ keys: keys.value, me: me.value, g: G.g, onStep: gStep });
-      // GC9: leaving is a word to the admin; the key changes only when the admin removes them
+      // leaving is a word to the admin; the key changes only when the admin removes them
       gOk.value = G.pub ? 'You left the group. What you write is not shown any more once the admin removes you.' : 'You left the group. Until the admin removes you, you still hold its key and could read it; after that, a new key leaves you out.';
     }
     bumpGroups();
@@ -421,7 +421,7 @@ const noted = (m) => {
   if (!x || !/^\d{1,30}(\.\d{1,18})?$/.test(String(x.amount)) || !/^[A-Za-z]{1,10}$/.test(String(x.symbol))) return null;
   return `${x.amount} ${x.symbol}`;
 };
-// ---- look only (23 Dec 2026): avatars, short times, day breaks, folded group forms; no data is read or sent here ----
+// look only: avatars, short times, day breaks, folded group forms; no data is read or sent here
 const gNewOpen = ref(false);
 const gFollowOpen = ref(false);
 const avatarTone = (a) => `av${cv.toneOf(a)}`;
@@ -865,9 +865,10 @@ async function openChat() {
     try { await connect(); } catch (e) { err.value = walletError(e); return; }
   }
   stage.value = 'opening';
+  const who = me.value; // another account by the time the wallet has answered: the watch below has closed the chat
   try {
-    const mine = await chat.keyOf(me.value, { fresh: true });
-    const r = await chat.openKeys(me.value, { published: mine.key, onAsk: (n, of) => { ask.value = of > 1 ? `Sign the fixed text in your wallet (${n} of ${of})…` : 'Sign the fixed text in your wallet…'; } });
+    const mine = await chat.keyOf(who, { fresh: true });
+    const r = await chat.openKeys(who, { published: mine.key, current: () => me.value, onAsk: (n, of) => { ask.value = of > 1 ? `Sign the fixed text in your wallet (${n} of ${of})…` : 'Sign the fixed text in your wallet…'; } });
     keys.value = r.keys;
     ask.value = '';
     if (!mine.key) stage.value = 'publish';
@@ -876,11 +877,12 @@ async function openChat() {
   } catch (e) {
     ask.value = '';
     stage.value = 'closed';
-    err.value = e.code === 'loose' ? e.message : walletError(e);
+    err.value = e.code === 'loose' || e.code === 'moved' ? e.message : walletError(e);
   }
 }
 
 async function sendQuick() {
+  const from = me.value; // the account at the click
   quickErr.value = '';
   quickOk.value = null;
   const typed = quickTo.value.trim();
@@ -906,7 +908,7 @@ async function sendQuick() {
     try { await connect(); } catch (e) { quickErr.value = walletError(e); return; }
   }
   try {
-    quickOk.value = await chat.sendPublic({ chat: meta.value.address, to, text: quickText.value,
+    quickOk.value = await chat.sendPublic({ chat: meta.value.address, from: from || me.value, to, text: quickText.value,
       onStep: (s) => { quickBusy.value = s === 'wallet' ? `Confirm the transaction in your wallet${via}…` : 'Waiting for the block…'; } });
     quickText.value = '';
   } catch (e) {
@@ -919,7 +921,7 @@ async function sendQuick() {
 async function publish() {
   err.value = '';
   try {
-    await chat.publishKey(meta.value.address, keys.value, (s) => { ask.value = s === 'wallet' ? 'Confirm the transaction in your wallet…' : 'Waiting for the next block…'; });
+    await chat.publishKey(meta.value.address, keys.value, (s) => { ask.value = s === 'wallet' ? 'Confirm the transaction in your wallet…' : 'Waiting for the next block…'; }, me.value);
     ask.value = '';
     chat.keyOf(me.value, { fresh: true }).catch(() => {});
     await ready();
@@ -951,7 +953,7 @@ async function ready() {
   if (to) pick(to);
   else if (!sel.value && shownChats.value.length && window.matchMedia('(min-width: 860px)').matches) pick(shownChats.value[0].address);
   // the rest of the history in the background, every page to the first one: however many messages others put on the chain,
-  // nothing older is skipped and every waiting message is seen (final audit 21 Dec 2026, M3)
+  // nothing older is skipped and every waiting message is seen
   for (let i = 0; i < 2000 && moreLeft.value && g === gen && stage.value === 'ready'; i++) {
     const was = JSON.stringify(cursor.value);
     await loadMore();
@@ -1095,7 +1097,7 @@ async function runJob(job) {
   const step = (s) => { sending.value = s === 'wallet' ? 'Confirm the transaction in your wallet…' : s === 'relay' ? 'Handing the sealed message to the relay…' : 'Waiting for the block…'; };
   sending.value = pub || fromWallet ? 'Opening your wallet…' : 'Locking the message on this device…';
   try {
-    const r = pub ? await chat.sendPublic({ chat: meta.value.address, to, text: body, re, value, onStep: step })
+    const r = pub ? await chat.sendPublic({ chat: meta.value.address, from: me.value, to, text: body, re, value, onStep: step })
       : waiting ? await chat.sendWaiting({ keys: keys.value, from: me.value, to, text: body, re, onStep: step })
       : fromWallet ? await chat.sendMessage({ chat: meta.value.address, keys: keys.value, from: me.value, to, text: body, re, value, onStep: step })
       : await chat.sendSealed({ keys: keys.value, from: me.value, to, text: body, re, onStep: step });
@@ -1113,7 +1115,7 @@ async function runJob(job) {
       busyTimer = setTimeout(() => { relayBusy.value = false; }, 10 * 60e3);
       why = waiting ? 'The relay is busy right now. Try again in a few minutes.' : 'The relay is busy right now. Press Retry to send it from your wallet: the chain then shows both addresses, never the text. You pay the network fee.';
     } else why = ['tx', 'relay', 'nokey'].includes(e.code) ? e.message : e.status ? e.message : walletError(e);
-    patchJob(job.lid, { state: 'failed', err: why });
+    patchJob(job.lid, { state: 'failed', err: why, unsure: !!e.unsure });
     if (sel.value === to) sendErr.value = why;
   }
 }
@@ -1610,10 +1612,10 @@ watch(() => wallet.account, () => {
                         <span class="ct-tag" :class="'k-' + jobKind(j)"><Icon :name="KIND[jobKind(j)].icon" /> {{ KIND[jobKind(j)].tag }}</span>
                         <template v-if="j.state === 'sending'"><Icon name="clock" class="ct-going" /><span>{{ sending || 'Sending…' }}</span></template>
                         <template v-else-if="j.state === 'sent'"><a v-if="j.tx" class="ct-blk" :href="explorerHref('/tx/' + j.tx)" target="_blank" rel="noopener" :title="'On the chain in block ' + Number(j.block).toLocaleString('en-US')"><Icon name="cube" />{{ Number(j.block).toLocaleString('en-US') }}</a><Icon name="check" class="ct-onchain" title="On the chain" /></template>
-                        <template v-else><Icon name="alert" /><span class="ct-bad">Not sent</span></template>
+                        <template v-else><Icon name="alert" /><span class="ct-bad">{{ j.unsure ? 'Not confirmed yet' : 'Not sent' }}</span></template>
                       </footer>
                       <div v-if="j.state === 'failed'" class="ct-jobacts">
-                        <button type="button" class="btn sm" :disabled="!!sending" data-test="chat-retry" @click="retryJob(j)">Retry</button>
+                        <button v-if="!j.unsure" type="button" class="btn sm" :disabled="!!sending" data-test="chat-retry" @click="retryJob(j)">Retry</button>
                         <button type="button" class="btn sm" @click="editJob(j)">Edit</button>
                         <button type="button" class="btn sm" @click="dropJob(j.lid)">Remove</button>
                       </div>
@@ -1739,7 +1741,7 @@ watch(() => wallet.account, () => {
 </template>
 
 <style scoped>
-/* ---------- the gate ---------- */
+/* the gate */
 .ct-open { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 40px; padding: 40px; }
 .ct-kick { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; color: var(--text-3); font: 600 var(--fs-label) var(--font); letter-spacing: var(--ls-label); text-transform: uppercase; }
 .ct-kick i { width: 6px; height: 6px; border-radius: 50%; background: var(--lime, var(--brand)); }
@@ -1773,7 +1775,7 @@ watch(() => wallet.account, () => {
 .ct-facts dt { font: 600 var(--fs-small) var(--font); margin-bottom: 4px; }
 .ct-facts dd { margin: 0; color: var(--text-2); font-size: var(--fs-small); line-height: var(--lh-small); }
 
-/* ---------- colours of the chat: light by default, the night look of the wallet below ---------- */
+/* colours of the chat: light by default, the night look of the wallet below */
 .ct-page {
   --ct-mine: color-mix(in srgb, #0b6b5d 13%, var(--surface));
   --ct-mine-line: color-mix(in srgb, #0b6b5d 26%, transparent);
@@ -1812,7 +1814,7 @@ html.night .ct-page {
   --ct-side: rgba(2, 16, 14, .18);
 }
 
-/* ---------- shared bits ---------- */
+/* shared bits */
 .ct-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ct-ask { display: inline-flex; align-items: center; gap: 8px; margin: 0; color: var(--text-2); font-size: var(--fs-small); }
 .ct-spin { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); border-top-color: var(--lime, var(--brand)); animation: ct-spin .8s linear infinite; }
@@ -1857,7 +1859,7 @@ button:focus-visible, a:focus-visible, .ct-msg:focus-visible { outline: 2px soli
 html.night .t0 { color: #7fd6c9; } html.night .t1 { color: #a9d59b; } html.night .t2 { color: #9cc9da; }
 html.night .t3 { color: #e3c37f; } html.night .t4 { color: #bcd3b4; } html.night .t5 { color: #e5a98f; }
 
-/* ---------- the messenger ---------- */
+/* the messenger */
 .ct-app { position: relative; display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: clamp(560px, calc(100dvh - 200px), 940px); overflow: hidden; padding: 0; }
 .ct-strip { grid-row: 1; grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 9px 18px; border-bottom: 1px solid color-mix(in srgb, var(--warn) 30%, transparent); background: var(--warn-soft); color: var(--text); font-size: var(--fs-small); line-height: var(--lh-small); }
 .ct-strip span { display: inline-flex; align-items: center; gap: 7px; }
@@ -1961,7 +1963,7 @@ html.night .t3 { color: #e3c37f; } html.night .t4 { color: #bcd3b4; } html.night
 .ct-ask-card { margin: 8px 14px 0; padding: 14px 16px; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--surface-2); }
 .ct-ask-card .ct-act { margin-top: 10px; }
 
-/* ---------- the open conversation ---------- */
+/* the open conversation */
 .ct-main { grid-row: 2; grid-column: 2; position: relative; display: flex; min-width: 0; min-height: 0; }
 .ct-conv { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ct-head { display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 10px 14px 10px 18px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 50%, transparent); }
@@ -2012,8 +2014,8 @@ html.night .t3 { color: #e3c37f; } html.night .t4 { color: #bcd3b4; } html.night
 .ct-msg.warn { border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
 .ct-msg.going { opacity: .82; }
 .ct-msg.failed { border: 1px solid color-mix(in srgb, var(--bad) 60%, transparent); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
-/* audit AH-1 (26 Dec 2026): stacked combining marks stay inside the bubble (they could cover the next message and the warnings
-   under it); 3px of room above and below for accents, the layout unchanged */
+/* stacked combining marks stay inside the bubble (they could cover the next message and the warnings under it); 3px of room
+   above and below for accents */
 .ct-text { margin: -3px 0; padding: 3px 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-body); line-height: var(--lh-body); }
 .ct-from { margin: 0 0 2px; font: 600 var(--fs-small) var(--font); }
 .ct-from.mono { font-family: var(--mono); font-weight: 500; font-size: var(--fs-mono); }
@@ -2074,7 +2076,7 @@ html.night .ct-tag.k-locked { background: rgba(232, 246, 236, .08); color: #d3f5
 .ct-pick-ic { display: grid; place-items: center; width: 64px; height: 64px; margin-bottom: 6px; border-radius: 22px; border: 1px solid var(--border-strong); background: var(--surface); }
 .ct-pick-ic :deep(.icon) { width: 24px; height: 24px; color: var(--brand); }
 
-/* ---------- the info panel: beside the chat on wide screens, over it on smaller ones ---------- */
+/* the info panel: beside the chat on wide screens, over it on smaller ones */
 .ct-drawer { flex: none; display: flex; flex-direction: column; width: 360px; min-height: 0; border-left: 1px solid var(--border); background: var(--surface); }
 .ct-dh { display: flex; align-items: center; gap: 10px; min-height: 68px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
 .ct-dh b { font: 600 var(--fs-body) var(--font); }
@@ -2168,7 +2170,7 @@ html.night .ct-sw::after { background: #f3f7ee; }
 .ct-compose > .ct-how { padding: 0 6px; }
 .ct-compose > .ct-ask, .ct-compose > .ct-ok, .ct-compose > .ct-err { margin: 0; padding: 0 6px; }
 
-/* ---------- menus, the message info and the short notes: on top of the page ---------- */
+/* menus, the message info and the short notes: on top of the page */
 .ct-veil { position: fixed; inset: 0; z-index: 90; background: transparent; }
 .ct-veil.sheet, .ct-veil.dim { background: rgba(2, 12, 11, .46); }
 .ct-menu { position: fixed; z-index: 91; min-width: 220px; max-width: min(300px, calc(100vw - 16px)); padding: 6px; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); box-shadow: 0 18px 48px rgba(0, 0, 0, .28), 0 2px 6px rgba(0, 0, 0, .12); }
@@ -2201,12 +2203,12 @@ html.night .ct-menu, html.night .ct-dialog { background: #0c2c28; border-color: 
   .ct-spin, .ct-going { animation: none; }
 }
 
-/* ---------- the info panel over the chat on medium screens ---------- */
+/* the info panel over the chat on medium screens */
 @media (max-width: 1180px) {
   .ct-drawer { position: absolute; inset: 0 0 0 auto; z-index: 5; width: min(380px, 100%); box-shadow: -18px 0 40px rgba(0, 0, 0, .25); }
 }
 
-/* ---------- phones and narrow windows ---------- */
+/* phones and narrow windows */
 @media (max-width: 860px) {
   .ct-open { grid-template-columns: 1fr; padding: 24px 20px; gap: 28px; }
   .ct-app { grid-template-columns: 1fr; height: calc(100dvh - 140px); min-height: 520px; }

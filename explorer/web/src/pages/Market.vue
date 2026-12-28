@@ -8,6 +8,7 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
 import { isTestnet, sym } from '../lib/store.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { ago, short } from '../lib/format.js';
 import { explorerHref } from '../lib/net.js';
 import { num } from '../lib/dex.js';
@@ -42,7 +43,7 @@ async function load() {
   for (const l of info.value?.listings || []) loadMedia(l);
   loadKinds().catch(() => {});
 }
-// OysBio names for sale (internal review round 6, NEW-contracts-01): the kind, expiry and renewal note of each, read for
+// OysBio names for sale: the kind, expiry and renewal note of each, read for
 // this buyer when the list loads, a tick for a risky one, and the name buy guard gets exactly the registration shown here
 const isName = (l) => isNamesContract(l.collection) && !!nameOfToken(l.tokenId);
 const me = () => String(wallet.account || '').toLowerCase();
@@ -79,7 +80,10 @@ async function nameExpect(l) {
 }
 async function loadHeld() {
   if (!wallet.account || !info.value || !info.value.enabled) { held.value = null; return; }
-  held.value = await api(`/market/held/${wallet.account}`).catch(() => null);
+  const who = wallet.account;
+  const h = await api(`/market/held/${who}`).catch(() => null);
+  if (wallet.account !== who) return; // a late answer for the account before
+  held.value = h;
   for (const n of held.value?.nfts || []) loadMedia(n);
 }
 async function loadMedia(x) {
@@ -98,8 +102,9 @@ const collections = computed(() => [...new Map((info.value?.listings || []).map(
 const listings = computed(() => (info.value?.listings || []).filter((l) => !filter.value || l.collection === filter.value));
 const mine = (l) => wallet.account && l.seller === wallet.account;
 
+let acting = null; // the account that pressed the button; another one in the wallet is refused
 async function send(to, data, value, gas) {
-  const h = await sendTransaction({ to, data, value, gas });
+  const h = await sendTransaction({ to, data, value, gas, expect: acting });
   const r = await waitForReceipt(h);
   if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending. Check it on the explorer.');
   txHash.value = h;
@@ -113,8 +118,9 @@ async function run(label, fn) {
     return;
   }
   busy.value = label;
+  acting = wallet.account;
   try {
-    // the market the API names must be the pinned one before a purchase or an approval is signed (DN1)
+    // the market the API names must be the pinned one before a purchase or an approval is signed
     await pinnedMarket(info.value && info.value.address);
     await fn();
     busy.value = '';
@@ -127,8 +133,8 @@ async function run(label, fn) {
     busy.value = '';
   }
 }
-// through the NFT pages' purchase: it names the listing shown here, and an OysBio name must still be the registration this
-// page showed (OYS-1172; NEW-contracts-01, round 6)
+// through the NFT pages' purchase: it names the listing shown here, and an OysBio name must still be the registration this page
+// showed
 const buy = (l) => run(key(l), async () => {
   const expect = await nameExpect(l);
   txHash.value = await buyItem(info.value.address, l, () => {}, expect);
@@ -145,7 +151,7 @@ async function readCall(to, abi, functionName, args) {
 }
 const list = (n) => run(key(n), async () => {
   const p = String(prices[key(n)] || '').trim();
-  const wei = parseNftPrice(p); // more than 0, at most 18 decimals, at most what the market stores (DN11)
+  const wei = parseNftPrice(p); // more than 0, at most 18 decimals, at most what the market stores
   const id = BigInt(n.tokenId);
   // The price first, the approval second: the NFT cannot be bought before the price is the one just set here (an
   // older price left on this NFT is replaced before the market is allowed to move it).
@@ -185,9 +191,9 @@ onMounted(async () => {
   await restoreAccount().catch(() => {});
   await load();
   await loadHeld();
-  t = setInterval(load, 20000);
+  t = everySeen(load, 20000);
 });
-onBeforeUnmount(() => clearInterval(t));
+onBeforeUnmount(() => clearSeen(t));
 watch(() => wallet.account, () => { loadHeld(); loadKinds().catch(() => {}); });
 </script>
 
@@ -251,6 +257,7 @@ watch(() => wallet.account, () => { loadHeld(); loadKinds().catch(() => {}); });
               <div v-if="isName(l)" class="mk-name" data-test="mk-name-kind">
                 <small :class="{ 'mk-unv': !shown(l).ok && kinds[key(l)] && !kinds[key(l)].loading }" data-test="mk-name-line">{{ shown(l).line }}</small>
                 <small v-if="shown(l).note" :class="{ 'mk-unv': shown(l).tick }" data-test="mk-name-note">{{ shown(l).note }}</small>
+                <small v-if="shown(l).rule" data-test="mk-name-rule">{{ shown(l).rule }}</small>
                 <label v-if="shown(l).tick && !mine(l)" class="mk-ack"><input v-model="acks[key(l)]" type="checkbox" data-test="mk-name-ack"> I understand and still want to buy this name.</label>
               </div>
               <div class="mk-buy">

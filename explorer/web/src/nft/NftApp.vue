@@ -2,7 +2,7 @@
 // The shell of the NFT market site (nft.oys.bio): the floating bar with the market's pages, search and the wallet, and
 // the footer. It wears the same classes as the app's and the DEX's shell (App.vue, styles/night.css), so the sites stay
 // one family; the market's own pieces are in nft.css.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import BrandLogo from '../components/BrandLogo.vue';
@@ -11,6 +11,7 @@ import SiteFooter from '../components/SiteFooter.vue';
 import AppWallet from '../components/AppWallet.vue';
 import WalletChooser from '../components/WalletChooser.vue';
 import NSearch from './components/NSearch.vue';
+import { focusBack, keepIn } from '../lib/keep-focus.js';
 import { store, loadStats, isTestnet } from '../lib/store.js';
 import { net, explorerHref, appHref } from '../lib/net.js';
 import { gateReady } from '../lib/appgate.js';
@@ -33,8 +34,23 @@ const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const onDoc = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
 };
+// Escape goes back to where the visitor was when the search opened
+let searchFrom = null;
+watch(searchOpen, (on) => { if (on) searchFrom = document.activeElement; }, { flush: 'sync' });
+// opened from the keyboard (a click without a pointer has detail 0), the next Tab is in the menu, not on the page behind it
+async function toggleMenu(e) {
+  menuOpen.value = !menuOpen.value;
+  if (!menuOpen.value || e.detail) return;
+  await nextTick();
+  focusBack('.menu.open a');
+}
 const onKey = (e) => {
-  if (e.key === 'Escape') netOpen.value = menuOpen.value = searchOpen.value = false;
+  if (searchOpen.value) keepIn(e, document.querySelector('.skp'));
+  if (e.key === 'Escape') {
+    const back = searchOpen.value ? searchFrom : netOpen.value ? '.net-btn' : menuOpen.value ? '.menu-toggle' : null;
+    if (back) focusBack(back);
+    netOpen.value = menuOpen.value = searchOpen.value = false;
+  }
   const k = (e.ctrlKey || e.metaKey) && !e.altKey && String(e.key).toLowerCase() === 'k';
   if (k || (e.key === '/' && !/input|textarea|select/i.test(document.activeElement.tagName))) {
     e.preventDefault();
@@ -101,7 +117,7 @@ const sym = () => (store.stats ? store.stats.network.symbol : isTestnet() ? 'tOY
         <AppWallet>
           <template #links><RouterLink role="menuitem" to="/account"><Icon name="layers" />Your NFTs</RouterLink></template>
         </AppWallet>
-        <button class="btn icon-only menu-toggle" type="button" aria-label="Open menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen"><Icon name="menu" /></button>
+        <button class="btn icon-only menu-toggle" type="button" aria-label="Open menu" :aria-expanded="menuOpen" @click="toggleMenu"><Icon name="menu" /></button>
       </div>
     </div>
   </header>

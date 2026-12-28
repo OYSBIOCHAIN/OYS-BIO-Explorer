@@ -55,9 +55,9 @@ export const fromHex = (h) => {
   return hexToBytes(s);
 };
 
-// The fixed text a wallet signs to open its chat keys. The same text gives the same keys on every device. It names both
-// sites that ask for it (Chat on app.oys.bio, the Messages tab on explorer.oys.bio) and what the signature gives away
-// (final audit 21 Dec 2026, L4; the earlier text named app.oys.bio alone, so the keys of that text are other keys).
+// The fixed text a wallet signs to open its chat keys. The same text gives the same keys on every device, so a changed text means
+// other keys. It names both sites that ask for it (Chat on app.oys.bio, the Messages tab on explorer.oys.bio) and what the
+// signature gives away.
 export function keyText(address) {
   if (!isAddr(address)) throw new Error('keyText: address');
   return [
@@ -71,7 +71,7 @@ export function keyText(address) {
   ].join('\n');
 }
 
-// The same signature written another way is the same signature: v as 0/1 or 27/28, and s or n-s (internal review 22 Dec 2026, WF6).
+// The same signature written another way is the same signature: v as 0/1 or 27/28, and s or n-s.
 // Everything is brought to v = 27/28 and the low s before the keys are made, so every wallet gives one key for one account.
 export function canonicalSignature(sig) {
   const out = Uint8Array.from(sig);
@@ -89,7 +89,7 @@ export function canonicalSignature(sig) {
   return out;
 }
 
-// The account that signed the fixed text of `address` (personal_sign form), recovered from the signature (internal review 22 Dec 2026, WF6).
+// The account that signed the fixed text of `address` (personal_sign form), recovered from the signature.
 export function signerOf(signature, address) {
   const raw = fromHex(signature);
   if (raw.length !== 65) throw new Error('A wallet signature has 65 bytes.');
@@ -100,8 +100,8 @@ export function signerOf(signature, address) {
   return '0x' + bytesToHex(keccak_256(pub.slice(1)).slice(-20));
 }
 
-// signature (0x hex, 65 bytes) -> the keys of this wallet. With `address` the signature must come from that account: a
-// signature of another account (or of another text) gives no keys (internal review 22 Dec 2026, WF6).
+// signature (0x hex, 65 bytes) -> the keys of this wallet. With `address` the signature must come from that account: a signature
+// of another account (or of another text) gives no keys.
 export function keysFrom(signature, address = null) {
   const raw = fromHex(signature);
   if (raw.length !== 65) throw new Error('A wallet signature has 65 bytes.');
@@ -128,10 +128,9 @@ export function parseBundle(input) {
 export const bundleHash = (input) => toHex(keccak_256(typeof input === 'string' ? fromHex(input) : input));
 
 const equalBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
-// Can a message be locked for this key? Its X25519 part must give a shared secret (a zero or small-order point gives none;
-// final audit 21 Dec 2026, L6). -> true | false; input: a bundle, its hex, or parseBundle() of it
-// Its ML-KEM-768 part must pass the FIPS 203 modulus check (every 12-bit number below 3329; encapsulate refuses any other
-// key) and its Ed25519 part must be a full-order point (a small-order key would let anyone sign as it; audit 24 Dec 2026).
+// Can a message be locked for this key? Its X25519 part must give a shared secret. -> true | false; input: a bundle, its hex, or
+// parseBundle() of it Its ML-KEM-768 part must pass the FIPS 203 modulus check (every 12-bit number below 3329; encapsulate
+// refuses any other key) and its Ed25519 part must be a full-order point.
 export function usableBundle(input) {
   try {
     const P = input && input.X ? input : parseBundle(input);
@@ -174,12 +173,11 @@ function shuffle(list) {
   return list;
 }
 
-// The bytes a text takes inside a locked message: as it stands in the JSON, so quotes, backslashes and line breaks count
-// twice (final audit 21 Dec 2026, I3: the counter of the pages counts the same way).
+// The bytes a text takes inside a locked message: as it stands in the JSON, so quotes, backslashes and line breaks count twice.
 export const textBytes = (text) => enc.encode(JSON.stringify(String(text ?? ''))).length - 2;
 
-// The JSON of a message: short keys, sender and receiver in lower case; c: the chain id of the network it was written for
-// (messages from before 21 Dec 2026 have none), so a copy posted on the other network is shown as such.
+// The JSON of a message: short keys, sender and receiver in lower case; c: the chain id of the network it was written for (old
+// messages have none), so a copy posted on the other network is shown as such.
 function bodyJson({ from, to, text, kind = 'text', re = null, at, x = null, chain = null }) {
   if (!isAddr(from) || !isAddr(to)) throw new Error('A message needs the sender and the receiver.');
   if (!KINDS.has(kind)) throw new Error('Unknown kind of message.');
@@ -203,8 +201,8 @@ export function seal({ me, from, to, toBundle, text, kind = 'text', re = null, a
   const R = parseBundle(toBundle);
   if (!usableBundle(R)) throw new Error('This chat key cannot be used: it is not a key that anyone can open messages with.');
   const S0 = parseBundle(me.bundle);
-  // a message for the sender alone (a waiting one, or a note to oneself) would carry the same view tag in both slots and so
-  // stand out on the chain (final audit 21 Dec 2026, L2): the second slot is locked for a key made here and forgotten
+  // a message for the sender alone (a waiting one, or a note to oneself) would carry the same view tag in both slots and so stand
+  // out on the chain: the second slot is locked for a key made here and forgotten
   const S = equalBytes(R.bundle, S0.bundle) ? throwawayBundle() : S0;
   const json = bodyJson({ from, to, text, kind, re, at, x, chain });
   const sig = ed25519.sign(concatBytes(DOMAIN_SIGN, json), me.e);
@@ -295,7 +293,7 @@ export function signedBy(opened, senderBundle) {
 //   onChain: { from, to } of the Message event (normal chat), or null for a sealed message
 //   me: my address; senderKeys: the keys the sender published, newest first: bundles, or { key, block } with the block it
 //     was published in. A key that was replaced proves only messages from blocks before the key that replaced it, so a
-//     signature that leaked with an old key writes nothing new (final audit 21 Dec 2026, L4).
+//     signature that leaked with an old key writes nothing new.
 //   block: the block the message is in (null: not known, every key counts); chain: the chain id of this network (null: not
 //     known)
 // -> 'ok' | 'unsigned' (signature does not fit any of the sender's keys) | 'copied' (the chain's sender or receiver is someone
@@ -317,11 +315,10 @@ export function checkFrom(opened, { onChain = null, me, senderKeys = [], block =
   return 'ok';
 }
 
-// The same message can be on the chain more than once: anyone can post a copy of a sealed envelope again (it is public),
-// and a relay batch can go twice. Per id one copy counts: one with a good signature before one without, then the first one
-// on the chain, so a copy posted later never moves a message down a conversation or hides the real one (final audit
-// 21 Dec 2026, M2 and L1). The kept copy has again: true when another copy was seen.
-// map: Map id -> message (changed in place and returned); found: messages as the pages hold them
+// The same message can be on the chain more than once: anyone can post a copy of a sealed envelope again (it is public), and a
+// relay batch can go twice. Per id one copy counts: one with a good signature before one without, then the first one on the
+// chain, so a copy posted later never moves a message down a conversation or hides the real one. The kept copy has again: true
+// when another copy was seen. map: Map id -> message (changed in place and returned); found: messages as the pages hold them
 export function mergeCopies(map, found) {
   const better = (a, b) => ((a.check === 'ok') !== (b.check === 'ok') ? a.check === 'ok'
     : a.block !== b.block ? a.block < b.block : (a.log || 0) <= (b.log || 0));
@@ -335,26 +332,25 @@ export function mergeCopies(map, found) {
   return map;
 }
 
-// The text of a message, safe to show as text (never as HTML). Line breaks stay; other control characters go.
-// Audit AH-4 (26 Dec 2026): invisible characters that no script needs go as well (C1 controls, soft hyphen, Mongolian vowel
-// separator, zero-width space, word joiner and the invisible operators, byte order mark), so a text cannot hide characters
-// inside an address or a word. Joiners (U+200C, U+200D: emoji and many scripts) and direction marks (U+200E, U+200F, U+061C:
-// Arabic and Hebrew) stay; the direction overrides and isolates go, as before.
+// The text of a message, safe to show as text (never as HTML). Line breaks stay; other control characters go, and so do invisible
+// characters that no script needs (C1 controls, soft hyphen, Mongolian vowel separator, zero-width space, word joiner and the
+// invisible operators, byte order mark) and the direction overrides and isolates, so a text cannot hide characters inside an
+// address or a word. Joiners (U+200C, U+200D: emoji and many scripts) and direction marks (U+200E, U+200F, U+061C: Arabic and
+// Hebrew) stay.
 export const cleanText = (s) => String(s || '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u180e\u200b\u202a-\u202e\u2060-\u2069\ufeff]/g, '');
-// The time a message names (its sender's word only, never checked) as the pages show it. Audit AH-3 (26 Dec 2026): never more
-// than five minutes after now, so a sender cannot date a message in the future (a time far ahead was "Invalid Date", and the
-// day breaks of a thread follow the time); not below 0. Older times stay: a message handed over later keeps when it was written.
+// The time a message names (its sender's word only, never checked) as the pages show it: never more than five minutes after now,
+// so a sender cannot date a message in the future; not below 0. Older times stay: a message handed over later keeps when it was
+// written.
 export const FUTURE_SKEW = 300;
 export const boundAt = (a, now = Date.now() / 1000) => {
   const t = Math.floor(Number(a));
   return Number.isFinite(t) ? Math.max(0, Math.min(t, Math.floor(now) + FUTURE_SKEW)) : 0;
 };
 
-// ---- public messages ----
-// A public message is not locked: plain text on the chain that anyone can read, for good. It is for an address that has
-// not opened OysBio Chat (no chat key to lock for), and it can be written from the explorer's Messages tab without chat
-// keys. It goes with send(to, data) from the sender's own wallet, so the chain itself names the sender and the receiver;
-// there is no signature inside. The bytes read as text in any explorer:
+// A public message is not locked: plain text on the chain that anyone can read, for good. It is for an address that has not
+// opened OysBio Chat (no chat key to lock for), and it can be written from the explorer's Messages tab without chat keys. It goes
+// with send(to, data) from the sender's own wallet, so the chain itself names the sender and the receiver; there is no signature
+// inside. The bytes read as text in any explorer:
 //   "oysbio-chat public v1" LF  JSON { k: kind, a: time, r?: reply }  LF  the text
 export const PUBLIC_HEAD = 'oysbio-chat public v1\n';
 export const PUBLIC_KINDS = new Set(['text', 'pay']);
@@ -407,10 +403,10 @@ export function readPublic(data) {
 // The id of a public message (it has no signature to take one from): from its transaction and its place in it.
 export const publicId = (tx, log) => bytesToHex(sha256(utf8ToBytes(`${String(tx).toLowerCase()}:${Number(log)}`))).slice(0, 32);
 
-// ---- waiting messages (a private message to an address that had no chat key yet) ----
-// Messages as the pages hold them: { id, from, to, kind, sealed, check, x }. Only messages that carry my own signature
-// ('ok') count: a message that someone else locked for me in my name never makes my app pass it on, and a forged copy
-// never stops the real one.
+// waiting messages (a private message to an address that had no chat key yet)
+// Messages as the pages hold them: { id, from, to, kind, sealed, check, x }. Only messages that carry my own signature ('ok')
+// count: a message that someone else locked for me in my name never makes my app pass it on, and a forged copy never stops the
+// real one.
 // The ids of waiting messages that were handed over: their copy (from me, x.waiting = the id) is in the list.
 export const deliveredIds = (messages, me) => {
   const mine = String(me || '').toLowerCase();

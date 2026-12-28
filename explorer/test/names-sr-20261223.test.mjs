@@ -1,9 +1,7 @@
-// The free name relay after the separate internal security review of 23 Dec 2026 (audit/agents-20261224/security-review-20261223.md),
-// against a stand-in node (no chain): the connection key per IPv6 /56 and the reservation proof of work equal to the client
-// library (SR-01), per-network defaults with a warning (SR-09), the share of reservations, the repeat of one reservation
-// (SR-10), unused reservations, reverted transactions (SR-12), the gas price cap and the daily OYS cap (SR-03), time limits
-// and the queue size (SR-05), the history from the database index (SR-02), SR-07 and SR-04. The relay against a real node is
-// in contracts/test/names-relay.test.mjs.
+// The free name relay against a stand-in node (no chain): the connection key per IPv6 /56 and the reservation proof of work equal
+// to the client library, per-network defaults with a warning, the share of reservations, the repeat of one reservation, unused
+// reservations, reverted transactions, the gas price cap and the daily OYS cap, time limits and the queue size, and the history
+// from the database index. The relay against a real node is in contracts/test/names-relay.test.mjs.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

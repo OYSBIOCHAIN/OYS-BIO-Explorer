@@ -1,10 +1,10 @@
 'use strict';
-// The Portfolio page of the app (2 December 2026): what one address holds on OysBio Chain Mainnet and on the other
-// chains of web/src/lib/market-assets.json (Ethereum, Base, Arbitrum, OP Mainnet, BNB Chain, Robinhood Chain), with
-// the prices of lib/prices.js, so the page can show the total in the visitor's currency and how it moved in 24 hours
-// and 7 days. Balances are read live: on OysBio Chain from this explorer (its node and its token index), elsewhere from
-// the public RPC listed for each chain, one batch per chain, for the coin and the listed tokens only. Nothing is stored:
-// an answer is kept 30 seconds in memory so a page that refreshes does not ask the chains again.
+// The Portfolio page of the app: what one address holds on OysBio Chain Mainnet and on the other chains of
+// web/src/lib/market-assets.json (Ethereum, Base, Arbitrum, OP Mainnet, BNB Chain, Robinhood Chain), with the prices of
+// lib/prices.js, so the page can show the total in the visitor's currency and how it moved in 24 hours and 7 days. Balances are
+// read live: on OysBio Chain from this explorer (its node and its token index), elsewhere from the public RPC listed for each
+// chain, one batch per chain, for the coin and the listed tokens only. Nothing is stored: an answer is kept 30 seconds in memory
+// so a page that refreshes does not ask the chains again.
 const ASSETS = require('../web/src/lib/market-assets.json');
 
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -14,11 +14,11 @@ const MAX_CACHE = 500;
 // fresh reads (not from the cache) for all visitors together, per minute: each asks six public RPCs, which must not
 // be flooded through this server
 const MAX_FRESH_PER_MIN = 120;
-// and for one client (an IP, an IPv6 /64), so a few clients cannot use the whole budget (continuous audit 22 Dec 2026, F3)
+// and for one client (an IP, an IPv6 /64), so a few clients cannot use the whole budget
 const MAX_FRESH_PER_CLIENT = 10;
 const MAX_CLIENTS = 5000;
-// OYS-227: a network (an IPv4 /24, an IPv6 /48) gets at most a quarter of the minute, and the last quarter of the minute
-// is kept for networks that asked fewer than 3 fresh reads in it: a few networks cannot leave everybody else with "busy"
+// a network (an IPv4 /24, an IPv6 /48) gets at most a quarter of the minute, and the last quarter of the minute is kept for
+// networks that asked fewer than 3 fresh reads in it: a few networks cannot leave everybody else with "busy"
 const PER_NET_SHARE = 4;
 const QUIET_NET = 3;
 const { netOf } = require('./chat.js');
@@ -32,7 +32,7 @@ function createPortfolio({ network, own, prices, httpError, rateLimit, log = () 
   const cache = new Map();
   const fresh = { start: 0, n: 0 };
   const freshBy = new Map(); // client -> reads in the current minute (cleared with the minute)
-  const freshNet = new Map(); // network of the client -> reads in the current minute (OYS-227)
+  const freshNet = new Map(); // network of the client -> reads in the current minute
 
   // one JSON-RPC batch per chain; a node that refuses batches is asked call by call
   async function rpcAll(url, calls) {

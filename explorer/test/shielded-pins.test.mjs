@@ -1,5 +1,5 @@
-// OYS-932: the SHA-256 of the circuit files of private transactions version 2 is fixed in the page's script when it is built; the list
-// on the site and the downloaded files must match it.
+// the SHA-256 of the circuit files of private transactions version 2 is fixed in the page's script when it is built; the list on
+// the site and the downloaded files must match it.
 //   node --test explorer/test/shielded-pins.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

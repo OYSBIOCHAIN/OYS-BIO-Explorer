@@ -1,16 +1,10 @@
-// Internal review round 6 (24 Dec 2026), lane services.
-//   NEW-services-01: a listed OysBio name was bought straight from the market, without the name buy guard (OYS-1172), whenever
-//     /api/names did not answer or left the guard out: the page took "is this a name?" and "which guard?" from that answer only.
-//     Now the Names contract is pinned too (nft/name-guard.js) and a name on a network with a pinned guard is bought through that
-//     guard or not at all.
-//   NEW-services-02: OysBio Chat took names as recipients (a message may carry a payment) and showed them as "checked on the
-//     chain" without the warnings of OYS-1158/1159 (a look-alike name held by another address, a holder that changed in the last
-//     90 days). resolveChatName now returns them (warn) and the page shows them; a public message or a group change to such a name
-//     goes out only on a second press.
-//   NEW-contracts-01 (found by lane contracts, fixed here): the explorer's Market page sold OysBio names without their kind,
-//     expiry or renewal note and without the tick of the NFT site, and nft/lib.js gave the name buy guard a reading taken at
-//     the click. The page now shows them (nft/name-shown.js), needs the tick for a risky name, passes what it showed, and
-//     lib.js sends nothing for a name without it.
+// Buying and paying an OysBio name safely:
+//   - the Names contract is pinned (nft/name-guard.js), and a name on a network with a pinned guard is bought through that guard
+//     or not at all, also when /api/names does not answer;
+//   - OysBio Chat shows the warnings of a name (a look-alike held by another address, a holder that changed in the last 90 days),
+//     and a public message or a group change to such a name goes out only on a second press;
+//   - the explorer's Market page shows the kind, expiry and renewal note of a name (nft/name-shown.js), needs the tick for a
+//     risky one and passes what it showed; nft/lib.js sends nothing for a name without it.
 // lib/chat-client.js and nft/lib.js run with their API and wallet replaced (module hooks); the pages are read as text.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -60,7 +54,7 @@ export async function resolve(s, c, next) {
 const nftLib = await import('../web/src/nft/lib.js');
 const shownMod = await import(pathToFileURL(path.join(HERE, '..', 'web', 'src', 'nft', 'name-shown.js')).href);
 
-// ---------------------------------------------------------------- NEW-services-01
+// the guard of a purchase
 
 test('NEW-services-01: the pinned Names contract of each network is the registry one', async () => {
   const { NAMES_PINS } = await guardModule();
@@ -127,7 +121,7 @@ test('OYS-1172: what is left on an earlier market is only cancelled or collected
   assert.deepEqual(MK.sent, []);
 });
 
-// ---------------------------------------------------------------- NEW-services-02
+// names in OysBio Chat
 
 const ABI = parseAbi(['function addressOf(string name) view returns (address)']);
 const A = '0x' + '1a'.repeat(20);
@@ -233,7 +227,7 @@ test('NEW-services-02: the chat page shows the warnings and sends to a warned na
   for (const t of [v, src('web/src/lib/chat-client.js'), src('web/src/nft/name-guard.js')]) assert.doesNotMatch(t, /\bN[E]AR\b|quantum-[s]afe|F[i]refox|\bE[d]ge\b|\bd[r]aft\b|\bO[B]C\b/);
 });
 
-// ---------------------------------------------------------------- NEW-contracts-01
+// names on the Market page
 
 const ME = '0x' + '11'.repeat(20);
 const kindOf = (o = {}) => ({ name: 'arnod07', held: true, status: 'active', owner: '0x' + '22'.repeat(20), kind: 'Free', permanent: false, expiry: 1798761600, graceEnds: 1801353600, at: 1790000000, registrantOnly: true, registrant: '0x' + '22'.repeat(20), mintBlock: 777, keepFee: '1000', ...o });

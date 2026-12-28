@@ -1,20 +1,18 @@
 'use strict';
-// The private bridge between other chains, through Intents 1Click (since 30 November 2026, with no liquidity of
-// OysBio's; into and out of OysBio Chain comes later): from one chain to another (Base, Ethereum, Arbitrum, Robinhood Chain, Bitcoin,
-// Solana, TRON, BNB Chain, Dogecoin), never into or out of OysBio Chain for now. 1Click's solvers fill from their own
-// funds (no liquidity of OysBio's). Every quote is a confidential swap ("deposits and withdrawals cannot be tracked to
-// each other", Intents docs) and carries OysBio's fee as a 1Click app fee to the OysBio vault.
+// The private bridge between other chains, through Intents 1Click: from one chain to another (Base, Ethereum, Arbitrum, Robinhood
+// Chain, Bitcoin, Solana, TRON, BNB Chain, Dogecoin), never into or out of OysBio Chain. 1Click's solvers fill from their own
+// funds. Every quote is a confidential swap ("deposits and withdrawals cannot be tracked to each other", Intents docs) and
+// carries OysBio's fee as a 1Click app fee to the OysBio vault.
 //
-// The user pays the deposit address of a quote on the origin chain (from any wallet or exchange); 1Click delivers to
-// the recipient on the destination chain, or pays everything back to the refund address on the origin chain. This
-// server only asks 1Click for quotes (with OysBio's partner key, which stays here) and passes on their state; it never
-// holds funds. The page checks every quote with 1Click itself before it shows the deposit address
-// (web/src/lib/xchain-client.js), so a server that lied about a quote would be caught.
+// The user pays the deposit address of a quote on the origin chain (from any wallet or exchange); 1Click delivers to the
+// recipient on the destination chain, or pays everything back to the refund address on the origin chain. This server only asks
+// 1Click for quotes (with OysBio's partner key, which stays here) and passes on their state; it never holds funds. The page
+// checks every quote with 1Click itself before it shows the deposit address (web/src/lib/xchain-client.js), so a server that lied
+// about a quote would be caught.
 //
-// The standard bridge (since 30 November 2026, so that users compare the price, the fee and the speed themselves): the
-// page compares routers itself (Relay, Across and deBridge are
-// asked straight from the browser, web/src/lib/smart-bridge.js) and Intents through this server, then without the
-// confidential setting. The registry's "standard" switch turns that mode, or single routers, off.
+// The standard bridge: the page compares routers itself (Relay, Across and deBridge are asked straight from the browser,
+// web/src/lib/smart-bridge.js) and Intents through this server, then without the confidential setting. The registry's "standard"
+// switch turns that mode, or single routers, off.
 //
 // Registry: chain/<network>/contracts.json "xchain":
 //   { status, router, api, confidentiality, feeBps, feeRecipient, slippageBps, maxLossBps, quoteTtlSec,
@@ -54,7 +52,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     };
   }
 
-  // kind: 'estimate' (a dry quote anyone may ask for), 'quote' or 'status'; with the partner key the shared budget applies (OYS-313)
+  // kind: 'estimate' (a dry quote anyone may ask for), 'quote' or 'status'; with the partner key the shared budget applies
   async function near(c, method, p, body, kind = 'status') {
     if (key && !keyBudget.take(kind)) throw httpError(503, kind === 'estimate' ? 'Many estimates are being asked for right now. Try again in a minute.' : 'The bridge is busy right now. Try again in a minute.');
     const headers = { accept: 'application/json', 'user-agent': 'oysbio-explorer', ...(body ? { 'content-type': 'application/json' } : {}), ...(key ? { 'x-api-key': key } : {}) };
@@ -120,7 +118,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     if (!c) return { enabled: false, chainId: Number(network.chainId), reason: 'The private bridge between chains is not open on this network.' };
     return {
       enabled: true, chainId: Number(network.chainId), router: c.router, api: c.api, confidentiality: c.confidentiality, feeBps: c.feeBps, feeRecipient: c.feeRecipient, maxLossBps: c.maxLossBps, quoteTtlSec: c.ttl,
-      // the intents route is called `intents` on the wire (OYS-741); wallets already in use read that name as well
+      // the intents route is called `intents` on the wire; older wallets read that name as well
       standard: { routers: c.standard.map((r) => (r === 'near' ? 'intents' : r)) },
       assets: c.assets.map((a) => ({ id: a.id, chain: a.chain, symbol: a.symbol, decimals: a.decimals, asset: a.asset, evm: a.evm, chainId: a.chainId, token: a.token, addressHint: a.addressHint, txUrl: a.txUrl, walletRpc: a.walletRpc, explorer: a.explorer })),
     };
@@ -176,7 +174,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     const hit = answers.get(dep);
     if (hit && Date.now() - hit.at < 5000) return hit.v;
     // what one address may spend of the key's status share: three bridge jobs followed by one page (every 6 s each), not the
-    // whole share (internal review, 21 December 2026, L13: one address within its own 240 a minute used up the 180 of everybody)
+    // whole share
     rateLimit(req, 'xchain-status-key', 30, 60);
     const v = readStatus(await near(c, 'GET', `/v0/status?depositAddress=${encodeURIComponent(dep)}`, undefined, quoted.has(dep) ? 'status' : 'lookup'));
     if (answers.size > 2000) answers.clear();

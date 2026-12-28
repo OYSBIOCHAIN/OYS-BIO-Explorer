@@ -10,6 +10,7 @@ import { api } from '../lib/api.js';
 import { chainName, toast } from '../lib/store.js';
 import { units, short, group } from '../lib/format.js';
 import { wallet, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
+import { NOT_SEEN, txOutcome } from '../lib/tx-outcome.js';
 import { TIMELOCK_ABI, PAUSABLE_ABI, timeLeft, explainGovernanceError } from '../lib/governance-core.js';
 
 const route = useRoute();
@@ -63,17 +64,19 @@ const signerSet = (o) => new Set(((o.queuedBy && o.queuedBy.signers) || []).map(
 
 const busy = ref('');
 async function execute(o) {
+  const me = wallet.account; // the account at the click
   busy.value = o.id;
   try {
     const one = o.calls.length === 1;
     const data = one
       ? encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'execute', args: [o.calls[0].target, BigInt(o.calls[0].value), o.calls[0].data, o.predecessor, o.salt] })
       : encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'executeBatch', args: [o.calls.map((c) => c.target), o.calls.map((c) => BigInt(c.value)), o.calls.map((c) => c.data), o.predecessor, o.salt] });
-    const hash = await sendTransaction({ to: o.timelock, data, value: 0n });
+    const hash = await sendTransaction({ to: o.timelock, data, value: 0n, expect: me });
     toast('Execution sent; waiting for the block…');
     const r = await waitForReceipt(hash);
-    if (r && r.status === '0x1') toast('Executed.');
-    else toast('The transaction failed on chain.', 'error');
+    const out = txOutcome(r);
+    if (out === 'done') toast('Executed.');
+    else toast(out === 'failed' ? 'The transaction failed on chain.' : NOT_SEEN, 'error');
     await load();
   } catch (e) {
     toast(explainGovernanceError(e) || walletError(e), 'error');
@@ -151,10 +154,10 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
             <article v-for="o in g.operations" :key="o.id" class="gv-op" :class="o.status">
               <div class="gv-op-h">
                 <span :class="['badge', statusBadge[o.status][0]]"><Icon :name="statusBadge[o.status][1]" />{{ statusBadge[o.status][2] }}</span>
-                <b>{{ o.title || o.calls[0].text }}</b>
+                <b>{{ o.title || (o.calls.length > 1 ? `${o.calls.length} contract calls` : 'Contract call') }}</b>
               </div>
               <ul class="gv-calls">
-                <li v-for="(c, i) in o.calls" :key="i"><span v-if="o.calls.length > 1" class="mono faint">{{ i + 1 }}.</span>{{ c.text }}</li>
+                <li v-for="(c, i) in o.calls" :key="i"><span v-if="o.calls.length > 1" class="mono faint gv-no">{{ i + 1 }}.</span><span>{{ c.text }}</span></li>
               </ul>
               <div class="gv-meta">
                 <div><span>Queued</span><b>{{ when(o.scheduled.timestamp) }}</b><TxLink :hash="o.scheduled.tx" /></div>
@@ -181,7 +184,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
           </div>
 
           <div v-else-if="tab === 'votes'">
-            <div v-if="g.votes.length" class="table-wrap rows gv-votes">
+            <div v-if="g.votes.length" class="table-wrap rows two-l gv-votes">
               <table>
                 <thead><tr><th>Date</th><th>Safe</th><th>Action</th><th>Signed by</th><th>Result</th><th>Transaction</th></tr></thead>
                 <tbody>
@@ -208,7 +211,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
                 <div><dt>Minimum delay</dt><dd><b>{{ delayText(t.minDelay) }}</b> <span class="faint">for every operation; changing it is itself an operation that waits the full delay</span></dd></div>
                 <div><dt>Holds</dt><dd><b>{{ oys(t.balance) }} {{ g.symbol }}</b><span v-for="k in t.tokens" :key="k.token" class="faint"> · {{ units(k.balance, k.decimals ?? 18, 4) }} {{ k.symbol }}</span></dd></div>
               </dl>
-              <div class="table-wrap rows gv-roles">
+              <div class="table-wrap rows snug gv-roles">
                 <table>
                   <thead><tr><th>Role</th><th>Who</th><th>Can</th></tr></thead>
                   <tbody>
@@ -244,9 +247,9 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
           </div>
 
           <div v-else-if="tab === 'treasury'">
-            <div class="table-wrap rows gv-funds">
+            <div class="table-wrap rows snug gv-funds">
               <table>
-                <thead><tr><th>Address</th><th>Kind</th><th class="r">{{ g.symbol }}</th><th>Tokens</th></tr></thead>
+                <thead><tr><th>Address</th><th>Kind</th><th class="r">Balance</th><th>Tokens</th></tr></thead>
                 <tbody>
                   <tr v-for="t in g.treasury" :key="t.address">
                     <td class="c-l"><Addr :address="t.address" /></td>
@@ -260,7 +263,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
             <h3 class="gv-sub">Transaction history</h3>
             <Loading v-if="!th" />
             <template v-else-if="th.rows && th.rows.length">
-              <div class="table-wrap rows">
+              <div class="table-wrap rows two-l gv-moves">
                 <table>
                   <thead><tr><th>Date</th><th>Direction</th><th>From</th><th>To</th><th class="r">Amount</th><th>Transaction</th></tr></thead>
                   <tbody>
@@ -286,6 +289,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
 </template>
 
 <style scoped>
+.gv-roles td.c-w { white-space: normal; }
 .gv-wrap { display: grid; gap: 20px; }
 .gv-na { display: flex; gap: 14px; align-items: flex-start; }
 .gv-flow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 12px; align-items: stretch; }
@@ -315,6 +319,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
 .gv-op p { margin: 0; font-size: var(--fs-small); }
 .gv-calls { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: var(--fs-small); }
 .gv-calls li { display: flex; gap: 6px; overflow-wrap: anywhere; }
+.gv-no { flex: none; }
 .gv-meta { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 18px; font-size: var(--fs-small); }
 .gv-meta > div { display: grid; gap: 2px; align-content: start; min-width: 0; }
 .gv-meta span { color: var(--text-3); font-size: var(--fs-small); }
@@ -325,8 +330,11 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
 .gv-id { font-size: var(--fs-small); margin: 0; }
 .gv-action { max-width: 360px; white-space: normal; overflow-wrap: anywhere; }
 .gv-signers { min-width: 170px; }
+@media (min-width: 1101px) { .gv-votes td:nth-child(2) { min-width: 165px; max-width: 190px; white-space: normal; } .gv-votes td.gv-action { min-width: 250px; } }
+.gv-tl .gv-note.gv-note { padding: 2px 0 0; }
+.gv-hist li { overflow-wrap: anywhere; }
 .gv-note { margin: 0; padding: 12px 20px 16px; font-size: var(--fs-small); line-height: var(--lh-small); }
-.gv-tl { display: grid; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; }
+.gv-tl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; min-width: 0; }
 .gv-tl h3 { margin: 0; font: 600 var(--fs-body) var(--display); }
 .gv-dl { margin: 0; display: grid; gap: 8px; }
 .gv-dl > div { display: grid; grid-template-columns: 150px 1fr; gap: 12px; font-size: var(--fs-small); }
@@ -335,6 +343,23 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
 .gv-hist { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: var(--fs-small); }
 .gv-lead { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--text-2); max-width: 75ch; }
 .gv-tok { display: inline-block; margin-right: 10px; }
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* treasury history: date and kind beside the two lines from and to, amount and transaction */
+  .gv-moves tbody tr { grid-template-columns: 158px 92px minmax(0, 1.3fr) minmax(0, 1fr); }
+  .gv-moves td:nth-child(1) { grid-area: 1 / 1 / 3 / 2; display: block; } .gv-moves td:nth-child(2) { grid-area: 1 / 2 / 3 / 3; display: block; }
+  .gv-funds td:last-child { white-space: normal; }
+  html.night .gv-moves td:nth-child(-n + 2) { display: block; white-space: normal; }
+  html.night .gv-votes td:is(:nth-child(1), :nth-child(2), :nth-child(4)) { display: block; }
+  .gv-moves td:nth-child(3) { grid-area: 1 / 3; } .gv-moves td:nth-child(4) { grid-area: 2 / 3; }
+  .gv-moves td:nth-child(5) { grid-area: 1 / 4; } .gv-moves td:nth-child(6) { grid-area: 2 / 4; justify-content: flex-end; }
+  .gv-moves td:is(:nth-child(3), :nth-child(4))::before { width: 34px; }
+  /* votes: when, which Safe and the result; what was done and who signed; the transaction */
+  .gv-votes tbody tr { grid-template-columns: minmax(0, .8fr) minmax(0, 1.7fr) minmax(0, .8fr); align-items: start; }
+  .gv-votes td { white-space: normal; }
+  .gv-votes td:nth-child(1) { grid-area: 1 / 1; display: block; } .gv-votes td:nth-child(2) { grid-area: 2 / 1; display: block; }
+  .gv-votes td:nth-child(3) { grid-area: 1 / 2; min-width: 0; max-width: none; } .gv-votes td:nth-child(4) { grid-area: 2 / 2; display: block; }
+  .gv-votes td:nth-child(5) { grid-area: 1 / 3; justify-content: flex-end; } .gv-votes td:nth-child(6) { grid-area: 2 / 3; justify-content: flex-end; }
+}
 @media (max-width: 820px) {
   .gv-flow { grid-template-columns: 1fr; }
   .gv-arrow { transform: rotate(90deg); justify-self: center; }
@@ -345,8 +370,20 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
   .gv-votes td, .gv-roles td { flex-wrap: wrap; }
   .gv-action { max-width: none; }
   .gv-signers { min-width: 0; }
-  .gv-roles .c-w { color: var(--t2); }
+  /* a role: its name, what it can do, then who holds it, one address a line */
+  .gv-roles td.c-l { flex: 1 1 100%; font-weight: 500; }
+  .gv-roles td.c-w { color: var(--t2); }
+  .rows.gv-roles :deep(.addr a) { white-space: normal; }
+  .rows.gv-roles td.c-r { order: 1; flex: 1 1 100%; flex-direction: column; align-items: flex-start; margin-left: 0; text-align: left; }
+  .gv-roles td.c-r > div { max-width: 100%; }
   /* the whole name of a treasury address: it ends with what the address is */
   .rows.gv-funds :deep(.addr a) { white-space: normal; }
+  /* a payment: what moved and which way, from, to, then when, and the transaction */
+  .gv-moves tbody tr { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; }
+  .gv-moves td:nth-child(5) { order: -2; flex-wrap: wrap; column-gap: 5px; }
+  .gv-moves td:nth-child(2) { order: -1; }
+  .gv-moves td.c-w { grid-column: 1 / -1; }
+  .rows.gv-moves td:is(:nth-child(1), :nth-child(6)) { grid-column: 1 / -1; justify-content: flex-start; margin-left: 0; font-size: var(--fs-small); text-align: left; }
+  .gv-moves td:nth-child(1) { flex-wrap: wrap; column-gap: 8px; color: var(--t2); }
 }
 </style>

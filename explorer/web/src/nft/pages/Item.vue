@@ -16,10 +16,13 @@ import { PageHead, Loading } from '../../components/Ui.js';
 import { api } from '../../lib/api.js';
 import { explorerHref } from '../../lib/net.js';
 import { wallet, connect, walletError } from '../../lib/wallet.js';
+import { once } from '../../lib/once.js';
 import { copy } from '../../lib/store.js';
+import { everySeen, clearSeen } from '../../lib/seen.js';
 import { ago, short, dateText } from '../../lib/format.js';
 import { img, idText, price, isMe, list, cancel, approveOnly, marketError, loadCollections, collectionOf, nftPriceWarning, httpsLink, nameOfToken, isNamesContract, traitShown } from '../lib.js';
 import { parseNftPrice } from '../../lib/dex-guard.js';
+import { freeRule } from '../name-shown.js';
 
 const route = useRoute();
 const addr = computed(() => String(route.params.addr).toLowerCase());
@@ -58,6 +61,7 @@ async function loadMeta() {
 // an OysBio name (the official names collection of this network) is its token ID: shown before the metadata, and in short
 // where the long number would be (the path above the title)
 const nameText = computed(() => (isNamesContract(addr.value) ? nameOfToken(id.value) : ''));
+const freeName = computed(() => !!nameText.value && !!meta.value && (meta.value.attributes || []).some((t) => t.type === 'Kind' && t.value === 'Free'));
 const idLabel = computed(() => nameText.value || `#${idText(id.value)}`);
 const title = computed(() => (meta.value && meta.value.name) || nameText.value || (it.value ? `${it.value.collection.name} #${idText(id.value)}` : `#${idText(id.value)}`));
 const mine = computed(() => it.value && isMe(it.value.owner));
@@ -69,10 +73,11 @@ const youGet = computed(() => {
   const v = Number(priceIn.value);
   if (!(v > 0) || !it.value) return '';
   const fee = (it.value.feeBps || 0) / 10000;
-  const roy = (it.value.royaltyBps || 0) / 10000;
-  return `You receive about ${price(v * (1 - fee - roy))} ${sym.value} (${(it.value.feeBps || 0) / 100}% market fee${roy ? `, ${roy * 100}% creator royalty` : ''}). A later rise of either does not apply to this listing.`;
+  const royBps = it.value.royaltyBps || 0;
+  const roy = royBps / 10000;
+  return `You receive about ${price(v * (1 - fee - roy))} ${sym.value} (${(it.value.feeBps || 0) / 100}% market fee${royBps ? `, ${royBps / 100}% creator royalty` : ''}). A later rise of either does not apply to this listing.`;
 });
-// a price under half of the floor or of the last sale is shown as a warning and needs a second press (DN11)
+// a price under half of the floor or of the last sale is shown as a warning and needs a second press
 const priceWarn = computed(() => {
   if (!it.value) return '';
   let wei;
@@ -80,7 +85,7 @@ const priceWarn = computed(() => {
   return nftPriceWarning(wei, { floorWei: (collectionOf(addr.value) || {}).floorWei, lastSale: it.value.lastSale && it.value.lastSale.price });
 });
 const warnSeen = ref('');
-// the metadata link only when it is https, with its host shown (DN12)
+// the metadata link only when it is https, with its host shown
 const metaLink = computed(() => (meta.value && meta.value.metadataUrl ? httpsLink(meta.value.metadataUrl) : null));
 // the display type of each trait comes from the metadata (the market's trait list carries none): a date trait such as
 // the Expiry of a name shows as a day, not as seconds
@@ -88,7 +93,8 @@ const displayOf = computed(() => new Map(((meta.value && meta.value.attributes) 
 const traitsShown = computed(() => ((it.value && it.value.traits) || (meta.value ? meta.value.attributes.map((a) => ({ type: a.type, value: a.value, count: null, of: null })) : []))
   .map((t) => ({ ...t, display: t.display || displayOf.value.get(t.type) || null })));
 
-async function act(fn, done) {
+const act = once(actNow);
+async function actNow(fn, done) {
   fail.value = '';
   msg.value = '';
   tx.value = '';
@@ -136,9 +142,9 @@ let t;
 onMounted(async () => {
   loadCollections().catch(() => {});
   await Promise.all([load(), loadMeta()]);
-  t = setInterval(load, 30000);
+  t = everySeen(load, 30000);
 });
-onBeforeUnmount(() => clearInterval(t));
+onBeforeUnmount(() => clearSeen(t));
 </script>
 
 <template>
@@ -198,6 +204,7 @@ onBeforeUnmount(() => clearInterval(t));
                   <p v-if="priceWarn" class="n-err" role="alert" data-test="n-price-warn">{{ priceWarn }}</p>
                   <button class="btn primary pg-cta" type="submit" :disabled="!!step" data-test="n-list">{{ step || (priceWarn && warnSeen === priceIn ? 'List at this price anyway' : forSale ? 'Set the new price' : 'List for sale') }}</button>
                 </form>
+                <p v-if="freeName" class="pg-small" data-test="n-name-rule">{{ freeRule(`1,000 ${sym}`) }}</p>
                 <p v-if="msg" class="n-ok-msg" data-test="n-msg">{{ msg }} <a v-if="tx" :href="explorerHref(`/tx/${tx}`)" target="_blank" rel="noopener">View the transaction ↗</a></p>
                 <p v-if="fail" class="n-err" role="alert">{{ fail }}</p>
                 <p v-if="!wallet.account" class="pg-small">Is this NFT yours?<button class="pg-link" type="button" @click="connect().catch(() => {})">Connect your wallet</button> to list it.</p>

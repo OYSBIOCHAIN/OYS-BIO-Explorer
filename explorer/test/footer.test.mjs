@@ -1,5 +1,4 @@
-// The footer of explorer, app, dex and nft.oys.bio (27 December 2026): the shared map, the same one oys.bio has, and no
-// second footer beside it.
+// The footer of explorer, app, dex and nft.oys.bio: the shared map, the same one oys.bio has, and no second footer beside it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

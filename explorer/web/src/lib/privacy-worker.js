@@ -1,7 +1,7 @@
 // Runs in a Web Worker: makes and checks zero-knowledge proofs so the page stays responsive.
 // The secrets it receives stay inside this browser; the circuit files come from this explorer.
-// Each file is checked against its SHA-256 before use; the value must be one fixed in this script when it was built (privacy-pins.js),
-// not only the one named by the list on the site (continuous audit 25 Dec 2026, J1; the same check as OYS-932 for version 2).
+// Each file is checked against its SHA-256 before use; the value must be one fixed in this script when it was built
+// (privacy-pins.js), not only the one named by the list on the site.
 import * as snarkjs from 'snarkjs';
 import { PINNED_SHA256 } from './privacy-pins.js';
 

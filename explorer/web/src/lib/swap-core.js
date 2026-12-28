@@ -18,7 +18,7 @@ export const ROUTER_ABI = [
   fn('swapETHForExactTokens', [['uint256', 'amountOut'], ['address[]', 'path'], ['address', 'to'], ['uint256', 'deadline']], ['uint256[]'], 'payable'),
   fn('swapExactTokensForETH', [['uint256', 'amountIn'], ['uint256', 'amountOutMin'], ['address[]', 'path'], ['address', 'to'], ['uint256', 'deadline']], ['uint256[]'], 'nonpayable'),
   fn('swapTokensForExactETH', [['uint256', 'amountOut'], ['uint256', 'amountInMax'], ['address[]', 'path'], ['address', 'to'], ['uint256', 'deadline']], ['uint256[]'], 'nonpayable'),
-  // AK-3: the minimum is checked against what reaches the recipient (a token that keeps part of every transfer)
+  // the minimum is checked against what reaches the recipient (a token that keeps part of every transfer)
   fn('swapExactTokensForTokensSupportingFeeOnTransferTokens', [['uint256', 'amountIn'], ['uint256', 'amountOutMin'], ['address[]', 'path'], ['address', 'to'], ['uint256', 'deadline']], [], 'nonpayable'),
   fn('swapExactETHForTokensSupportingFeeOnTransferTokens', [['uint256', 'amountOutMin'], ['address[]', 'path'], ['address', 'to'], ['uint256', 'deadline']], [], 'payable'),
   fn('swapExactTokensForETHSupportingFeeOnTransferTokens', [['uint256', 'amountIn'], ['uint256', 'amountOutMin'], ['address[]', 'path'], ['address', 'to'], ['uint256', 'deadline']], [], 'nonpayable'),
@@ -156,10 +156,10 @@ export function priceImpact(pairs, route) {
 export const withSlippage = (amount, bps, up = false) => (up ? (amount * (10000n + BigInt(bps))) / 10000n : (amount * (10000n - BigInt(bps))) / 10000n);
 
 /**
- * The router call of a swap: { functionName, args, value } (AK-3). An exact input uses the router's "supporting
- * fee-on-transfer" functions, which compare `minOut` with what really reaches `to`: a token that keeps part of every
- * transfer makes the swap stop instead of paying less than "Minimum received". The router has no such function for an
- * exact output, so the page builds one only for trusted routes (dex-guard.js exactOutAllowed).
+ * The router call of a swap: { functionName, args, value }. An exact input uses the router's "supporting fee-on-transfer"
+ * functions, which compare `minOut` with what really reaches `to`: a token that keeps part of every transfer makes the swap
+ * stop instead of paying less than "Minimum received". The router has no such function for an exact output, so the page builds
+ * one only for trusted routes (dex-guard.js exactOutAllowed).
  */
 export function swapCall({ from, to, exactOut, amountIn, amountOut, minOut, maxIn, path, recipient, deadline }) {
   if (!exactOut) {

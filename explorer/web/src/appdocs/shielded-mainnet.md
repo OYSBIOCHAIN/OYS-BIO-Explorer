@@ -18,7 +18,7 @@ OYS itself stays a transparent coin, and every transaction on the chain is publi
 | Smallest deposit | 1 {{SYMBOL}} |
 | Deposits | no fixed end: it is announced on oys.bio/announcements before deposits stop |
 | Out of the vault in 24 hours | 25% of what it held, at least 10,000 and at most 50,000 {{SYMBOL}}; half of it at once, the rest over the day |
-| Where | not offered in the United States, the European Union and some other countries |
+| Where | offered in every country except Iran, North Korea, Syria and Cuba |
 
 The trial has no fixed end: it is announced on [oys.bio/announcements](https://oys.bio/announcements) before deposits
 stop, and withdrawing goes on after that. Balances are paid out as before, from every country. A full vault takes about

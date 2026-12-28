@@ -86,7 +86,7 @@ async function doConnect() {
       </div>
       <div class="ci-grid">
         <div><span>Contract name</span><b>{{ c.name }}</b></div>
-        <div><span>Compiler</span><b class="mono">{{ c.compiler }}</b></div>
+        <div><span>Compiler</span><b class="mono"><template v-for="(p, i) in String(c.compiler || '').split('+')" :key="i"><template v-if="i"><wbr>+</template>{{ p }}</template></b></div>
         <div><span>Optimization</span><b>{{ c.optimizer ? `Yes, ${c.runs} runs` : 'No' }}</b></div>
         <div><span>EVM version</span><b>{{ c.evmVersion }}{{ c.viaIR ? ' · via IR' : '' }}</b></div>
         <div><span>License</span><b>{{ c.license || 'None stated' }}</b></div>
@@ -114,7 +114,7 @@ async function doConnect() {
       <div>
         <h3 class="sec-h">Source code <span class="faint">({{ files.length }} file{{ files.length === 1 ? '' : 's' }})</span></h3>
         <div v-for="[name, src] in files" :key="name" class="src-file">
-          <div class="src-h"><Icon name="file" /><span class="mono">{{ name }}</span><span class="faint">{{ lines(src).length }} lines</span><CopyBtn :text="src" label="Copy source" /></div>
+          <div class="src-h"><Icon name="file" /><span class="mono" :title="name">{{ name }}</span><span class="faint">{{ group(lines(src).length) }} {{ lines(src).length === 1 ? 'line' : 'lines' }}</span><CopyBtn :text="src" label="Copy source" /></div>
           <pre class="src"><code><span v-for="(ln, i) in lines(src)" :key="i" class="ln">{{ ln }}
 </span></code></pre>
         </div>
@@ -140,7 +140,7 @@ async function doConnect() {
     <div v-else class="card-b stack-sm">
       <div class="callout" style="margin:0">
         <Icon name="wallet" />
-        <div v-if="!hasWallet()">Writing sends a transaction from your wallet. Install MetaMask (or another browser wallet) to use this tab.</div>
+        <div v-if="!hasWallet()">Writing sends a transaction from your wallet. Install OysBio Wallet or another EVM wallet to use this tab.</div>
         <div v-else-if="!wallet.account">
           Writing sends a transaction from your wallet and costs a small {{ sym() }} fee.
           <button class="btn sm" type="button" style="margin-left:8px" @click="doConnect">Connect wallet</button>

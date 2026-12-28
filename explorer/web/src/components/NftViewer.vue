@@ -45,10 +45,10 @@ watch(() => [props.token, route.query.id], () => {
 
 <template>
   <section class="card nv">
-    <div class="card-h"><h2>Look at one item</h2><span class="sub">picture and details from the token's metadata</span></div>
+    <div class="card-h"><h2>Look at one item</h2><span class="sub">Picture and details from the token's metadata</span></div>
     <div class="card-b nv-b">
       <form class="nv-form" @submit.prevent="go">
-        <input v-model="id" :inputmode="isNames() ? 'text' : 'numeric'" :placeholder="isNames() ? 'Name or ID, e.g. yourname' : 'Token ID, e.g. 1'" autocomplete="off" :aria-label="isNames() ? 'Name or token ID' : 'Token ID'" data-test="nv-id">
+        <input v-model="id" :inputmode="isNames() ? 'text' : 'numeric'" :placeholder="isNames() ? 'Name or token ID' : 'Token ID, e.g. 1'" autocomplete="off" :aria-label="isNames() ? 'Name or token ID' : 'Token ID'" data-test="nv-id">
         <button class="btn" type="submit" :disabled="busy">{{ busy ? 'Loading…' : 'Show' }}</button>
       </form>
       <p v-if="error" class="err-text nv-p">{{ error }}</p>
@@ -77,7 +77,7 @@ watch(() => [props.token, route.query.id], () => {
 .nv-b { display: grid; gap: 14px; }
 .nv-form { display: flex; align-items: stretch; gap: 10px; flex-wrap: wrap; }
 .nv-form .btn { height: auto; min-height: 40px; }
-.nv-form input { flex: 1 1 200px; min-width: 0; max-width: 360px; }
+.nv-form input { flex: 1 1 200px; min-width: 0; max-width: 360px; font-family: inherit; }
 .nv-p { margin: 0; font-size: var(--fs-small); line-height: var(--lh-small); }
 .nv-item { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 18px; align-items: start; }
 .nv-art { width: 160px; height: 160px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); display: grid; place-items: center; overflow: hidden; }

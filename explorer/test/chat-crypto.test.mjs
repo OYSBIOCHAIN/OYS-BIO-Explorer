@@ -179,7 +179,7 @@ test('waiting messages: handed over once, only my own signed ones, and a forged 
   assert.equal(got.body.x.waiting, o.id);
 });
 
-// ---- final audit 21 Dec 2026 ----
+// slots and tags
 const slotTags = (env) => [0, 1].map((i) => c.toHex(env.subarray(c.HEAD_BYTES + i * c.SLOT_BYTES, c.HEAD_BYTES + i * c.SLOT_BYTES + 2)));
 
 test('L4: the key text names both sites that ask for it and what the signature gives away', () => {

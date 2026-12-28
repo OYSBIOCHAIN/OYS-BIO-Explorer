@@ -1,8 +1,8 @@
 <script setup>
-// Token approvals (2 December 2026), like the approval checkers of other explorers: what an address lets
-// contracts spend (ERC-20 allowances, and "all items" approvals of NFT and multi-token contracts), what is allowed
-// right now, and a Revoke button for each one that sends approve(spender, 0) or setApprovalForAll(spender, false) from
-// the connected wallet. Any address can be checked without a wallet; only its owner can revoke.
+// Token approvals, like the approval checkers of other explorers: what an address lets
+// contracts spend (ERC-20 allowances, and "all items" approvals of NFT and multi-token contracts), what is allowed right now, and
+// a Revoke button for each one that sends approve(spender, 0) or setApprovalForAll(spender, false) from the connected wallet. Any
+// address can be checked without a wallet; only its owner can revoke.
 // Data: GET /api/address/<address>/approvals (every Approval and ApprovalForAll event since block 0, read at the head).
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -11,6 +11,7 @@ import Icon from '../components/Icon.vue';
 import { PageHead, Loading } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { explorerHref } from '../lib/net.js';
 import { chainName } from '../lib/store.js';
 import { short } from '../lib/format.js';
@@ -33,8 +34,8 @@ const mine = computed(() => !!wallet.account && !!who.value && wallet.account ==
 const list = computed(() => (data.value ? data.value.approvals : []));
 const active = computed(() => list.value.filter((a) => a.active));
 const shown = computed(() => (showAll.value ? list.value : active.value));
-// an unlimited approval to anything without an official OysBio label is worth a look, verified or not: a contract chooses
-// its own name when it is verified (internal review 22 Dec 2026, WF2)
+// an unlimited approval to anything without an official OysBio label is worth a look, verified or not: a contract chooses its own
+// name when it is verified
 const risky = (a) => a.active && (a.unlimited || a.kind === 'all') && !a.spenderName;
 const counts = computed(() => ({ active: active.value.length, unlimited: active.value.filter((a) => a.unlimited || a.kind === 'all').length, risky: active.value.filter(risky).length }));
 
@@ -79,16 +80,17 @@ async function onConnect() {
 }
 const word = (a) => a.slice(2).toLowerCase().padStart(64, '0');
 async function revoke(a) {
+  const owner = who.value; // the approvals on the page are of this account, so only it can end them
   const k = keyOf(a);
   msg.value = '';
   pending.value = { ...pending.value, [k]: 'sending' };
   try {
     // approve(spender, 0) for a token; setApprovalForAll(spender, false) for a collection
     const data = a.kind === 'token' ? '0x095ea7b3' + word(a.spender) + '0'.repeat(64) : '0xa22cb465' + word(a.spender) + '0'.repeat(64);
-    const hash = await sendTransaction({ to: a.token, data });
+    const hash = await sendTransaction({ to: a.token, data, expect: owner });
     pending.value = { ...pending.value, [k]: 'waiting' };
-    const r = await waitForReceipt(hash);
-    if (r && r.status === '0x0') throw new Error('The revoke transaction failed on the chain. Nothing changed.');
+    // "Revoked" only for a confirmed transaction: until then the spender can still take the tokens
+    mustSucceed(await waitForReceipt(hash), 'The revoke transaction failed on the chain. Nothing changed.');
     done.value = { ...done.value, [k]: hash };
     await load(true);
   } catch (e) {
@@ -125,13 +127,14 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
             <span>Connected: <b class="mono">{{ short(wallet.account, 8, 6) }}</b></span>
             <button v-if="route.query.address && !mine" class="btn sm" type="button" @click="mineOnly">Show mine</button>
           </template>
-          <button v-else class="btn primary" type="button" :disabled="!hasWallet()" data-test="rv-connect" @click="onConnect"><Icon name="wallet" />Connect wallet to revoke</button>
+          <button v-else-if="hasWallet()" class="btn primary" type="button" data-test="rv-connect" @click="onConnect"><Icon name="wallet" />Connect wallet to revoke</button>
         </div>
         <p v-if="msg" class="rv-msg" role="alert">{{ msg }}</p>
       </section>
 
       <section v-if="!who" class="card pg-na"><Spot k="wallet" />
-        <div><h3>Check an address</h3><p>Connect your wallet to see and revoke your approvals, or enter any address above to see what it allows. Reading is free and signs nothing.</p></div>
+        <div><h3>Check an address</h3><p>Connect your wallet to see and revoke your approvals, or enter any address above to see what it allows. Reading is free and signs nothing.</p>
+          <p v-if="!hasWallet()" data-test="rv-no-wallet">No wallet was found in this browser. Open this page where your wallet is installed, or get <a href="https://chromewebstore.google.com/detail/oysbio-wallet/ehlhmoebnkcbjifpooeaalihnacjoodc" target="_blank" rel="noopener">OysBio Wallet</a>.</p></div>
       </section>
       <Loading v-else-if="!data && !error" />
       <div v-else-if="error && !data" class="notice err" role="alert" data-test="page-error"><b>Could not read this just now.</b> {{ error }} Try again in a moment.</div>
@@ -198,7 +201,7 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
             <h3>Good to know</h3>
             <ul>
               <li>Revoke approvals you no longer use, and any to a contract you do not recognise.</li>
-              <li>"Check this one" marks an unlimited approval to a contract with no name and no verified source.</li>
+              <li>"Check this one" marks an unlimited approval, or one for all items, to a contract that has no official OysBio label. A verified source alone does not remove the mark.</li>
               <li>Approvals of a single NFT end when the NFT moves and are not listed.</li>
             </ul>
           </div>
@@ -252,6 +255,13 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
   .rv-row { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 18px; }
   .rv-spender, .rv-when { grid-column: 1 / -1; }
   .rv-act { grid-column: 2; grid-row: 1; }
+}
+@media (min-width: 721px) and (max-width: 820px) {
+  /* a tablet: the three figures side by side, and each approval on two lines instead of five */
+  .rv-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rv-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto; padding: 14px 24px; }
+  .rv-spender, .rv-when { grid-column: 2; }
+  .rv-act { grid-column: 3; grid-row: 1; }
 }
 @media (max-width: 720px) {
   .btn.sm { height: 40px; padding: 0 15px; }

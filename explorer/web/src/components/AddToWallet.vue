@@ -6,8 +6,8 @@ import { store, toast, copy, chainName } from '../lib/store.js';
 import { net, onToolHost, explorerHref } from '../lib/net.js';
 
 // panel: the values are always on the page, no button to open them
-// compact: the small pair of buttons at the top of the explorer home (25 Dec 2026); the values open in a small card
-// under them and close again on Escape or a click elsewhere
+// compact: the small pair of buttons at the top of the explorer home; the values open in a small card under them and close again
+// on Escape or a click elsewhere
 const props = defineProps({ panel: Boolean, compact: Boolean });
 
 const picker = ref(false);
@@ -42,8 +42,8 @@ async function run(target) {
     busy.value = false;
   }
 }
-// The wallet list is drawn on <body>, placed under (or, near the bottom of the window, over) the button. Inside the
-// home hero it was cut off: the hero clips its content and the stats bar is stacked above it (3 Dec 2026).
+// The wallet list is drawn on <body>, placed under (or, near the bottom of the window, over) the button: inside the home hero it
+// would be cut off, because the hero clips its content and the stats bar is stacked above it.
 const main = ref(null);
 const pick = ref(null);
 const pos = ref({});

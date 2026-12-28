@@ -1,11 +1,12 @@
 // Private transactions version 2, on the side of the page: what the page takes from the service only after checking it against
-// what a quorum of the validators signed, the notes of a wallet read from the public feed, and the plan of an order. The format of everything is in
-// shielded-core.js; the service is shielded/service (DESIGN.md). Nothing here keeps anything outside the memory of the tab (the page itself
-// keeps two things in the browser: the number and time of the last step it has seen, and a new disclosure key the user has accepted).
+// what a quorum of the validators signed, the notes of a wallet read from the public feed, and the plan of an order. The format
+// of everything is in shielded-core.js; the service is shielded/service (DESIGN.md). Nothing here keeps anything outside the
+// memory of the tab (the page itself keeps two things in the browser: the number and time of the last step it has seen, and a new
+// disclosure key the user has accepted).
 //
 //   - the state the page shows is a step that a quorum of the validators signed (their addresses are built into the page);
 //   - every page of the feed and of the list of private addresses is checked against the chains in that state before it is used;
-//   - the keys come from one signature of a fixed text, asked for twice before anything is registered or added (review F1);
+//   - the keys come from one signature of a fixed text, asked for twice before anything is registered or added;
 //   - the private address of a 0x address comes from the list, with the signature of its owner: a server cannot swap it;
 //   - the page asks for no note and no path: it reads the whole feed, so the service does not learn which notes are whose.
 import * as c from './shielded-core.js';
@@ -22,7 +23,7 @@ export const toGwei = (wei) => (wei === null || wei % GWEI ? null : wei / GWEI);
 export const show = (gwei) => formatAmount(toWei(gwei)).replace(/^(\d+)/, (i) => i.replace(/\B(?=(\d{3})+(?!\d))/g, ','));
 const fault = (code, message, more = {}) => Object.assign(new Error(message), { code, ...more });
 
-// ---- the words the page uses for what this is and what it is not (SPEC section 14, review-crypto.md F3) ----
+// the words the page uses for what this is and what it is not
 export const TEXTS = {
   privacy: 'Private from the public, the explorer and the validators. Not anonymous: an offline disclosure key can open a single transfer when the law requires it.',
   audit: 'Audited internally; an external audit will be commissioned once funding is available.',
@@ -32,9 +33,8 @@ export const TEXTS = {
   optional: 'This is an optional service next to the chain. OYS itself stays a transparent coin, and every transaction on the chain is public. Nobody uses the service unless they open it.',
   key: 'Your wallet signs one fixed text that names app.oys.bio. Whoever has that signature can spend your private balance: sign it only on app.oys.bio.',
 };
-// The same on the Mainnet, where it is a trial with real coins. end: the last day for deposits, from the contract of the vault.
-// Since 23 December 2026 the contract holds 1 January 2100 (Treasury, on the owner's decision of 17 December 2026: the trial ends only when the
-// owner orders it), so the page shows `open`. `text` is only for a contract that names an end that comes soon.
+// The same on the Mainnet, where it is a trial with real coins. end: the last day for deposits, from the contract of the vault. A
+// far end counts as none, so the page shows `open`; `text` is only for a contract that names an end that comes soon.
 export const trial = {
   title: 'A trial with real coins, optional and limited.',
   // out: nine days after the end of the deposits. A full vault needs about 15 days to empty (the steady rate is 12.5% of holdings a day, at least 5,000 OYS).
@@ -66,12 +66,12 @@ export const listChain = (chain, { number, digest }) => sha(b32(chain), c.num(nu
 export const openChain = (chain, bytes) => sha(b32(chain), bytes);
 export const hex32 = (v) => c.toHex(c.num(v, 32));
 
-// The disclosure keys that OysBio has announced. A quorum of the validators can name another one, and whoever holds its secret could read later transfers,
-// so a page does not seal anything to a key it does not know before the user has said so (audit of 20 December 2026, F1).
+// The disclosure keys that OysBio has announced. A quorum of the validators can name another one, and whoever holds its secret
+// could read later transfers, so a page does not seal anything to a key it does not know before the user has said so.
 export const KNOWN_KEYS = { 69797: ['0x10798e915dbc11659827d51f98b297f961293ef1a0b4532c569d58c16c0240961b3bf3d15a65755fa5f1a513fe451958ea789e303496c911e6ec7f16b0bdfb9e'], 69798: ['0x24862728483669e197e073079acfc33a74a82b732eb6dbc48589dfc88b1f42c82cc4ef410d108c91fbb6210c445d2298ba43d2fa2f5c708dd72aabe31d71c6a0'] };
-// The chain gives a step at least every 1,000 blocks (about 50 minutes). An older state is not used to send (F4).
+// The chain gives a step at least every 1,000 blocks (about 50 minutes). An older state is not used to send.
 export const STALE = 3 * 3600;
-// The time until which an order is valid: what the service asks for, but never above the rule (F3).
+// The time until which an order is valid: what the service asks for, but never above the rule.
 export const validFor = (asked) => Math.min(Number.isSafeInteger(asked) && asked > 0 ? asked : 600, c.LIMITS.maxValid - 60);
 
 const NOT_SIGNED = 'What the service sent is not signed by the validators. Nothing was read from it, and nothing can be sent.';
@@ -87,10 +87,10 @@ export function checkStatement(answer, { chainId = CHAIN, network = NETWORK } = 
   return { ...s, head: step.head, signers };
 }
 
-// ---- the anchor contract (contracts/src/OysBioShieldedAnchor.sol, round 5 of the audit) ----
-// One line of the finished steps on the chain, with one head for each place, for good. The page takes a state only when the chain has the same
-// head at its place in a final block: a service that shows two books can have one of them there at most (OYS-573), and a step there never goes
-// away again (OYS-587). null: no contract on that network yet; the page goes by the signatures alone then, as before.
+// the anchor contract (contracts/src/OysBioShieldedAnchor.sol)
+// One line of the finished steps on the chain, with one head for each place, for good. The page takes a state only when the chain
+// has the same head at its place in a final block: a service that shows two books can have one of them there at most, and a step
+// there never goes away again. null: no contract on that network yet; the page then goes by the signatures alone.
 export const ANCHORS = { 69798: '0x0635133c12fbfe215da53fdc37afa4e1c8616aee', 69797: '0x5be375ec24c660085100de723fda465ece66bbdc' }; // chain/testnet/contracts.json and chain/mainnet/contracts.json OysBioShieldedAnchor
 const SELECT = { headAt: keccak('headAt(uint256)').slice(2, 10), last: keccak('last()').slice(2, 10) };
 const ZERO32 = '0x' + '00'.repeat(32);
@@ -189,8 +189,8 @@ export class Feed {
 
 // ---- the list of private addresses: who registered which keys, each signed by the owner of the 0x address ----
 const WRONG_LIST = 'The list of private addresses that the service sent does not match what the validators signed. Try again later.';
-// A signature is checked when somebody looks for an address, not for the whole list: one check takes a device 10 ms and more, and anybody can add
-// registrations for nothing, so a long list would hold the page still at every reading (review of 16 December 2026, page finding 1). An entry
+// A signature is checked when somebody looks for an address, not for the whole list: one check takes a device 10 ms and more, and
+// anybody can add registrations for nothing, so a long list would hold the page still at every reading. An entry
 // never changes, so one answer for it is enough.
 export class Directory {
   constructor(chainId = CHAIN) { Object.assign(this, { chainId, turn: null, looked: new Map() }); this.forget(); }
@@ -281,10 +281,10 @@ export function toBase64url(bytes) {
   return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-// ---- handing an order over ----
-// While many orders wait, the service asks for a small calculation with each one (/info limits.orderWorkBits, or a refusal with the code "work"
-// and the bits it needs now). It is done for the bytes of the same order: the proof stays. svc: service(); order: the encoded order as text.
-// kept: what was calculated before ({ work }), for the same order sent again. onWork(part): while it calculates.
+// Handing an order over. While many orders wait, the service asks for a small calculation with each one (/info
+// limits.orderWorkBits, or a refusal with the code "work" and the bits it needs now). It is done for the bytes of the same order:
+// the proof stays. svc: service(); order: the encoded order as text. kept: what was calculated before ({ work }), for the same
+// order sent again. onWork(part): while it calculates.
 export const ORDER_TRIES = 3;
 export async function sendOrder(svc, order, { bits = 0, kept = {}, onWork = () => {} } = {}) {
   const bytes = Uint8Array.from(atob(order.replace(/-/g, '+').replace(/_/g, '/')), (x) => x.charCodeAt(0));
@@ -308,10 +308,12 @@ export async function sendOrder(svc, order, { bits = 0, kept = {}, onWork = () =
 const SETTLED = new Set(['form', 'order', 'fee', 'proof', 'twice', 'spent', 'root', 'key', 'expired', 'contract', 'blocked', 'day', 'full']);
 export const settled = (code, tries) => tries < 2 || SETTLED.has(code);
 
-// ---- a balance of version 1, for a wallet without a private address: back to the same address on the chain, all of it, in public ----
-// (With a private address nothing has to be asked: the servers turn the balance into a private note after the registration.)
-// How much it is nobody is told before: the answer says only that the claim is in, and the withdrawal it became stands in the public list.
-// Whether an address has one at all only the answer to its own signature says. fromV1: did the ledger take balances of version 1 over?
+// A balance of version 1, for a wallet without a private address: back to the same address on the chain, all of it, in public.
+// (With a private address nothing has to be asked: the servers turn the balance into a private note after the registration.) How
+// much it is nobody is told before: the answer says only that the claim is in, and the withdrawal it became stands in the public
+// list.
+// Whether an address has one at all only the answer to its own signature says. fromV1: did the ledger take balances of version 1
+// over?
 export const fromV1 = (info) => !!info?.claims;
 export const claimBackText = (until, chainId = CHAIN) => c.claimText({ chainId, to: c.CLAIM_OUT, until });
 export const claimBackBody = (from, until, signature) => ({ from, to: c.CLAIM_OUT, until, signature });
@@ -443,10 +445,10 @@ export function recipient(text, directory, { self, chainId = CHAIN } = {}) {
   return { pk: e.pk, E: e.E, address: a };
 }
 
-// ---- talking to the service: JSON and bytes; a refusal has { code, message }, too much to do is 503 with Retry-After ----
-// An answer 5xx without a code comes from a web server on the way: whether what was sent has arrived it does not know ("unknown").
-// quiet: ms without a single byte after which a reading is given up; everything on the page waits for it. sending: the same for something that is sent,
-// which is not known to have failed then.
+// talking to the service: JSON and bytes; a refusal has { code, message }, too much to do is 503 with Retry-After An answer 5xx
+// without a code comes from a web server on the way: whether what was sent has arrived it does not know ("unknown"). quiet: ms
+// without a single byte after which a reading is given up; everything on the page waits for it. sending: the same for something
+// that is sent, which is not known to have failed then.
 export function service(base, { fetch = globalThis.fetch.bind(globalThis), quiet = 45_000, sending = 90_000 } = {}) {
   const away = () => fault('offline', 'The private service does not answer right now. Try again in a moment.');
   const fail = async (r, sent = false) => {

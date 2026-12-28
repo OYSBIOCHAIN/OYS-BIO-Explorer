@@ -12,11 +12,11 @@ const NONCE_AHEAD = 50;
 const MAX_UINT256 = 2n ** 256n - 1n;
 // the code of every Safe 1.4.1 (SafeProxy), the same on every chain: a contract with other code is not one, whatever it says
 const SAFE_PROXY_CODE = '0xd7d408ebcd99b2b70be43e20253d6d92a8ea8fab29bd3be7f55b10032331fb4c';
-// Hybrid accounts (transaction type 0x50, docs/hybrid-pq-accounts.md 3.4 and 8.11; Mainnet blocker B3 of
-// audit/agents-20261224/pq-mainnet-impact.md). From the fork, the ecrecover precompile gives nothing for an enrolled address,
-// so the Safe's checkSignatures refuses an enrolled owner's ECDSA signature (GS026) although viem still recovers it off
-// chain. Such a signature is never stored, a stored one from an owner who enrolled later no longer counts, and an owner
-// approves on chain instead (approveHash, read here from the Safe's ApproveHash events; the signature is then the v = 1 form).
+// Hybrid accounts (transaction type 0x50, docs/hybrid-pq-accounts.md 3.4 and 8.11). The ecrecover precompile gives nothing for an
+// enrolled address, so the Safe's checkSignatures refuses an enrolled owner's ECDSA signature (GS026) although viem still
+// recovers it off chain. Such a signature is never stored, a stored one from an owner who enrolled later does not count, and an
+// owner approves on chain instead (approveHash, read here from the Safe's ApproveHash events; the signature is then the v = 1
+// form).
 const PQ_TTL_MS = 15000;
 const hybridOwnerText = (owner, pq) => `${getAddress(owner)} is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44${pq && pq.sinceBlock != null ? `, since block ${pq.sinceBlock}` : ''}). `
   + 'The Safe checks owner signatures with ecrecover, which gives nothing for a hybrid account, so this signature would fail on chain (GS026). '
@@ -129,8 +129,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
       const logs = await rpc('eth_getLogs', [{ address: e.SafeProxyFactory.address, topics: [topic], fromBlock: '0x' + (scanned + 1).toString(16), toBlock: '0x' + to.toString(16) }]);
       for (const l of logs) {
         const d = decodeEventLog({ abi: FACTORY_ABI, data: l.data, topics: l.topics });
-        // only proxies of the OysBio Safe contract: the factory makes a proxy of any code anybody names (internal review,
-        // 21 December 2026, L14a)
+        // only proxies of the OysBio Safe contract: the factory makes a proxy of any code anybody names
         if (String(d.args.singleton).toLowerCase() !== e.SafeL2.address.toLowerCase()) continue;
         Q.addSafe.run(String(d.args.proxy).toLowerCase(), Number(BigInt(l.blockNumber)), l.transactionHash);
       }
@@ -173,8 +172,8 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const { e } = contracts();
     const out = [];
     if (ownersCache.size > 5000) ownersCache.clear();
-    // up to 400 Safes (1,200 node calls at most, EB-info of 22 Dec 2026) that name the address, read twenty at a time; a proxy of other code is never one of them (internal
-    // review, 21 December 2026, L14a: 200 Safes made to name an address hid its real ones)
+    // up to 400 Safes (1,200 node calls at most) that name the address, read twenty at a time; a proxy of other code is never one
+    // of them
     const rows = Q.ofOwner.all(owner);
     for (let at = 0; at < rows.length; at += 20) {
       await Promise.all(rows.slice(at, at + 20).map(async (s) => {
@@ -182,11 +181,14 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
         if (!c || Date.now() - c.at > 30000) {
           try {
             const slot0 = await rpc('eth_getStorageAt', [s.address, '0x0', 'latest']);
-            if (('0x' + String(slot0).slice(-40)).toLowerCase() !== e.SafeL2.address.toLowerCase()) throw new Error('not a proxy of the OysBio Safe');
-            const [owners, threshold] = await Promise.all([call(s.address, SAFE_ABI, 'getOwners'), call(s.address, SAFE_ABI, 'getThreshold')]);
-            c = { at: Date.now(), owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold) };
+            if (('0x' + String(slot0).slice(-40)).toLowerCase() !== e.SafeL2.address.toLowerCase()) c = { at: Date.now(), owners: [], threshold: 0 }; // not a proxy of the OysBio Safe
+            else {
+              const [owners, threshold] = await Promise.all([call(s.address, SAFE_ABI, 'getOwners'), call(s.address, SAFE_ABI, 'getThreshold')]);
+              c = { at: Date.now(), owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold) };
+            }
           } catch {
-            c = { at: Date.now(), owners: [], threshold: 0 };
+            // a read that failed says nothing about the owners: the last known ones stay, and it is asked again after 5 s
+            c = { owners: [], threshold: 0, ...c, at: Date.now() - 25000 };
           }
           ownersCache.set(s.address, c);
         }
@@ -196,13 +198,13 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     return out.sort((a, b) => a.created - b.created);
   }
 
-  // A cursor per Safe (continuous audit 22 Dec 2026, F1): blocks older than REORG_DEPTH are read once, in spans, and
+  // A cursor per Safe: blocks older than REORG_DEPTH are read once, in spans, and
   // kept; only the newer blocks are read on each request. At most HISTORY_SAFES Safes are kept, the oldest used goes first.
   const HISTORY_SAFES = 200;
   const LOG_SPAN = 20000;
   const REORG_DEPTH = 64;
   const cursors = new Map(); // safe -> { start, to, byTx }
-  // ApproveHash (B3, hybrid accounts): owners who approved a Safe transaction on chain instead of signing it
+  // ApproveHash (hybrid accounts): owners who approved a Safe transaction on chain instead of signing it
   const HISTORY_TOPICS = ['ExecutionSuccess(bytes32,uint256)', 'ExecutionFailure(bytes32,uint256)', 'SafeMultiSigTransaction(address,uint256,bytes,uint8,uint256,uint256,uint256,address,address,bytes,bytes)', 'ApproveHash(bytes32,address)'].map((s) => toEventSelector(s));
   const logsOf = (address, from, to) => rpc('eth_getLogs', [{ address, topics: [HISTORY_TOPICS], fromBlock: '0x' + from.toString(16), toBlock: '0x' + to.toString(16) }]);
 
@@ -290,7 +292,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
   }
 
   // one answer per Safe for 15 s, shared by everyone who asks in that time (also while it is being read); a proposal or a
-  // signature drops the Safe's answer at once (continuous audit 22 Dec 2026, F1)
+  // signature drops the Safe's answer at once
   const answers = createTtlCache({ ttlMs: 15000, max: 500, now });
   function apiSafe(address) {
     if (!RE_ADDR.test(address)) throw httpError(400, 'Bad Safe address.');
@@ -331,8 +333,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     let t;
     try {
       t = k.normalizeTx(tx);
-      // the form accepts up to 78 digits; a Safe amount is a uint256, and a larger one stopped in the
-      // encoder as a 502 "Internal error" (continuous audit 25 Dec 2026, M3)
+      // the form accepts up to 78 digits; a Safe amount is a uint256
       if (t.value > MAX_UINT256) throw new Error('The amount is too large.');
     } catch (err) {
       throw httpError(400, err.message);
@@ -354,7 +355,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     await refuseHybrid(signer);
     return { t, state, hash: local.toLowerCase(), signer, signature: k.normalizeSignature(signature) };
   }
-  // B3: an ECDSA signature of an enrolled owner is refused before it is kept; when the node cannot say, nothing is kept
+  // an ECDSA signature of an enrolled owner is refused before it is kept; when the node cannot say, nothing is kept
   async function refuseHybrid(signer) {
     let pq;
     try {
@@ -370,8 +371,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     let t;
     try {
       t = k.normalizeTx(tx);
-      // the form accepts up to 78 digits; a Safe amount is a uint256, and a larger one stopped in the
-      // encoder as a 502 "Internal error" (continuous audit 25 Dec 2026, M3)
+      // the form accepts up to 78 digits; a Safe amount is a uint256
       if (t.value > MAX_UINT256) throw new Error('The amount is too large.');
     } catch (err) {
       throw httpError(400, err.message);
@@ -428,7 +428,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const { signer, signature } = await checked(p.safe, JSON.parse(p.tx), b.signature);
     Q.addSig.run(hash, signer, signature, Math.floor(Date.now() / 1000));
     answers.delete(p.safe);
-    log(`Multisig: ${signer} menandatangani ${hash.slice(0, 10)} (Safe ${p.safe})`);
+    log(`Multisig: ${signer} signed ${hash.slice(0, 10)} (Safe ${p.safe})`);
     return { ok: true, safeTxHash: hash, signer };
   }
 

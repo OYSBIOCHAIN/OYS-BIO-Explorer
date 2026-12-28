@@ -13,7 +13,7 @@ import { chainName, isTestnet, toast, store } from '../lib/store.js';
 import { group } from '../lib/format.js';
 import { fundsMismatch } from '../lib/pins.js';
 import {
-  CSV_TEMPLATE, parseList, checkRows, mergeDuplicates, toCsv, planBatches, callFor, batchIdOf, explainRevert, checkReceipt,
+  CSV_TEMPLATE, parseList, checkRows, mergeDuplicates, toCsv, planBatches, callFor, batchIdOf, explainRevert, checkReceipt, beforeSending, findPaid,
 } from '../lib/multisend-core.js';
 
 const ERC20 = parseAbi([
@@ -32,11 +32,12 @@ const infoError = ref('');
 async function loadInfo() {
   try {
     const got = await api(`/multisend${wallet.account ? `?address=${wallet.account}` : ''}`);
-    // OYS-61 (24 Dec 2026): the contract that receives the approval is built into this page; a server that names
-    // another one is refused, so a changed server cannot point approvals elsewhere
+    // the contract that receives the approval is built into this page; a server that names another one is refused, so a changed
+    // server cannot point approvals elsewhere
     const bad = got && got.available && got.contract ? fundsMismatch(got.chainId, 'multiSender', got.contract.address) : null;
     if (bad) throw new Error(bad);
     info.value = got;
+    infoError.value = '';
   } catch (e) {
     infoError.value = e.message;
   }
@@ -317,10 +318,11 @@ async function prepare() {
 }
 const approving = ref(false);
 async function approve() {
+  const me = wallet.account; // the account at the click
   approving.value = true;
   try {
     const data = encodeFunctionData({ abi: ERC20, functionName: 'approve', args: [contract.value, total.value] });
-    const hash = await sendTransaction({ to: token.value.address, data, gas: (plan.value.approval.gas * 12n) / 10n });
+    const hash = await sendTransaction({ to: token.value.address, data, gas: (plan.value.approval.gas * 12n) / 10n, expect: me });
     toast('Approval sent, waiting for the block…');
     const r = await waitForReceipt(hash);
     if (!r || r.status !== '0x1') throw new Error('The approval failed or did not confirm.');
@@ -336,10 +338,11 @@ async function approve() {
 }
 
 async function revoke() {
+  const me = wallet.account;
   approving.value = true;
   try {
     const data = encodeFunctionData({ abi: ERC20, functionName: 'approve', args: [contract.value, 0n] });
-    const hash = await sendTransaction({ to: token.value.address, data });
+    const hash = await sendTransaction({ to: token.value.address, data, expect: me });
     const r = await waitForReceipt(hash);
     if (!r || r.status !== '0x1') throw new Error('The transaction failed or did not confirm.');
     await refreshBalances();
@@ -366,10 +369,27 @@ const jobTotal = computed(() => (job.value ? job.value.batches.reduce((s, b) => 
 const jobFinished = computed(() => job.value && job.value.batches.every((b) => b.status === 'confirmed'));
 
 async function start() {
-  if (!plan.value || !plan.value.batches.length || !confirmed.value) return;
+  if (!plan.value || !plan.value.batches.length || !confirmed.value || running.value) return;
+  running.value = true;
   const rowsNow = checked.value.rows;
+  // the block where the job starts: from there on the chain can tell which batches were paid (findPaid)
+  let fromBlock;
+  try {
+    fromBlock = Number(await rpcCall('eth_blockNumber', []));
+    if (!Number.isSafeInteger(fromBlock)) throw new Error('The chain did not answer. Nothing was sent; try again.');
+  } catch (e) {
+    running.value = false;
+    toast(walletError(e));
+    return;
+  }
+  if (!plan.value || !confirmed.value) { // the list was changed while the chain was asked
+    running.value = false;
+    return;
+  }
+  running.value = false; // runFrom sets it again, in the same step
+  confirmed.value = false; // a finished plan is not sent again without a new check
   job.value = {
-    id: plan.value.jobId, createdAt: Date.now(), chainId: info.value.chainId, contract: contract.value, sender: wallet.account,
+    fromBlock, id: plan.value.jobId, createdAt: Date.now(), chainId: info.value.chainId, contract: contract.value, sender: wallet.account,
     asset: native.value ? symbol.value : unit.value, token: native.value ? null : token.value.address, decimals: decimals.value, mode: mode.value,
     total: total.value.toString(), batches: plan.value.batches.map((b) => {
       const c = callFor({ native: native.value, mode: mode.value, token: token.value && token.value.address, rows: rowsNow, start: b.start, end: b.end, batchId: batchIdOf(plan.value.jobId, b.index) });
@@ -389,16 +409,44 @@ async function runFrom(first) {
         b.status = 'stopped';
         continue;
       }
-      if (b.hash) {
-        const r = await rpcCall('eth_getTransactionReceipt', [b.hash]).catch(() => null);
-        if (r && r.blockNumber) {
-          settle(b, r);
+      if (b.hash || b.asked) {
+        // undefined: no answer. A batch is sent again only when the chain has said that it was not paid.
+        const none = () => undefined;
+        const receipt = b.hash ? await rpcCall('eth_getTransactionReceipt', [b.hash]).catch(none) : null;
+        const mined = receipt && receipt.blockNumber;
+        const pending = b.hash && !mined ? await rpcCall('eth_getTransactionByHash', [b.hash]).catch(none) : null;
+        // a stored job without a start block: its hash decides alone
+        const log = mined || pending || job.value.fromBlock == null ? null
+          : await findPaid(rpcCall, { contract: job.value.contract, batchId: b.batchId, sender: job.value.sender, fromBlock: job.value.fromBlock }).catch(none);
+        const next = beforeSending({ hash: b.hash, receipt, pending, log, asked: b.asked });
+        if (next === 'unsure') {
+          b.status = 'unknown';
+          b.error = 'The chain did not answer, so this batch was not sent again. Try again in a minute.';
+          saveJob();
+          break;
+        }
+        if (next === 'confirm') {
+          b.asked = false;
+          b.status = 'stopped';
+          b.error = 'Your wallet was asked for this batch before and the chain shows no payment yet. If the request is still open or waiting in your wallet, do not send it again. Otherwise press Continue once more.';
+          saveJob();
+          break;
+        }
+        if (next === 'settle' || next === 'paid') {
+          const r = next === 'settle' ? receipt : await rpcCall('eth_getTransactionReceipt', [log.transactionHash]).catch(none);
+          if (r && r.blockNumber) {
+            b.hash = r.transactionHash || b.hash;
+            settle(b, r);
+          } else {
+            b.hash = log.transactionHash;
+            b.status = 'pending';
+          }
           saveJob();
           if (b.status !== 'confirmed') break;
           continue;
         }
-        const pending = await rpcCall('eth_getTransactionByHash', [b.hash]).catch(() => null);
-        if (pending) {
+        if (next === 'resend') b.hash = null; // it failed on the chain: nobody was paid
+        if (next === 'wait') {
           b.status = 'pending';
           b.error = 'Still waiting for the earlier transaction of this batch; it was not sent again.';
           const r2 = await waitForReceipt(b.hash, { isStopped: () => stopAsked.value });
@@ -410,14 +458,18 @@ async function runFrom(first) {
       }
       b.status = 'wallet';
       b.error = '';
+      b.asked = true; // kept before the wallet opens: a reload in the middle must not forget the request
+      saveJob();
       try {
         b.hash = await sendTransaction({ to: job.value.contract, data: b.data, value: BigInt(b.value), gas: BigInt(b.gasLimit), expect: job.value.sender });
       } catch (e) {
+        b.asked = false;
         b.status = e && e.code === 4001 ? 'rejected' : 'failed';
         b.error = walletError(e);
         saveJob();
         break;
       }
+      b.asked = false;
       b.status = 'pending';
       saveJob();
       const r = await waitForReceipt(b.hash);
@@ -445,6 +497,7 @@ function settle(b, r) {
   b.error = ok.ok ? '' : ok.reason;
 }
 async function retry() {
+  if (running.value) return;
   const i = job.value.batches.findIndex((b) => b.status !== 'confirmed');
   if (i < 0) return;
   try {
@@ -641,7 +694,7 @@ onMounted(async () => {
             <div class="pg-do">
               <template v-if="!wallet.account || !chainOk">
                 <button v-if="hasWallet()" class="btn primary pg-cta" type="button" @click="doConnect">Connect wallet</button>
-                <p class="pg-small">{{ hasWallet() ? `Your wallet is switched to ${chainName()} (chain ID ${info.chainId}) if needed.` : 'No browser wallet found. Install MetaMask (or another EVM wallet), then reload this page.' }}</p>
+                <p class="pg-small">{{ hasWallet() ? `Your wallet is switched to ${chainName()} (chain ID ${info.chainId}) if needed.` : 'No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload this page.' }}</p>
               </template>
               <button v-else-if="plan && plan.approval" class="btn primary pg-cta" type="button" :disabled="approving" @click="approve">{{ approving ? 'Waiting for the approval…' : `Approve ${fmt(plan.approval.amount)} ${unit}` }}</button>
               <template v-else-if="plan && plan.batches.length">

@@ -39,7 +39,7 @@ onMounted(() => input.value && input.value.focus());
     <div class="skp-in">
       <form class="search" data-search role="search" @submit.prevent="go">
         <Icon name="search" />
-        <input ref="input" v-model="q" type="search" placeholder="Collection or address" aria-label="Search the NFT market" autocomplete="off" spellcheck="false">
+        <input ref="input" v-model="q" type="search" placeholder="Name or address" aria-label="Search the NFT market" autocomplete="off" spellcheck="false">
         <button type="submit">Search</button>
       </form>
       <ul v-if="hits.length" class="n-hits">

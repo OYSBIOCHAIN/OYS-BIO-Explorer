@@ -20,7 +20,7 @@ export const SAFE_ABI = parseAbi([
   'function removeOwner(address prevOwner, address owner, uint256 _threshold)',
   'function swapOwner(address prevOwner, address oldOwner, address newOwner)',
   'function changeThreshold(uint256 _threshold)',
-  // B3 (hybrid accounts): an owner whose ECDSA signature the Safe cannot check approves on chain instead
+  // an owner whose ECDSA signature the Safe cannot check approves on chain instead
   'function approveHash(bytes32 hashToApprove)',
   'function approvedHashes(address owner, bytes32 hash) view returns (uint256)',
   'event ExecutionSuccess(bytes32 indexed txHash, uint256 payment)',
@@ -45,9 +45,9 @@ export const ERC20_ABI = parseAbi([
   'function setApprovalForAll(address operator, bool approved)',
 ]);
 
-// An amount typed by a person, in whole coins or tokens: a decimal string ("12.5"), a whole number, or a bigint of whole
-// coins. A JavaScript number with decimals is refused (0.1 + 0.2 is 0.30000000000000004), and so is an amount with more
-// decimals than the token has: both were rounded without a word before (SDK audit 22 Dec 2026, SD2/SD3).
+// An amount typed by a person, in whole coins or tokens: a decimal string ("12.5"), a whole number, or a bigint of whole coins. A
+// JavaScript number with decimals is refused (0.1 + 0.2 is 0.30000000000000004), and so is an amount with more decimals than the
+// token has.
 export function amountUnits(amount, decimals) {
   const d = typeof decimals === 'string' && /^\d{1,2}$/.test(decimals) ? Number(decimals) : decimals;
   if (!Number.isInteger(d) || d < 0 || d > 77) throw new Error('decimals must be a whole number from 0 to 77 (read decimals() of the token).');
@@ -62,8 +62,8 @@ export function amountUnits(amount, decimals) {
   return parseUnits(s, d);
 }
 
-// A call for one chain only: a wallet signs it with this chain id, so a node of another chain refuses it (SDK audit 22 Dec
-// 2026, SD1). Without a chain id the call is returned as it is.
+// A call for one chain only: a wallet signs it with this chain id, so a node of another chain refuses it. Without a chain id the
+// call is returned as it is.
 export function withChain(call, chainId) {
   if (chainId == null) return call;
   const id = Number(chainId);
@@ -72,8 +72,8 @@ export function withChain(call, chainId) {
 }
 
 const UNLIMITED = 1n << 255n;
-// Approvals hand coins or NFTs over for later, without another signature: the signer must see that (SDK audit 22 Dec 2026,
-// SD5). Returns { kind, text, warn } or null. tok: { symbol, decimals, listed } of the token, when known.
+// Approvals hand coins or NFTs over for later, without another signature: the signer must see that. Returns { kind, text, warn }
+// or null. tok: { symbol, decimals, listed } of the token, when known.
 export function approvalSentence({ fn, args, token, tok, label = (a) => a }) {
   const amt = (x) => (tok ? `${formatUnits(x, tok.decimals)} ${tok.symbol}${tok.listed ? '' : ` (token ${token}, not on the OysBio list)`}` : `${x} units (or NFT #${x}) of token ${token}`);
   const what = tok ? tok.symbol : `token ${token}`;
@@ -118,8 +118,7 @@ export function checkOwners(owners, threshold) {
       errors.push(`"${a}" is not an address.`);
       continue;
     }
-    // capital and small letters that do not fit: a typing error, and a Safe with an owner nobody holds (internal review,
-    // 21 December 2026, L10; addOwner refused the same input already)
+    // capital and small letters that do not fit: a typing error, and a Safe with an owner nobody holds
     if (!isAddress(a)) {
       errors.push(`${a} has a typing error: its capital and small letters do not fit. Copy it again from the source.`);
       continue;
@@ -161,8 +160,8 @@ export function predictSafeAddress({ factory, singleton, initializer, saltNonce,
   return getContractAddress({ opcode: 'CREATE2', from: getAddress(factory), salt, bytecode });
 }
 
-// A number from a request body: a bigint, a safe integer, or a decimal / 0x hex string of at most 78 digits. BigInt() on a
-// string of millions of digits blocks the server for seconds (audit 3 Dec 2026, E2).
+// A number from a request body: a bigint, a safe integer, or a decimal / 0x hex string of at most 78 digits. BigInt() on a string
+// of millions of digits blocks the server for seconds.
 function big(v, what) {
   if (typeof v === 'bigint') return v;
   if (typeof v === 'number' && Number.isSafeInteger(v)) return BigInt(v);
@@ -343,9 +342,9 @@ export function explainSafeError(e) {
 
 export const hex = (n) => toHex(n);
 
-// OYS-70: a file of the waiting transactions of one Safe with their signatures, kept by the owners in case the explorer
-// loses its database. Loading it back keeps only transactions of that Safe and chain whose Safe hash matches their
-// content; the server then checks every signature against the Safe on chain.
+// a file of the waiting transactions of one Safe with their signatures, kept by the owners in case the explorer loses its
+// database. Loading it back keeps only transactions of that Safe and chain whose Safe hash matches their content; the server then
+// checks every signature against the Safe on chain.
 export const QUEUE_FILE_KIND = 'oysbio-safe-queue/1';
 export function queueExport({ chainId, safe, queue }) {
   return {

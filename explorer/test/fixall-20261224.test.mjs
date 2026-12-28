@@ -1,4 +1,4 @@
-// Fixes of 24 Dec 2026 for the explorer rows of the internal audit register (OYS-26 ... OYS-1101).
+// Address lists, reverted calls, relayer nonces, saved Safe queues, the service worker and the chat relay's metrics.
 //   node --test explorer/test/fixall-20261224.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,14 +18,14 @@ const require = createRequire(import.meta.url);
 const src = (f) => fs.readFileSync(path.join(EXPLORER, f), 'utf8');
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 
-// ---- OYS-736: the plain view is the default of the address API and its CSV ----
+// the plain view is the default of the address API and its CSV
 test('OYS-736: address API and CSV leave out the private vault unless plain=0 or raw=1 is asked', () => {
   const s = src('server.js');
   assert.match(s, /const plain = !!SERVICE && params\.get\('plain'\) !== '0' && params\.get\('raw'\) !== '1'/);
   assert.ok((s.match(/params\.get\('plain'\) !== '0' && params\.get\('raw'\) !== '1'/g) || []).length >= 2, 'the CSV uses the same default');
 });
 
-// ---- OYS-1101: a payment through a child contract of the vault that destroys itself is hidden too ----
+// a payment through a child contract of the vault that destroys itself is hidden too
 test('OYS-1101: plain internal rows and their count leave out what a child created by the vault in the same transaction sends', () => {
   const { addressQueries, NOT_CHILD } = require('../lib/addr-pages.js');
   const db = new DatabaseSync(':memory:');
@@ -48,7 +48,7 @@ test('OYS-1101: plain internal rows and their count leave out what a child creat
   assert.match(src('server.js'), /plainInternalCount\.get\(a, a, V, V, V\)/);
 });
 
-// ---- OYS-1100: block and pending lists ----
+// block and pending lists
 test('OYS-1100: block and pending lists leave out vault operations by default, say how many, and can show them', () => {
   for (const f of ['web/src/pages/Block.vue', 'web/src/pages/Pending.vue']) {
     const s = src(f);
@@ -59,7 +59,7 @@ test('OYS-1100: block and pending lists leave out vault operations by default, s
   }
 });
 
-// ---- OYS-1010: a reverted call is answered with its reason ----
+// a reverted call is answered with its reason
 test('OYS-1010: a node "execution reverted" becomes a 400 with printable text; other errors stay internal', () => {
   const s = src('server.js');
   const body = /const revertError = \(e\) => \{[\s\S]*?\n\};/.exec(s)[0];
@@ -74,7 +74,7 @@ test('OYS-1010: a node "execution reverted" becomes a 400 with printable text; o
   assert.match(s, /const e = revertError\(e0\) \|\| e0;/);
 });
 
-// ---- OYS-1007: the keeper's waiting list survives a restart ----
+// the keeper's waiting list survives a restart
 test('OYS-1007: transactions the keeper waits for are stored; a restart keeps the fresh ones and drops the old', () => {
   const { createIntents } = require('../lib/intents.js');
   const db = new DatabaseSync(':memory:');
@@ -92,7 +92,7 @@ test('OYS-1007: transactions the keeper waits for are stored; a restart keeps th
   assert.match(s, /QA\.put\.run\(q\.id, r\.hash, at\)/);
 });
 
-// ---- OYS-1008: the mining relayer nonce (no change; the behaviour the review found correct stays tested) ----
+// the mining relayer nonce
 test('OYS-1008: the relayer keeps its own nonce while the node lags and goes back to the chain only after 30 s', () => {
   const { createMining } = require('../lib/mining.js');
   const M = createMining({ NETWORK: 'testnet', network: { testnet: true, chainId: 1 }, ROOT: fs.mkdtempSync(path.join(os.tmpdir(), 'oys-1008-')), rpc: async () => null, systemContracts: () => null, envFor: () => '', httpError, rateLimit: () => {}, readJson: async () => ({}), clientIp: () => '127.0.0.1', log: () => {} });
@@ -108,7 +108,7 @@ test('OYS-1008: the relayer keeps its own nonce while the node lags and goes bac
   assert.match(body, /const release = \(\) => \{/);
 });
 
-// ---- OYS-227: one network cannot use the portfolio reads of everyone ----
+// one network cannot use the portfolio reads of everyone
 test('OYS-227: fresh portfolio reads are capped per network, and the last quarter of a minute is for quiet networks', async () => {
   const { createPortfolio } = require('../lib/portfolio.js');
   let t = 1_000_000;
@@ -140,7 +140,7 @@ test('OYS-227: fresh portfolio reads are capped per network, and the last quarte
   await ask();
 });
 
-// ---- OYS-70: the Safe queue can be kept and loaded again by its owners ----
+// the Safe queue can be kept and loaded again by its owners
 test('OYS-70: a saved queue loads back; a changed transaction, another Safe or another network is refused', () => {
   const chainId = 69797, safe = '0x' + 'ab'.repeat(20);
   const tx = { to: '0x' + '12'.repeat(20), value: '1000', data: '0x', operation: 0, nonce: '4' };
@@ -162,7 +162,7 @@ test('OYS-70: a saved queue loads back; a changed transaction, another Safe or a
   assert.match(page, /Save the queue as a file/);
 });
 
-// ---- OYS-756: a stored built file is served offline only when it has the hash of the build ----
+// a stored built file is served offline only when it has the hash of the build
 test('OYS-756: the worker serves a stored built file offline only when its SHA-256 is the one of the build', async () => {
   const good = 'console.log("built")';
   const want = crypto.createHash('sha256').update(good).digest('hex');
@@ -194,7 +194,7 @@ test('OYS-756: the worker serves a stored built file offline only when its SHA-2
   assert.match(src('web/vite.config.js'), /swManifest\(\)/);
 });
 
-// ---- OYS-26 / OYS-27 / OYS-61 are in solc-checksum.test.mjs and pins.test.mjs; page and module checks here ----
+// page and module checks (more in solc-checksum.test.mjs and pins.test.mjs)
 test('OYS-26: compile workers run at the lowest CPU priority', () => {
   assert.match(src('lib/verify.js'), /setPriority\(p\.pid, 19\)/);
 });
@@ -209,7 +209,7 @@ test('OYS-133 / OYS-159 / OYS-1011: Studio tokens name their issuer, unlisted po
   assert.match(bridge, /if \(!walletCodeRead\.value && !window\.confirm\(/);
 });
 
-// ---- OYS-795: chat relay use is measured ----
+// chat relay use is measured
 test('OYS-795: the chat relay counts bytes and busy answers; the metrics and an alert carry them', () => {
   const chat = src('lib/chat.js');
   assert.match(chat, /stats\.bytes \+= \(m\.data\.length - 2\) \/ 2/);

@@ -1,11 +1,6 @@
-// What the continuous audit of 26 December 2026 (lane AC, the public surface) found, as tests.
+// Limits per network: the faucet gives at most FAUCET_PER_NET drips per IPv6 /48 per 24 hours, and /api/live at most LIVE_PER_NET
+// connections per /48; when all are held a newcomer takes the oldest connection of the network that holds the most.
 //   node --test explorer/test/continuous-20261226-ac.test.mjs
-// AC-1: the faucet counted a client as an IPv6 /64. One /48 (65,536 /64s, free from a tunnel broker) could take the whole
-//       daily limit of 1000 drips with 1000 requests: the faucet was closed for everyone for 24 hours and 2000 tOYS gone.
-//       Now at most FAUCET_PER_NET (10) drips per /48 per 24 hours; IPv4 is counted as before.
-// AC-2: /api/live (server-sent events) allowed 2000 connections in all and 20 per /64, so one /48 could hold all 2000 and
-//       every new visitor got 429 (a browser's EventSource does not retry after that). Now at most LIVE_PER_NET (100) per
-//       /48, and when all are held a newcomer takes the oldest connection of the network that holds the most.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -160,8 +160,8 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     // the events of every known pool, also of those that are not shown today
     const of = new Map(known.map((p) => [p.address, p]));
     if (!of.size) return;
-    // always with an address filter, in groups of MAX_PAIRS pools: without one, every scan would read the logs of every
-    // contract of the chain (internal review, 21 December 2026, M5: about 400 cheap pools were enough for that)
+    // always with an address filter, in groups of MAX_PAIRS pools: without one, every scan would read the logs of every contract
+    // of the chain
     const addrs = [...of.keys()];
     const groups = [];
     for (let i = 0; i < addrs.length; i += MAX_PAIRS) groups.push(addrs.slice(i, i + MAX_PAIRS));
@@ -247,8 +247,8 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
   }
   const evRow = (r) => ({ amount0In: BigInt(r.a0in || 0), amount1In: BigInt(r.a1in || 0), amount0Out: BigInt(r.a0out || 0), amount1Out: BigInt(r.a1out || 0) });
 
-  // OYS-332: on the Mainnet the published OYS price is the pool's time-weighted average over OYS_PRICE_TWAP_SECONDS
-  // (30 minutes by default; 0 = the current pool price, as on the Testnet), read from the pool's own price accumulators.
+  // on the Mainnet the published OYS price is the pool's time-weighted average over OYS_PRICE_TWAP_SECONDS (30 minutes by
+  // default; 0 = the current pool price, as on the Testnet), read from the pool's own price accumulators.
   const twapEnv = Number(process.env.OYS_PRICE_TWAP_SECONDS);
   const TWAP_SECONDS = network.testnet ? 0 : process.env.OYS_PRICE_TWAP_SECONDS && Number.isFinite(twapEnv) && twapEnv >= 0 ? Math.floor(twapEnv) : 1800;
   const twapBook = createTwapBook({ windowSec: TWAP_SECONDS, keepSec: Math.max(2 * TWAP_SECONDS, 3600) });
@@ -302,12 +302,12 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
       const qRes = Number(baseIs0 ? p.reserve1 : p.reserve0) / 10 ** (baseIs0 ? p.token1Decimals : p.token0Decimals);
       p.liquidityQuote = qRes * 2;
     }
-    // values in US dollars where a stable coin prices them: stable-quoted pools directly, OYS-quoted pools through the
-    // deepest OYS/stable pool; anything else stays without a dollar value.
-    // A stable coin must be a token OysBio checked (c.listed: swap.listed of the registry, testnet stand-ins), not just
-    // a symbol: anyone can deploy a token called "USDC" and pair it with WOYS at any price (5 Dec 2026). The OYS price
-    // also needs MIN_OYS_PRICE_DEPTH dollars of depth on Mainnet, so a dust pool cannot set it. The RPC (oys_getPrice),
-    // the wallet and the Portfolio page all read this one price.
+    // values in US dollars where a stable coin prices them: stable-quoted pools directly, OYS-quoted pools through the deepest
+    // OYS/stable pool; anything else stays without a dollar value.
+    // A stable coin must be a token OysBio checked (c.listed: swap.listed of the registry, testnet stand-ins), not just a symbol:
+    // anyone can deploy a token called "USDC" and pair it with WOYS at any price. The OYS price also needs MIN_OYS_PRICE_DEPTH
+    // dollars of depth on Mainnet, so a dust pool cannot set it. The RPC (oys_getPrice), the wallet and the Portfolio page all
+    // read this one price.
     const stable = (sym, a) => /^T?(USDC|USDT|USD|DAI)$/i.test(String(sym || '')) && c.listed.has(a);
     const symOf = (p, a) => (a === p.token0 ? p.token0Symbol : p.token1Symbol);
     const depthEnv = Number(process.env.OYS_PRICE_MIN_DEPTH_USD);
@@ -330,7 +330,7 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
       const per = stable(symOf(p, p.quote), p.quote) ? 1 : p.quote === c.woys ? oysUsd : null;
       p.liquidityUsd = per == null ? null : p.liquidityQuote * per;
       p.volume24hUsd = per == null ? null : p.volume24h * per;
-      // OYS-159: no dollar price for a token OysBio has not checked: its own pool, however thin, would set it
+      // no dollar price for a token OysBio has not checked: its own pool, however thin, would set it
       p.priceUsd = per == null || !c.listed.has(p.base) ? null : p.price * per;
       // Nothing left to trade against: only the locked minimum and the protocol's small share remain after everyone
       // withdrew. Such pools are left out of the lists (a deposit fills them again). Measured by what the pool

@@ -29,7 +29,7 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
       <div class="id-head">
         <TokenLink :token="t" large />
         <div>
-          <h1>{{ t.name || 'Unnamed token' }} <span class="n">({{ t.symbol || '?' }})</span> <span class="badge b-neutral">{{ t.kind }}</span></h1>
+          <h1>{{ t.name || 'Unnamed token' }} <span v-if="t.symbol" class="n">({{ t.symbol }})</span> <span class="badge b-neutral">{{ t.kind }}</span></h1>
           <div class="idline"><span class="mono">{{ t.address }}</span><CopyBtn :text="t.address" label="Copy contract address" /></div>
         </div>
       </div>
@@ -46,7 +46,7 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
         </div></section>
         <section class="card"><div class="card-b"><h3>Profile</h3>
           <div class="row"><span>Contract</span><div><Addr :address="t.address" no-label /> · <RouterLink :to="{ path: `/address/${t.address}`, query: { tab: 'contract' } }">source code</RouterLink></div></div>
-          <div class="row"><span>Decimals</span><div>{{ t.decimals ?? '—' }}</div></div>
+          <div v-if="t.decimals != null" class="row"><span>Decimals</span><div>{{ t.decimals }}</div></div>
           <div v-if="t.studio" class="row" data-test="token-studio"><span>Made with</span><div><span class="badge b-neutral">OysBio Studio</span> <span class="faint" style="font-size:var(--fs-label)">The creator below is the issuer. OysBio does not review or endorse tokens made with Studio; check the contract address before you trust the name.</span></div></div>
           <div class="row"><span>{{ t.studio ? 'Creator (issuer)' : 'Creator' }}</span>
             <div v-if="t.creator" style="display:grid;gap:4px"><Addr :address="t.creator.address" /><span class="faint" style="font-size:var(--fs-label)">in txn <TxLink :hash="t.creator.tx" /></span></div>
@@ -90,5 +90,11 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
   .h-s { order: 3; }
   .h-q { order: 4; }
   .h-s :deep(.meter) { display: none; }
+}
+@media (max-width: 370px) {
+  /* a small phone: the address has the first line for itself, so it is not cut a second time */
+  .h-a { flex: 1 1 60% !important; }
+  .h-q { order: 3; flex: 1 1 45% !important; }
+  .h-s { order: 4; }
 }
 </style>

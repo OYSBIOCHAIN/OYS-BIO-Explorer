@@ -1,10 +1,8 @@
 'use strict';
-// Continuous audit 26 Dec 2026 (AC-2): who may hold the explorer's live connections (/api/live, server-sent events).
-// Before, the only limits were 2000 in all and 20 per client (an IPv6 /64). One /48, which one subscriber or one free
-// tunnel broker account holds (65,536 /64s), could take all 2000; every new visitor then got 429, and a browser's
-// EventSource does not try again after a refusal, so the explorer stayed without live updates until a reload.
-// Now there is also a limit per network (an IPv6 /48; an IPv4 address is its own network), and when every slot is held a
-// newcomer takes the oldest connection of the network that holds the most, if that network still holds more than the
+// Who may hold the explorer's live connections (/api/live, server-sent events).
+// Three limits: in all, per client (an IPv6 /64), and per network (an IPv6 /48; an IPv4 address is its own network), because one
+// subscriber can hold a whole /48. When every slot is held a newcomer takes the oldest connection of the network that holds the
+// most, if that network still holds more than the
 // newcomer's network afterwards (a fair share). The browser whose connection was closed reconnects on its own.
 //
 //   const slots = createLiveSlots({ max, perIp, perNet });

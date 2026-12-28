@@ -1,8 +1,8 @@
-// OysBio Chat takes OysBio Names as recipients (24 Dec 2026): a new chat, the public message of the first screen, group members
-// (create and add) and ?to= links accept a name such as "arnod07" besides an address and a saved contact. The name counts only
-// when addressOf() of the network's Names contract gives an address: the web page asks GET /api/names/resolve of the explorer
-// that serves it, OysBio Wallet (pinNames, 0.10.16) reads addressOf() through its own node. A name that does not resolve
-// sends nothing. Here lib/chat-client.js runs with its API and wallet replaced (module hooks), and the page is read as text.
+// OysBio Chat takes OysBio Names as recipients: a new chat, the public message of the first screen, group members (create and
+// add) and ?to= links accept a name such as "yourname" besides an address and a saved contact. The name counts only when
+// addressOf() of the network's Names contract gives an address: the web page asks GET /api/names/resolve of the explorer that
+// serves it, OysBio Wallet (pinNames) reads addressOf() through its own node. A name that does not resolve sends nothing. Here
+// lib/chat-client.js runs with its API and wallet replaced (module hooks), and the page is read as text.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -52,7 +52,7 @@ test('on a web page the explorer resolves the name; 404 and a zero or mismatched
     if (name === 'downname') throw httpError(502, 'Bad gateway');
     throw httpError(404, `The name ${name} is not registered or has expired.`);
   };
-  // round 6 (NEW-services-02): the answer carries the warnings of the send screens too (none here)
+  // the answer carries the warnings of the send screens too (none here)
   assert.deepEqual(await chat.resolveChatName('ArNod07'), { name: 'arnod07', address: A, warn: [] });
   assert.equal(asked[0], '/names/resolve?name=arnod07');
   await assert.rejects(chat.resolveChatName('nobody1'), (e) => e.code === 'name' && /nobody1 is not registered or has expired/.test(e.message));
@@ -71,7 +71,7 @@ test('on a web page the explorer resolves the name; 404 and a zero or mismatched
 test('OysBio Wallet (pinNames) reads addressOf() of the pinned Names contract through its own node, never the explorer', async () => {
   chat.pinNames(NAMES.toUpperCase().replace('0X', '0x'));
   const calls = [];
-  // round 6 (NEW-services-02): the wallet may ask the explorer for the warnings only; the address is the node's
+  // the wallet may ask the explorer for the warnings only; the address is the node's
   globalThis.__chatApi = async () => { throw new Error('the wallet does not take the address from the explorer'); };
   globalThis.__chatRpc = async (method, params) => {
     calls.push({ method, params });
@@ -123,7 +123,7 @@ test('the chat page resolves names everywhere a recipient is typed, and shows th
 test('names typed by this user are the only OysBio names the page shows; nothing else labels a sender', () => {
   const v = src('web/src/pages/Chat.vue');
   assert.match(v, /const typedNames = ref\(\{\}\);/);
-  // filled only after resolveChatName answered (round 6: through noteName, which keeps the name's warnings as well)
+  // filled only after resolveChatName answered (through noteName, which keeps the name's warnings as well)
   const fills = v.match(/typedNames\.value = \{ \.\.\.typedNames\.value, \[r\.address\]: r\.name \};/g) || [];
   assert.equal(fills.length, 1);
   assert.equal([...v.matchAll(/typedNames\.value = /g)].length, 1);

@@ -1,12 +1,6 @@
-// What the continuous audit of 26 December 2026 (lane AM, explorer server API) found, as tests.
+// The mining API is limited per client, and the totals of the index (/api/stats, /api/txs, /api/supply) are read again only when
+// the indexer has moved on (at most every 2 s), or after 30 s.
 //   node --test explorer/test/continuous-20261226-am.test.mjs
-// AM-1: GET /api/mining/recent (node logs of the last blocks, sorted) and GET /api/mining/address/<a> (four contract calls,
-//       the block number and the logs) had no limit per client, unlike earn and staking (M8, 22 Dec 2026): any caller
-//       could make the explorer ask the node as often as it liked.
-// AM-2: every /api/stats request ran four COUNT(*) and a SUM over every indexed transaction on the main thread, /api/txs
-//       and /api/supply one each; the home page asks /stats on every block for every visitor, so the cost grew with traffic
-//       times the size of the index. The totals are now read again only when the indexer has moved on (at most every 2 s),
-//       or after 30 s.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

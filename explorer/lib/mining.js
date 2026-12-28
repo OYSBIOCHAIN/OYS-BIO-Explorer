@@ -21,7 +21,7 @@ const CHUNK = 5000;
 const hexn = (n) => '0x' + n.toString(16);
 const numh = (h) => Number(BigInt(h));
 
-// OysBioGasTopUp: the treasury's small pot that refills a relayer below its minimum (OYS-112); anyone may call topUp
+// OysBioGasTopUp: the treasury's small pot that refills a relayer below its minimum; anyone may call topUp
 const TOPUP_ABI = parseAbi(['function needs(address relayer) view returns (uint256)', 'function topUp(address relayer) returns (uint256)']);
 
 const REVERTS = {
@@ -63,14 +63,12 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   const FEE_BPS = Math.floor(num('MINING_RELAY_FEE_BPS', 200));
   const PER_IP = num('MINING_RELAY_PER_IP', 900, 1);
   const DAILY = num('MINING_RELAY_DAILY', 20000, 1);
-  // continuous audit 25 Dec 2026 (W-7): above this price of gas (gwei) the relayer signs nothing, and the fee it offers never
-  // goes above it
+  // above this price of gas (gwei) the relayer signs nothing, and the fee it offers never goes above it
   const MAX_FEE = BigInt(Math.round(num('MINING_RELAY_MAX_GWEI', 50, 1) * 1e9));
   const keyBase = envFor('MINING_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
-  // MINING_RELAY_<NETWORK>=off: this server runs no relayer and does not look for its key (OYS-740: on a server where the
-  // keys folder is hidden from the explorer, the attempt only logged an error at every start).
+  // MINING_RELAY_<NETWORK>=off: this server runs no relayer and does not look for its key.
   const relayOff = String(envFor('MINING_RELAY', NETWORK) || '').toLowerCase() === 'off';
-  // OYS-112: with SIGNER_SOCKET set the relayer key stays in oysbio-keysigner and is never opened here
+  // with SIGNER_SOCKET set the relayer key stays in oysbio-keysigner and is never opened here
   const relayer = (() => {
     if (!enabled || relayOff) return null;
     const remote = remoteAccount({ envFor, NETWORK, role: 'mining-relayer', chainId: network.chainId, log });
@@ -321,8 +319,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   // found close together do not wait for each other's receipts.
   let txChain = Promise.resolve();
   let nextNonce = null;
-  // When the chain's pending nonce stays below ours (a relayed transaction was dropped), every later transaction
-  // waits behind the gap; after NONCE_GAP_MS we go back to the chain's pending nonce (continuous audit 22 Dec 2026, M3).
+  // When the chain's pending nonce stays below ours (a relayed transaction was dropped), every later transaction waits behind the
+  // gap; after NONCE_GAP_MS we go back to the chain's pending nonce.
   const NONCE_GAP_MS = 30_000;
   let nonceGapSince = 0;
   function pickNonce(pending, now = Date.now()) {
@@ -344,9 +342,9 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     txChain = p.catch(() => {});
     return p;
   };
-  // The relayer refills itself (OYS-112): when its balance is below the minimum of the OysBioGasTopUp contract of the
-  // registry, it asks that contract for the refill. The contract decides (list, day cap, cooldown); the check runs at most
-  // once a minute, and the monitoring scrape reaches it every minute through metrics().
+  // The relayer refills itself: when its balance is below the minimum of the OysBioGasTopUp contract of the registry, it asks
+  // that contract for the refill. The contract decides (list, day cap, cooldown); the check runs at most once a minute, and the
+  // monitoring scrape reaches it every minute through metrics().
   let topUpAt = 0;
   let topUpRun = null;
   function pot() {
@@ -438,7 +436,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     let epoch;
     let nonce;
     try {
-      // at most 78 digits before BigInt (audit 3 Dec 2026, E2)
+      // at most 78 digits before BigInt
       const ok = (v) => (typeof v === 'number' && Number.isSafeInteger(v)) || (typeof v === 'string' && /^(0x[0-9a-fA-F]{1,64}|[0-9]{1,78})$/.test(v));
       if (!ok(body.epoch) || !ok(body.nonce)) throw new Error('bad');
       epoch = BigInt(body.epoch);
@@ -451,6 +449,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       throw httpError(400, `Mine with this relayer's address (${relayer.address}) and fee (${FEE_BPS} basis points); they are part of the hash.`);
     }
     const info = await apiInfo();
+    if (!info.work) throw httpError(409, 'Mining has not started yet.');
     const cur = BigInt(info.work.epoch);
     if (epoch !== cur && epoch + 1n !== cur) throw httpError(409, REVERTS.StaleEpoch[1]);
     const challenge = epoch === cur ? info.work.challenge : (await call(c.address, MINING_ABI, 'challengeOf', [epoch]));
@@ -463,9 +462,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const hour = Math.floor(Date.now() / 3600e3);
     const h = ipHits.get(ip);
     if (h && h.hour === hour && h.n >= PER_IP) throw httpError(429, `This connection already sent ${PER_IP} solutions this hour. Try again later.`);
-    // Reserve the digest, the connection's hour count and the day count before the first await, so the same solution
-    // sent many times in parallel is sent once and parallel requests cannot pass the limits; a refusal gives them back
-    // (continuous audit 22 Dec 2026, M2).
+    // Reserve the digest, the connection's hour count and the day count before the first await, so the same solution sent many
+    // times in parallel is sent once and parallel requests cannot pass the limits; a refusal gives them back.
     recentDigests.set(digest, Date.now());
     if (recentDigests.size > 2000) for (const [k, t] of recentDigests) if (Date.now() - t > 3600e3) recentDigests.delete(k);
     const hit = h && h.hour === hour ? h : { hour, n: 0 };
@@ -514,7 +512,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
         recentDigests.delete(digest);
         throw httpError(503, 'The relayer is out of gas money. Submit from your own address or try again later.');
       }
-      if (BigInt(gasPrice) > MAX_FEE) throw httpError(503, 'Gas costs more than the relayer pays right now. Submit from your own address, or try again later.'); // W-7
+      if (BigInt(gasPrice) > MAX_FEE) throw httpError(503, 'Gas costs more than the relayer pays right now. Submit from your own address, or try again later.');
       const who = getAddress(beneficiary);
       const rewardWei = parseEther(String(info.work.reward));
       if (boostBps === 10000 && !(await freeRoom(c, MINING_ABI, who, rewardWei))) {
@@ -561,8 +559,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   }
 
   function metrics() {
-    // /metrics refreshes the overview in the background (at most once a minute), so OysbioMiningRelayerLow has data
-    // even when nobody opens the mining page (OYS-112); this scrape still reports the last reading
+    // /metrics refreshes the overview in the background (at most once a minute), so OysbioMiningRelayerLow has data even when
+    // nobody opens the mining page; this scrape still reports the last reading
     if (config() && (!infoCache || Date.now() - infoCache.at > 60000)) apiInfo().catch((e) => log(`Mining: refresh for metrics failed: ${e.message}`));
     if (!st || !infoCache) return null;
     const b = infoCache.body;

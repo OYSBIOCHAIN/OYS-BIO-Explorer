@@ -1,5 +1,5 @@
-// Runs the script of Shielded.vue in node, with the real code for lists, amounts and plans, and stand-ins for wallet, service and prover.
-// For shielded-page.test.mjs; made in the review of 20 December 2026.
+// Runs the script of Shielded.vue in node, with the real code for lists, amounts and plans, and stand-ins for wallet, service and
+// prover. For shielded-page.test.mjs.
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';

@@ -1,11 +1,11 @@
 'use strict';
-// ENS names (2 December 2026), as other EVM explorers show them:
-// the primary ENS name an address chose on Ethereum is shown next to it on OysBio Chain (for a key-held address the
-// same key controls the same address on every EVM chain; a contract wallet such as a Safe does not, so a contract is
-// marked when a name is resolved), and a name such as vitalik.eth can be searched. Read on Ethereum Mainnet through ENS's
-// Universal Resolver, which only returns a primary name that resolves back to the same address. Answers are kept in
-// memory (a name a day, "no name" six hours), lookups run a few at a time with a limit for all visitors together, so
-// the public Ethereum RPC is not flooded through this server. Nothing is stored on disk.
+// ENS names, as other EVM explorers show them:
+// the primary ENS name an address chose on Ethereum is shown next to it on OysBio Chain (for a key-held address the same key
+// controls the same address on every EVM chain; a contract wallet such as a Safe does not, so a contract is marked when a name is
+// resolved), and a name such as vitalik.eth can be searched. Read on Ethereum Mainnet through ENS's Universal Resolver, which
+// only returns a primary name that resolves back to the same address. Answers are kept in memory (a name a day, "no name" six
+// hours), lookups run a few at a time with a limit for all visitors together, so the public Ethereum RPC is not flooded through
+// this server. Nothing is stored on disk.
 const { createPublicClient, http } = require('viem');
 const { mainnet } = require('viem/chains');
 const { normalize } = require('viem/ens');
@@ -19,10 +19,9 @@ const PARALLEL = 6;
 const MAX_LOOKUPS_PER_MIN = 600;
 const ENS_CONTRACT_NOTE = 'This ENS name points to a contract on Ethereum (such as a Safe or a smart account). The same address on OysBio Chain may not exist or may not be controlled the same way. Do not send funds here because of the ENS name.';
 
-// CCIP-Read (EIP-3668): a name resolved off-chain makes the explorer fetch a URL that the name's owner chose. Without a
-// guard that URL may point at this server or its private network (127.0.0.1, 10.x, 169.254.169.254). Only public https
-// hosts, through the NFT media guard (pinned DNS, private and own addresses refused, redirects checked again), GET
-// gateways only, small answers (audit 3 Dec 2026, E3).
+// CCIP-Read (EIP-3668): a name resolved off-chain makes the explorer fetch a URL that the name's owner chose. Without a guard
+// that URL may point at this server or its private network (127.0.0.1, 10.x, 169.254.169.254). Only public https hosts, through
+// the NFT media guard (pinned DNS, private and own addresses refused, redirects checked again), GET gateways only, small answers.
 async function ccipRequest({ data, sender, urls }) {
   const { fetchChecked } = require('./nftmedia.js');
   let last = new Error('no gateway this explorer may call');
@@ -125,9 +124,9 @@ function createEns({ rpcUrl = (ASSETS.chains.find((c) => c.key === 'ethereum') |
     }
   }
 
-  // An ENS name points to an address on Ethereum. A plain key-held address is the same key on OysBio Chain; a contract
-  // (a Safe, a smart account) is not: its address here may be empty or held by someone else. So a contract is marked and
-  // the answer says so; ENS is only used to find a page, never to pick where funds go (continuous audit 22 Dec 2026, F5).
+  // An ENS name points to an address on Ethereum. A plain key-held address is the same key on OysBio Chain; a contract (a Safe, a
+  // smart account) is not: its address here may be empty or held by someone else. So a contract is marked and the answer says so;
+  // ENS is only used to find a page, never to pick where funds go.
   async function contractAt(address) {
     const get = eth.getCode || eth.getBytecode;
     if (typeof get !== 'function') return null;

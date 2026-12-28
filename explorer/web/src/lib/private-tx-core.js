@@ -19,7 +19,7 @@ export let VAULT = NODE_VAULT;
 // What is fixed for each network: who signs, and where the service is.
 export const NETWORKS = {
   69798: { chainId: 69798, vault: NODE_VAULT, attestors: ['0x8aeae45474eeaf762eba0e8c2b05cd2f7db41fdf', '0xe3576956a049b5b24bc5458a7477e51c662026af', '0xe5b69fbc46078769dd267170e64d175866bf7f73'], threshold: 2, api: 'https://explorer-testnet.oys.bio/api/private', rpc: 'https://testnet-rpc.oys.bio' },
-  69797: { chainId: 69797, vault: '0x1a0f22d8bf6542006d4011925b016489992d2817', attestors: ['0x389b73704898c55d535e8c897e47b2977c36b967', '0xde0528f4679bc38cdff66a57259dd48259549bb0', '0xf6e2f4c488013517b005607f98e1b93fd0f4b6a6'], threshold: 2, api: 'https://explorer.oys.bio/api/private', rpc: 'https://rpc.oys.bio' }, // a contract, optional trial (audit/private-mainnet-20261216)
+  69797: { chainId: 69797, vault: '0x1a0f22d8bf6542006d4011925b016489992d2817', attestors: ['0x389b73704898c55d535e8c897e47b2977c36b967', '0xde0528f4679bc38cdff66a57259dd48259549bb0', '0xf6e2f4c488013517b005607f98e1b93fd0f4b6a6'], threshold: 2, api: 'https://explorer.oys.bio/api/private', rpc: 'https://rpc.oys.bio' }, // a contract, optional trial
 };
 // which: the number of a network in the list above, or { vault } of one that is not in it (a rehearsal). Returns the network.
 export function useNetwork(which) {
@@ -427,9 +427,9 @@ export function checkReceipt(r, network) {
   return { head, signers: checkAttestors(head, r.signatures, network) };
 }
 
-// ---- the history: one envelope for each entry, sealed to the history key of its owner ----
-// entry.kind: 'sent', 'received', 'added' (a deposit), 'withdrawal' (the order), 'paid' (coins of a withdrawal left the
-// vault), 'opening' (a balance from before this service).
+// the history: one envelope for each entry, sealed to the history key of its owner
+// entry.kind: 'sent', 'received', 'added' (a deposit), 'withdrawal' (the order), 'paid' (coins of a withdrawal left the vault),
+// 'opening' (a balance from before this service).
 export const sealEntry = (publicKey, entry) => sealBox(publicKey, entry, 'history', packed).box;
 // Opens an entry and checks that the receipt in it says the same as the entry. Throws when it is not for this key;
 // returns { ...entry, verified: true } or { ...entry, verified: false, problem }.

@@ -1,6 +1,6 @@
-// Continuous audit 25 Dec 2026, round 2 (L): the testnet faucet records a drip before it sends, so a send whose answer
-// is lost cannot be asked for again (L1); the bridge's remote RPCs must serve the configured chain and answer within a
-// size cap (L2). Fake node, fake signer and fake fetch only; no chain and no key needed.
+// The testnet faucet records a drip before it sends, so a send whose answer
+// is lost cannot be asked for again; the bridge's remote RPCs must serve the configured chain and answer within a size cap. Fake
+// node, fake signer and fake fetch only; no chain and no key needed.
 //   node --test test/continuous-20261225-l.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,7 +17,7 @@ const { keccak256, concat, bytesToHex, parseTransaction } = require('viem');
 const { createFaucet } = require('../lib/faucet.js');
 const { createBridge } = require('../lib/bridge.js');
 
-// ---------------------------------------------------------------- L1: faucet
+// faucet
 const KEY = '0x' + '11'.repeat(32);
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'faucet-l-'));
 function keystore(dir) {
@@ -96,7 +96,7 @@ test('L1: a coin transfer whose answer is lost (the node cannot be asked either)
   await assert.rejects(f.faucet.apiDrip({ body: { address: A1 }, ip: '203.0.113.1' }), (e) => e.status === 503 && /could not confirm the transfer/.test(e.message));
   assert.equal(f.native().length, 1);
   assert.deepEqual(f.rows(), [{ address: A1, tx: keccak256(f.native()[0].raw), token_tx: null }], 'the drip is kept, with the hash of what was signed');
-  // the old code wrote nothing here, so this second request (another connection) sent the coin a second time
+  // the second request (another connection) for the same address must not send the coin a second time
   await assert.rejects(f.faucet.apiDrip({ body: { address: A1 }, ip: '198.51.100.2' }), /already received/);
   assert.equal(f.native().length, 1, 'never sent twice');
 });
@@ -180,7 +180,7 @@ test('L1 (signer): signed and the node has it = a normal drip; an unreachable si
   assert.equal(g.rows().length, 0);
 });
 
-// ---------------------------------------------------------------- L2: bridge remote RPCs
+// bridge remote RPCs
 const A = (n) => '0x' + n.repeat(40).slice(0, 40);
 const SEPOLIA = 11155111;
 function bridgeWith(rpcs, answer) {

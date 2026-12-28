@@ -9,6 +9,7 @@ import Icon from '../components/Icon.vue';
 import { PageHead } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { wallet, sendTransaction, waitForReceipt, walletError, rpcCall, ensureChain } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { isTestnet, sym, copy, toast, chainName } from '../lib/store.js';
 import { explorerHref } from '../lib/net.js';
 import { short, group, avatarStyle } from '../lib/format.js';
@@ -74,8 +75,8 @@ const num = (v) => {
   const s = /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(t) ? t.replace(/,/g, '') : t;
   return /^\d+(\.\d+)?$/.test(s) ? s : '';
 };
-// more digits after the dot than the token has would be rounded when the amount goes into the transaction, so a lock
-// or a supply would differ from what was typed (audit AD-2, 26 December 2026): such an amount is refused instead
+// more digits after the dot than the token has would be rounded when the amount goes into the transaction, so a lock or a supply
+// would differ from what was typed: such an amount is refused instead
 const tooFine = (v, d) => (num(v).split('.')[1] || '').length > d;
 const unitsOf = (v, d) => parseUnits(num(v) || '0', d);
 const digitsText = (d) => (d ? `at most ${d} digits after the dot` : 'no digits after the dot');
@@ -134,7 +135,7 @@ async function readToken(address) {
 }
 async function readCollection(address) {
   const [owner, minted, max] = await Promise.all([call(address, NFT, 'owner'), call(address, NFT, 'totalMinted'), call(address, NFT, 'maxSupply')]);
-  // The first template version (testnet, 27 Nov 2026) had no batch minting and no base URI.
+  // The first template version (testnet) has no batch minting and no base URI.
   const base = await call(address, NFT, 'baseURI').catch(() => null);
   return { owner: owner.toLowerCase(), minted: Number(minted), max: Number(max), base, batch: base !== null };
 }
@@ -142,7 +143,7 @@ watch(() => lk.token, async (a) => {
   lk.tokenInfo = null;
   if (isAddress(a || '')) {
     const info = await readToken(a).catch(() => null);
-    // a late answer for an earlier address is dropped (internal review 22 Dec 2026, WF10)
+    // a late answer for an earlier address is dropped
     if (lk.token === a) lk.tokenInfo = info;
   }
 });
@@ -312,7 +313,7 @@ const problems = computed(() => {
     if (lk.mode === 'date' && !(utcSeconds(lk.unlock) > Date.now() / 1000)) p.push('The unlock date must be in the future.');
     if (lk.mode === 'linear') {
       if (!(utcSeconds(lk.end) > utcSeconds(lk.start))) p.push('The end must come after the start.');
-      // an end already past is a lock that is unlocked in full the moment it is made (audit AD-3, 26 December 2026)
+      // an end already past is a lock that is unlocked in full the moment it is made
       else if (!(utcSeconds(lk.end) > Date.now() / 1000)) p.push('The end must be in the future: a lock that has already ended is unlocked at once.');
       if (lk.cliff && !(utcSeconds(lk.cliff) >= utcSeconds(lk.start) && utcSeconds(lk.cliff) <= utcSeconds(lk.end))) p.push('The first unlock must be between the start and the end.');
     }
@@ -348,13 +349,12 @@ async function verifyLater(address) {
   }
   return null;
 }
-async function send(tx, label) {
+// me: the account the run was started with (it owns the contract and gets the NFTs); another one in the wallet is refused
+async function send(me, tx, label) {
   step.value = `${label}: confirm in your wallet…`;
-  const hash = await sendTransaction(tx);
+  const hash = await sendTransaction({ ...tx, expect: me });
   step.value = `${label}…`;
-  const rc = await waitForReceipt(hash);
-  if (!rc || rc.status !== '0x1') throw new Error(`${label} did not go through. Check your wallet for the reason.`);
-  return rc;
+  return mustSucceed(await waitForReceipt(hash), `${label} did not go through. Check your wallet for the reason.`);
 }
 const mintedIds = (rc, address) => (rc.logs || []).filter((l) => l.address.toLowerCase() === address.toLowerCase() && l.topics[0] === TRANSFER).map((l) => BigInt(l.topics[3]));
 
@@ -365,7 +365,7 @@ async function runMint(me) {
   if (mt.mode === 'one') {
     const attributes = mt.traits.filter((t) => t.type.trim() && String(t.value).trim()).map((t) => ({ trait_type: t.type.trim(), value: t.value.trim() }));
     const meta = { name: mt.name.trim(), description: mt.description.trim(), image: mt.imgSource === 'upload' ? mt.image : mt.link.trim(), ...(attributes.length ? { attributes } : {}) };
-    const rc = await send({ to: address, data: encodeFunctionData({ abi: NFT, functionName: 'mint', args: [to, dataJson(meta)] }) }, 'Minting');
+    const rc = await send(me, { to: address, data: encodeFunctionData({ abi: NFT, functionName: 'mint', args: [to, dataJson(meta)] }) }, 'Minting');
     ids.push(...mintedIds(rc, address));
     result.value = { kind: 'mint', address: address.toLowerCase(), ids: ids.map(String), count: ids.length, name: meta.name };
     Object.assign(mt, { name: '', description: '', image: '', link: '', traits: [{ type: '', value: '' }] });
@@ -378,7 +378,7 @@ async function runMint(me) {
     while (left > 0) {
       const n = Math.min(500, left);
       round++;
-      const rc = await send({ to: address, data: encodeFunctionData({ abi: NFT, functionName: 'mintMany', args: [to, BigInt(n)] }) }, rounds > 1 ? `Minting ${n} (${round} of ${rounds})` : `Minting ${n} NFTs`);
+      const rc = await send(me, { to: address, data: encodeFunctionData({ abi: NFT, functionName: 'mintMany', args: [to, BigInt(n)] }) }, rounds > 1 ? `Minting ${n} (${round} of ${rounds})` : `Minting ${n} NFTs`);
       ids.push(...mintedIds(rc, address));
       left -= n;
     }
@@ -409,7 +409,7 @@ async function runMint(me) {
   }
   if (cur.length) batches.push(cur);
   for (let b = 0; b < batches.length; b++) {
-    const rc = await send({ to: address, data: encodeFunctionData({ abi: NFT, functionName: 'mintBatch', args: [to, batches[b]] }) }, `Batch ${b + 1} of ${batches.length} (${batches[b].length} NFTs)`);
+    const rc = await send(me, { to: address, data: encodeFunctionData({ abi: NFT, functionName: 'mintBatch', args: [to, batches[b]] }) }, `Batch ${b + 1} of ${batches.length} (${batches[b].length} NFTs)`);
     ids.push(...mintedIds(rc, address));
     // Keep only what is still to mint, so a stopped run can continue without minting twice.
     mt.items = mt.items.slice(batches[b].length);
@@ -418,7 +418,7 @@ async function runMint(me) {
 }
 
 async function run() {
-  if (!ready.value) return;
+  if (!ready.value || busy.value) return;
   busy.value = true;
   msg.value = '';
   result.value = null;
@@ -451,22 +451,24 @@ async function run() {
       if (lk.asset === 'coin') value = parseUnits(num(lk.amount), 18);
       data = encodeDeployData({ abi: T.templates.vesting.abi, bytecode: T.templates.vesting.bytecode, args: [who, BigInt(s.start), BigInt(s.duration), BigInt(s.cliff)] });
     }
-    const rc = await send({ data, value }, 'Creating the contract');
+    const rc = await send(me, { data, value }, 'Creating the contract');
     if (!rc.contractAddress) throw new Error('The contract was not created. Check your wallet for the reason.');
     const address = rc.contractAddress.toLowerCase();
     let funded = null;
+    let unsure = false; // the second transaction was sent, but its result is not known
+    const second = (e) => { unsure = !!(e && e.unsure); return null; };
     if (kind.value === 'lock' && lk.asset === 'token') {
-      const r2 = await send({ to: lk.tokenInfo.address, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [address, parseUnits(num(lk.amount), lk.tokenInfo.decimals)] }) }, `Sending the ${lockSymbol.value} into the lock`).catch(() => null);
-      funded = !!r2;
+      const r2 = await send(me, { to: lk.tokenInfo.address, data: encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [address, parseUnits(num(lk.amount), lk.tokenInfo.decimals)] }) }, `Sending the ${lockSymbol.value} into the lock`).catch(second);
+      funded = unsure ? null : !!r2;
     }
     step.value = 'Verifying on the explorer…';
     const v = await verifyLater(address);
     let renounced = null;
     if (kind.value === 'meme' && mm.renounce) {
-      const r3 = await send({ to: address, data: encodeFunctionData({ abi: T.templates.token.abi, functionName: 'renounceOwnership', args: [] }) }, 'Giving up ownership').catch(() => null);
-      renounced = !!r3;
+      const r3 = await send(me, { to: address, data: encodeFunctionData({ abi: T.templates.token.abi, functionName: 'renounceOwnership', args: [] }) }, 'Giving up ownership').catch(second);
+      renounced = unsure ? null : !!r3;
     }
-    result.value = { kind: kind.value, address, verified: !!(v && v.ok), funded, renounced, ...extra };
+    result.value = { kind: kind.value, address, verified: !!(v && v.ok), funded, renounced, unsure, ...extra };
     if (kind.value === 'nft') mt.collection = address;
     loadMine();
   } catch (e) {
@@ -479,7 +481,7 @@ async function run() {
 
 async function addToWallet(r) {
   try {
-    // the token lives on this network: the wallet is on it first, or the token is added to another chain (audit 3 Dec 2026)
+    // the token lives on this network: the wallet is on it first, or the token is added to another chain
     await ensureChain();
     const options = { address: r.address, symbol: r.symbol, decimals: r.decimals };
     // Some wallets refuse a data: picture; then add the token without it.
@@ -525,23 +527,25 @@ const rowSub = (c) => {
 };
 const KIND_LABEL = { token: 'Token', nft: 'NFT collection', vesting: 'Token lock' };
 function mintInto(c) {
+  if (busy.value) return; // the choice stays as it is while a contract is being made
   kind.value = 'mint';
   mt.collection = c.address;
   window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 // a lock holds the coin, tokens, or both: each has its own release, and only what is unlocked now can go
 async function release(c) {
+  const me = wallet.account;
   const abi = T.templates.vesting.abi;
   try {
-    // a lock made with the first template could give up its owner, and a release then pays the zero address: the coin
-    // is burned (audit AD-1, 26 December 2026), so nothing is sent from here
+    // a lock made with the first template could give up its owner, and a release then pays the zero address: the coin is burned,
+    // so nothing is sent from here
     if (/^0x0{40}$/i.test(String(await call(c.address, abi, 'owner', [])))) return toast('This lock has no receiver any more (its owner was given up), so a release would burn what it holds. Nothing was sent.');
     const held = ((await api(`/address/${c.address}`)).holdings || []).filter((h) => h.kind === 'ERC-20').slice(0, 20);
     const out = [];
     if ((await call(c.address, abi, 'releasable', [])) > 0n) out.push({ args: [], what: S.value });
     for (const h of held) if ((await call(c.address, abi, 'releasable', [getAddress(h.token)]).catch(() => 0n)) > 0n) out.push({ args: [getAddress(h.token)], what: h.symbol || short(h.token, 6, 4) });
     if (!out.length) return toast('Nothing is unlocked right now');
-    for (const o of out) await send({ to: c.address, data: encodeFunctionData({ abi, functionName: 'release', args: o.args }) }, `Releasing ${o.what}`);
+    for (const o of out) await send(me, { to: c.address, data: encodeFunctionData({ abi, functionName: 'release', args: o.args }) }, `Releasing ${o.what}`);
     toast(`The unlocked ${out.map((o) => o.what).join(' and ')} went to the receiver`);
   } catch (e) {
     toast(walletError(e));
@@ -571,7 +575,7 @@ onMounted(() => {
       <section class="card pg-win" aria-label="What to make">
         <div class="card-h"><h2>What to make</h2><span class="tag-r">{{ isTestnet() ? 'Test coins, no value' : 'Verified automatically' }}</span></div>
         <div class="cr-kinds" role="radiogroup" aria-label="What to make" data-tour="create-kinds">
-          <button v-for="k in KINDS" :key="k.key" type="button" role="radio" class="cr-kind" :class="{ on: kind === k.key }" :aria-checked="kind === k.key ? 'true' : 'false'" :data-kind="k.key" @click="kind = k.key">
+          <button v-for="k in KINDS" :key="k.key" type="button" role="radio" class="cr-kind" :class="{ on: kind === k.key }" :aria-checked="kind === k.key ? 'true' : 'false'" :data-kind="k.key" :disabled="!!busy" @click="kind = k.key">
             <b>{{ k.title }}</b><small>{{ k.std }}</small>
             <span class="p">{{ k.text }}</span>
           </button>
@@ -580,13 +584,13 @@ onMounted(() => {
 
       <div class="pg-deal">
         <!-- The form. -->
-        <section class="card cr-form" data-tour="create-form" :aria-label="FORM[kind]">
+        <section class="card cr-form" data-tour="create-form" :aria-label="FORM[kind]" :inert="!!busy">
           <div class="card-h"><h2>{{ FORM[kind] }}</h2><span class="tag-r">{{ KINDS.find((k) => k.key === kind).std }}</span></div>
           <div class="card-b cr-b">
           <template v-if="kind === 'token'">
             <div class="cr-row">
-              <label class="field"><span>Name</span><input v-model="tk.name" maxlength="40" placeholder="Kopi Gayo" data-test="token-name"></label>
-              <label class="field"><span>Symbol</span><input v-model="tk.symbol" maxlength="11" placeholder="KOPI" data-test="token-symbol" @input="tk.symbol = tk.symbol.toUpperCase()"></label>
+              <label class="field"><span>Name</span><input v-model="tk.name" maxlength="40" placeholder="Blue Harbor" data-test="token-name"></label>
+              <label class="field"><span>Symbol</span><input v-model="tk.symbol" maxlength="11" placeholder="HARBOR" data-test="token-symbol" @input="tk.symbol = tk.symbol.toUpperCase()"></label>
             </div>
             <div class="cr-row cr-cover">
               <label class="cr-drop small round" :class="{ has: !!tk.image }"><input type="file" accept="image/*" data-test="token-logo" @change="pickPicture($event, (v) => (tk.image = v), 8000)">
@@ -841,6 +845,7 @@ onMounted(() => {
             <span v-if="result.kind !== 'mint'" class="pg-badge" :class="result.verified ? 'ok' : 'warn'" data-test="created-verified">{{ result.verified ? 'Verified on the explorer' : 'Verification pending' }}</span>
             <span v-if="result.renounced === true" class="pg-badge ok" data-test="created-renounced">Ownership given up</span>
             <span v-if="result.renounced === false" class="pg-badge warn">Still owned by you: give it up from the explorer</span>
+            <span v-if="result.unsure" class="pg-badge warn">The last transaction is not confirmed yet: look for it before you send it again</span>
             <span v-if="result.funded === false" class="pg-badge bad">Tokens not sent yet: send them to the lock address</span>
           </div>
         </div>

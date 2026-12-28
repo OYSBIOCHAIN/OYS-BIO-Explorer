@@ -1,7 +1,7 @@
-// B1 (25 Dec 2026): a partial match ignores every compiler metadata hash, also the ones of embedded contracts (a factory
-// carries the creation code of its child, with the child's own metadata hash, in the middle of its code). Only hashes
-// confirmed by a second build are masked, only their 32 bytes, and only where the on-chain code has the very same block
-// around them at the same offset. Everything else must still be byte-identical.
+// A partial match ignores every compiler metadata hash, also the ones of embedded contracts (a factory carries the creation code
+// of its child, with the child's own metadata hash, in the middle of its code). Only hashes confirmed by a second build are
+// masked, only their 32 bytes, and only where the on-chain code has the very same block around them at the same offset.
+// Everything else must still be byte-identical.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,7 +14,6 @@ const require = createRequire(import.meta.url);
 const V = require('../lib/verify.js');
 const { compareRuntime, constructorArgs, findEnvelopes, hashRegions, metadataHashRegions, maskedEqual } = V;
 
-// ---------------------------------------------------------------------------------------------------------------
 // Synthetic builds: code, an embedded child block, more code, the contract's own block
 const H = (b) => b.repeat(32);
 const ipfsEnv = (hash, ver = '000826') => 'a2646970667358221220' + hash + '64736f6c6343' + ver + '0033';
@@ -149,7 +148,6 @@ test('appendCBOR false: the build has no metadata, so a metadata-looking end is 
   assert.equal(compareRuntime(runtime(compiled), compiled, { cbor: false }), 'exact');
 });
 
-// ---------------------------------------------------------------------------------------------------------------
 // The whole verifier with the real compiler (solc from node_modules, pinned by its own SHA-256)
 const SOLJSON = require.resolve('solc/soljson.js');
 const LONG = '0.8.38+commit.00000000';

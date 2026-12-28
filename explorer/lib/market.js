@@ -11,8 +11,7 @@ const CHUNK = 2000;
 const TTL = 4000;
 // Listings checked with isLive per refresh (newest first); older ones wait until newer ones sell or end.
 const MAX_LISTINGS = 200;
-// listings looked at to find MAX_LISTINGS that are still live on the contract (internal review, 21 December 2026, L12: the
-// limit came before the check, and 200 listings that ended elsewhere emptied the list)
+// listings looked at to find MAX_LISTINGS that are still live on the contract
 const MAX_SCAN = 2000;
 // Collections in the list (with sales first, then verified source, then new ones), tokens of one collection read for its pages.
 const MAX_COLLECTIONS = 500;
@@ -29,7 +28,7 @@ const NAME_TTL = 10 * 60 * 1000;
 /**
  * One raw answer of listings(collection, tokenId). Version 3 returns seven words: seller, expires, the fee and the royalty of
  * the moment of listing (the most the sale pays), price, the number of the listing (a purchase names it) and, for an OysBio
- * name, the block it was registered in (OYS-1172). Version 2 returns the first five, version 1 three: seller, price, expires.
+ * name, the block it was registered in. Version 2 returns the first five, version 1 three: seller, price, expires.
  * Anything else (a failed call, another contract) is no listing.
  */
 function readListing(h) {
@@ -63,8 +62,8 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
              fee TEXT, royalty TEXT, royalty_to TEXT, market TEXT, PRIMARY KEY (tx, log_idx));
            CREATE INDEX IF NOT EXISTS market_events_item ON market_events (collection, token_id, block, log_idx);
            CREATE INDEX IF NOT EXISTS market_events_kind ON market_events (kind, block DESC);`);
-  // rows written before 13 December 2026 do not say which market contract they came from. The note of how far they were
-  // read ("market_scanned") is also there after a step back to an earlier explorer: then everything is read again.
+  // rows without a market contract: everything is read again. The note of how far they were read ("market_scanned") is also there
+  // after a step back to an earlier explorer
   const hasMarket = db.prepare('PRAGMA table_info(market_events)').all().some((c) => c.name === 'market');
   if (!hasMarket) db.exec('ALTER TABLE market_events ADD COLUMN market TEXT');
   if (!hasMarket || db.prepare("SELECT 1 FROM meta WHERE k LIKE 'market_scanned:%' LIMIT 1").get()) {
@@ -73,11 +72,10 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   const Q = {
     del: db.prepare('DELETE FROM market_events WHERE market = ? AND block >= ?'),
     ins: db.prepare('INSERT OR REPLACE INTO market_events (market, block, tx, log_idx, ts, kind, collection, token_id, seller, buyer, price, expires, fee, royalty, royalty_to) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
-    // The last event of every item in the market of today; a listing is open when that last event is "listed". Anyone can list
-    // anything: verified collections come first, and within them the newest listing of every collection before the second one
-    // of any, so a flood from one collection cannot push the others out; among those, the collections the market has known
-    // longest come first, so many new collections cannot push an established one out either (internal review, 21 December
-    // 2026, L12).
+    // The last event of every item in the current market; a listing is open when that last event is "listed". Anyone can list
+    // anything: verified collections come first, and within them the newest listing of every collection before the second one of
+    // any, so a flood from one collection cannot push the others out; among those, the collections the market has known longest
+    // come first, so many new collections cannot push an established one out either.
     open: db.prepare(`WITH seen AS (SELECT collection, MIN(block) AS since FROM market_events WHERE market = @market GROUP BY collection)
                       SELECT e.*, EXISTS (SELECT 1 FROM contracts c WHERE c.address = e.collection) AS verified, s.since,
                         ROW_NUMBER() OVER (PARTITION BY e.collection ORDER BY e.block DESC, e.log_idx DESC) AS nth FROM market_events e JOIN (
@@ -284,7 +282,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
       if (!h || h.length !== 66 || '0x' + h.slice(26) !== a) continue;
       const r = cands[i];
       const l = listed.get(`${r.token}:${r.token_id}`);
-      nfts.push({ collection: r.token, tokenId: r.token_id, ...(await collection(r.token)), itemName: nameFromTraits(r.token, r.token_id), listed: l ? { price: l.price, priceWei: l.priceWei } : null, waiting: null });
+      nfts.push({ collection: r.token, tokenId: r.token_id, ...(await collection(r.token)), itemName: nameFromTraits(r.token, r.token_id), listed: l ? { price: l.price, priceWei: l.priceWei, expires: l.expires, listingId: l.listingId, registration: l.registration } : null, waiting: null });
     }
     // a price of mine that is set but cannot be bought yet (the approval of that NFT is missing): the page offers to
     // finish it or to cancel it
@@ -305,9 +303,9 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     return { enabled: true, address: a, nfts, credit: formatEther(credit), earlier: { prices, credits } };
   }
 
-  // ---- the NFT market site (nft.oys.bio, 1 December 2026): collections, items, traits, one item, accounts, activity ----
-  // Everything here is read from the explorer's own index (ERC-721 transfers, market events) and checked on the chain
-  // where it decides what a buyer pays for (an item's owner, its listing, whether the market may move it).
+  // the NFT market site (nft.oys.bio): collections, items, traits, one item, accounts, activity. Everything here is read from the
+  // explorer's own index (ERC-721 transfers, market events) and checked on the chain where it decides what a buyer pays for (an
+  // item's owner, its listing, whether the market may move it).
   const ZERO = '0x0000000000000000000000000000000000000000';
   const D = { day: 86400, week: 7 * 86400 };
   const PAGE_ITEMS = 48;
@@ -490,8 +488,8 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const it = st && st.byId.get(id);
     return it ? it.name : null;
   }
-  // OysBio Names: Kind and Expiry change with a registration, renewal or release, so the traits of the names collection
-  // are read again after a minute, not six hours (independent review IR-2); the buy page reads them live before a sale
+  // OysBio Names: Kind and Expiry change with a registration, renewal or release, so the traits of the names collection are read
+  // again after a minute, not six hours; the buy page reads them live before a sale
   function namesCollection(a) {
     const r = systemContracts();
     const n = r && r.contracts && r.contracts.OysBioNames;
@@ -719,7 +717,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     const kinds = { sale: 'sold', list: 'listed', cancel: 'cancelled' };
     const kind = Object.hasOwn(kinds, String(params.get('kind'))) ? kinds[params.get('kind')] : null;
     const col = params.get('collection') ? needAddr(params.get('collection')) : null;
-    // a whole page number: SQLite refuses an OFFSET such as 25.5 (continuous audit 25 Dec 2026, F1)
+    // a whole page number: SQLite refuses an OFFSET such as 25.5
     const page = Math.floor(Math.max(1, Math.min(200, Number(params.get('page')) || 1)));
     const size = 50;
     const off = (page - 1) * size;

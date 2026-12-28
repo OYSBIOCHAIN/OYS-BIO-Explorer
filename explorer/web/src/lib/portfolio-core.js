@@ -1,8 +1,8 @@
-// Money values for the app's Portfolio page and OysBio Wallet (2 December 2026): a balance times its market price,
-// converted to the visitor's currency, and how much the total moved in 24 hours and 7 days at today's balances.
-// Pure functions, no network: the prices come from GET /api/prices (explorer/lib/prices.js) and the list of coins and
-// currencies from market-assets.json, passed in. This file is copied to wallet/src/core/portfolio-core.js; a wallet
-// test keeps the two equal.
+// Money values for the app's Portfolio page and OysBio Wallet: a balance times its market price, converted to the visitor's
+// currency, and how much the total moved in 24 hours and 7 days at today's balances.
+// Pure functions, no network: the prices come from GET /api/prices (explorer/lib/prices.js) and the list of coins and currencies
+// from market-assets.json, passed in. This file is copied to wallet/src/core/portfolio-core.js; a wallet test keeps the two
+// equal.
 
 // a balance in its smallest unit (string or bigint) as a number of whole coins, for display and sums
 export function toAmount(balance, decimals = 18) {
@@ -30,7 +30,7 @@ export function rateOf(prices, code) {
 }
 
 // a value in another currency rests on exchange rates the server could not refresh for an hour (prices.fiatStale, with
-// fiatUpdatedAt): the page says they may be out of date; values in US dollars do not use them (continuous audit 25 Dec 2026)
+// fiatUpdatedAt): the page says they may be out of date; values in US dollars do not use them
 export function ratesOld(prices, code) {
   return code !== 'usd' && !!prices && prices.fiatStale === true && rateOf(prices, code) != null;
 }

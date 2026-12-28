@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { encodeFunctionData, parseEther, isAddress } from 'viem';
+import { encodeFunctionData, isAddress } from 'viem';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import TermPicker from '../components/TermPicker.vue';
@@ -15,6 +15,8 @@ import { group, short, utc, dateText, validatorName } from '../lib/format.js';
 import { STAKING_ABI } from '../lib/staking-core.js';
 import { GHAI_PAGE, coins, rateNote, rateOf, rateSpan } from '../lib/ghai-core.js';
 import { splitOf } from '../lib/ghai-client.js';
+import { typedNumber, typedUnits } from '../lib/amount.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 
 const info = ref(null);
 const error = ref('');
@@ -52,7 +54,7 @@ const termOptions = computed(() => terms.value.map((t) => ({
   attrs: { 'data-term': t.term },
 })));
 const chosenTerm = computed(() => terms.value.find((t) => t.term === form.value.term) || null);
-const stakeBase = computed(() => (Number(form.value.amount) >= minStake.value ? Number(form.value.amount) : minStake.value));
+const stakeBase = computed(() => Math.max(typedNumber(form.value.amount), minStake.value));
 
 async function load() {
   try {
@@ -63,16 +65,20 @@ async function load() {
     if (!info.value) error.value = e.message;
   }
 }
+// 'read' once the answer is there: before that nobody is told that this account has no validator
+const mineState = ref('wait');
+let mineOf = null;
 async function loadMine() {
-  if (!info.value || !info.value.enabled || !wallet.account) {
-    mine.value = null;
-    return;
-  }
+  const who = wallet.account;
+  if (mineOf !== who) { mine.value = null; mineState.value = 'wait'; mineOf = who; }
+  if (!info.value || !info.value.enabled || !who) return;
   try {
-    const m = await api(`/staking/operator/${wallet.account}`);
+    const m = await api(`/staking/operator/${who}`);
+    if (wallet.account !== who) return; // a late answer for the account before
     mine.value = m.status === 'None' ? null : m;
+    mineState.value = 'read';
   } catch {
-    mine.value = null;
+    if (wallet.account === who && mineState.value !== 'read') mineState.value = 'failed';
   }
 }
 async function useWallet() {
@@ -84,15 +90,16 @@ async function useWallet() {
   }
 }
 async function tx(label, to, data, value = 0n) {
+  const me = wallet.account; // the account at the click
   busy.value = label;
   msg.value = '';
   paid.value = null;
   try {
-    // the contract must be the one built into the page for this chain (AW2)
+    // the contract must be the one built into the page for this chain
     const bad = fundsMismatch((await network()).chainId, 'staking', to);
     if (bad) throw new Error(bad);
     // a claim also pays the GHAI pool, for which the contract wants a reserve of gas: a fixed limit with room (only the gas used is paid)
-    const h = await sendTransaction({ to, data, value, ...(ghai.value && label === 'Claim' && { gas: 500000n }) });
+    const h = await sendTransaction({ to, data, value, expect: me, ...(ghai.value && label === 'Claim' && { gas: 500000n }) });
     msg.value = 'Waiting for the transaction…';
     const r = await waitForReceipt(h);
     if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending.');
@@ -105,11 +112,11 @@ async function tx(label, to, data, value = 0n) {
     busy.value = '';
   }
 }
-const validForm = computed(() => isAddress(form.value.signer.trim()) && form.value.name.trim().length > 0 && form.value.name.trim().length <= 64 && Number(form.value.amount) >= minStake.value && form.value.term >= 0);
+const validForm = computed(() => isAddress(form.value.signer.trim()) && form.value.name.trim().length > 0 && form.value.name.trim().length <= 64 && typedUnits(form.value.amount) != null && typedNumber(form.value.amount) >= minStake.value && form.value.term >= 0);
 function register() {
   if (!validForm.value) return;
-  const data = encodeFunctionData({ abi: STAKING_ABI, functionName: 'register', args: [form.value.signer.trim(), form.value.name.trim(), BigInt(form.value.term), BigInt(chosenTerm.value ? chosenTerm.value.aprBps : 0)] }); // OYS-857: the rate shown is the least accepted
-  tx('Registration', info.value.address, data, parseEther(String(form.value.amount)));
+  const data = encodeFunctionData({ abi: STAKING_ABI, functionName: 'register', args: [form.value.signer.trim(), form.value.name.trim(), BigInt(form.value.term), BigInt(chosenTerm.value ? chosenTerm.value.aprBps : 0)] }); // the rate shown is the least accepted
+  tx('Registration', info.value.address, data, typedUnits(form.value.amount));
 }
 const call = (label, fn, value = 0n) => tx(label, info.value.address, encodeFunctionData({ abi: STAKING_ABI, functionName: fn, args: [] }), value);
 function relock() {
@@ -135,10 +142,10 @@ onMounted(async () => {
     form.value.amount = String(minStake.value);
     form.value.term = terms.value.length ? terms.value[terms.value.length - 1].term : -1;
   }
-  timer = setInterval(load, 15000);
+  timer = everySeen(load, 15000);
   if (await restoreAccount()) await loadMine();
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => clearSeen(timer));
 watch(() => wallet.account, () => loadMine());
 </script>
 
@@ -199,8 +206,8 @@ watch(() => wallet.account, () => loadMine());
                 <button v-if="['Exiting', 'Rejected'].includes(mine.status)" class="btn pg-cta" type="button" :disabled="!!busy || !unlocked" @click="call('Withdrawal', 'withdraw')">Withdraw stake</button>
                 <template v-if="['Pending', 'Active', 'Jailed'].includes(mine.status)">
                   <div class="sk-row">
-                    <div class="pg-amount sk-top"><input v-model="topUp" type="number" min="0" placeholder="0" aria-label="Stake to add"><em>{{ S }}</em></div>
-                    <button class="btn" type="button" :disabled="!!busy || !(Number(topUp) > 0)" @click="call('Add stake', 'addStake', parseEther(String(topUp)))">Add stake</button>
+                    <div class="pg-amount sk-top"><input v-model="topUp" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Stake to add"><em>{{ S }}</em></div>
+                    <button class="btn" type="button" :disabled="!!busy || !typedUnits(topUp)" @click="call('Add stake', 'addStake', typedUnits(topUp))">Add stake</button>
                   </div>
                   <button class="btn sk-leave" type="button" :disabled="!!busy || !canLeave" :title="canLeave ? '' : 'Locked until the term ends'" @click="call('Exit request', 'requestExit')">{{ canLeave ? 'Leave' : 'Leave after the lock ends' }}</button>
                 </template>
@@ -215,26 +222,28 @@ watch(() => wallet.account, () => loadMine());
                 </div>
               </div>
             </template>
+            <p v-else-if="mineState !== 'read'" class="pg-small" role="status">{{ mineState === 'failed' ? 'Your validator could not be read just now. This page tries again by itself.' : 'Reading your validator…' }}</p>
             <template v-else>
               <label class="field"><span>Validator name</span><input v-model="form.name" maxlength="64" placeholder="The name shown on the explorer"></label>
               <label class="field"><span>Signing key of your node</span><input v-model="form.signer" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
               <p class="pg-small sk-tip">The address your node seals blocks with, not the address of this wallet.</p>
               <div class="field"><span>Stake</span>
-                <div class="pg-amount"><input v-model="form.amount" type="number" :min="minStake" aria-label="Stake"><em>{{ S }}</em></div>
+                <div class="pg-amount"><input v-model="form.amount" type="text" inputmode="decimal" autocomplete="off" aria-label="Stake"><em>{{ S }}</em></div>
               </div>
               <dl class="pg-rows">
                 <div><dt>Lock term</dt><dd>{{ chosenTerm ? `${termText(chosenTerm)}, ${rateOf(chosenTerm).you}%` : '—' }}</dd></div>
                 <div><dt>Target reward a year, once active</dt><dd>{{ chosenTerm ? `${group(Math.round(perYearAt(stakeBase, chosenTerm)))} ${S}` : '—' }}</dd></div>
               </dl>
               <div class="pg-do">
-                <button class="btn primary pg-cta" type="button" :disabled="!!busy || !validForm || info.paused" @click="register">{{ info.paused ? (isTestnet() ? 'Registration is paused' : 'Not open yet') : `Register and bond ${form.amount ? group(form.amount) : ''} ${S}` }}</button>
+                <button class="btn primary pg-cta" type="button" :disabled="!!busy || !validForm || info.paused" @click="register">{{ info.paused ? (isTestnet() ? 'Registration is paused' : 'Not open yet') : `Register and bond ${typedNumber(form.amount) ? fmt(typedNumber(form.amount)) : ''} ${S}` }}</button>
               </div>
             </template>
             <div v-if="msg" class="pg-msg" data-test="msg">{{ msg }}<RewardSplit v-if="paid" :total="`${coins(paid.reward)} ${S}`" :ghai="`${coins(paid.toGhai)} ${S}`" /><small v-if="paid && paid.waits" class="sk-wait">The part for GHAI waits in the contract and is sent on later. Yours is paid in full.</small></div>
           </section>
         </div>
 
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available.<template v-if="!ghai"> From the Network Launch, 25% of every reward is planned to go to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and 75% to you; your bond is never cut. Today a trial only counts, with test coins, and takes nothing from your reward.</template><template v-else>{{ ` ${ghai.shareBps / 100}` }}% of every reward goes to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and {{ 100 - ghai.shareBps / 100 }}% to you; your bond is never cut.</template></div>
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available.</div>
+        <div class="notice" data-test="ghai-note"><b>Your reward.</b><template v-if="!ghai"> From the Network Launch, 25% of every reward is planned to go to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and 75% to you; your bond is never cut.</template><template v-else>{{ ` ${ghai.shareBps / 100}` }}% of every reward goes to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and {{ 100 - ghai.shareBps / 100 }}% to you; your bond is never cut.</template></div>
 
         <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> The staking contract is audited internally. Validator staking on Mainnet opens after an external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released (planned for December 2028). The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
 
@@ -250,7 +259,7 @@ watch(() => wallet.account, () => loadMine());
         <section class="card">
           <div class="pg-h"><h2>Staked validators</h2><span class="sub">Signing keys checked against the live validator set</span></div>
           <p v-if="!info.validators.length" class="pg-empty"><Spot k="empty" /><b>No validator has registered yet</b>The number of slots is limited.</p>
-          <div v-else class="table-wrap rows sk-set"><table>
+          <div v-else class="table-wrap rows two-l lab sk-set"><table>
             <thead><tr><th>Validator</th><th>Operator, signing key</th><th>Status</th><th>Lock</th><th class="r">Stake</th><th class="r">Earned</th><th>In the set</th></tr></thead>
             <tbody>
               <tr v-for="v in info.validators" :key="v.operator">
@@ -333,9 +342,18 @@ watch(() => wallet.account, () => loadMine());
 }
 .sk-keys :deep(.addr) { display: flex; }
 .sk-keys :deep(.addr + .addr) { margin-top: 5px; }
+@media (min-width: 1101px) { html.night .sk-set :is(th, td) { padding-inline: 9px; } html.night .sk-set :is(th, td):first-child { padding-left: 24px; } html.night .sk-set :is(th, td):last-child { padding-right: 24px; } .sk-set td:first-child { white-space: normal; } }
+/* seven columns do not fit a tablet: name, keys and status above, the figures under their labels below */
+@media (min-width: 721px) and (max-width: 1100px) {
+  html.night .sk-set tbody tr { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+  .sk-set td:nth-child(2) { grid-column: span 2; }
+  html.night .sk-set td:nth-child(3) { align-items: flex-end; }
+  html.night .sk-set tbody td .addr { width: 100%; }
+}
 @media (max-width: 720px) {
   .sk-set td:is(:nth-child(1), :nth-child(3)) { order: -1; }
   .sk-set br { display: none; }
+  .sk-set td[data-l]::before { margin-right: auto; }
   /* each address on a line with its own name, in the place of the column heading a phone does not show */
   .sk-set .sk-keys :deep(.addr) { width: 100%; margin-top: 0; }
   .sk-set .sk-keys :deep(.addr)::before { content: 'Operator'; flex: none; margin-right: auto; color: var(--t3); }

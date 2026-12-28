@@ -1,5 +1,4 @@
-// The DEX and NFT market page checks of the review of 22 December 2026 (DN1-DN12): web/src/lib/dex-guard.js and where
-// the pages use it.
+// The DEX and NFT market page checks: web/src/lib/dex-guard.js and where the pages use it.
 //   node --test explorer/test/dex-nft-guard.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

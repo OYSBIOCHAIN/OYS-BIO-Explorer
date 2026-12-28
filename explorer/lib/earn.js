@@ -36,7 +36,7 @@ function createEarn({ NETWORK, network, rpc, systemContracts, envFor, httpError 
     const c = config();
     if (!c) return { enabled: false, reason: enabled ? 'Staking is not deployed on this network yet.' : 'Staking is not open on this network yet.' };
     if (cache && Date.now() - cache.at < 5000) return cache.body;
-    // one computation at a time, shared by everyone who asks meanwhile (continuous audit 22 Dec 2026, M8)
+    // one computation at a time, shared by everyone who asks meanwhile
     return computing || (computing = compute(c).finally(() => { computing = null; }));
   }
   async function compute(c) {
@@ -81,8 +81,7 @@ function createEarn({ NETWORK, network, rpc, systemContracts, envFor, httpError 
     if (!RE_ADDR.test(addr)) throw httpError(400, 'Bad address.');
     const c = config();
     if (!c) return { enabled: false, positions: [] };
-    // lower case: the check above accepts any letter case, the encoder rejects a mixed-case address
-    // with a wrong checksum (that answered 502 "Internal error"; continuous audit 25 Dec 2026, M3)
+    // lower case: the check above accepts any letter case, the encoder rejects a mixed-case address with a wrong checksum
     const [list, pending] = await call(c.address, 'positionsOf', [addr.toLowerCase()]);
     const now = Math.floor(Date.now() / 1000);
     const split = list.length ? await splitsOf(c, addr.toLowerCase(), list, pending) : null;

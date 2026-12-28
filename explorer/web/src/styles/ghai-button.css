@@ -1,6 +1,8 @@
-/* The GHAI logo in the bar of every OysBio site, and its heartbeat (decided 28 December 2026). One look and one rhythm everywhere: this file is
-   website/src/site/ghai/button.css, explorer/web/src/styles/ghai-button.css is a copy, and the wallet page carries the same lines.
-   The beat: 60 a minute, two quick pulses (lub, dub), then a rest. Only the gate moves; the word, the button and the bar stand still. */
+/* The GHAI logo in the bar of every OysBio site, and its heartbeat. One look and one rhythm everywhere: this file is
+   website/src/site/ghai/button.css, explorer/web/src/styles/ghai-button.css is a copy, and the wallet page carries the same
+   lines.
+   The beat: 60 a minute, two quick pulses (lub, dub), then a rest. Only the gate moves; the word, the button and the bar stand
+   still. */
 .gh-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; height: 40px; padding: 0 13px; border-radius: 999px; border: 1px solid rgba(232, 246, 236, .16); background: rgba(232, 246, 236, .05); color: #f3f7ee; transition: border-color .2s, background .2s; }
 .gh-btn:hover, .gh-btn[aria-busy] { border-color: rgba(232, 246, 236, .42); background: rgba(232, 246, 236, .1); color: #fff; }
 .gh-btn[aria-current] { border-color: rgba(232, 246, 236, .42); }

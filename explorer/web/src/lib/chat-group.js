@@ -1,5 +1,5 @@
-// OysBio Chat groups (22 Dec 2026): many members, on the same contract and in the same envelope as every other message
-// (chat-crypto.js, contracts/src/OysBioChat.sol, docs/chat.md "Groups"). Nothing new is deployed and nothing new is published.
+// OysBio Chat groups: many members, on the same contract and in the same envelope as every other message
+// (chat-crypto.js, contracts/src/OysBioChat.sol, docs/chat.md "Groups"). Nothing extra is deployed or published.
 //
 // A group has one admin (the address that made it), a name, a list of at most GROUP_MAX members and a group key per epoch.
 //   group id   g = the first 32 hex characters of sha256("oysbio-chat group v1" | admin | salt): the id names its admin, so
@@ -14,24 +14,22 @@
 //   'group'      member -> group, locked for the group key of the epoch (and the sender): a text (m), a list part of the admin
 //                (x.l: the members, 40 to a part) or a member leaving (x.q = 1)
 // Members find their 'group-key' messages like any private message (their own key opens them), then try the group keys on
-// the other sealed messages. In a private group every change of members starts a new epoch with a new key (review of 22 Dec
-// 2026, GC5): adding members hands the new key to everyone on the new list, so a new member reads from the moment they are
-// added and not what came before; removing members hands it to those who stay only, so a removed member cannot read what
-// comes after. The new member list goes first, then the keys (GC1): a key is only ever handed to an address on the list of
+// the other sealed messages. In a private group every change of members starts a new epoch with a new key: adding members hands
+// the new key to everyone on the new list, so a new member reads from the moment they are added and not what came before;
+// removing members hands it to those who stay only, so a removed member cannot read what
+// comes after. The new member list goes first, then the keys: a key is only ever handed to an address on the list of
 // its own epoch. Two windows or devices of the admin that change the members at once make two keys for one epoch: every
 // reader picks the same one (keyId, the list that came first), nobody writes under such an epoch, and the admin's app offers
-// a new key for the winning list less everyone that either change removed (re-review 22 Dec 2026, GC11). A member list
+// a new key for the winning list less everyone that either change removed. A member list
 // names the key it belongs to (x.h).
-//
-// Two sorts of groups (decided 22 Dec 2026):
+// Two sorts of groups:
 //   private  members only: the group key is random, as above
 //   public   anyone with the group's link can read: the key comes from the group id itself (publicSecret), the link holds the
 //            admin and the salt, so the id is checked against its admin. Only members write: the page shows no message from
-//            an address that is not on the member list in force at its block, and none without a valid signature (GC4).
+//            an address that is not on the member list in force at its block, and none without a valid signature.
 //            Removing a member needs no new key (everyone may read anyway); it takes their messages from the page from then
 //            on. Epoch is always 1. A group is taken as public only from what its admin signed (an invite or a member list
-//            with pub: 1), never from a link alone (GC2).
-//
+//            with pub: 1), never from a link alone.
 // Nothing here talks to the network: chat-client.js does that.
 import { hkdf } from '@noble/hashes/hkdf';
 import { sha256 } from '@noble/hashes/sha2';
@@ -40,9 +38,9 @@ import { ml_kem768 } from '@noble/post-quantum/ml-kem';
 import { randomBytes, concatBytes, utf8ToBytes, bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import * as cc from './chat-crypto.js';
 
-// The two kinds of group messages. chat-crypto.js stays byte for byte the copy that OysBio Wallet pins (audit-20261222.test.mjs,
-// WF6), so it does not name them; this module adds them to its KINDS when it loads. An app that never loads it (OysBio Wallet up
-// to 0.10, an older page) still refuses both kinds: open() gives nothing for them and the message is passed by.
+// The two kinds of group messages. chat-crypto.js stays byte for byte the copy that OysBio Wallet pins, so it does not name them;
+// this module adds them to its KINDS when it loads. An app that never loads it refuses both kinds: open() gives nothing for them
+// and the message is passed by.
 // 'group-key': the admin hands a group key to one member. 'group': a message locked for the group's key.
 export const GROUP_KINDS = new Set(['group', 'group-key']);
 for (const k of GROUP_KINDS) cc.KINDS.add(k);
@@ -54,15 +52,15 @@ export const NAME_MAX = 40;
 // a message locked with the key of an epoch that was replaced is still shown when it came within this many blocks of the
 // new epoch (it may have been on its way); later ones are not shown (a removed member may still hold the old key)
 export const GRACE_BLOCKS = 30;
-// ... and within this many blocks when its sender is on the newer list (an honest page that had not read the new key yet);
-// the sender always sees their own, with a note (re-review 22 Dec 2026, GC15)
+// ... and within this many blocks when its sender is on the newer list (an honest page that had not read the new key yet); the
+// sender always sees their own, with a note
 export const LATE_BLOCKS = 600;
 
 const isAddr = (a) => typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a);
 const isHex = (s, n) => typeof s === 'string' && new RegExp(`^[0-9a-f]{${n}}$`).test(s);
 const isEpoch = (e) => Number.isSafeInteger(e) && e >= 1 && e <= 1e6;
 const isRev = isEpoch;
-// control, bidi and zero-width characters out (GC10)
+// control, bidi and zero-width characters out
 export const cleanName = (n) => String(n || '').replace(/[\u0000-\u001f\u007f\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g, '').trim().slice(0, NAME_MAX);
 
 export function groupId(admin, salt) {
@@ -137,11 +135,11 @@ export function planCreate({ admin, name, members, pub = false }) {
   const group = { g, salt, admin: admin.toLowerCase(), name: n, epoch: 1, secret: pub ? publicSecret(g) : bytesToHex(randomBytes(32)), rev: 1, pub: !!pub };
   return { group, inviteTo: roster, roster, outTo: [] };
 }
-// A group is public only when its key is the one of its id, in epoch 1 (GC2: a group marked public by mistake is private)
+// A group is public only when its key is the one of its id, in epoch 1 (a group marked public by mistake is private)
 export const isPublic = (group) => !!(group && group.pub && group.epoch === 1 && group.secret === publicSecret(group.g));
 const sortOf = (group) => ({ ...group, pub: isPublic(group) });
-// More members. A private group: a new epoch with a new key for everyone on the new list, so the new members read from the
-// moment they are added (GC5). A public group: the key (from its id) goes to the new members, the list gets a new revision.
+// More members. A private group: a new epoch with a new key for everyone on the new list, so the new members read from the moment
+// they are added. A public group: the key (from its id) goes to the new members, the list gets a new revision.
 export function planAdd(group, roster, add) {
   group = sortOf(group);
   const next = memberList(group.admin, [...roster, ...add], 1);
@@ -163,8 +161,8 @@ export function planRemove(group, roster, remove) {
   return { group: { ...group, epoch: group.epoch + 1, secret: bytesToHex(randomBytes(32)), rev: group.rev + 1 }, inviteTo: next, roster: next, outTo };
 }
 
-// A new key for the same members (admin, private group): after two changes made at once (GC11). roster: the members who get
-// it (buildGroups fixRoster), outTo: those told they are out (fixOut).
+// A new key for the same members (admin, private group): after two changes made at once. roster: the members who get it
+// (buildGroups fixRoster), outTo: those told they are out (fixOut).
 export function planRekey(group, roster, outTo = []) {
   group = sortOf(group);
   if (group.pub) throw new Error('A public group has one key.');
@@ -260,12 +258,12 @@ export function checkGroup(opened, { g, senderKeys = [], block = null, chain = n
   return cc.checkFrom(opened, { onChain: { from: opened.body.f, to: groupAddr(g) }, me: opened.body.f, senderKeys, block, chain });
 }
 
-// ---- the groups of one address, from everything read so far ----
+// the groups of one address, from everything read so far
 // items: { type: 'follow', g, admin, salt } (a public group by its link),
 //        { type: 'invite', inv, block, log, check, local? } and
 //        { type: 'msg', g, epoch, sid?, msg, from, text, re, at, id, block, log, tx, check, via: 'group'|'own', local? }
-//   via: 'group' when a group key opened it (sid: which key, from openGroup), 'own' when my own chat key did (the sender copy
-//   of what I sent; it counts only with a valid signature, GC13)
+//   via: 'group' when a group key opened it (sid: which key, from openGroup), 'own' when my own chat key did (the sender copy of
+//   what I sent; it counts only with a valid signature)
 //   local: read back by the page right after sending (a copy from the chain replaces it; it never sets where a key begins)
 // -> Map g -> {
 //      g, admin, name, salt, isAdmin, epoch (newest key I hold), secret, sid, rev, out (I was removed or left),
@@ -291,7 +289,7 @@ export function buildGroups(items, me) {
     return G;
   };
   const real = (it) => !it.local && Number.isSafeInteger(it.block);
-  // every key of an epoch, by its id: two windows of the admin may each have made one (GC11)
+  // every key of an epoch, by its id: two windows of the admin may each have made one
   const hold = (G, epoch, secret, block) => {
     const per = G.secrets.get(epoch) || new Map();
     const sid = keyId(secret);
@@ -307,7 +305,7 @@ export function buildGroups(items, me) {
     if (inv.member !== mine && inv.admin !== mine) continue;
     const G = get(inv);
     if (inv.rev >= G.nameRev) { G.name = inv.name; G.nameRev = inv.rev; }
-    // where a key begins: its invite on the chain only (GC5, GC7: not a message found under it, not a copy read back)
+    // where a key begins: its invite on the chain only (not a message found under it, not a copy read back)
     if (inv.secret) hold(G, inv.epoch, inv.secret, real(it) ? it.block : Infinity);
     if (inv.pub) G.signedPub = true;
     else G.signedPrivate = true;
@@ -321,13 +319,13 @@ export function buildGroups(items, me) {
     if (inv.member === mine) {
       const b = G.myInvite;
       const blk = real(it) ? it.block : Infinity;
-      // the newest word: a newer epoch, then a newer revision; at one revision a removal wins over a key (GC1)
+      // the newest word: a newer epoch, then a newer revision; at one revision a removal wins over a key
       const better = !b || inv.epoch > b.epoch || (inv.epoch === b.epoch && (inv.rev > b.rev || (inv.rev === b.rev && (inv.out !== b.out ? inv.out : blk > b.block))));
       if (better) G.myInvite = { ...inv, block: blk };
     }
   }
-  // a link names a group; it makes it public for nobody (GC2): its key is only tried, and only when the admin signed nothing
-  // private for me. The group shows once a member list that its admin signed as public opens with that key.
+  // a link names a group; it makes it public for nobody: its key is only tried, and only when the admin signed nothing private
+  // for me. The group shows once a member list that its admin signed as public opens with that key.
   for (const it of items) {
     if (it.type !== 'follow' || !isAddr(it.admin) || !isHex(it.salt, 32) || groupId(it.admin, it.salt) !== it.g) continue;
     const G = get({ g: it.g, admin: it.admin.toLowerCase(), salt: it.salt, name: 'Public group' });
@@ -340,7 +338,7 @@ export function buildGroups(items, me) {
     const G = gs.get(it.g);
     if (!G || !G.secrets.has(it.epoch)) continue;
     // a group message that my own chat key opened (not the group key) counts only as my own sent copy, and only with a valid
-    // signature (GC3, GC13): anyone who knows the id could lock one for my key alone, in my name or the admin's
+    // signature: anyone who knows the id could lock one for my key alone, in my name or the admin's
     if (it.via === 'own' && (it.from !== mine || it.check !== 'ok')) continue;
     const sid = it.sid || it.msg.h || null;
     if (sid && !G.secrets.get(it.epoch).has(sid)) continue;
@@ -359,19 +357,20 @@ export function buildGroups(items, me) {
     } else G.texts.push({ ...it, sid });
   }
   for (const G of gs.values()) {
-    // public only from what the admin signed, and never when the admin signed anything private (GC2)
+    // public only from what the admin signed, and never when the admin signed anything private
     G.pub = G.signedPub && !G.signedPrivate;
     if (G.candidate && G.signedPrivate) { G.secrets.delete(1); G.follow = false; }
     G.follow = G.follow && G.pub;
     const membersOf = (r) => [...Array(r.of).keys()].flatMap((i) => r.parts.get(i));
     const whole = [...G.rosters.values()].filter((r) => r.parts.size === r.of);
-    // one key per epoch wins, by a rule every holder of both gets the same (GC11): the key whose member list came first on the
-    // chain, then the lower key id; the invite block only between keys without a whole list; never the order in which this page read them
+    // one key per epoch wins, by a rule every holder of both gets the same: the key whose member list came first on the chain,
+    // then the lower key id; the invite block only between keys without a whole list; never the order in which this page read
+    // them
     const winner = new Map();
     const forks = new Map();
     for (const [e, per] of G.secrets) {
       const listAt = (sid) => Math.min(Infinity, ...whole.filter((r) => r.epoch === e && r.sid === sid).map((r) => r.block));
-      // the invite block differs per reader, so it only orders keys without a whole list (GC17)
+      // the invite block differs per reader, so it only orders keys without a whole list
       const bySid = (a, b) => (a.sid < b.sid ? -1 : a.sid > b.sid ? 1 : 0);
       const ks = [...per.values()].sort((a, b) => {
         const la = listAt(a.sid), lb = listAt(b.sid);
@@ -416,18 +415,18 @@ export function buildGroups(items, me) {
     G.leftSelf = !!(left && !removed);
     // in a public group only the members on the list write; whoever follows the link reads
     G.member = !G.out && (G.isAdmin || (G.roster ? G.roster.includes(mine) : !!(G.myInvite && !G.myInvite.out)));
-    // two keys for the newest epoch: whoever writes with one of them may reach someone the other change removed, so nobody
-    // writes until the admin gives the group a new key (GC11)
+    // two keys for the newest epoch: whoever writes with one of them may reach someone the other change removed, so nobody writes
+    // until the admin gives the group a new key
     G.canWrite = !!G.secret && G.member && (G.pub || !G.candidate) && !G.conflict;
     G.left = G.roster ? [...new Set(G.leaves.filter((l) => l.epoch === G.epoch && G.roster.includes(l.from) && l.from !== G.admin).map((l) => l.from))] : [];
-    // the admin hands the key of the current epoch only to the list of that same epoch, never to an address that a newer or
-    // equal revision removed (GC1). A key without its list (a change that stopped halfway) hands nothing: the admin changes
-    // the members again, which starts a newer epoch from the last whole list.
+    // the admin hands the key of the current epoch only to the list of that same epoch, never to an address that a newer or equal
+    // revision removed. A key without its list (a change that stopped halfway) hands nothing: the admin changes the members
+    // again, which starts a newer epoch from the last whole list.
     G.unfinished = !!(G.isAdmin && !G.pub && G.epoch > 0 && G.rosterEpoch !== G.epoch);
     G.waiting = G.isAdmin && G.roster && G.rosterEpoch === G.epoch && !G.conflict
       ? G.roster.filter((a) => a !== mine && (G.invited.get(a) || 0) < G.epoch && !((G.outs.get(a) || 0) >= G.rosterRev)) : [];
-    // after a fork, the next key goes to the winning list, less anyone that a list of that epoch left out or that a note of
-    // that epoch removed: removals of both windows count, additions of the losing one do not (GC11)
+    // after a fork, the next key goes to the winning list, less anyone that a list of that epoch left out or that a note of that
+    // epoch removed: removals of both windows count, additions of the losing one do not
     G.fixRoster = null;
     G.fixOut = [];
     if (G.isAdmin && G.conflict) {
@@ -438,7 +437,7 @@ export function buildGroups(items, me) {
       G.fixOut = [...all].filter((a) => !G.fixRoster.includes(a));
     }
     // who may write a message: the admin, or (private) a member on the list of the message's epoch (and key), or (public, or
-    // private without a list of that epoch) a member on the list in force at its block. No grace before a list (GC8).
+    // private without a list of that epoch) a member on the list in force at its block. No grace before a list.
     const lists = whole.filter((r) => Number.isFinite(r.block) && counts(r)).sort((a, b) => a.block - b.block || a.rev - b.rev)
       .map((r) => ({ block: r.block, epoch: r.epoch, members: new Set(membersOf(r)) }));
     const byEpoch = new Map();
@@ -458,14 +457,14 @@ export function buildGroups(items, me) {
     G.messages = G.texts.filter((m) => {
       if (seen.has(m.id)) return false;
       seen.add(m.id);
-      // a message under a replaced key, after the new one came: the sender always sees their own (with a note); the others see
-      // it when its sender is on the newer list and it came within LATE_BLOCKS (a page that had not read the new key yet, or
-      // a slow relay). Anything later, or from someone who was removed, is not shown (GC15)
+      // a message under a replaced key, after the new one came: the sender always sees their own (with a note); the others see it
+      // when its sender is on the newer list and it came within LATE_BLOCKS (a page that had not read the new key yet, or a slow
+      // relay). Anything later, or from someone who was removed, is not shown
       const next = nextStart(m.epoch);
       m.late = next != null && m.block > next + GRACE_BLOCKS;
       if (m.late && m.from !== mine && !(m.block <= next + LATE_BLOCKS && stayed(m.from, m.epoch))) { G.hidden++; return false; }
-      // only a valid signature makes the sender who they say (GC4): in a public group (anyone holds its key) the others are
-      // not shown; in a private one they are shown with a warning. Someone who is not a member of its time: not shown (GC3)
+      // only a valid signature makes the sender who they say: in a public group (anyone holds its key) the others are not shown;
+      // in a private one they are shown with a warning. Someone who was not a member at that time: not shown
       if ((G.pub && m.check !== 'ok') || !memberAt(m)) { G.hidden++; return false; }
       return true;
     }).map((m) => ({ ...m, stranger: !ever.has(m.from) }))
@@ -478,9 +477,9 @@ export function buildGroups(items, me) {
   return gs;
 }
 
-// The keys to try on a sealed message of a block: per group the epochs (and, after a fork, every key of an epoch) that had
-// begun by then and were not replaced long before (each try costs one X25519 step). A replaced key is tried for LATE_BLOCKS
-// more, so a late message of a member who stayed is still found (GC15).
+// The keys to try on a sealed message of a block: per group the epochs (and, after a fork, every key of an epoch) that had begun
+// by then and were not replaced long before (each try costs one X25519 step). A replaced key is tried for LATE_BLOCKS more, so a
+// late message of a member who stayed is still found.
 export function keysFor(groups, block) {
   const out = [];
   for (const G of groups.values()) {
@@ -496,7 +495,7 @@ export function keysFor(groups, block) {
 }
 
 // The admin's app hands the current key to members who had no chat key before: their keys, then the member list of the epoch
-// again (re-review 22 Dec 2026, GC12: a member whose key comes long after the list would never try the key on it).
+// again, because a member whose key comes long after the list would not try the key on it.
 // -> { group, inviteTo, roster, outTo } in the shape of a plan, or null
 export function planWaiting(G, members = G.waiting) {
   if (!G || !G.isAdmin || !G.secret || G.unfinished || G.conflict || !G.roster || !members || !members.length) return null;

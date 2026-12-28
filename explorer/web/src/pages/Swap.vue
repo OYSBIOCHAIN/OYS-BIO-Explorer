@@ -13,6 +13,7 @@ import '../styles/dexdesk.css';
 import { dex, NATIVE, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, lpFee, prefs, isTrustedPool, quoteRoute, decimalsOf, fromUnits } from '../lib/dex.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { explorerHref } from '../lib/net.js';
 
 const route = useRoute();
@@ -31,9 +32,15 @@ function fromQuery() {
   const f = resolve(route.query.from), t = resolve(route.query.to);
   if (f) from.value = f;
   if (t) to.value = t;
-  // the default "get" token comes only from a pool of listed tokens (DN2); without one the ticket says "Choose"
-  const p = !to.value && dex.info && dex.info.enabled ? dex.info.pairs.find((x) => !x.empty && isTrustedPool(x)) : null;
-  if (p) to.value = p.quote === dex.info.woys ? p.base : p.quote;
+  if (to.value === from.value) to.value = ''; // never one token on both sides
+  // the default "get" token comes only from a pool of listed tokens; without one the ticket says "Choose"
+  const pays = (x) => x === native(from.value) || native(x) === native(from.value);
+  const good = !to.value && dex.info && dex.info.enabled ? dex.info.pairs.filter((x) => !x.empty && isTrustedPool(x)) : [];
+  const p = good.find((x) => pays(x.base) || pays(x.quote)) || good[0];
+  if (p) {
+    const first = p.quote === dex.info.woys ? p.base : p.quote;
+    to.value = native(pays(first) ? (first === p.base ? p.quote : p.base) : first);
+  }
 }
 function onPair(f, t) {
   from.value = f;
@@ -70,9 +77,9 @@ async function read() {
 onMounted(async () => {
   await restoreAccount().catch(() => {});
   await read();
-  t = setInterval(read, 15000);
+  t = everySeen(read, 15000);
 });
-onBeforeUnmount(() => clearInterval(t));
+onBeforeUnmount(() => clearSeen(t));
 watch(() => wallet.account, () => loadAccount().catch(() => {}));
 </script>
 

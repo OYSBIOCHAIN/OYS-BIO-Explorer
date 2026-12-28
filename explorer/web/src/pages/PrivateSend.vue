@@ -369,7 +369,7 @@ async function add() {
   busy.value = 'Check your wallet…';
   try {
     from = reader ? await sameAccount() : await ownKey();
-    const hash = await sendTransaction({ to: c.VAULT, value });
+    const hash = await sendTransaction({ to: c.VAULT, value, expect: from });
     addAmount.value = '';
     adding.value = { from, hash, amount: value, block: 0 };
     busy.value = 'Waiting for the block…';

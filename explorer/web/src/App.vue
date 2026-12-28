@@ -11,6 +11,7 @@ import AppWallet from './components/AppWallet.vue';
 import WalletChooser from './components/WalletChooser.vue';
 import SignIn from './components/SignIn.vue';
 import GuidedTour from './components/GuidedTour.vue';
+import { focusBack, keepIn } from './lib/keep-focus.js';
 import { TOURS, DOC_FOR, startTour } from './lib/tour.js';
 import { store, loadStats, connectLive, toast, chainName, isTestnet } from './lib/store.js';
 import { net, apiBase, onAppHost, onDexHost, DEX_PAGES, needsWallet, explorerHref, nftHref, dexHref, appHref as appLink } from './lib/net.js';
@@ -28,8 +29,8 @@ const scrolled = ref(false);
 // is the same shell with the exchange only: Trade, Swap, Bridge and Liquidity, open before a wallet is connected.
 const dex = onDexHost();
 const app = onAppHost() || dex;
-// The night look of oys.bio/buy (13 December 2026, styles/night.css): set on <html> before the first paint by
-// /night-4.js, on every site. It is one dark look, so the theme switch is not shown there.
+// The night look: set on <html> before the first paint by /night-4.js, on every site. It is one dark look, so the theme switch is
+// not shown there.
 const night = document.documentElement.classList.contains('night');
 if (app) document.documentElement.classList.add('apphost');
 if (dex) document.documentElement.classList.add('dexhost');
@@ -60,11 +61,13 @@ mq.addEventListener('change', (e) => {
 });
 
 const onScroll = () => (scrolled.value = window.scrollY >= 40);
-// Search from anywhere (2 December 2026): Ctrl K or Cmd K opens the search panel of the header; / goes to a search box
-// on the page when there is one, else opens the panel too.
+// Search from anywhere: Ctrl K or Cmd K opens the search panel of the header; / goes to a search box on the page when there is
+// one, else opens the panel too.
 const searchOpen = ref(false);
 const searchBox = ref(null);
+let searchFrom = null; // where the visitor was: Escape goes back there
 async function openSearch() {
+  searchFrom = document.activeElement;
   searchOpen.value = true;
   openDd.value = null;
   toolsOpen.value = false;
@@ -106,8 +109,11 @@ const onDocClick = (e) => {
   if (openDd.value && !e.target.closest('.dd')) openDd.value = null;
 };
 const onEsc = (e) => {
+  if (searchOpen.value) keepIn(e, document.querySelector('.skp'));
   if (e.key === 'Escape') {
-    netOpen.value = toolsOpen.value = searchOpen.value = false;
+    const back = searchOpen.value ? searchFrom : netOpen.value ? '.net-btn' : openDd.value ? '.dd.open .dd-btn' : toolsOpen.value ? '.tools-btn' : menuOpen.value ? '.menu-toggle' : null;
+    if (back) focusBack(back);
+    netOpen.value = toolsOpen.value = searchOpen.value = menuOpen.value = false;
     openDd.value = null;
   }
 };
@@ -177,7 +183,7 @@ const appTools = computed(() => [
   ['/supply', 'Supply & unlocks', 'supply', 'Where the supply is, when it unlocks'],
   ...(isTestnet() ? [['/faucet', 'Testnet faucet', 'faucet', 'Free test coins'], v2.open ? ['/shielded', 'Private transfers', 'shielded', 'Paid with a proof made on your device'] : ['/private', 'Send privately', 'private', 'Without a transaction, without a gas fee'], ['/private/pool', 'Private swap and bridge', 'swap', 'From a balance in the privacy pool'], ['/privacy', 'Privacy pool', 'privacy', 'Deposits in detail, reports for an auditor']] : offeredV2.value ? [['/shielded', 'Private transfers', 'shielded', 'An optional trial, with limits']] : leavingV2.value ? [['/shielded', 'Private transfers', 'shielded', 'The trial is over: withdraw']] : []),
 ]);
-// network status and governance are in the Explorer menu (2 December 2026)
+// network status and governance are in the Explorer menu
 const explorerTools = [
   ['/verify', 'Verify contract', 'verify', 'Publish a contract\'s source'],
   ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],
@@ -197,6 +203,13 @@ const tools = computed(() => {
   ];
 });
 const appHref = computed(() => (net.appUrl ? net.appUrl + net.path + '/' : ''));
+// opened from the keyboard (a click without a pointer has detail 0), the next Tab is in the menu, not on the page behind it
+async function toggleMenu(e) {
+  menuOpen.value = !menuOpen.value;
+  if (!menuOpen.value || e.detail) return;
+  await nextTick();
+  focusBack('.menu.open a, .menu.open button');
+}
 // The ? button: a tour of this page when it has one, else its part of the guide.
 function help() {
   if (TOURS[route.name]) return startTour(route.name, router);
@@ -204,8 +217,8 @@ function help() {
 }
 const toolsOpen = ref(false);
 const toolsEl = ref(null);
-// The explorer's menu in groups (2 December 2026): Explorer and Tokens open a list, Stats and Developers are links,
-// Tools keeps verify, token approvals and the links to the app and the DEX.
+// The explorer's menu in groups: Explorer and Tokens open a list, Stats and Developers are links, Tools keeps verify, token
+// approvals and the links to the app and the DEX.
 const openDd = ref(null);
 const groups = computed(() => [
   {
@@ -306,7 +319,7 @@ const activeFor = (name) =>
         <button v-if="app" class="btn icon-only" type="button" aria-label="Help: a short tour of this page, or its guide" title="Help" data-test="help" @click="help"><span class="help-q" aria-hidden="true">?</span></button>
         <AppWallet v-if="app" />
         <WalletButton v-else />
-        <button v-if="!app || dex || wallet.account" class="btn icon-only menu-toggle" type="button" aria-label="Open menu" :aria-expanded="menuOpen" @click="menuOpen = !menuOpen">
+        <button v-if="!app || dex || wallet.account" class="btn icon-only menu-toggle" type="button" aria-label="Open menu" :aria-expanded="menuOpen" @click="toggleMenu">
           <Icon name="menu" />
         </button>
       </div>
@@ -314,12 +327,12 @@ const activeFor = (name) =>
   </header>
   <!-- night: light from above and a dot grid behind the head of every page -->
   <div v-if="night" class="sky" aria-hidden="true"><div class="sky-dots" /></div>
-  <!-- inner pages: the band behind the header, without a search of its own (the header has one since 2 Dec 2026) -->
+  <!-- inner pages: the band behind the header, without a search of its own -->
   <div v-else-if="!isHome && !app" class="band band-thin" aria-hidden="true"></div>
   <div v-if="searchOpen" class="skp" role="dialog" aria-modal="true" aria-label="Search" data-test="search-panel" @click.self="searchOpen = false">
     <div class="skp-in">
-      <SearchBox id="nav-q" ref="searchBox" short="Address, tx hash or block" />
-      <p class="skp-hint">An address, ENS name, transaction hash, block number or token symbol on {{ chainName() }}. <kbd>Esc</kbd> closes.</p>
+      <SearchBox id="nav-q" ref="searchBox" short="Address, tx or block" />
+      <p class="skp-hint">An address, OysBio name, ENS name, transaction hash, block number or token symbol on {{ chainName() }}. <kbd>Esc</kbd> closes.</p>
     </div>
   </div>
 

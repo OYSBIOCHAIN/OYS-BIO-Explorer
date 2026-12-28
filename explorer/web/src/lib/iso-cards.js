@@ -34,7 +34,7 @@ const ease = (t, a, b) => soft(clamp((t - a) / (b - a)));
 const lerp = (a, b, k) => a + (b - a) * k;
 const spot = ([x, z], more = 0) => [x + SPOT[0] + more, z + SPOT[1]];
 
-// ---------- the clock: one round takes ROUND seconds, and the three scenes start a third of a round apart ----------
+// the clock: one round takes ROUND seconds, and the three scenes start a third of a round apart
 export const ROUND = 12;
 export const START = 3; // the page opens in the middle of the work
 export const PHASE = { chat: 0, mail: 11.7, pay: 8 };
@@ -84,7 +84,7 @@ export const coinsAt = (a) => ease(a, 10.5, 11.4);
 export const approvedAt = (a) => Math.max(ease(a, 6, 6.7), 1 - ease(a, 1, 1.7));
 const bump = (a, from, to) => ease(a, from - 0.5, from) * (1 - ease(a, to, to + 0.5)) * 0.18;
 
-// ---------- drawing helpers ----------
+// drawing helpers
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 for (const n in P) P[n] = rgb(P[n]);
 const css = (c) => `rgb(${c.map(Math.round).join()})`;
@@ -117,7 +117,7 @@ function sized(cv, w, h, q) {
 }
 const ratio = () => Math.min(2, Math.max(1, window.devicePixelRatio || 1));
 
-// ---------- one scene ----------
+// one scene
 function scene(cv, name) {
   const under = cv.cloneNode(), host = cv.parentElement, sign = host.querySelector('.qr'), icons = {};
   for (const n in ICON) icons[n] = new Path2D(ICON[n]);
@@ -192,7 +192,7 @@ function scene(cv, name) {
   }
   const bar = (x, y, w, h, color) => { g.fillStyle = css(color); g.beginPath(); g.roundRect(x, y, w, h, h * 0.45); g.fill(); };
 
-  // ---------- the things ----------
+  // the things
   function tile([x, z], lift, color, draw) {
     upright(x - 0.6, SLAB_H + lift, z - 0.38, 'tile', round(TILE.w, TILE.h, 0.24).map(([a, b]) => [a, b + TILE.h / 2]), 0.28, color, () => { g.translate(0, -TILE.h / 2 * C * k); draw(); });
   }
@@ -305,7 +305,7 @@ function scene(cv, name) {
     },
   };
 
-  // ---------- what stands still ----------
+  // what stands still
   function ground() {
     const main = g; g = sized(under, W, H, 2); // twice the size of a plain screen, so its edges stay soft there too
     const step = D / 3, n = Math.ceil(W / k / step) + 4;
@@ -351,7 +351,7 @@ function scene(cv, name) {
   };
 }
 
-// ---------- the lines from the name to the cards ----------
+// the lines from the name to the cards
 function wires(cv, cards, root) {
   const host = cv.parentElement, heat = [0, 0, 0], want = [0, 0, 0];
   let g, paths = [], W = 0, H = 0, key = '';

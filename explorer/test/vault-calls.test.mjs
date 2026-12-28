@@ -1,4 +1,4 @@
-// /api/vault-calls (lib/vault-calls.js): only a quantum vault's execute() calls, deposits left out (wallet 0.10.8, review QR5).
+// /api/vault-calls (lib/vault-calls.js): only a quantum vault's execute() calls, deposits left out.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

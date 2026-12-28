@@ -1,7 +1,7 @@
-/* The footer of every OysBio site (28 December 2026): one card with the logo, a sentence and three buttons beside three columns
-   of four links; below it the small print, the year and the chain ID. The same file lies in website/src/site/ and
-   explorer/web/src/styles/; docs, faucet and status take it at their build, the wallet page carries a copy
-   (scripts/make-wallet-footer.mjs). Change the copies together: the footer tests compare them. */
+/* The footer of every OysBio site: one card with the logo, a sentence and three buttons beside three columns of four links;
+   below it the small print, the year and the chain ID. The same file lies in website/src/site/ and explorer/web/src/styles/;
+   docs, faucet and status take it at their build, the wallet page carries a copy (scripts/make-wallet-footer.mjs). Change the
+   copies together: the footer tests compare them. */
 .of { --of-1: #f3f7ee; --of-2: rgba(232, 246, 236, .78); --of-3: rgba(232, 246, 236, .6); --of-pad: 24px; --of-font: "Host Grotesk", system-ui, "Segoe UI", sans-serif;
   position: relative; z-index: 1; margin: var(--of-top, 0) 0 0; padding: var(--of-pad) max(var(--of-pad), env(safe-area-inset-right, 0px)) calc(var(--of-pad) + env(safe-area-inset-bottom, 0px)) max(var(--of-pad), env(safe-area-inset-left, 0px));
   color: var(--of-2); font: 400 15px/24px var(--of-font); letter-spacing: 0; text-align: left; }
@@ -56,6 +56,6 @@
   .of .of-id > span:not(.of-slogan), .of .of-id i { display: inline; }
 }
 @media (max-width: 379px) { .of[data-site="wallet"] .of-card { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); } }
-@media (max-width: 359px) { .of .of-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 359px) { .of .of-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } .of .of-ic { gap: 6px; } }
 @media print { .of { break-inside: avoid; background: #031513; print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
 @media (prefers-reduced-motion: reduce) { .of a { transition: none; } }

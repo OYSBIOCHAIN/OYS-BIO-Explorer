@@ -1,4 +1,4 @@
-// Continuous audit 25 Dec 2026, J1 (the same check as OYS-932 for version 2): the SHA-256 of the circuit files of the privacy pool is fixed
+// The SHA-256 of the circuit files of the privacy pool is fixed
 // in the page's script when it is built; the list on the site and the downloaded files must match it.
 //   node --test explorer/test/privacy-pins.test.mjs
 import { test } from 'node:test';

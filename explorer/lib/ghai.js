@@ -1,7 +1,7 @@
 'use strict';
 // Reads how a paying contract splits its rewards with the GHAI pool (contracts/src/OysBioGhaiShare.sol), for mining, validator
-// staking, Stake & earn and the release contract. Contracts from before 28 December 2026 have no ghaiPool(): share() is null for
-// them and nothing else is asked. The parts always come from the contract itself.
+// staking, Stake & earn and the release contract. Older contracts have no ghaiPool(): share() is null for them and nothing else
+// is asked. The parts always come from the contract itself.
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { encodeFunctionData, decodeFunctionResult, formatEther } = require('viem');

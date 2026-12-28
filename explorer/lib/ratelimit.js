@@ -1,8 +1,7 @@
 'use strict';
-// Fixed-window rate limits per client key (OYS-994, 23 Dec 2026). The map of counters has a hard size: when it is full,
-// windows that are over are dropped first, then the least recently used counters. A client that rotates many IPv6 /64
-// blocks therefore only pushes out its own oldest counters (each hit moves a counter to the end of the map), and memory
-// stays bounded between the periodic sweeps.
+// Fixed-window rate limits per client key. The map of counters has a hard size: when it is full, windows that are over are
+// dropped first, then the least recently used counters. A client that rotates many IPv6 /64 blocks therefore only pushes out its
+// own oldest counters (each hit moves a counter to the end of the map), and memory stays bounded between the periodic sweeps.
 
 function createRateLimiter({ httpError, maxKeys = 50000, now = () => Date.now() } = {}) {
   const hits = new Map();

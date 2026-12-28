@@ -1,7 +1,6 @@
-// Audit continuous-20261225 I1: since 24 December 2026 the testnet <-> Sepolia Hyperlane bridge checks every message
-// with a multisig ISM (several bridge validators, threshold 2) on both chains. The registry that /api/bridge serves
-// (chain/testnet/contracts.json bridge) must say so: the live default ISMs, every validator per origin chain and the
-// real threshold, and a public note that names no numbered server. Reads files only; no chain needed.
+// The testnet <-> Sepolia Hyperlane bridge checks every message with a multisig ISM on both chains. The registry that /api/bridge
+// serves (chain/testnet/contracts.json bridge) must say so: the live default ISMs, every validator per origin chain and the real
+// threshold, and a public note that names no numbered server. Reads files only; no chain needed.
 //   node --test explorer/test/continuous-20261225-i.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,7 +13,7 @@ const reg = JSON.parse(fs.readFileSync(path.join(ROOT, 'chain', 'testnet', 'cont
 const b = reg.bridge;
 const lc = (s) => String(s || '').toLowerCase();
 const ADDR = /^0x[0-9a-f]{40}$/;
-// the one-key ISMs retired on 24 December 2026 (bridge/live/state.json multisigIsm.switched.*.from)
+// the retired one-key ISMs (bridge/live/state.json multisigIsm.switched.*.from)
 const OLD_ISMS = ['0x4b64', '0x8f55'];
 
 test('I1: the testnet bridge registry lists every validator per origin chain and a threshold that matches', () => {
@@ -64,8 +63,7 @@ test('I1: the explorer bridge page does not say one validator signs the testnet 
   assert.doesNotMatch(page, /Validator\s*\d/);
 });
 
-// I2: the faucet promised "The OysBio team has been notified" when it runs dry, but nothing tells anyone (no alert,
-// no metric and no log line for a refusal with a status). The answer says only what is true.
+// the answer of a faucet that ran dry says only what is true: nobody is notified
 test('I2: an empty faucet does not claim that the team has been notified', () => {
   const src = fs.readFileSync(path.join(ROOT, 'explorer', 'lib', 'faucet.js'), 'utf8');
   assert.doesNotMatch(src, /has been notified/);

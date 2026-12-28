@@ -1,7 +1,7 @@
 'use strict';
 // Which browser origins may POST to this explorer's API from another site (CORS), and to what.
 //   - the app host and the DEX host (APP_URL, DEX_URL): every POST except sign-in;
-//   - the testnet faucet site (FAUCET_ORIGIN, e.g. https://faucet.oys.bio; 2 December 2026): POST /faucet only.
+//   - the testnet faucet site (FAUCET_ORIGIN, e.g. https://faucet.oys.bio): POST /faucet only.
 // A request from the explorer's own host is same-site and needs no CORS answer.
 
 const ORIGIN = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i;
@@ -29,8 +29,8 @@ function crossOriginFor({ origins = [], faucetOrigin = '' } = {}) {
 }
 
 // A POST from a page of a host this process also serves (the DEX and NFT hosts, DEX_URL and NFT_URL) to that same host. Such a
-// request is same-site, but the sign-in check knows only the explorer and app hosts, so these pages were refused with 403 on the
-// Mainnet (internal review of 22 December 2026, EB4). Sign-in stays refused here: it is bound to the explorer and app hosts.
+// request is same-site, but the sign-in check knows only the explorer and app hosts. Sign-in stays refused here: it is bound to
+// the explorer and app hosts.
 function ownHostFor(origins = []) {
   const all = new Set(origins.filter(Boolean));
   return function ownHost(req, p) {
@@ -40,16 +40,11 @@ function ownHostFor(origins = []) {
   };
 }
 
-// OysBio Wallet's own pages (chrome-extension://<store item>, wallet 0.10.0, Chat inside the wallet window): the chat relay only.
-// The relay takes no cookie and carries locked messages that anyone may hand it; the extension reads the answer through its host
-// permission, so no CORS answer is given. Every other POST from the wallet stays refused here (its private orders have their own
-// route, /api/shielded).
-// 23 Dec 2026 (wallet 0.10.8): also /chat/relay-many (group keys and member lists). An extension can only send these requests with
-// host permission for this site, which already lets it make them, so this opens nothing a web page could use.
-// 23 Dec 2026 (wallet 0.10.12): also /names/relay, the free gasless relay for wallet names (signed by the wallet, checked by the contract).
-// Security review 23 Dec 2026 (SR-11): also /names/commit, step one of a wallet name registration (same trust as /names/relay; the
-// wallet posts both). The wallet is in the Chrome Web Store only, so
-// only the configured Chrome wallet origin counts (a server without WALLET_ORIGIN opens nothing).
+// OysBio Wallet's own pages (chrome-extension://<store item>): only the chat relay (/chat/relay, /chat/relay-many) and the names
+// relay (/names/relay, /names/commit). These take no cookie: the chat relay carries locked messages that anyone may hand it, and
+// the contract checks what the wallet signed for a name. The extension reads the answer through its host permission, so no CORS
+// answer is given. Every other POST from the wallet stays refused here (its private orders have their own route, /api/shielded).
+// Only the configured Chrome wallet origin counts; without WALLET_ORIGIN nothing is opened.
 const WALLET_POSTS = new Set(['/chat/relay', '/chat/relay-many', '/names/relay', '/names/commit']);
 // a request from the wallet's own pages; a configured origin that is not an extension's (null, empty, a web site) matches nothing
 function fromWalletFor(walletOrigin) {

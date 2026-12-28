@@ -1,6 +1,5 @@
 <script setup>
-// The sign-in panel of the explorer (17 December 2026): which wallet, what it is asked for, how far it is, and what to do when the
-// wallet says no. Before, the button asked whichever wallet answered first and an error was one line at the foot of the page.
+// The sign-in panel of the explorer: which wallet, what it is asked for, how far it is, and what to do when the wallet says no.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Icon from './Icon.vue';
 import { wallet, wallets, hasWallet, signIn, signPanel, walletError, walletTwins } from '../lib/wallet.js';

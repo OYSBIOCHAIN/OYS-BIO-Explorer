@@ -1,9 +1,9 @@
-// What a market page shows about an OysBio name that is for sale, read from GET /api/names/kind, and what the name buy
-// guard is given: exactly the registration (mintBlock) and kind the buyer was shown. Pure: no fetch, no DOM, so it is
-// tested on its own (internal review round 6, NEW-contracts-01: the explorer's Market page sold names without their
-// kind and expiry, and the guard was given a reading taken at the click).
+// What a market page shows about an OysBio name that is for sale, read from GET /api/names/kind, and what the name buy guard is
+// given: exactly the registration (mintBlock) and kind the buyer was shown. Pure: no fetch, no DOM, so it is tested on its own.
 export const RISKY_RENEWALS = ['late', 'lost', 'make-permanent'];
 export const day = (t) => (t ? new Date(Number(t) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
+// The announced rule for free names (oys.bio/announcements), beside every free name that can be moved or bought
+export const freeRule = (amount = '1,000 OYS') => `From 4 January 2027 at the earliest, a free name works only in the wallet that registered it. If it is moved or sold, it stops working until its new holder makes it permanent for ${amount}, paid once.`;
 const fee = (k, coin) => `${Number((k && k.keepFee) || 1000).toLocaleString('en-US')} ${coin}`;
 
 // { line, note, tick, ok }: the kind and expiry (line), what it means for this buyer (note), whether the buyer must tick
@@ -26,7 +26,7 @@ export function nameShown(k, coin = 'OYS') {
   else if (b) note = `Your free renewal: ${b.freeRenewalFrom > k.at ? `from ${day(b.freeRenewalFrom)}` : 'open now'}.`;
   else if (k.registrantOnly) note = `A free name renews free only for the wallet that registered it. If you buy it, keep it by paying ${fee(k, coin)} once to make it permanent before ${day(k.expiry)}; otherwise it runs out on that date.`;
   else note = 'Connect your wallet to see when you could renew this name for free.';
-  return { line, note, tick, ok };
+  return { line, note, tick, ok, rule: freeRule(fee(k, coin)) };
 }
 
 // Before a purchase: { expect } with what the page showed, or { refuse, reload } when it may not go on. `me` is the

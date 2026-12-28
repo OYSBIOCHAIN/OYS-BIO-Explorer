@@ -1,6 +1,6 @@
-// explorer/lib/sourcify-api.js (Sourcify's API v2 on the explorer) with a stand-in verifier: the routes, status codes and
-// shapes Foundry and Hardhat read, the job from submitted to done, already verified, bad input, other chains.
-// The real compiler run with Foundry is audit/sourcify-20261202/forge-e2e.mjs.
+// explorer/lib/sourcify-api.js (Sourcify's API v2 on the explorer) with a stand-in verifier: the routes, status codes and shapes
+// Foundry and Hardhat read, the job from submitted to done, already verified, bad input, other chains.
+//
 //   node --test explorer/test/sourcify-api.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

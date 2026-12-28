@@ -1,7 +1,6 @@
 'use strict';
-// Guard for /api/call, the eth_call the explorer runs for anyone (Read contract, DEX quotes, multisig simulation) on
-// its own node, outside the RPC gateway's credits (audit 3 Dec 2026, OYS-245). The count limit alone (240 calls a
-// minute per client) still let one client keep the node busy with heavy calls of up to 30M gas each. Here:
+// Guard for /api/call, the eth_call the explorer runs for anyone (Read contract, DEX quotes, multisig simulation) on its own
+// node, outside the RPC gateway's credits. A count limit alone would let one client keep the node busy with heavy calls:
 //   - each client runs at most `perClient` calls at once; more wait in its own line (at most `clientWaiting`),
 //     so a contract page that reads 30 view functions at once still gets all 30 answers, a few at a time;
 //   - each client gets `msPerMinute` of node time a minute (wall time of its calls); a client past it gets 429

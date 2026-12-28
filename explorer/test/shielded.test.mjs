@@ -149,12 +149,12 @@ test('the Mainnet: from countries where it is not offered nobody registers, send
   const { tx } = make(up.url, { NETWORK: 'mainnet', network: { chainId: 69797 } });
   assert.equal(tx.on, true);
   const send = { order: orderOf(0) }, leave = { order: orderOf(5_000_000_000n) };
-  for (const c of ['ID', 'SG', 'JP', 'GB', 'CH', 'id']) {
+  for (const c of ['ID', 'SG', 'JP', 'GB', 'CH', 'CN', 'US', 'PR', 'DE', 'FR', 'NO', 'RE', 'RU', 'BY', 'id', 'us']) {
     assert.deepEqual(JSON.parse((await tx.get(from(c), '/info')).body), { open: true, url: '/info', region: { country: c.toUpperCase(), allowed: true } }, c);
     for (const [p, body] of [...Object.entries(good), ['/order', send], ['/order', leave]]) assert.equal((await tx.post(from(c, body), p)).status, 200, `${c} ${p}`);
   }
   // a country that is not known, Tor, and a header that says anything else are refused like the countries on the list
-  for (const c of ['US', 'DE', 'FR', 'NO', 'PR', 'RE', 'CN', 'RU', 'us', 'XX', 'T1', '', undefined, 'ID, US', 'IDN', 'ID\u0000', ['ID', 'US']]) {
+  for (const c of ['IR', 'KP', 'SY', 'CU', 'ir', 'XX', 'T1', '', undefined, 'ID, US', 'IDN', 'ID\u0000', ['ID', 'US']]) {
     const region = JSON.parse((await tx.get(from(c), '/info')).body).region;
     assert.equal(region.allowed, false, String(c));
     const n = up.seen.length;
@@ -168,8 +168,8 @@ test('the Mainnet: from countries where it is not offered nobody registers, send
     assert.equal((await tx.post(from(c, good['/withdraw']), '/withdraw')).status, 200, 'what waits under an address goes back');
     assert.equal((await tx.post(from(c, good['/link']), '/link')).status, 200, 'the other validators are in Europe');
   }
-  for (const c of ['US', 'DE', 'CU', 'IR']) assert.ok(REFUSED.has(c));
-  assert.equal(REFUSED.size, 51);
+  // the countries under a full embargo
+  assert.deepEqual([...REFUSED].sort(), ['CU', 'IR', 'KP', 'SY']);
   assert.deepEqual(regionOf({ headers: {} }), { country: null, allowed: false });
   // the answer of a service that is down stays what it is
   const down = make('http://127.0.0.1:19', { NETWORK: 'mainnet', network: { chainId: 69797 } });

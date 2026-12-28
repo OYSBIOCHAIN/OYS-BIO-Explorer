@@ -1,6 +1,6 @@
-// Round 2 (24 Dec 2026): with SIGNER_SOCKET and NAMES_RELAY_SIGNER=on / CHAT_RELAY_SIGNER=on set, the names relay and the chat relay take their address from
-// oysbio-keysigner (roles names-relay, chat-relay) and never open a key file; without it nothing changes. A fake signer on
-// a unix socket stands in for the real one (signer/test/roles2.test.mjs has the real one).
+// With SIGNER_SOCKET and NAMES_RELAY_SIGNER=on / CHAT_RELAY_SIGNER=on set, the names relay and the chat relay take their address
+// from oysbio-keysigner (roles names-relay, chat-relay) and never open a key file; without it nothing changes. A fake signer on a
+// unix socket stands in for the real one (signer/test/roles2.test.mjs has the real one).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -1,6 +1,6 @@
-// Audit continuous-20261222 BR1 and BR7: the Hyperlane bridge page builds its chain and contracts from pins
-// (web/src/lib/pins.js HYPERLANE) and refuses when /api/bridge names anything else or a fee above the cap; the private
-// bridge refuses a quote asked with a wide slippage or a minimum far below the amount shown.
+// The Hyperlane bridge page builds its chain and contracts from pins
+// (web/src/lib/pins.js HYPERLANE) and refuses when /api/bridge names anything else or a fee above the cap; the private bridge
+// refuses a quote asked with a wide slippage or a minimum far below the amount shown.
 //   node --test explorer/test/bridge-pins.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -88,7 +88,7 @@ test('BR1 pinnedBridge: the page uses pinned addresses and chain values, never t
   assert.equal(pinnedBridge(69798, { ...info, routes: [{ ...info.routes[0], local: '0x' + '11'.repeat(20) }] }), null);
 });
 
-// ---- BR7: the private bridge's quote ----
+// the private bridge's quote
 const SIGNER = ed25519.utils.randomPrivateKey();
 const XPINS = { 69797: { xchain: { ...PINS[69797].xchain, managerKey: Buffer.from(ed25519.getPublicKey(SIGNER)).toString('hex') } } };
 const sign = (body) => ({ ...body, signature: 'ed25519:' + base58.encode(ed25519.sign(new TextEncoder().encode(quoteHash(body)), SIGNER)) });

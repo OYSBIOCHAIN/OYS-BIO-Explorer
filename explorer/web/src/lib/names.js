@@ -1,29 +1,24 @@
 // OysBio Names: the client rules of contracts/src/OysBioNames.sol (docs/oysbio-names.md). One file, copied unchanged to
 // explorer/web/src/lib/names.js and wallet/src/core/names.js (contracts/test/names.test.mjs checks that the copies are equal).
-//   - a name (optional for every wallet; a wallet works the same without one): 5 to 10 characters of a-z and 0-9 only (no
-//     hyphen or other sign since contract 1.3.0). The name alone is the alias, for example "yourname";
-//     A name may not start with "0x", so it can never be mistaken for the start of an address;
-//   - its skeleton (look-alike form): 0->o, 1->l, i->l, 5->s, 8->b, w->vv, then the pairs rn->m, vv->w, cl->d
-//     (left to right, after the single letters, so c1 and ci also become d); the contract refuses a name whose
-//     skeleton is held by another name, and any name whose skeleton starts with a reserved word or contains the brand.
-//   - registering: a proof of work of nameDifficulty(name) bits (more for short names), a commitment (commit) and its reveal
-//     at least COMMIT_BLOCKS blocks later, so nobody who sees the registration waiting can take the name first; renewing
-//     needs a new proof of work (round = the current expiry), no commitment (contract 1.2.0).
-//   - contract 1.3.0: every name is an ERC-721 token (token id = nameTokenId(name)) that can be transferred or sold; the
-//     first name of an address is free, each further name costs the contract's `fee` (1,000 OYS), sent with register.
-//   - contract 1.4.0: a bought (further) name is paid once and never expires (expiry NAME_PERMANENT, isPermanentExpiry);
-//     there is no paid renewal. A free name lasts a period and renews free, one free renewal per address per period
-//     (freeRenewalFrom), whichever free name the address holds.
-//   - contract 1.5.0: a transfer never sets the receiver's primary name (it picks one with setPrimary); registering is free
-//     while the address has no primary name that is registered or in grace. The Register signature binds the commitment
-//     secret; useNonce voids every signature not used yet. The relay counts a commitment against an owner only with the
-//     owner's off-chain Commit signature (namesTypedData('commit', ...)).
-//   - contract 1.6.0: a free name renews free only for the address that registered it (registrant(key), key = the token id
-//     as bytes32; NotRegistrant otherwise); the holder of a free name that has not expired (a received one too) can pay
-//     exactly `fee` once with makePermanent(name) and the name never expires; a name burnt in a block cannot be registered
-//     again in that block (RemintSameBlock); mintBlock(key) is the block of the current registration.
-//   Apps always show the address a name resolves to (short form) next to the name before anything is sent.
-// only @noble/hashes (keccak), so the same file runs in the contracts tests, the explorer pages and the wallet
+//   - a name (optional for every wallet; a wallet works the same without one): 5 to 10 characters of a-z and 0-9 only, for
+//     example "yourname". It may not start with "0x", so it can never be mistaken for the start of an address;
+//   - its skeleton (look-alike form): 0->o, 1->l, i->l, 5->s, 8->b, w->vv, then the pairs rn->m, vv->w, cl->d (left to right,
+//     after the single letters, so c1 and ci also become d); the contract refuses a name whose skeleton is held by another name,
+//     and any name whose skeleton starts with a reserved word or contains the brand;
+//   - registering: a proof of work of nameDifficulty(name) bits (more for short names), a commitment (commit) and its reveal at
+//     least COMMIT_BLOCKS blocks later, so nobody who sees the registration waiting can take the name first. The Register
+//     signature binds the commitment secret; useNonce voids every signature not used yet;
+//   - every name is an ERC-721 token (token id = nameTokenId(name)). Registering is free while the address has no primary name
+//     that is registered or in grace; each further name costs the contract's `fee` once, sent with register, and never expires
+//     (expiry NAME_PERMANENT, isPermanentExpiry). A transfer never sets the receiver's primary name (it picks one with
+//     setPrimary);
+//   - a free name lasts a period and renews free, with a new proof of work (round = the current expiry), only for the address
+//     that registered it (registrant(key), key = the token id as bytes32; NotRegistrant otherwise), one free renewal per address
+//     per period (freeRenewalFrom). Any holder can pay exactly `fee` once with makePermanent(name) before it expires;
+//   - a name burnt in a block cannot be registered again in that block (RemintSameBlock); mintBlock(key) is the block of the
+//     current registration.
+// Apps always show the address a name resolves to (short form) next to the name before anything is sent.
+// Only @noble/hashes (keccak), so the same file runs in the contracts tests, the explorer pages and the wallet.
 import { keccak_256 } from '@noble/hashes/sha3.js';
 
 const hexOf = (bytes) => '0x' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -39,8 +34,8 @@ export const MAX_DEADLINE = 86400;
 export const DIFFICULTY_EXTRA = { 5: 6, 6: 4, 7: 2 };
 const SKEL = { 0: 'o', 1: 'l', i: 'l', 5: 's', 8: 'b' };
 const PAIRS = { rn: 'm', vv: 'w', cl: 'd' };
-// the look-alike form of any string of allowed characters (validity is checked by the callers). Every w is read as vv
-// first, so "vw", "wv" and "vvv" fold to one skeleton (contract 1.2.0, internal security review 24 Dec 2026, NAMES-01)
+// the look-alike form of any string of allowed characters (validity is checked by the callers). Every w is read as vv first, so
+// "vw", "wv" and "vvv" fold to one skeleton
 const skel = (raw) => {
   const m = [...raw].flatMap((c) => (c === 'w' ? ['v', 'v'] : [SKEL[c] || c]));
   let out = '';
@@ -159,7 +154,7 @@ export async function resolveName(text, call) {
   return { address, name };
 }
 
-// ---------------------------------------------------------------- proof of work and signatures (gasless registration)
+// proof of work and signatures (gasless registration)
 
 /** The proof-of-work bits a valid name needs (OysBioNames.difficultyOf) for the contract's base `difficulty`; 0 when invalid. */
 export function nameDifficulty(name, difficulty) {
@@ -249,10 +244,10 @@ const commitPre = (commitment, owner, chainId, contract, day, nonce) => {
   return '0x' + word(commitment).padStart(64, '0') + word(owner) + hex(chainId) + word(contract) + hex(day) + hex(nonce);
 };
 /**
- * The free relay's own proof of work on a reservation (explorer server only; the contract does not check it; security
- * review 23 Dec 2026, SR-01): keccak256(abi.encodePacked(commitment, owner, chainId, contract, day, nonce)), where day is
- * the UTC day number (unix seconds / 86400). GET /api/names says the bits in relay.commitWork (0: none needed); the
- * reservation request then carries workDay and workNonce.
+ * The free relay's own proof of work on a reservation (explorer server only; the contract does not check it):
+ * keccak256(abi.encodePacked(commitment, owner, chainId, contract, day, nonce)), where day is the UTC day number (unix seconds
+ * / 86400). GET /api/names says the bits in relay.commitWork (0: none needed); the reservation request then carries workDay and
+ * workNonce.
  */
 export function commitPowHash(commitment, owner, chainId, contract, day, nonce) {
   return hexOf(keccak_256(bytesOf(commitPre(commitment, owner, chainId, contract, day, nonce))));
@@ -297,7 +292,7 @@ export function namesTypedData(kind, { chainId, contract, name, owner, secret, p
   throw new Error('namesTypedData: unknown kind ' + kind);
 }
 
-// ---------------------------------------------------------------- suggestions
+// suggestions
 
 /**
  * Candidate alternatives for a taken name, in order (each valid, none with the same skeleton as the wish or as each other):

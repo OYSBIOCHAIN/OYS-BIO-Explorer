@@ -1,10 +1,9 @@
-// Hybrid accounts (transaction type 0x50) on the Mainnet: the explorer side of blockers B3 and B5 of
-// audit/agents-20261224/pq-mainnet-impact.md, against stand-in nodes (no chain).
-//   B3: the multisig server refuses an ECDSA signature of an enrolled owner (409), keeps nothing when the node cannot
-//       say (503), accepts a node without hybrid accounts (-32601), counts on-chain approvals (approveHash) and never
-//       counts an old signature of an owner who enrolled later; packSignatures/queueExport follow.
-//   B5: the free name relay sends a hybrid account to the direct path (409) before it spends gas, also when the account
-//       enrolled while the request was on its way (BadSignature on the estimate).
+// Hybrid accounts (transaction type 0x50) in the explorer, against stand-in nodes (no chain).
+//   multisig: the server refuses an ECDSA signature of an enrolled owner (409), keeps nothing when the node cannot say (503),
+//   accepts a node without hybrid accounts (-32601), counts on-chain approvals (approveHash) and never counts an old signature of
+//   an owner who enrolled later; packSignatures/queueExport follow.
+//   names: the free name relay sends a hybrid account to the direct path (409) before it spends gas, also when the account
+//   enrolled while the request was on its way (BadSignature on the estimate).
 //   node --test explorer/test/pq-blockers-20261224.test.mjs
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,7 +34,7 @@ async function refused(p, status, re) {
 }
 const notFound = () => Object.assign(new Error('the method oys_pqAccount does not exist/is not available'), { code: -32601 });
 
-// ---------------------------------------------------------------- B3: multisig
+// multisig
 const SAFE = '0x' + 'a1'.repeat(20);
 const SINGLETON = '0x' + '11'.repeat(20);
 const FACTORY = '0x' + '22'.repeat(20);
@@ -205,7 +204,7 @@ test('B3: packSignatures orders owners, builds v = 1 for approved and executor, 
   assert.equal(approvedSignature(getAddress(o1)), pad(o1, { size: 32 }) + '0'.repeat(64) + '01');
 });
 
-// ---------------------------------------------------------------- B5: names relay
+// names relay
 const NAMES = '0x' + '5a'.repeat(20);
 const ZERO = '0x' + '0'.repeat(40);
 const NABI = parseAbi([
@@ -310,7 +309,7 @@ test('B5: an owner who enrolled while the request waited gets the hybrid answer 
   assert.equal(st.sent.length + st2.sent.length, 0);
 });
 
-// ---------------------------------------------------------------- pages (static)
+// pages (static)
 test('B4/B5/B3: the pages detect a hybrid account and say what to do', () => {
   const src = (f) => fs.readFileSync(path.join(import.meta.dirname, '..', 'web', 'src', 'pages', f), 'utf8');
   for (const f of ['Private.vue', 'Shielded.vue', 'Names.vue', 'MultiSig.vue']) {

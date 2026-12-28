@@ -1,9 +1,6 @@
-// What the continuous audit of 25 December 2026 (area f-explorer-api) found in the explorer API, as tests.
+// Input checks and public answers of the explorer API: a page, limit or block number that is not a whole number is answered with
+// 400, and /api/health never shows the raw text of a failed backup.
 //   node --test explorer/test/continuous-20261225-f.test.mjs
-// F1: a page, limit or block number that is not a whole number (?page=1.5, ?limit=2.5, ?before=0.5) reached SQLite as
-//     LIMIT/OFFSET 12.5, which SQLite refuses ("datatype mismatch"), or the node as "0x0.8": the server answered 502.
-// F2 (exchange rates of any age served as live) is tested in portfolio.test.mjs and in rpc-gateway/test/prices-fiat.test.mjs.
-// F3: /api/health showed the raw text of a failed backup or index snapshot, which names server paths.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

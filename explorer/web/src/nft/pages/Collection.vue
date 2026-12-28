@@ -100,14 +100,21 @@ const anyFilter = computed(() => f.status === 'listed' || f.q.trim() || f.min ||
 
 // traits are read from every item's metadata on the server; poll until they are all in
 let tt;
+let leaving = false;
 const traitsErr = ref(false);
 async function loadTraits() {
+  clearTimeout(tt);
   traitsErr.value = false;
+  const of = addr.value;
+  const left = () => leaving || addr.value !== of; // the page was left while the answer was on its way
   try {
-    traits.value = await api(`/market/collection/${addr.value}/traits`);
+    const got = await api(`/market/collection/${of}/traits`);
+    if (left()) return;
+    traits.value = got;
     if (!traits.value.ready && !traits.value.tooLarge) tt = setTimeout(loadTraits, 3000);
     else if (f.traits.length || sortNow.value === 'rarity') loadItems(true);
   } catch {
+    if (left()) return;
     traitsErr.value = true;
   }
 }
@@ -142,7 +149,7 @@ async function load() {
   if (tab.value === 'activity') loadActs();
 }
 onMounted(load);
-onBeforeUnmount(() => { clearTimeout(tt); clearTimeout(typing); });
+onBeforeUnmount(() => { leaving = true; clearTimeout(tt); clearTimeout(typing); });
 const bought = async () => { await Promise.all([load(), loadCollections(true)]); };
 const descOpen = ref(false);
 </script>
@@ -193,7 +200,7 @@ const descOpen = ref(false);
             </div>
             <template v-if="tab === 'items'">
               <label class="n-find"><Icon name="search" /><input v-model="f.q" type="search" placeholder="Name or #ID" aria-label="Search items"></label>
-              <button class="btn n-ftoggle" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters"><template v-if="showFilters">Hide<span class="n-hide-s">&nbsp;filters</span></template><template v-else>Filters</template></button>
+              <button class="btn n-ftoggle" type="button" :aria-expanded="showFilters" @click="showFilters = !showFilters"><template v-if="showFilters"><span>Hide<span class="n-hide-s"> filters</span></span></template><template v-else>Filters</template></button>
               <label class="n-sort"><select v-model="f.sort" aria-label="Sort items"><option value="">Sort</option><option v-for="[k, l] in SORTS" :key="k" :value="k" :disabled="k === 'rarity' && !(traits && traits.ready && traits.traits.length)">{{ l }}</option></select></label>
             </template>
           </header>

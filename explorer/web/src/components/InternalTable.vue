@@ -16,7 +16,7 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
 </script>
 
 <template>
-  <div v-if="rows.length" class="table-wrap rows int" :class="{ mine: me, tx: !showParent }">
+  <div v-if="rows.length" class="table-wrap rows two int" :class="{ mine: me, tx: !showParent }">
     <table>
       <thead>
         <tr>
@@ -52,6 +52,17 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
 </template>
 
 <style scoped>
+@media (min-width: 721px) and (max-width: 900px) {
+  /* two lines: transaction, type, sender, value; block, age, receiver */
+  .int tbody tr { grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "h m f v" "b a t ."; }
+  .int.mine tbody tr { grid-template-columns: 44px minmax(0, 1.3fr) minmax(0, .75fr) minmax(0, 1.65fr) minmax(0, 1.05fr); grid-template-areas: "d h m f v" "d b a t ."; }
+  .int.mine :deep(.mono) { font-size: 12px; letter-spacing: -.02em; }
+  .int.tx tbody tr { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1fr); grid-template-areas: "h m f v" ". . t ."; }
+  .t-h { grid-area: h; } .t-m { grid-area: m; } .t-f { grid-area: f; } .t-v { grid-area: v; } .t-b { grid-area: b; } .t-a { grid-area: a; } .t-t { grid-area: t; } .t-d { grid-area: d; }
+  .int:not(.mine) .t-d { display: none !important; }
+  .int td:is(.t-f, .t-t)::before { width: 34px; }
+  .t-v::before { display: none !important; }
+}
 @media (max-width: 720px) {
   .t-d { order: 1; flex: none !important; }
   .t-h { order: 2; flex-basis: 40% !important; }

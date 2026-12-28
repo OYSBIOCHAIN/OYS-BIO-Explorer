@@ -1,7 +1,7 @@
-// Round 5 tool review, NEW-toolreview-01 (regression): Across carries addresses in bytes32 words. The page compared
-// only the last 20 bytes of the recipient (with instructions), the delivered asset, the token payer and the token paid,
-// so a word with other bytes above the address passed. Each case below is accepted clean and must be refused dirty.
-//   node --test explorer/test/r5-across-bytes32.test.mjs        (R5_SB=<path of smart-bridge.js to test>, for the old copy)
+// Across carries addresses in bytes32 words: a word with other bytes above the address must be refused (the recipient with
+// instructions, the delivered asset, the token payer and the token paid). Each case below is accepted clean and must be refused
+// dirty.
+//   node --test explorer/test/r5-across-bytes32.test.mjs        (R5_SB=<path of the smart-bridge.js to test>)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 

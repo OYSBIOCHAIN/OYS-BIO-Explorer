@@ -1,6 +1,5 @@
-// Plain checks for the DEX (Swap, Trade, Liquidity, Bridge) and NFT market pages, from the review of 22 December 2026
-// (DN2-DN12) and of 26 December 2026 (AK-1 to AK-3). No Vue and no network here, so explorer/test/dex-nft-guard.test.mjs
-// and explorer/test/continuous-20261226-ak.test.mjs can test every rule on their own.
+// Plain checks for the DEX (Swap, Trade, Liquidity, Bridge) and NFT market pages. No Vue and no network here, so
+// explorer/test/dex-nft-guard.test.mjs and explorer/test/continuous-20261226-ak.test.mjs can test every rule on their own.
 import { parseEther, formatEther } from 'viem';
 
 // What a native-coin payment leaves in the wallet for the network fee (0.05 OYS), the same as "Max" on the Swap ticket.
@@ -11,9 +10,9 @@ export const WARN_SLIPPAGE_BPS = 500;
 
 const lc = (v) => String(v || '').toLowerCase();
 
-// ---- which tokens and pools the page trusts on its own (DN2, DN7, DN8) ----
-// A token is trusted when the OysBio list names it, when it is the native coin, or when it is WOYS. Anyone can create a
-// pool or a token with any name, so only trusted ones are chosen by default, matched by symbol or used as a middle hop.
+// Which tokens and pools the page trusts on its own. A token is trusted when the OysBio list names it, when it is the native
+// coin, or when it is WOYS. Anyone can create a pool or a token with any name, so only trusted ones are chosen by default,
+// matched by symbol or used as a middle hop.
 export const trustedToken = (t, woys) => !!t && (!!t.listed || !!t.native || (!!woys && lc(t.address) === lc(woys)));
 const trustedAddr = (a, tokenOf, woys) => (!!woys && lc(a) === lc(woys)) || trustedToken(tokenOf(lc(a)), woys);
 // A pool whose two sides are both trusted.
@@ -50,16 +49,15 @@ export const trustedBySymbol = (tokens, symbol, woys) =>
   (tokens || []).find((t) => trustedToken(t, woys) && String(t.symbol || '').toLowerCase() === lc(symbol)) || null;
 
 /**
- * Whether a swap may ask for an exact output (AK-3). A token that keeps part of every transfer delivers less than the
- * router computed, and the router's exact-output functions cannot see that, so the page builds an exact output only
- * when every token of the path is trusted. Other routes are swapped with an exact input, whose minimum the router
- * checks against what really reaches the wallet.
+ * Whether a swap may ask for an exact output. A token that keeps part of every transfer delivers less than the router computed,
+ * and the router's exact-output functions cannot see that, so the page builds an exact output only when every token of the path
+ * is trusted. Other routes are swapped with an exact input, whose minimum the router checks against what really reaches the
+ * wallet.
  */
 export const exactOutAllowed = (path, tokenOf, woys) => (path || []).length > 0 && path.every((x) => trustedAddr(x, tokenOf, woys));
 
-// ---- a token pasted by address (AK-1) ----
-// Control, bidirectional and zero-width characters, the same set the server removes (explorer/lib/tokenmeta.js): the
-// name of a pasted token can neither reorder nor hide the text next to it on the ticket.
+// A token pasted by address: control, bidirectional and zero-width characters, the same set the server removes
+// (explorer/lib/tokenmeta.js): the name of a pasted token can neither reorder nor hide the text next to it on the ticket.
 export const HIDDEN_CHARS = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\ufff9-\ufffb]/g;
 // Like the server, more than 36 decimals is not a token the page can show amounts of.
 export const MAX_TOKEN_DECIMALS = 36;
@@ -75,7 +73,7 @@ export function importedTokenFacts({ symbol, name, decimals }) {
   return { symbol: cleanTokenText(symbol, 16) || '???', name: cleanTokenText(name, 64) || 'Unknown token', decimals: d };
 }
 
-// ---- slippage (DN9) ----
+// slippage
 /** A stored tolerance (basis points) or null when it is not a whole number between 1 and the maximum. */
 export function storedSlippage(raw) {
   if (raw == null || raw === '') return null;
@@ -97,11 +95,11 @@ export const safeBps = (bps) => {
   return Number.isFinite(n) && n >= 0 && n <= MAX_SLIPPAGE_BPS ? n : 50;
 };
 
-// ---- the native coin a transaction takes (DN4, DN10) ----
+// the native coin a transaction takes
 /** True when the wallet cannot pay `spend` of the native coin and still keep the fee reserve. */
 export const nativeShort = (spend, balance, reserve = NATIVE_RESERVE) => BigInt(spend) + reserve > BigInt(balance);
 
-// ---- remove liquidity (DN3) ----
+// remove liquidity
 /** What `lp` pool tokens are worth now, from the pool's own reserves and supply read just before signing. */
 export function removeOutputs(lp, reserve0, reserve1, supply) {
   const s = BigInt(supply);
@@ -109,7 +107,7 @@ export function removeOutputs(lp, reserve0, reserve1, supply) {
   return [(BigInt(lp) * BigInt(reserve0)) / s, (BigInt(lp) * BigInt(reserve1)) / s];
 }
 
-// ---- NFT prices (DN5, DN11) ----
+// NFT prices
 const U128 = (1n << 128n) - 1n;
 /** A typed price in OYS as wei. Refuses 0, more than 18 decimals and anything above what the market stores. */
 export function parseNftPrice(text) {
@@ -145,7 +143,7 @@ export function nftPriceWarning(wei, { floorWei, lastSale } = {}) {
 /** The exact amount a buyer pays, every digit, from the wei the transaction sends. */
 export const exactPrice = (wei) => formatEther(BigInt(wei));
 
-// ---- links named by the NFT's metadata (DN12) ----
+// links named by the NFT's metadata
 /** { href, host } for an https link, else null: the page never links to http, javascript: or data: addresses. */
 export function httpsLink(url) {
   try {

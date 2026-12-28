@@ -1,10 +1,9 @@
-// Contract addresses built into the page, per chain ID, for the features where the page sends funds to a contract
-// that the explorer API names: the privacy pool and OysBio Intents (both Testnet only).
+// Contract addresses built into the page, per chain ID, for the features where the page sends funds to a contract that the
+// explorer API names: the privacy pool and OysBio Intents (both Testnet only).
 //
-// Why: on app.oys.bio/testnet the page is served by one server and the testnet API by another. The page already
-// recomputes every deposit address from its terms, but the factory, ledger and pool addresses that computation starts
-// from came from the API. With these values a server that answers with other contracts is refused instead of trusted.
-// They must equal chain/<network>/contracts.json: explorer/test/pins.test.mjs fails when they drift apart, so a new
+// Why: on app.oys.bio/testnet the page is served by one server and the testnet API by another. The page recomputes every deposit
+// address from its terms; with these values a server that answers with another factory, ledger or pool is refused instead of
+// trusted. They must equal chain/<network>/contracts.json: explorer/test/pins.test.mjs fails when they drift apart, so a new
 // deployment updates this file in the same change.
 export const PINS = {
   69798: {
@@ -13,8 +12,8 @@ export const PINS = {
       pool: '0x50031c60d3ecebba9fbd9bce1a9be4eceb3b678f',
       scope: '0x180b4ae84a293bd79cfe156c5ae243c068aac132ad21bb567ca6cb90df0fe115',
     },
-    // router mode since 30 November 2026: deposit addresses swap through the OysBio DeFi pools (no solver inventory);
-    // this factory, since 12 December 2026, answers only to the OysBio relayer key
+    // router mode: deposit addresses swap through the OysBio DeFi pools (no solver inventory); this factory answers only to the
+    // OysBio relayer key
     intents: {
       mode: 'router',
       deposits: '0xa49582aabd5ef4124bc058aa4a7e9d72df6fdd34',
@@ -23,17 +22,16 @@ export const PINS = {
       route: '0xa44cce36aa09a9a077709e0b7562807c53d9dfe5',
       destination: 11155111,
     },
-    // earlier deployments (solver mode, 29 November 2026; router mode, 30 November to 12 December 2026): their deposit
-    // addresses are still the depositors of what they shielded, so the page recognises them when a deposit is taken back
+    // earlier deployments (solver mode, router mode): their deposit addresses are still the depositors of what they shielded, so
+    // the page recognises them when a deposit is taken back
     intentsLegacy: [
       { verifier: '0x6d46e0a38282fa3051221d63fd9216891cf17ea1', deposits: '0x9f6800c77850b4b4454d4dae5568ceb006311aa5' },
       { mode: 'router', router: '0xe685e20e8565891f4dd34823c32005df10e7b945', wrappedNative: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68', deposits: '0x4d07dee542ff60b877c2a182ad5f0252f4d3392e' },
     ],
   },
-  // Mainnet, since 30 November 2026: the private bridge between other chains through Intents (not into or out of OysBio
-  // Chain yet). The page checks every signed quote against these values: the service, the asset of each choice, the
-  // confidential swap and OysBio's fee and where it goes. The service address and the asset ids are kept as their SHA-256
-  // (OYS-741): the page hashes what the server names and compares, which accepts exactly the same values as before.
+  // Mainnet: the private bridge between other chains through Intents (not into or out of OysBio Chain). The page checks every
+  // signed quote against these values: the service, the asset of each choice, the confidential swap and OysBio's fee and where it
+  // goes. The service address and the asset ids are kept as their SHA-256: the page hashes what the server names and compares.
   69797: {
     xchain: {
       apiHash: '686dcc6a8c253b43508d92535a410cd04a649f2c90a2a51e13976f8c8ff88169',
@@ -62,11 +60,10 @@ export const PINS = {
         'eth-usdc': '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
         'eth-usdt': '0xdac17f958d2ee523a2206206994597c13d831ec7',
       },
-      // The standard bridge (since 30 November 2026): a smart router that asks Relay, Across, deBridge and Intents
-      // and lets the user compare what arrives, the cost and the time (lib/smart-bridge.js). OysBio's 2% goes to the
-      // same vault through each router's own fee field. The page sends a wallet transaction only to these contracts
-      // (taken from each router's API and checked on 30 November 2026: Relay's /chains, Across's /suggested-fees and
-      // Blockscout's verified SpokePoolPeriphery, deBridge's deployed-contracts page); approvals are for the exact amount.
+      // The standard bridge: a smart router that asks Relay, Across, deBridge and Intents and lets the user compare what arrives,
+      // the cost and the time (lib/smart-bridge.js). OysBio's 2% goes to the same vault through each router's own fee field. The
+      // page sends a wallet transaction only to these contracts (Relay's /chains, Across's /suggested-fees and Blockscout's
+      // verified SpokePoolPeriphery, deBridge's deployed-contracts page); approvals are for the exact amount.
       standard: {
         feeBps: 200,
         feeRecipient: '0x8676360a25584b0e6a1e4ac765c41e2e8b16f26c',
@@ -84,8 +81,8 @@ export const PINS = {
           },
         },
         // DlnSource and DeBridgeRouter, the same on every EVM chain
-        // maxFixFee (BR5, 22 Dec 2026): the most deBridge's fixed protocol fee may be, per origin chain, in the coin's
-        // smallest unit (several times its published fee of about 0.001 ETH or 0.005 BNB); a quote with more is refused
+        // maxFixFee: the most deBridge's fixed protocol fee may be, per origin chain, in the coin's smallest unit (several times
+        // its published fee of about 0.001 ETH or 0.005 BNB); a quote with more is refused
         debridge: {
           api: 'https://dln.debridge.finance/v1.0',
           contracts: ['0xef4fb24ad0916217251f553c0596f8edc630eb66', '0x663dc15d3c1ac63ff12e45ab68fea3f0a883c251'],
@@ -112,9 +109,11 @@ export const PINS = {
   },
 };
 
-// Contracts the Earn, Staking, Mining, DEX and NFT market pages send funds to (review of 22 December 2026, AW2, DN1), per chain ID.
+// Contracts the Earn, Staking, Mining, DEX and NFT market pages send funds to, per chain ID.
 // null means the network has no such contract: the page then refuses any address the API names for it. Must equal
-// chain/<network>/contracts.json (holderStaking, staking, mining.boosterShop, swap, market); explorer/test/pins.test.mjs checks it.
+// chain/<network>/contracts.json (holderStaking, staking, mining.boosterShop, swap, market); explorer/test/pins.test.mjs checks
+// it.
+// The three Safe contracts a new multisig is made with: another factory, singleton or handler could take the Safe.
 export const FUNDS = {
   69797: {
     earn: '0x9eba5e45130d460a758cc836af70c44ddecb1a94',
@@ -125,8 +124,11 @@ export const FUNDS = {
     nftMarket: '0x187716bb743fbf184d88efe7f635ed627b45f24e',
     // the market contracts before it, newest first: the pages only cancel a price and collect a payment left there
     nftMarketEarlier: ['0xb4d4b09f4d6a5c9b02649605d50766ec9d4eb8cc', '0x00b6ac1eb22d05000a74bb1542fe05434f29f232'],
-    // Multi-Send (OYS-61, 24 Dec 2026): the page approves tokens to this contract only
+    // Multi-Send: the page approves tokens to this contract only
     multiSender: '0xa45efce96cbd2bba3c5ead5c55f9fcdfbc3a3d4a',
+    safeFactory: '0x4e1dcf7ad4e460cfd30791ccc4f9c8a4f820ec67',
+    safeSingleton: '0x29fcb43b46531bca003ddc8fcb67ffe91900c762',
+    safeHandler: '0xfd0732dc9e303f09fcef3a7388ad10a83459ec99',
   },
   69798: {
     earn: '0x3337d5d4857232e01078b2b3a1e8920117803cc7',
@@ -142,11 +144,13 @@ export const FUNDS = {
     dexWoys: '0x8c26420dc686bd3cc5fc721cf681a7d67e61cc68',
     nftMarket: '0xf2c3d460fd90941d7ae25b7de77f09c64ad51e34',
     nftMarketEarlier: ['0x0c42d73560877ea1529703f5f5e4701801f64edd', '0xdbe3748bd7c8458e5d6099a8442c1f8d72a91fc9'],
-    // version 3 on Testnet since 24 Dec 2026 (OYS-60)
     multiSender: '0xfaebf9c9955c712dc1e802eb5c07aae04858c616',
+    safeFactory: '0x31fc3fd8888fb7ec3e47ba27ab627fb2430e964c',
+    safeSingleton: '0x1bee241082e1861d933509015a629fd4e818fa3f',
+    safeHandler: '0x233c8aed015d5dc5d2e3df368e236fe26aa43a88',
   },
 };
-const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send' };
+const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send', safeFactory: 'Safe factory', safeSingleton: 'Safe', safeHandler: 'Safe handler' };
 
 /**
  * null when `got` (an address) is the pinned contract `key` of `chainId`; otherwise a short reason. An unknown chain,
@@ -161,6 +165,12 @@ export function fundsMismatch(chainId, key, got, funds = FUNDS) {
   const addr = typeof want === 'string' ? want : want.address;
   if (typeof got !== 'string' || got.toLowerCase() !== addr) return `The server named another ${label} contract than this page knows. Nothing was sent.`;
   return null;
+}
+
+/** The contracts of a new Safe as the server names them ({ SafeProxyFactory, SafeL2, CompatibilityFallbackHandler }): all three must be the pinned ones. */
+export function safeMismatch(chainId, c, funds = FUNDS) {
+  const at = (k) => (c && c[k] ? c[k].address : undefined);
+  return fundsMismatch(chainId, 'safeFactory', at('SafeProxyFactory'), funds) || fundsMismatch(chainId, 'safeSingleton', at('SafeL2'), funds) || fundsMismatch(chainId, 'safeHandler', at('CompatibilityFallbackHandler'), funds);
 }
 
 /** null when `got` is one of the pinned earlier NFT market contracts of `chainId` (cancel and withdraw only); otherwise a short reason. */
@@ -182,15 +192,15 @@ export function shopMismatch(chainId, shop, tierId, priceRaw, funds = FUNDS) {
 
 const lc = (v) => (typeof v === 'string' ? v.toLowerCase() : v);
 
-// The Hyperlane bridge of the Bridge page (BR1, 22 Dec 2026), per chain ID of the page's network: the routers the
-// wallet sends to, the mailboxes, the swap bridge, and the other chain (id, name, coin, explorer, the RPC the wallet is
-// given). The page builds the chain it switches the wallet to from these values, never from /api/bridge, and refuses
-// to send when the server names anything else. null: no Hyperlane bridge on that network (the page refuses one).
-// maxFee: the most the bridge may charge per transfer and direction, in the paying chain's coin (today it charges 0).
-// Must equal chain/<network>/contracts.json bridge: explorer/test/bridge-pins.test.mjs checks it.
-// kind: native when the remote router locks the coin itself (its fee quote then includes the amount); the page reads the
-// fee from the contract just before signing with it (audit AG-4, 26 Dec 2026). Must equal contracts.json routes[].kind
-// (explorer/test/continuous-20261226-ag.test.mjs).
+// The Hyperlane bridge of the Bridge page, per chain ID of the page's network: the routers the wallet sends to, the mailboxes,
+// the swap bridge, and the other chain (id, name, coin, explorer, the RPC the wallet is given). The page builds the chain it
+// switches the wallet to from these values, never from /api/bridge, and refuses to send when the server names anything else.
+// null: no Hyperlane bridge on that network (the page refuses one).
+// maxFee: the most the bridge may charge per transfer and direction, in the paying chain's coin.
+// kind: native when the remote router locks the coin itself (its fee quote then includes the amount); the page reads the fee from
+// the contract just before signing with it.
+// Must equal chain/<network>/contracts.json bridge, routes[].kind included (explorer/test/bridge-pins.test.mjs,
+// explorer/test/continuous-20261226-ag.test.mjs).
 export const HYPERLANE = {
   69797: null,
   69798: {

@@ -1,21 +1,17 @@
 'use strict';
 const { sharedKeyBudget } = require('./key-budget.js');
-// OysBio Intents beyond the one chain the OysBio bridge connects to (decided 30 November 2026: into OysBio Chain only
-// through OysBio's own bridge; out to Ethereum, Robinhood Chain and the like through a router; every transfer through
-// the private bridge). The bridge links OysBio Chain with Base; for another destination a remote deposit address
-// (contracts/src/intents/OysBioRemoteDeposits.sol, on Base) sends the ETH on through Across, whose relayers fill from
-// their own funds (no liquidity of OysBio's):
-//   private withdrawal -> OysBio deposit address -> OysBio bridge -> remote deposit address on Base -> Across -> the
-//   recipient on Ethereum, Robinhood Chain, Arbitrum or another chain of the registry
-// The remote deposit address can only do what its terms say (recipient, chain, token and the least the recipient gets
-// are all in the terms); this server picks the relay parameters of a fresh Across quote and pays the gas on Base. The
-// contract can also send ETH into the OysBio bridge (WARP); this server does not use that.
-// The second router (since 30 November 2026): Intents 1Click, whose
-// solvers also fill from their own funds. It reaches chains Across does not (Bitcoin, Solana, TRON, ...) and competes
-// on the EVM chains both serve (the better quote wins). Its quote gives a deposit address on Base; the remote deposit
-// address pays all of it there (PAY) and 1Click swaps and delivers it, or pays it back to the refund address on Base.
-// Unlike Across, the least the recipient gets is held by 1Click's quote, not by a contract of ours: the page checks
-// that quote with 1Click itself before anything is sent.
+// OysBio Intents beyond the one chain the OysBio bridge connects to. The bridge links OysBio Chain with Base; for another
+// destination a remote deposit address (contracts/src/intents/OysBioRemoteDeposits.sol, on Base) sends the ETH on through Across,
+// whose relayers fill from their own funds:
+//   private withdrawal -> OysBio deposit address -> OysBio bridge -> remote deposit address on Base -> Across -> the recipient on
+//   another chain of the registry
+// The remote deposit address can only do what its terms say (recipient, chain, token and the least the recipient gets are all in
+// the terms); this server picks the relay parameters of a fresh Across quote and pays the gas on Base.
+// The second router is Intents 1Click, whose solvers also fill from their own funds. It reaches chains Across does not (Bitcoin,
+// Solana, TRON, ...); where both serve a chain the better quote wins. Its quote gives a deposit address on Base; the remote
+// deposit address pays all of it there (PAY) and 1Click swaps and delivers it, or pays it back to the refund address on Base.
+// Unlike Across, the least the recipient gets is held by 1Click's quote, not by a contract of ours: the page checks that quote
+// with 1Click itself before anything is sent.
 //
 // Registry: chain/<network>/contracts.json "intents.remote":
 //   { chainId, domain, name, deposits, spokePool, wrappedNative, warp, homeDomain, acrossApi,
@@ -127,8 +123,8 @@ function parseTerms(json) {
 }
 
 function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', keyBudget = sharedKeyBudget(), maxGwei = 5 }) {
-  // continuous audit 25 Dec 2026 (W-7): the highest price of gas (gwei, INTENTS_REMOTE_MAX_GWEI) this server pays on Base; above
-  // it nothing is signed and the transfer is tried again in a later tick
+  // the highest price of gas (gwei, INTENTS_REMOTE_MAX_GWEI) this server pays on Base; above it nothing is signed and the
+  // transfer is tried again in a later tick
   const MAX_FEE = BigInt(Math.round((Number.isFinite(maxGwei) && maxGwei > 0 ? maxGwei : 5) * 1e9));
   const rrpc = (method, params = []) => bridge.remoteRpc(method, params);
   async function rcall(to, abi, functionName, args = []) {
@@ -194,8 +190,8 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
     return { status: String(j.status || 'pending'), fillTx: RE_HASH.test(String(j.fillTx || '')) ? lc(j.fillTx) : null, refundTx: RE_HASH.test(String(j.depositRefundTxHash || '')) ? lc(j.depositRefundTxHash) : null };
   }
 
-  // ---- Intents 1Click (1click.chaindefuser.com), read from this server ----
-  // kind: 'estimate' (dry quote), 'quote' or 'status'; with the partner key the shared budget applies (OYS-313)
+  // Intents 1Click (1click.chaindefuser.com), read from this server
+  // kind: 'estimate' (dry quote), 'quote' or 'status'; with the partner key the shared budget applies
   async function near(r, method, p, body, kind = 'status') {
     if (nearKey && !keyBudget.take(kind)) throw new Error('Intents: many requests right now, try again in a minute.');
     const headers = { accept: 'application/json', 'user-agent': 'oysbio-explorer', ...(body ? { 'content-type': 'application/json' } : {}), ...(nearKey ? { 'x-api-key': nearKey } : {}) };
@@ -283,7 +279,7 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
       rrpc('eth_estimateGas', [{ from: solver.address, to, data, ...(value ? { value: hexn(value) } : {}) }]),
       rrpc('eth_maxPriorityFeePerGas').catch(() => '0xf4240'),
     ]);
-    if (BigInt(price) > MAX_FEE) throw new Error(`gas on ${r.name || 'Base'} costs ${BigInt(price)} wei now, above this server's limit of ${MAX_FEE}; it waits`); // W-7
+    if (BigInt(price) > MAX_FEE) throw new Error(`gas on ${r.name || 'Base'} costs ${BigInt(price)} wei now, above this server's limit of ${MAX_FEE}; it waits`);
     const asked = BigInt(tipHex) > 0n ? BigInt(tipHex) : 1_000_000n;
     const tip = BigInt(price) > 0n && asked > BigInt(price) ? BigInt(price) : asked; // never more tip than the whole price
     const most = BigInt(price) * 2n + tip;

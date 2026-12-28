@@ -7,7 +7,7 @@ import { TxLink } from './Links.js';
 import { coerce, placeholder } from '../lib/abiInput.js';
 import { post } from '../lib/api.js';
 import { plain } from '../lib/format.js';
-import { sendTransaction, walletError } from '../lib/wallet.js';
+import { wallet, sendTransaction, walletError } from '../lib/wallet.js';
 import { sym } from '../lib/store.js';
 
 const props = defineProps({
@@ -66,7 +66,7 @@ async function write() {
         throw new Error(`Amount: "${value.value}" is not a valid ${sym()} amount`);
       }
     }
-    txHash.value = await sendTransaction({ to: props.address, data, value: wei });
+    txHash.value = await sendTransaction({ to: props.address, data, value: wei, expect: wallet.account });
   } catch (e) {
     error.value = walletError(e);
   } finally {

@@ -1,4 +1,4 @@
-// OYS-332: the pool's time-weighted average price, from Uniswap V2 price accumulators (explorer/lib/twap.js).
+// the pool's time-weighted average price, from Uniswap V2 price accumulators (explorer/lib/twap.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

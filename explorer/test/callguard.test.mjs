@@ -1,5 +1,5 @@
-// explorer/lib/callguard.js: the guard on /api/call (OYS-245). Calls at once per client and in total, the line for
-// the rest, node time per client a minute, and the 503 when a line is full or a wait is too long.
+// explorer/lib/callguard.js: the guard on /api/call. Calls at once per client and in total, the line for the rest, node time per
+// client a minute, and the 503 when a line is full or a wait is too long.
 //   node --test explorer/test/callguard.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

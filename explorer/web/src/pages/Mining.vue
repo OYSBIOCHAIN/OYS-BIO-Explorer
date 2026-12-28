@@ -12,6 +12,7 @@ import { shopMismatch } from '../lib/pins.js';
 import { SHOP_ABI, ERC20_ABI } from '../lib/mining-core.js';
 import { GHAI_PAGE, coins } from '../lib/ghai-core.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { short, group, dateText } from '../lib/format.js';
 import { createMiner, cores, rateText, bigText } from '../lib/miner.js';
 
@@ -50,6 +51,8 @@ async function load() {
     recent.value = r;
     error.value = '';
     if (ms.running) retarget();
+    // solutions kept for the next round are sent then, also when the miner was stopped meanwhile
+    else if (held.length && i.work && i.work.epoch !== fullEpoch) release(i.work.epoch);
   } catch (e) {
     if (!info.value) error.value = e.message;
   }
@@ -98,7 +101,9 @@ watch(address, () => {
 const held = [];
 let fullEpoch = -1;
 function release(epoch) {
-  const keep = held.splice(0).filter((x) => x.s.epoch === epoch - 1);
+  const all = held.splice(0);
+  const keep = all.filter((x) => x.s.epoch === epoch - 1);
+  for (const x of all) if (!keep.includes(x)) Object.assign(x.entry, { status: 'refused', note: 'Its round was over before it could be sent' });
   fullEpoch = -1;
   for (const x of keep) send(x.s, x.entry);
 }
@@ -201,7 +206,7 @@ async function buy(t) {
   try {
     const me = wallet.account || (await connect());
     const n = await ensureChain();
-    // shop, payment token and the amount approved must be the ones built into the page for this chain (AW2)
+    // shop, payment token and the amount approved must be the ones built into the page for this chain
     const bad = shopMismatch(n.chainId, shop, t.id, t.priceRaw);
     if (bad) throw new Error(bad);
     const price = BigInt(t.priceRaw);
@@ -210,12 +215,12 @@ async function buy(t) {
     const allowance = await readCall(shop.paymentToken, ERC20_ABI, 'allowance', [me, shop.address]);
     if (allowance < price) {
       buyMsg.value = `Step 1 of 2: allow the booster shop to take ${t.price.toLocaleString('en-US')} ${shop.paymentSymbol}…`;
-      const h = await sendTransaction({ to: shop.paymentToken, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [shop.address, price] }) });
+      const h = await sendTransaction({ to: shop.paymentToken, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [shop.address, price] }), expect: me });
       const r = await waitForReceipt(h);
       if (!r || r.status !== '0x1') throw new Error('The approval failed or is still pending.');
     }
     buyMsg.value = 'Step 2 of 2: buy the booster…';
-    const h = await sendTransaction({ to: shop.address, data: encodeFunctionData({ abi: SHOP_ABI, functionName: 'buy', args: [BigInt(t.id), target] }) });
+    const h = await sendTransaction({ to: shop.address, data: encodeFunctionData({ abi: SHOP_ABI, functionName: 'buy', args: [BigInt(t.id), target] }), expect: me });
     const r = await waitForReceipt(h);
     if (!r || r.status !== '0x1') throw new Error('The purchase failed or is still pending. A weaker booster cannot be bought while a stronger one is running.');
     buyMsg.value = `Booster ${t.boostBps / 10000}x is active on ${short(target, 8, 6)} for ${t.days} days.`;
@@ -269,14 +274,14 @@ let timer = 0;
 let clock = 0;
 onMounted(async () => {
   await load();
-  timer = setInterval(load, 6000);
+  timer = everySeen(load, 6000, () => ms.running || held.length > 0);
   clock = setInterval(() => tick.value++, 1000);
   if (!address.value && (await restoreAccount())) address.value = wallet.account;
   loadAccount();
 });
 watch(address, () => loadAccount());
 onBeforeUnmount(() => {
-  clearInterval(timer);
+  clearSeen(timer);
   clearInterval(clock);
   miner.stop();
 });
@@ -304,6 +309,7 @@ onBeforeUnmount(() => {
             <div class="mn-when">
               <h3>Mining opens on {{ dateText(startAt / 1000) }}</h3>
               <p>The mining contract is deployed. Before block {{ group(info.startBlock) }} no solution is accepted and no {{ S }} is mined.</p>
+              <p v-if="!isTestnet()" data-test="ghai-plan"><template v-if="!ghai"> From the Network Launch, 25% of every reward is planned to go to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation, and 75% to you.</template></p>
             </div>
             <div class="mn-count" aria-label="Time until mining starts">
               <div><b>{{ group(countdown.days) }}</b><span>days</span></div>
@@ -400,7 +406,7 @@ onBeforeUnmount(() => {
           <div class="pg-stat"><span>Mining pool</span><b>{{ fmt(info.pool.balance, 0) }} <i>{{ S }}</i></b><small>{{ info.params.durationDays > 36500 ? `about ${fmt(info.pool.daysLeft, 0)} days at the full daily rate; mining runs until it is used up` : info.ended ? 'mining has ended' : `ends at block ${group(info.params.endBlock)}, about ${fmt(info.params.durationDays / 365, 1)} years` }}</small></div>
           <div v-if="freeCap > 0" class="pg-stat" data-test="free-cap"><span>Free mining limit</span><b>{{ fmt(freeCapShown, ghai ? 2 : 1) }} <i>{{ S }}</i></b><RewardSplit v-if="ghai" :total="`${coins(ghai.freeDaily.reward)} ${S}`" :ghai="`${coins(ghai.freeDaily.toGhai)} ${S}`" /><small>per address per day; a booster removes it</small></div>
           <div v-else class="pg-stat"><span>Mining period</span><b>{{ info.params.durationDays > 36500 ? 'Until empty' : `${fmt(info.params.durationDays / 365, 1)} years` }}</b><small>{{ info.params.durationDays > 36500 ? 'runs until the mining pool is used up' : `ends at block ${group(info.params.endBlock)}` }}</small></div>
-          <div class="pg-stat"><span>Miners, last 24 hours</span><b>{{ group(info.stats.miners24h) }}</b><small>{{ group(info.stats.solutions24h) }} rewards paid</small></div>
+          <div class="pg-stat"><span>Miners, last 24 hours</span><b>{{ group(info.stats.miners24h) }}</b><small>{{ group(info.stats.solutions24h) }} {{ Number(info.stats.solutions24h) === 1 ? 'reward' : 'rewards' }} paid</small></div>
         </div>
 
         <section v-if="info.shop" class="card mn-shop">
@@ -424,35 +430,35 @@ onBeforeUnmount(() => {
 
         <div class="mn-grid">
           <section class="card">
-            <div class="pg-h"><h2>Top miners</h2><span class="sub">last 24 hours · {{ info.stats.miners24h }} miners</span></div>
+            <div class="pg-h"><h2>Top miners</h2><span class="sub">last 24 hours · {{ info.stats.miners24h }} {{ Number(info.stats.miners24h) === 1 ? 'miner' : 'miners' }}</span></div>
             <p v-if="!recent || !recent.leaders.length" class="pg-empty"><b>No rewards in the last 24 hours</b>The first solution takes the top line.</p>
-            <div v-else class="table-wrap rows"><table>
-              <thead><tr><th>#</th><th>Miner</th><th class="r">Rewards</th><th class="r">Share</th><th class="r">{{ S }}</th></tr></thead>
+            <div v-else class="table-wrap rows pair"><table>
+              <thead><tr><th>#</th><th>Miner</th><th class="r">Rewards</th><th class="r">Share</th><th class="r">Earned</th></tr></thead>
               <tbody>
                 <tr v-for="(l, i) in recent.leaders" :key="l.address">
                   <td class="c-x"><span class="mono faint">{{ i + 1 }}</span></td>
                   <td class="c-l"><Addr :address="l.address" /></td>
                   <td class="r c-r" data-l="Rewards">{{ group(l.solutions) }}</td>
                   <td class="r c-l" data-l="Share">{{ fmt(l.share * 100, 1) }}%</td>
-                  <td class="r c-r" :data-l="S">{{ fmt(l.reward, 2) }}</td>
+                  <td class="r c-r" data-l="Earned">{{ fmt(l.reward, 2) }} {{ S }}</td>
                 </tr>
               </tbody>
             </table></div>
           </section>
 
           <section class="card">
-            <div class="pg-h"><h2>Latest rewards</h2><span class="sub">{{ ghai ? coins(ghai.toAccounts) : fmt(info.pool.totalPaid, 2) }} {{ S }} paid in {{ group(info.pool.totalSolutions) }} rewards</span></div>
+            <div class="pg-h"><h2>Latest rewards</h2><span class="sub">{{ ghai ? coins(ghai.toAccounts) : fmt(info.pool.totalPaid, 2) }} {{ S }} paid in {{ group(info.pool.totalSolutions) }} {{ Number(info.pool.totalSolutions) === 1 ? 'reward' : 'rewards' }}</span></div>
             <div v-if="ghai" class="mn-ghai"><RewardSplit :total="`${coins(ghai.rewards)} ${S}`" :ghai="`${coins(ghai.toGhai)} ${S}`" /><span v-if="Number(ghai.waiting) > 0" data-test="ghai-waits">{{ coins(ghai.waiting) }} {{ S }} of it wait in the contract to be sent on</span></div>
             <p v-if="!recent || !recent.items.length" class="pg-empty"><b>No rewards yet</b>Every paid solution shows here.</p>
             <template v-else>
-              <div class="table-wrap rows"><table>
+              <div class="table-wrap rows pair"><table>
                 <thead><tr><th>Block</th><th>Miner</th><th class="r">Reward</th><th>Transaction</th></tr></thead>
                 <tbody>
                   <tr v-for="x in latest" :key="x.tx">
                     <td class="c-r" data-l="Block"><RouterLink :to="`/block/${x.block}`">{{ group(x.block) }}</RouterLink></td>
                     <td class="c-l mn-who"><Addr :address="x.beneficiary" /></td>
                     <td class="r c-l" :title="x.relayed ? 'Sent by the relayer' : 'Sent from the miner’s own address'"><span class="mn-got">{{ fmt(x.reward, 4) }} {{ S }}<RewardSplit v-if="x.toGhai" plain :ghai="`${coins(x.toGhai)} ${S}`" /></span></td>
-                    <td class="c-r"><RouterLink class="mono" :to="`/tx/${x.tx}`">{{ short(x.tx, 8, 6) }}</RouterLink></td>
+                    <td class="c-r"><RouterLink class="mono" :to="`/tx/${x.tx}`">{{ short(x.tx, 6, 4) }}</RouterLink></td>
                   </tr>
                 </tbody>
               </table></div>
@@ -478,7 +484,7 @@ onBeforeUnmount(() => {
               <li v-else>Rewards come from the Mining rewards allocation ({{ group(Math.round(Number(info.params.scheduledTotal))) }} {{ S }}): no new coins are created. The pool is spent evenly over {{ fmt(info.params.durationDays / 365, 1) }} years, then mining ends; anything left goes back to the treasury through the timelock.</li>
               <li v-if="freeCap > 0">Free mining pays an address at most {{ fmt(freeCapShown, ghai ? 2 : 1) }} {{ S }} per day (UTC), whatever its device. A booster removes this limit and multiplies the rewards.</li>
               <li>Mining does not make blocks and does not secure the chain: blocks are made by the validators. Mining is a fair way to hand out coins by work.</li>
-              <li>Faster miner: the command-line miner (<code>node oysbio-miner.mjs --address 0x… --threads 8</code>) uses all cores of a computer or server; see the <RouterLink to="/developers">developer docs</RouterLink>. Anyone may write a faster one, for example for graphics cards: the rules are public.</li>
+              <li>Faster miner: the command-line miner (<code>node oysbio-miner.mjs <span class="nw">--address 0x…</span> <span class="nw">--threads 8</span></code>) uses all cores of a computer or server; see the <RouterLink to="/developers">developer docs</RouterLink>. Anyone may write a faster one, for example for graphics cards: the rules are public.</li>
             </ul>
           </div>
           <p class="pg-foot">Contract <RouterLink class="mono" :to="`/address/${info.address}`">{{ short(info.address, 8, 6) }}</RouterLink><template v-if="info.relayer"> · relayer <RouterLink class="mono" :to="`/address/${info.relayer.address}`">{{ short(info.relayer.address, 8, 6) }}</RouterLink></template> · API <code>GET /api/mining</code>, <code>POST /api/mining/submit</code>.</p>
@@ -521,6 +527,8 @@ onBeforeUnmount(() => {
 .mn-next b i { font: 500 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--t3); }
 .mn-ghai { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 12px 26px; border-bottom: 1px solid var(--hair); font-size: var(--fs-small); color: var(--t3); }
 .mn-got { display: block; }
+.nw { white-space: nowrap; }
+@media (min-width: 721px) { .mn-grid :is(th, td) { padding-inline: 9px; } }
 .mn-mine { align-self: flex-start; height: 40px; margin-top: -6px; }
 .mn-threads > span b { float: right; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--t1); }
 .mn-act input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; min-height: 0 !important; margin: -4px 0 -8px; padding: 0 !important; border: 0 !important; border-radius: 4px !important; background: linear-gradient(90deg, #072e2b var(--fill, 50%), #dbe4d4 var(--fill, 50%)) center / 100% 4px no-repeat !important; box-shadow: none; cursor: pointer; }
@@ -571,6 +579,7 @@ onBeforeUnmount(() => {
   .mn-grid { gap: 6px; }
 }
 .pg-small:is(.mn-warn, .mn-warn.mn-warn) { color: var(--bad); }
+@media (min-width: 721px) and (max-width: 1000px) { .mn-tiers:has(> .mn-tier:nth-child(5):last-child) { grid-template-columns: repeat(5, minmax(0, 1fr)); } .mn-tier { padding-inline: 14px; } }
 @media (max-width: 720px) {
   .mn-tier:last-child:nth-child(odd) { grid-column: 1 / -1; }
 }

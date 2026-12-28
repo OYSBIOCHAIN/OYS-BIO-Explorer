@@ -49,7 +49,7 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
     const c = config();
     if (!c) return { enabled: false, reason: offReason() };
     if (cache && Date.now() - cache.at < 5000) return cache.body;
-    // one computation at a time, shared by everyone who asks meanwhile (continuous audit 22 Dec 2026, M8)
+    // one computation at a time, shared by everyone who asks meanwhile
     return computing || (computing = compute(c).finally(() => { computing = null; }));
   }
   // the rates are whole rates; with a GHAI pool each also carries its two parts, as the contract splits it
@@ -66,8 +66,8 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
     ]);
     const terms = await termsOf(c, durations, aprs);
     const ghai = await G.totals(c.address);
-    // Anyone with a bond can register many addresses one after another (audit OYS-127): the page reads the
-    // active validators and the newest registrations only, and obligations() may run out of gas.
+    // Anyone with a bond can register many addresses one after another: the page reads the active validators and the newest
+    // registrations only, and obligations() may run out of gas.
     const MAX_LIST = 300;
     const pick = ops.length > MAX_LIST ? [...new Set([...(await S('activeValidators')), ...ops.slice(-MAX_LIST)])] : ops;
     const list = await Promise.all(pick.map(async (o) => {
@@ -108,8 +108,8 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
   }
 
   function metrics() {
-    // /metrics refreshes the overview in the background (at most once a minute), so the OysbioStakingSignerMismatch
-    // rule has data even when nobody opens the staking page (OYS-115); this scrape still reports the last reading
+    // /metrics refreshes the overview in the background (at most once a minute), so the OysbioStakingSignerMismatch rule has data
+    // even when nobody opens the staking page; this scrape still reports the last reading
     if (config() && (!cache || Date.now() - cache.at > 60000)) apiInfo().catch((e) => log(`Staking: refresh for metrics failed: ${e.message}`));
     if (!cache) return null;
     const b = cache.body;

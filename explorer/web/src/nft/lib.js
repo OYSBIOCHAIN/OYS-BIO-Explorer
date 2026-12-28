@@ -16,7 +16,7 @@ import { nameBuyRefusal } from './name-guard.js';
 export const MKT = parseAbi([
   'function list(address collection, uint256 tokenId, uint256 price, uint64 expires)',
   'function cancel(address collection, uint256 tokenId)',
-  'function buy(address collection, uint256 tokenId, uint64 id) payable', // id: the number of the listing (OYS-1172)
+  'function buy(address collection, uint256 tokenId, uint64 id) payable', // id: the number of the listing
   'function withdraw()',
 ]);
 const NFT = parseAbi(['function approve(address to, uint256 tokenId)']);
@@ -79,9 +79,8 @@ export function itemName(x, colName) {
   return `${col} #${idText(x.tokenId)}`;
 }
 
-// ---- transactions ----
-// The market the API names must be the one built into the page for this chain (DN1); nothing is signed otherwise,
-// neither a purchase nor the approval of an NFT to it.
+// Transactions. The market the API names must be the one built into the page for this chain; nothing is signed otherwise, neither
+// a purchase nor the approval of an NFT to it.
 export async function pinnedMarket(marketAddr) {
   const bad = fundsMismatch((await network()).chainId, 'nftMarket', marketAddr);
   if (bad) throw new Error(bad);
@@ -92,8 +91,9 @@ async function pinnedEarlier(marketAddr) {
   const bad = earlierMarketMismatch((await network()).chainId, marketAddr);
   if (bad) throw new Error(bad);
 }
-async function send(to, data, value, gas) {
-  const h = await sendTransaction({ to, data, value, gas });
+// me: the account the person pressed the button with; another one in the wallet is refused
+async function send(to, data, value, gas, me) {
+  const h = await sendTransaction({ to, data, value, gas, expect: me });
   const r = await waitForReceipt(h);
   if (!r) throw new Error('The transaction is still pending. Check it on the explorer in a moment.');
   if (r.status !== '0x1') throw new Error('The transaction failed on the chain. Nothing was bought or sold.');
@@ -110,9 +110,10 @@ export function marketError(e) {
 }
 // expect: { mintBlock, permanent } of the name as the buyer was shown it (/api/names/kind). A name is never bought without
 // it, nor when the listing keeps another registration (name-guard.js); no reading at the click stands in for what the page
-// showed (internal review round 6, NEW-contracts-01). item.listingId is the number of the listing the page showed: the market
-// refuses the purchase when the seller has replaced that listing since.
+// showed. item.listingId is the number of the listing the page showed: the market refuses the purchase when the seller has
+// replaced that listing since.
 export async function buy(marketAddr, item, onStep = () => {}, expect = null) {
+  const me = wallet.account; // the account at the click
   await pinnedMarket(marketAddr);
   await loadNamesContract().catch(() => {});
   const refusal = nameBuyRefusal((await network()).chainId, item, namesInfo.contract, expect);
@@ -120,47 +121,53 @@ export async function buy(marketAddr, item, onStep = () => {}, expect = null) {
   if (!/^[1-9]\d*$/.test(String(item.listingId ?? ''))) throw new Error('This listing could not be read completely, so nothing was sent. Refresh the page and try again.');
   onStep('Confirm the purchase in your wallet…');
   const data = encodeFunctionData({ abi: MKT, functionName: 'buy', args: [item.collection, BigInt(item.tokenId), BigInt(item.listingId)] });
-  return send(marketAddr, data, BigInt(item.priceWei), GAS.buy);
+  return send(marketAddr, data, BigInt(item.priceWei), GAS.buy, me);
 }
 export async function cancel(marketAddr, item, onStep = () => {}) {
+  const me = wallet.account; // the account at the click
   await pinnedMarket(marketAddr);
   onStep('Confirm in your wallet to take it off sale…');
-  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'cancel', args: [item.collection, BigInt(item.tokenId)] }), 0n, GAS.cancel);
+  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'cancel', args: [item.collection, BigInt(item.tokenId)] }), 0n, GAS.cancel, me);
 }
 // The price first, then the approval of this one NFT, so it can never be bought at an older price left on it.
 export async function list(marketAddr, item, priceText, days, onStep = () => {}) {
+  const me = wallet.account; // the account at the click
   await pinnedMarket(marketAddr);
-  const price = parseNftPrice(priceText); // more than 0, at most 18 decimals, at most what the market stores (DN11)
+  const price = parseNftPrice(priceText); // more than 0, at most 18 decimals, at most what the market stores
   const expires = days ? BigInt(Math.floor(Date.now() / 1000) + days * 86400) : 0n;
   onStep('Confirm the price in your wallet (1 of 2)…');
-  const h = await send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'list', args: [item.collection, BigInt(item.tokenId), price, expires] }), 0n, GAS.list);
+  const h = await send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'list', args: [item.collection, BigInt(item.tokenId), price, expires] }), 0n, GAS.list, me);
   const now = await api(`/market/item/${item.collection}/${item.tokenId}`);
   if (!now.listing || !now.listing.approved) {
     onStep('Allow the market to move this one NFT when it sells (2 of 2)…');
-    await send(item.collection, encodeFunctionData({ abi: NFT, functionName: 'approve', args: [marketAddr, BigInt(item.tokenId)] }), 0n, GAS.approve);
+    await send(item.collection, encodeFunctionData({ abi: NFT, functionName: 'approve', args: [marketAddr, BigInt(item.tokenId)] }), 0n, GAS.approve, me);
   }
   return h;
 }
 export async function approveOnly(marketAddr, item, onStep = () => {}) {
+  const me = wallet.account; // the account at the click
   await pinnedMarket(marketAddr);
   onStep('Allow the market to move this one NFT when it sells…');
-  return send(item.collection, encodeFunctionData({ abi: NFT, functionName: 'approve', args: [marketAddr, BigInt(item.tokenId)] }), 0n, GAS.approve);
+  return send(item.collection, encodeFunctionData({ abi: NFT, functionName: 'approve', args: [marketAddr, BigInt(item.tokenId)] }), 0n, GAS.approve, me);
 }
 export async function withdraw(marketAddr, onStep = () => {}) {
+  const me = wallet.account; // the account at the click
   await pinnedMarket(marketAddr);
   onStep('Confirm in your wallet…');
-  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw);
+  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw, me);
 }
 // what is left on an earlier market contract: cancel and withdraw work there for ever, also while it is paused
 export async function cancelEarlier(marketAddr, item, onStep = () => {}) {
+  const me = wallet.account; // the account at the click
   await pinnedEarlier(marketAddr);
   onStep('Confirm in your wallet…');
-  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'cancel', args: [item.collection, BigInt(item.tokenId)] }), 0n, GAS.cancel);
+  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'cancel', args: [item.collection, BigInt(item.tokenId)] }), 0n, GAS.cancel, me);
 }
 export async function withdrawEarlier(marketAddr, onStep = () => {}) {
+  const me = wallet.account; // the account at the click
   await pinnedEarlier(marketAddr);
   onStep('Confirm in your wallet…');
-  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw);
+  return send(marketAddr, encodeFunctionData({ abi: MKT, functionName: 'withdraw' }), 0n, GAS.withdraw, me);
 }
 export const isMe = (a) => !!wallet.account && String(a || '').toLowerCase() === wallet.account;
 

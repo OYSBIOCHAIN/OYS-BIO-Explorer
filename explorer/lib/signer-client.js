@@ -1,8 +1,8 @@
 'use strict';
-// The explorer's side of oysbio-keysigner (OYS-71, OYS-100, OYS-112). With SIGNER_SOCKET (or SIGNER_SOCKET_<NETWORK>)
-// set, the faucet, privacy relayer/postman, mining relayer, names relay and chat relay never open a key: they get a "remote account" here with
-// the role's address (read from the signer's public addresses file) and a send({ to, value, data }) that asks the signer
-// to check, sign and send. Without SIGNER_SOCKET nothing changes: the modules open their keystores as before.
+// The explorer's side of oysbio-keysigner. With SIGNER_SOCKET (or SIGNER_SOCKET_<NETWORK>)
+// set, the faucet, privacy relayer/postman, mining relayer, names relay and chat relay never open a key: they get a "remote
+// account" here with the role's address (read from the signer's public addresses file) and a send({ to, value, data }) that asks
+// the signer to check, sign and send. Without SIGNER_SOCKET the modules open their own keystores.
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
@@ -26,7 +26,7 @@ function request(socketPath, method, urlPath, body, timeoutMs = 30000) {
         e.signer = (j && j.code) || 'error';
         e.signerStatus = res.statusCode;
         if (j && typeof j.data === 'string') e.data = j.data;
-        // signed before the node failed (round 2): the hash, nonce and gas of that transaction
+        // signed before the node failed: the hash, nonce and gas of that transaction
         if (j && typeof j.hash === 'string') Object.assign(e, { hash: j.hash, nonce: j.nonce, gas: j.gas });
         reject(e);
       });

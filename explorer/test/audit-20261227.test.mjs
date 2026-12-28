@@ -1,5 +1,5 @@
-// OYS-101 (27 Dec 2026): a private balance (privacy pools) of a wallet other than OysBio Wallet starts from a random recovery key;
-// only OysBio Wallet, which signs the key request for the official page alone, uses its signature as the key.
+// A private balance (privacy pools) of a wallet other than OysBio Wallet starts from a random recovery key; only OysBio Wallet,
+// which signs the key request for the official page alone, uses its signature as the key.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

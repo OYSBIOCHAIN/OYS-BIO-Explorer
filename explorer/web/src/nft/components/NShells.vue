@@ -1,7 +1,8 @@
 <script setup>
-// The empty frames of the market (17 December 2026): while no collection exists, each frame holds a shell that is drawn from the hash
-// of a block, line after line from the hinge outwards, as an oyster grows. The hash decides everything: where the hinge is, the waves
-// of the lines, the bands and the colours. The same block always gives the same shell. They are pictures, not NFTs, and the page says so.
+// The empty frames of the market: while no collection exists, each frame holds a shell that is drawn from the hash of a block,
+// line after line from the hinge outwards, as an oyster grows. The hash decides everything: where the hinge is, the waves of the
+// lines, the bands and the colours. The same block always gives the same shell. They are pictures, not NFTs, and the page says
+// so.
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../../lib/api.js';
 import { group } from '../../lib/format.js';

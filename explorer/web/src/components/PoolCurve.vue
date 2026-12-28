@@ -1,6 +1,6 @@
 <script setup>
-// How a pool sets its price (17 December 2026), shown on Swap while no pool exists. The curve is the rule of the contract itself,
-// x times y stays the same, without the 0.30% fee. The point moves by itself until a visitor takes the slider.
+// How a pool sets its price, shown on Swap while no pool exists. The curve is the rule of the contract itself, x times y stays
+// the same, without the 0.30% fee. The point moves by itself until a visitor takes the slider.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { sym } from '../lib/store.js';
 
@@ -14,7 +14,7 @@ const X = (v) => 54 + ((v - 40) / 210) * (W - 80), Y = (v) => H - 34 - ((v - 40)
 const curve = (() => { const p = []; for (let x = 60; x <= 250; x += 3) p.push(`${X(x).toFixed(1)},${Y(10000 / x).toFixed(1)}`); return 'M' + p.join('L'); })();
 let raf = 0, seen = false, spent = 0, since = 0, watcher = null, busy = false, calm = 0;
 const fig = ref(null);
-// while the page scrolls the point waits (27 December 2026): redrawing the picture each frame is what made scrolling past it stutter
+// while the page scrolls the point waits: redrawing the picture each frame makes scrolling past it stutter
 const onScroll = () => { if (!busy) { busy = true; rest(); } clearTimeout(calm); calm = setTimeout(() => { busy = false; rest(); }, 200); };
 function move(now) {
   if (held.value) return;

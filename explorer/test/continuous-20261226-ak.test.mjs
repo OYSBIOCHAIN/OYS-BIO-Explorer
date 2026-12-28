@@ -1,9 +1,9 @@
-// Audit lane AK (26 December 2026), the OysBio DEX pages:
-//   AK-1  a token pasted by address keeps no hidden (control, bidirectional, zero-width) characters and no odd decimals;
-//   AK-2  the price impact is said in words from 3%, not only by the colour of the number;
-//   AK-3  a token that keeps part of every transfer: an exact-input swap stops instead of paying less than "Minimum
-//         received", an exact output is only built for trusted routes, and the pool tokens of such a pool can be taken out.
-// The AK-3 part runs the vendored Uniswap V2 contracts on a local OysBio chain with a 1% fee-on-transfer token.
+// The OysBio DEX pages:
+//   - a token pasted by address keeps no hidden (control, bidirectional, zero-width) characters and no odd decimals;
+//   - the price impact is said in words from 3%, not only by the colour of the number;
+//   - a token that keeps part of every transfer: an exact-input swap stops instead of paying less than "Minimum received", an
+//     exact output is only built for trusted routes, and the pool tokens of such a pool can be taken out.
+// The last part runs the vendored Uniswap V2 contracts on a local OysBio chain with a 1% fee-on-transfer token.
 //   node --test explorer/test/continuous-20261226-ak.test.mjs
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +20,7 @@ const read = (p) => fs.readFileSync(path.join(REPO, p), 'utf8');
 const ven = (n) => JSON.parse(read(`contracts/vendor/uniswap-v2/${n}.json`));
 const art = (n) => JSON.parse(read(`contracts/artifacts/${n}.json`));
 
-// ---- AK-1 ----
+// pasted tokens
 test('AK-1: hidden characters leave the symbol and name of a pasted token, as on the server', () => {
   assert.equal(cleanTokenText('US\u200bDC', 16), 'USDC');
   assert.equal(cleanTokenText('\u202eCDSU', 16), 'CDSU', 'a right-to-left override cannot reorder the text after it');
@@ -44,7 +44,7 @@ test('AK-1: a pasted token with more than 36 decimals is refused; empty text get
   assert.doesNotMatch(dex, /symbol: String\(symbol\)\.slice/);
 });
 
-// ---- AK-2 ----
+// the price impact
 test('AK-2: the ticket says the price impact in words from 3%, strongly from 10%', () => {
   const v = read('explorer/web/src/components/SwapTicket.vue');
   assert.match(v, /const impactWarn = computed\(\(\) => !!route\.value && !route\.value\.wrap && impact\.value > 0\.03\);/);
@@ -53,7 +53,7 @@ test('AK-2: the ticket says the price impact in words from 3%, strongly from 10%
   assert.match(v, /if \(impact\.value > 0\.15\) return \{ label: 'Price impact above 15%', ok: false \};/, 'above 15% still not sent');
 });
 
-// ---- AK-3, the page side ----
+// fee-on-transfer tokens, the page side
 const W = '0x' + 'a'.repeat(40);
 const USDC = '0x' + 'b'.repeat(40);
 const ODD = '0x' + 'c'.repeat(40);
@@ -104,7 +104,7 @@ test('AK-3: the page ABI of the new router functions has the selectors of the de
   assert.match(v, /data-test="exact-out-blocked"/);
 });
 
-// ---- AK-3 on a chain: the vendored contracts and a token that keeps 1% of every transfer ----
+// the same on a chain: the vendored contracts and a token that keeps 1% of every transfer
 let C, A0, B0, startChain;
 const R = {};
 const node = process.env.OYSBIO_BIN || path.join(REPO, 'bin', process.platform === 'win32' ? 'oysbio.exe' : 'oysbio-linux-amd64');

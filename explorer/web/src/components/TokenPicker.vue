@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import TokenIcon from './TokenIcon.vue';
 import { dex, fromUnits, num, importToken } from '../lib/dex.js';
 import { wallet } from '../lib/wallet.js';
+import { useDialog } from '../nft/dialog.js';
 
 const props = defineProps({ exclude: { type: String, default: '' } });
 const emit = defineEmits(['pick', 'close']);
@@ -12,6 +13,8 @@ const q = ref('');
 const err = ref('');
 const busy = ref(false);
 const input = ref(null);
+const box = ref(null);
+useDialog(box); // Tab stays inside, the page behind does not scroll, closing gives the focus back to the button that opened it
 
 const bal = (t) => Number(fromUnits(dex.balances[t.address] || 0, t.decimals));
 const list = computed(() => {
@@ -45,7 +48,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 <template>
   <Teleport to="body">
   <div class="tp-veil" @click.self="emit('close')">
-    <div class="tp" role="dialog" aria-modal="true" aria-label="Choose a token" data-test="token-picker">
+    <div ref="box" class="tp" role="dialog" aria-modal="true" aria-label="Choose a token" data-test="token-picker">
       <div class="tp-h">
         <h3>Choose a token</h3>
         <button class="tp-x" type="button" aria-label="Close" @click="emit('close')">✕</button>
@@ -78,7 +81,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
 .tp-h h3 { margin: 0; font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
 .tp-x { width: 40px; height: 40px; display: grid; place-items: center; border: 1px solid var(--hair-2); border-radius: 50%; background: none; color: var(--t2); font-size: var(--fs-small); cursor: pointer; transition: color .2s, background-color .2s; }
 .tp-x:hover { background: var(--fill-2); color: var(--t1); }
-.tp-q { margin: 0 18px 12px; height: 50px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--hair-2); background: rgba(2, 14, 13, .4); color: var(--t1); font: 400 var(--fs-small) var(--font); outline: none; }
+.tp-q { flex: none; margin: 0 18px 12px; height: 50px; padding: 0 18px; border-radius: 16px; border: 1px solid var(--hair-2); background: rgba(2, 14, 13, .4); color: var(--t1); font: 400 var(--fs-small) var(--font); text-overflow: ellipsis; outline: none; }
 .tp-q::placeholder { color: var(--t3); }
 .tp-q:focus { border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
 .tp-list { list-style: none; margin: 0; padding: 4px 10px 12px; overflow-y: auto; border-top: 1px solid var(--hair); }

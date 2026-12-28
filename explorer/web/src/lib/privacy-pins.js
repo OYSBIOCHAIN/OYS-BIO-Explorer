@@ -1,9 +1,10 @@
-// The SHA-256 of each circuit file of the privacy pool (Private.vue at /private on the Mainnet and /private/pool, Privacy.vue on the
-// Testnet), fixed in the page's own script when it is built, as shielded-pins.js does for private transactions version 2 (OYS-932).
+// The SHA-256 of each circuit file of the privacy pool (Private.vue at /private on the Mainnet and /private/pool, Privacy.vue on
+// the Testnet), fixed in the page's own script when it is built, as shielded-pins.js does for private transactions version 2.
 // The list /privacy-circuits.json that the site serves must name exactly these files, and the worker checks every downloaded file
-// (proving files and verification keys) against these values, so a file changed on the server is refused even when the list beside it
-// was changed too (continuous audit 25 Dec 2026, J1). They are the values of explorer/web/public/privacy-circuits.json and of the files
-// under explorer/web/public/vendor/privacy/ (explorer/test/privacy-pins.test.mjs checks both). New circuit files need a new explorer build.
+// (proving files and verification keys) against these values, so a file changed on the server is refused even when the list
+// beside it was changed too. They are the values of explorer/web/public/privacy-circuits.json and of the files
+// under explorer/web/public/vendor/privacy/ (explorer/test/privacy-pins.test.mjs checks both). New circuit files need a new
+// explorer build.
 export const PRIVACY_PINS = Object.freeze({
   withdraw: Object.freeze({
     wasm: Object.freeze({ file: 'withdraw-36cda22791def3d5.wasm', bytes: 2607967, sha256: '36cda22791def3d520a55c0fc808369cd5849532a75fab65686e666ed3d55c10' }),

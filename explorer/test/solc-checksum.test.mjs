@@ -1,5 +1,5 @@
-// OYS-312 (12 Dec 2026): a solc build is used only with the SHA-256 of the official compiler list; a list entry without
-// a checksum, or a download that does not match it, is refused before anything is compiled.
+// A solc build is used only with the SHA-256 of the official compiler list; a list entry without a checksum, or a download that
+// does not match it, is refused before anything is compiled.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -59,7 +59,7 @@ test('a download that matches is kept (and then handed to the compiler)', async 
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex'), SHA);
 });
 
-// OYS-27 (24 Dec 2026): the builds come from lib/solc-pins.json; the list on the internet is never read
+// the builds come from lib/solc-pins.json; the list on the internet is never read
 test('OYS-27: the pinned list is used, the remote list is never read, an unpinned version is refused before any download', async () => {
   const { v } = verifier();
   listReads = 0; downloads = 0;

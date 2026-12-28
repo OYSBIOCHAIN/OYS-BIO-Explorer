@@ -1,9 +1,7 @@
-// Follow-up of the continuous audit of 26 December 2026 (lane AC, the public surface), as tests.
+// The faucet page of the explorer and faucet.oys.bio solve the proof of work exactly as the server checks it
+// (explorer/lib/faucet.js checkPow), and connectLive() connects again 30 seconds after a refusal, with one pending timer and one
+// open connection at most.
 //   node --test explorer/test/continuous-20261226-acfu.test.mjs
-// OYS-311: the faucet asks for a proof of work (FAUCET_POW_BITS). The explorer's faucet page and faucet.oys.bio must solve
-//          it exactly as the server checks it (explorer/lib/faucet.js checkPow); the SDK has its own test (sdk 0.4.9).
-// AC-3:    after a refusal (429, any non-200 answer) the browser closes the EventSource for good. connectLive() now
-//          connects again after 30 seconds, with one pending timer and one open connection at most.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -58,7 +56,7 @@ test('OYS-311: the server refuses a request without the work once FAUCET_POW_BIT
   assert.match(checkPow({ bits: 16, chainId: 69798, address: '0x' + '1'.repeat(40), pow: { ts: now, nonce: '1e5' }, now }), /not valid/);
 });
 
-// AC-3: connectLive from web/src/lib/store.js, run with a fake EventSource and fake timers
+// connectLive from web/src/lib/store.js, run with a fake EventSource and fake timers
 function liveHarness() {
   const src = read('../web/src/lib/store.js');
   const start = src.indexOf('export const LIVE_RETRY_MS');

@@ -1,6 +1,6 @@
-// The service worker of the installable apps (web/public/sw.js; 21 December 2026), run in a small model of a browser's
-// worker: balances, transactions and every API answer must pass it untouched, built files come from the network and from its
-// store only without a network, and without a network a page load gets the offline page.
+// The service worker of the installable apps (web/public/sw.js), run in a small model of a browser's worker: balances,
+// transactions and every API answer must pass it untouched, built files come from the network and from its store only without a
+// network, and without a network a page load gets the offline page.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -157,7 +157,7 @@ for (const file of SOURCES) {
   });
 }
 
-// OYS-762 (23 Dec 2026): the explorer's worker names its store after the build and keeps it under a size in bytes
+// the explorer's worker names its store after the build and keeps it under a size in bytes
 test('explorer: the store is named after the build of the page, and an older build store is removed (OYS-762)', async () => {
   const file = SOURCES[0];
   const w = world(file, { location: '/sw.js?v=AbC123_-xyz' });

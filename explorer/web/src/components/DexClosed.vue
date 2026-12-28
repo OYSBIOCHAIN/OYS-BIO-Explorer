@@ -1,6 +1,5 @@
 <script setup>
-// Shown on a DEX page where its contracts are not deployed (the mainnet until the audit): what is missing and where
-// it can be tried today.
+// Shown on a DEX page where its contracts are not deployed: what is missing and where it can be tried.
 import { computed } from 'vue';
 import { net } from '../lib/net.js';
 

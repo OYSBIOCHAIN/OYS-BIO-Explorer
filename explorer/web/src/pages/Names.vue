@@ -1,31 +1,21 @@
 <script setup>
-// OysBio Names (docs/oysbio-names.md): a name of 5 to 10 characters (a-z and 0-9) for a wallet, such as "yourname", that
-// people can remember and send to. Since contract 1.3.0 every name is an NFT (ERC-721): it can be transferred or sold.
-// The first name of a wallet is free and gasless (the wallet signs, the free relay pays the gas) and renews free once a
-// period for the wallet that registered it (contract 1.6.0: one free renewal per wallet per period; a free name received
-// from someone else does not renew free: its holder keeps it by paying the fee once with makePermanent before it
-// expires, or it runs out). Each further name costs the contract's fee (1,000 OYS) once, paid from the wallet itself; a
-// bought name never expires and is never renewed.
-// Look up any name or address without a wallet, with the history of a name (registrations, renewals, transfers). The page
-// always shows the address a name points to: the name is a help, the address is what counts.
-// Contract 1.5.0 and later (internal review IR-1..IR-5): a name is free while the wallet has no primary name; a
-// received name never becomes the primary name by itself ("Make primary" does that); the reservation carries the
-// wallet's off-chain Commit signature (the relay counts it against the wallet only then); the Register signature binds
-// the reservation secret (only when the server says registerSignsSecret, so a 1.4.0 contract still gets its own
-// format); and "Cancel unused signatures" sends useNonce, which voids every name signature not used yet.
-// Review NR3 (24 Dec 2026): Mainnet note for OysBio Wallet releases that refuse Names signatures (NR3-01); a free renewal
-// the relay refuses (409) asks before the wallet pays the network fee (NR3-04); the registration waits two blocks after
-// its reservation and retries at most 3 times (NR3-06); the reservation work uses the relay's day and clock, at most 24 bits (NR3-07).
-// Round 3 (24 Dec 2026): the relay registers one gasless name per wallet (held.relayFree false: the wallet registers
-// itself, still free of the fee, and pays the gas); the look-up warns about held names that look almost the same and
-// about a name that changed hands in the last 90 days (OYS-1158, 1159, 1161).
-// Speed (24 Dec 2026): both proofs of work run on Web Workers, one per core (at most 8), the reservation's work at the
-// same time as the name's; the name's work starts in the background once a free name is checked available for the
-// connected wallet, so the button often finds it done. The page shows the time it expects from this device's speed.
-// Contract 1.6.0 (24 Dec 2026): "Renew, free" shows only for the wallet that registered the name (held: renewsFree); any
-// holder of a free name that has not expired can make it permanent for exactly the fee (makePermanent, from the wallet
-// itself, after a question in the page); refusals of the contract read as plain English (NotRegistrant, RemintSameBlock,
-// BadSeed and the others), decoded from the revert data the wallet passes on.
+// OysBio Names (docs/oysbio-names.md): a name of 5 to 10 characters (a-z and 0-9) for a wallet, such as "yourname", that people
+// can remember and send to. Every name is an NFT (ERC-721): it can be transferred or sold.
+// The first name of a wallet is free and gasless (the wallet signs, the free relay pays the gas) and renews free once a period
+// for the wallet that registered it; another holder keeps a free name by paying the fee once with makePermanent before it
+// expires, or it runs out. Each further name costs the contract's fee once, paid from the wallet itself; it never expires.
+// Look up any name or address without a wallet, with the history of a name. The page always shows the address a name points to:
+// the name is a help, the address is what counts. It warns about held names that look almost the same and about a name that
+// changed hands in the last 90 days.
+// A received name never becomes the primary name by itself ("Make primary" does that). The reservation carries the wallet's
+// off-chain Commit signature (the relay counts it against the wallet only then); the Register signature binds the reservation
+// secret; "Cancel unused signatures" sends useNonce, which voids every name signature not used yet.
+// The relay registers one gasless name per wallet (held.relayFree false: the wallet registers itself, still free of the fee, and
+// pays the gas). When the relay refuses (409), the page asks before the wallet pays anything. The registration waits two blocks
+// after its reservation and retries at most 3 times; the reservation work uses the relay's day and clock, at most 24 bits.
+// Both proofs of work run on Web Workers, one per core (at most 8); the name's work starts in the background once a free name is
+// checked available for the connected wallet. Refusals of the contract read as plain English, decoded from the revert data the
+// wallet passes on.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { decodeErrorResult, encodeFunctionData, formatEther, parseEther } from 'viem';
@@ -36,6 +26,7 @@ import { wallet, hasWallet, connect, restoreAccount, signTypedData, sendTransact
 import { chainName, sym } from '../lib/store.js';
 import { startPow } from '../lib/names-pow-pool.js';
 import { short } from '../lib/format.js';
+import { freeRule } from '../nft/name-shown.js';
 import { forgetName } from '../lib/oys-names.js';
 import { pqFromApi } from '../lib/pq-core.js';
 import { NAMES_ABI, nameTokenId, normalizeName, isValidName, isReservedName, nameDifficulty, nameCommitment, newSecret, namesTypedData, suggestAlternatives, suggestionCandidates, isPermanentExpiry, NAME_MIN, NAME_MAX } from '../lib/names.js';
@@ -63,10 +54,10 @@ const history = ref(null);
 const lookMsg = ref('');
 // the transfer form: name, the address typed, the address typed again, and the step (1 enter, 2 confirm)
 const tf = ref(null);
-// keeping a free name for good (contract 1.6.0): the page asks before the wallet pays the fee once (NR3-04); also opened
-// when the relay refuses a free renewal (409: this wallet did not register the name)
+// keeping a free name for good: the page asks before the wallet pays the fee once; also opened when the relay refuses a free
+// renewal (409: this wallet did not register the name)
 const renewAsk = ref(null); // { name, owner, received }
-// the relay's clock minus this device's, in seconds, measured when GET /api/names answered (NR3-07)
+// the relay's clock minus this device's, in seconds, measured when GET /api/names answered
 const skew = ref(0);
 const clockOff = computed(() => Math.abs(skew.value) > 600);
 const nowSec = () => Math.floor(Date.now() / 1000 + skew.value);
@@ -80,7 +71,7 @@ const verAtLeast = (v, want) => {
   for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; }
   return true;
 };
-// OysBio Wallet releases before 0.10.15 do not sign Names requests of the Mainnet names contract 1.6.0 (NR3-01)
+// OysBio Wallet releases before 0.10.15 do not sign Names requests of the Mainnet names contract
 const oldOysWallet = computed(() => {
   void wallet.account;
   if (!info.value || Number(info.value.chainId) !== MAINNET_ID) return false;
@@ -168,9 +159,9 @@ const noPrimary = computed(() => v15.value && !!held.value && held.value.names.l
 // the gasless relay registers one name per wallet: false when this wallet had a name before (it registers itself, free
 // of the fee, paying the gas); null or missing: the server does not say (an older server), the relay is tried
 const selfFree = computed(() => !!held.value && !paid.value && held.value.relayFree === false);
-// B5 (hybrid accounts, docs/hybrid-pq-accounts.md 8.11): the gasless relay sends registerFor/renewFor/releaseFor with the
-// wallet's signature, which the contract checks with ecrecover. For a hybrid account ecrecover gives nothing, so the relay
-// cannot act for it: the wallet sends commit/register/renew/release itself (no fee for a first name, gas applies).
+// the gasless relay sends registerFor/renewFor/releaseFor with the
+// wallet's signature, which the contract checks with ecrecover. For a hybrid account ecrecover gives nothing, so the relay cannot
+// act for it: the wallet sends commit/register/renew/release itself (no fee for a first name, gas applies).
 const myPq = ref(null);
 const hybrid = computed(() => !!(myPq.value && myPq.value.active && myPq.value.enrolled && wallet.account && myPq.value.address.toLowerCase() === wallet.account.toLowerCase()));
 watch(() => wallet.account, async (a) => {
@@ -250,8 +241,8 @@ async function signed(kind, fields) {
   const sig = await signTypedData(json);
   return { owner, deadline, sig };
 }
-// the reservation's off-chain signature (no nonce, no gas): the relay counts the reservation against this wallet only
-// with it (review IR-3); without it the request counts against the connection alone
+// the reservation's off-chain signature (no nonce, no gas): the relay counts the reservation against this wallet only with it;
+// without it the request counts against the connection alone
 async function signCommit(owner, commitment) {
   const w = info.value.relay && info.value.relay.commitWork;
   if (w && Number(w.bits) > MAX_WORK_BITS) throw new Error(`The relay asks for more reservation work (${w.bits} bits) than this page does (at most ${MAX_WORK_BITS}). Nothing was signed. Try again later.`);
@@ -260,9 +251,9 @@ async function signCommit(owner, commitment) {
   const types = { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }], ...td.types };
   const json = JSON.stringify({ ...td, types }, (k, v) => (typeof v === 'bigint' ? v.toString() : v));
   const sig = await signTypedData(json);
-  // the relay's own proof of work on the reservation where it asks for one (Mainnet; security review SR-01)
+  // the relay's own proof of work on the reservation where it asks for one
   if (!w || !w.bits) return { deadline, sig };
-  // the relay's day (UTC, from its clock), not this device's: a device clock that is off no longer breaks the work
+  // the relay's day (UTC, from its clock), not this device's: a device clock may be off
   const rel = info.value.relay;
   const day = Number(rel.serverTime) > 0 ? Math.floor(nowSec() / 86400) : Number.isFinite(Number(w.utcDay)) ? Number(w.utcDay) : Math.floor(Date.now() / 86400000);
   // on Web Workers, while the name's own work goes on
@@ -282,7 +273,7 @@ async function relay(body, text) {
   // a registration right after its reservation may be a block too early for the relay's node: the same signed request
   // is sent again a few seconds later (nothing was spent; the signature is not used up by a refusal)
   let r;
-  // at most 3 sends: the relay counts each against its hourly limit (NR3-06); register() already waits two blocks
+  // at most 3 sends: the relay counts each against its hourly limit; register() already waits two blocks
   for (let i = 0; ; i++) {
     try { r = await post('/names/relay', body); break; } catch (e) {
       if (i >= 2 || !/still too new/.test(String(e && e.message))) throw clockHint(e);
@@ -291,7 +282,7 @@ async function relay(body, text) {
   }
   await finish(body.owner, r.txHash, text);
 }
-// a refused deadline or reservation signature while this device's clock is off: say so (NR3-07)
+// a refused deadline or reservation signature while this device's clock is off: say so
 function clockHint(e) {
   const t = String((e && e.message) || '');
   if (clockOff.value && /expire within 24 hours|Sign the reservation|deadline|expired/i.test(t)) {
@@ -345,8 +336,8 @@ function cancelPre() {
   pre = null;
   preState.value = null;
 }
-// the name's work (more for shorter names, fixed in the contract, NAMES-03), started once per name, wallet and round:
-// a registration uses the work started in the background when it is for the same name and wallet
+// the name's work (more for shorter names, fixed in the contract), started once per name, wallet and round: a registration uses
+// the work started in the background when it is for the same name and wallet
 function nameWork(n, owner, round = 0n) {
   const key = powKey(n, owner, round);
   if (pre && pre.key === key && !pre.failed) return pre.handle;
@@ -394,7 +385,7 @@ async function register(n = name.value) {
     if (selfFree.value || hybrid.value) return await buy(n, owner, true);
     // the name's work goes on (or is done already) while the wallet signs the reservation and the chain takes it
     const job = nameWork(n, owner);
-    // step 1 of 2: a reservation that hides the name, so nobody who sees the registration coming can take it first (NAMES-02)
+    // step 1 of 2: a reservation that hides the name, so nobody who sees the registration coming can take it first
     busy.value = 'reserving';
     const secret = newSecret();
     const commitment = nameCommitment(n, owner, secret, info.value.chainId, info.value.contract);
@@ -435,8 +426,8 @@ async function buy(n, owner, free = false) {
   await finish(owner, tx, free ? `${n} is your wallet name (no fee; the wallet paid the gas)` : `${n} is yours (paid ${price.value} once; it never expires)`);
   wish.value = '';
 }
-// B5: a hybrid account renews its free name itself (the relay cannot act for it). Only called from renew(), after the
-// checks there: the name renews free, its free renewal is open, the visitor pressed the button. No fee, gas applies.
+// a hybrid account renews its free name itself (the relay cannot act for it). Only called from renew(), after the checks there:
+// the name renews free, its free renewal is open, the visitor pressed the button. No fee, gas applies.
 async function renewOwn(n, owner, powNonce) {
   const tx = await own(owner, 'renew', [n.name, powNonce]);
   await finish(owner, tx, `${n.name} is renewed for ${info.value.periodDays} days (no fee; the wallet paid the network fee)`);
@@ -459,8 +450,8 @@ async function renew(n) {
     try {
       await relay({ action: 'renew', name: n.name, powNonce: String(powNonce), ...s }, `${n.name} is renewed free for ${info.value.periodDays} days`);
     } catch (e) {
-      // the relay renews free only for the wallet that registered the name (contract 1.6.0; 409): the page offers to keep
-      // it for the fee, once, and asks first (NR3-04); nothing is sent without a yes
+      // the relay renews free only for the wallet that registered the name (409): the page offers to keep it for the fee, once,
+      // and asks first; nothing is sent without a yes
       if (!e || e.status !== 409) throw e;
       if (!n.grace && info.value.makePermanent === true && /registered this name/.test(String(e.message))) renewAsk.value = { name: n.name, owner, received: true };
       else throw e;
@@ -471,8 +462,7 @@ async function renew(n) {
     busy.value = '';
   }
 }
-// opens the question before a free name is made permanent (the visitor pressed Make permanent, or a free renewal of a name
-// this wallet did not register)
+// opens the question before a free name is made permanent
 function askKeep(n, received = n.renewsFree === false) {
   msg.value = '';
   done.value = null;
@@ -501,7 +491,7 @@ async function makePermanent() {
     busy.value = '';
   }
 }
-// voids every name signature this wallet made and the relay has not used yet (contract 1.5.0 and later, review IR-4)
+// voids every name signature this wallet made and the relay has not used yet
 async function cancelSignatures() {
   msg.value = '';
   try {
@@ -641,7 +631,8 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
             <div class="card-h"><h2>Your names</h2><span class="tag-r">{{ paid ? `Next name ${price}, once` : 'First name free' }}</span></div>
             <template v-if="!wallet.account">
               <p class="pg-small">Connect a wallet to pick a name. Looking up names needs no wallet.</p>
-              <button class="btn primary pg-cta" type="button" :disabled="!hasWallet()" data-test="names-connect" @click="onConnect"><Icon name="wallet" />Connect wallet</button>
+              <button v-if="hasWallet()" class="btn primary pg-cta" type="button" data-test="names-connect" @click="onConnect"><Icon name="wallet" />Connect wallet</button>
+              <p v-else class="pg-small" data-test="names-no-wallet">No wallet was found in this browser. Open this page where your wallet is installed, or get <a href="https://chromewebstore.google.com/detail/oysbio-wallet/ehlhmoebnkcbjifpooeaalihnacjoodc" target="_blank" rel="noopener">OysBio Wallet</a>.</p>
             </template>
             <Loading v-else-if="!held" />
             <template v-else>
@@ -651,7 +642,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
                     <b :class="n.primary ? 'nm-big' : 'nm-mid'" data-test="names-held">{{ n.name }}</b>
                     <span class="nm-tags"><span v-if="n.primary" class="badge b-ok">Primary</span><span v-if="forever(n)" class="badge b-neutral" data-test="names-bought">Bought</span><span v-else-if="n.grace" class="badge b-warn">Grace period: renew now</span></span>
                     <span v-if="forever(n)" class="pg-small" data-test="names-forever">Never expires · fee paid once, no renewal needed</span>
-                    <span v-else-if="!renewsFree(n)" class="pg-small" data-test="names-received-free">{{ n.grace ? 'Expired on' : 'Runs out on' }} {{ dateOf(n.expiry) }}<template v-if="!n.grace"> · {{ days(n.expiry) }} days</template> · came from another wallet, so it does not renew free<template v-if="canKeep(n)">: make it permanent for {{ price }} before then to keep it</template><template v-else-if="n.grace">: it cannot be kept now</template></span>
+                    <span v-else-if="!renewsFree(n)" class="pg-small" data-test="names-received-free">{{ n.grace ? 'Expired on' : 'Runs out on' }} {{ dateOf(n.expiry) }}<template v-if="!n.grace"> · {{ days(n.expiry) }} days</template> · came from another wallet, so it does not renew free<template v-if="canKeep(n)">: make it permanent for {{ price }} before then to keep it</template><template v-else-if="n.grace">: it cannot be kept now</template>. {{ freeRule(price) }}</span>
                     <span v-else class="pg-small">{{ n.grace ? 'Expired on' : 'Renew before' }} {{ dateOf(n.expiry) }}<template v-if="!n.grace"> · {{ days(n.expiry) }} days</template> · renews free once a year for the wallet that registered it<template v-if="!freeRenewal(n) && held.freeRenewalFrom"> (next free renewal from {{ dateOf(held.freeRenewalFrom) }})</template></span>
                   </div>
                   <div class="nm-row">
@@ -687,6 +678,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
                 <label class="field"><span>To address</span><input v-model="tf.to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off" :readonly="tf.step === 2" data-test="names-transfer-to"></label>
                 <template v-if="tf.step === 2">
                   <p class="nm-warn" data-test="names-transfer-warn">After this, payments sent to {{ tf.name }} go to {{ tf.to.trim() }}.</p>
+                  <p v-if="held.names.some((x) => x.name === tf.name && !forever(x))" class="nm-warn" data-test="names-transfer-rule">{{ freeRule(price) }}</p>
                   <p v-if="v15 && held.names.some((x) => x.name === tf.name && x.primary)" class="pg-small" data-test="names-transfer-primary">This is your primary name: this wallet has no primary name after the transfer. The receiver makes it its own primary name if it wants to.</p>
                   <label class="field"><span>Type the address again to confirm</span><input v-model="tf.again" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off" data-test="names-transfer-again"></label>
                 </template>
@@ -777,7 +769,7 @@ const busyText = computed(() => ({ working: `Preparing… ${progress.value}%${et
               <li><b>Characters</b>{{ NAME_MIN }} to {{ NAME_MAX }} characters: a-z and 0-9 only. Never starting with 0x.</li>
               <li><b>Price</b>The first name of a wallet is free. Extra names cost {{ price }} once; no yearly fee. It is paid from the wallet to the fee vault.</li>
               <li><b>How long</b>A free name lasts {{ info.periodDays }} days and renews free once a year for the wallet that registered it (one free renewal per wallet each period). After a free name ends, that wallet has {{ info.graceDays }} more days to renew it before anyone else can take it. A free name received from someone else does not renew free: its holder keeps it by paying {{ price }} once to make it permanent before it expires, or it runs out. A bought name never expires and needs no renewal.</li>
-              <li><b>Yours</b>Every name is an NFT: transfer it, or sell it on the NFT market. Payments sent to a name always go to its current holder, so check the address after a name changes hands.</li>
+              <li><b>Yours</b>Every name is an NFT: transfer it, or sell it on the NFT market. Payments sent to a name always go to its current holder, so check the address after a name changes hands. <span data-test="names-free-rule">{{ freeRule(price) }} <a href="https://oys.bio/announcements" target="_blank" rel="noopener">Read the announcement</a>.</span> A bought or permanent name is not affected.</li>
               <li><b>Look-alikes</b>Names that look alike (0 and o, 1, i and l, 5 and s, 8 and b) count as the same name, so nobody can take a twin of yours. Pairs that are only close (nn and m, uu and w, 9, g and q, 6 and b, 2 and z, 7 and t, j and i) can both be taken: the look-up and the send screens warn about them, so always compare the full address.</li>
             </ol>
           </div>

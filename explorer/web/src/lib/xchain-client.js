@@ -1,8 +1,8 @@
 // The private bridge between other chains (Intents), from the page: the explorer API asks the provider for quotes (with
 // OysBio's partner key, which a confidential swap's state is only shown to) and passes on the provider's signed answer. The
 // page checks that signature against the provider's own key (pinned in lib/pins.js) and then every signed field: the assets
-// (pinned by their SHA-256, OYS-741), the amount, the recipient, the refund address, the deposit address and its deadline, and
-// how much of the value is lost on the way. A server that changed the deposit address, the recipient or the amounts would be
+// (pinned by their SHA-256), the amount, the recipient, the refund address, the deposit address and its deadline, and how much of
+// the value is lost on the way. A server that changed the deposit address, the recipient or the amounts would be
 // caught here, before anyone pays. (OysBio's fee and the confidential setting are not part of what is signed; a higher fee
 // would show as a lower signed amount out, which the page bounds.)
 import { ed25519 } from '@noble/curves/ed25519';
@@ -104,8 +104,8 @@ export function verifyXQuote(signed, chainId, want, { pins = PINS, maxLossBps = 
   const lossBps = inUsd > 0 && outUsd >= 0 ? Math.round((1 - outUsd / inUsd) * 10000) : null;
   if (lossBps == null || lossBps > maxLossBps) fail(`more than ${maxLossBps / 100}% lost on the way`);
   if (!/^\d+$/.test(String(q.minAmountOut)) || BigInt(q.minAmountOut) <= 0n) fail('minimum received');
-  // BR7 (22 Dec 2026): the slippage the quote was asked with, and the minimum it then promises, are bounded here; a
-  // server that asked for a wide slippage would let a solver fill far below the amount shown
+  // the slippage the quote was asked with, and the minimum it then promises, are bounded here; a server that asked for a wide
+  // slippage would let a solver fill far below the amount shown
   const slip = qr.slippageTolerance;
   if (typeof slip !== 'number' || !Number.isInteger(slip) || slip < 0 || slip > maxSlippageBps) fail(`a slippage above ${maxSlippageBps / 100}%`);
   if (!/^\d+$/.test(String(q.amountOut)) || BigInt(q.minAmountOut) > BigInt(q.amountOut)) fail('amount received');

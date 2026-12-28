@@ -8,7 +8,7 @@ import * as cg from './chat-group.js';
 import { sha256 } from '@noble/hashes/sha2';
 import { utf8ToBytes } from '@noble/hashes/utils';
 
-// Small proof of work for the relay (OYS-791): a nonce so that sha256(hex + ":" + nonce) starts with `bits` zero bits.
+// Small proof of work for the relay: a nonce so that sha256(hex + ":" + nonce) starts with `bits` zero bits.
 // The prefix is hashed once (a sha256 state that is copied per nonce), the page gets a turn every few thousand tries, and the
 // number of bits a server asks for is held to 20 (a server asking for more must not freeze the tab). Several messages in one
 // request (groups) are worked at up to MANY_POW_CAP bits: the work grows with their number (lib/chat.js apiRelayMany).
@@ -43,8 +43,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export const fault = (code, text) => Object.assign(new Error(text), { code });
 export const LOOSE = 'Your wallet signed the fixed text in two different ways. Chat keys need a wallet that always signs it the same way (most do): try another wallet.';
 
-// the chain id of this network, from the server's answer: new messages name it inside, so a copy posted on the other network
-// is shown as such (final audit 21 Dec 2026, M2)
+// the chain id of this network, from the server's answer: new messages name it inside, so a copy posted on the other network is
+// shown as such
 let chainId = null;
 export async function info() {
   const r = await api('/chat');
@@ -52,8 +52,8 @@ export async function info() {
   return r;
 }
 // OysBio Wallet pins the chat contract from its own list (wallet/src/private/net.js): the key that a message is locked with is
-// then checked against keyHash() of that contract through the wallet's own node, so an explorer that hands out another key
-// cannot read what is locked with it (internal review 21 Dec 2026). On a web page the server that answers also serves the
+// then checked against keyHash() of that contract through the wallet's own node, so an explorer that hands out another key cannot
+// read what is locked with it. On a web page the server that answers also serves the
 // page, so a check against it would add nothing.
 let pinned = null;
 export function pinContract(address) {
@@ -71,12 +71,12 @@ export async function lockKeyOf(address) {
   return k;
 }
 
-// OysBio Names as recipients (24 Dec 2026): a chat, a public message or a group member may be typed as a name ("yourname",
-// 5 to 10 characters, a-z and 0-9; docs/oysbio-names.md). The name is turned into its address only by addressOf() of the
-// network's Names contract: a name that is not registered, or has expired, gives no address, so nothing is sent to it.
-// OysBio Wallet pins the Names contract of each network (pinNames) and reads addressOf() through its own node, like the chat
-// key above; a web page asks the explorer that serves it (GET /api/names/resolve, itself a read of addressOf on the chain).
-// An answer is kept for a minute; a name that does not resolve is never kept.
+// OysBio Names as recipients: a chat, a public message or a group member may be typed as a name ("yourname", 5 to 10 characters,
+// a-z and 0-9; docs/oysbio-names.md). The name is turned into its address only by addressOf() of the network's Names contract: a
+// name that is not registered, or has expired, gives no address, so nothing is sent to it. OysBio Wallet pins the Names contract
+// of each network (pinNames) and reads addressOf() through its own node, like the chat key above; a web page asks the explorer
+// that serves it (GET /api/names/resolve, itself a read of addressOf on the chain). An answer is kept for a minute; a name that
+// does not resolve is never kept.
 const NAMES_READ = parseAbi(['function addressOf(string name) view returns (address)']);
 const ADDR = /^0x[0-9a-f]{40}$/;
 const ZERO = /^0x0{40}$/;
@@ -91,7 +91,7 @@ export function chatName(s) {
 }
 export const NAME_UNKNOWN = (name) => `The name ${name} is not registered or has expired. Check the spelling, or enter the address (0x…).`;
 const NAME_DOWN = 'OysBio names cannot be checked right now. Try again in a moment, or enter the address (0x…).';
-// The warnings of the send screens (OYS-1158, 1159; internal review round 6, NEW-services-02): other held names that look almost
+// The warnings of the send screens: other held names that look almost
 // the same and point elsewhere, and a holder that changed in the last 90 days. They come from the explorer's /api/names/resolve
 // (lookalikes, holder) and only count for the very name and address read above; they never change the address, which comes from
 // the chain (in OysBio Wallet from its own node). No answer, or another name or address in it, gives no warning, never an error.
@@ -160,9 +160,9 @@ async function chainOf() {
   return chainId;
 }
 const keyCache = new Map(); // address -> { at, key, keys: [{ key, block }] newest first }
-// The published key of an address (null: none, or one that cannot be used). all: also its earlier keys with their blocks;
-// they are kept for 10 minutes, so reading does not ask the server for the keys of every sender at every look (L5);
-// shape() asks again when a signature does not fit.
+// The published key of an address (null: none, or one that cannot be used). all: also its earlier keys with their blocks; they
+// are kept for 10 minutes, so reading does not ask the server for the keys of every sender at every look; shape() asks again when
+// a signature does not fit.
 export async function keyOf(address, { all = false, fresh = false } = {}) {
   const a = address.toLowerCase();
   const c = keyCache.get(a);
@@ -177,10 +177,16 @@ export async function keyOf(address, { all = false, fresh = false } = {}) {
 }
 
 // Open the chat keys of `account`: one signature of the fixed text, two the first time (a wallet that signs it in two
-// ways is refused before a key is published). onAsk(n, of) tells the page which signature is asked.
-export async function openKeys(account, { published = null, onAsk = () => {} } = {}) {
+// ways is refused before a key is published). onAsk(n, of) tells the page which signature is asked. current(): the account the
+// page uses now; when it is another one by the time the wallet has answered, no keys are given out, so the page never reads or
+// writes for one account with the keys of another.
+export async function openKeys(account, { published = null, onAsk = () => {}, current = () => account } = {}) {
   const text = cc.keyText(account);
-  const sign = () => rpcCall('personal_sign', [stringToHex(text), account]);
+  const sign = async () => {
+    const sig = await rpcCall('personal_sign', [stringToHex(text), account]);
+    if (String(current() || '').toLowerCase() !== String(account).toLowerCase()) throw fault('moved', 'Your wallet uses another account now. Nothing was opened; start again with this account.');
+    return sig;
+  };
   const twice = !published;
   onAsk(1, twice ? 2 : 1);
   const k = cc.keysFrom(await sign(), account);
@@ -196,14 +202,21 @@ export async function openKeys(account, { published = null, onAsk = () => {} } =
   return { keys: k, matches: false };
 }
 
-// One transaction: publish (or replace) the chat key. -> receipt
-export async function publishKey(chat, keys, onStep = () => {}) {
-  onStep('wallet');
-  const hash = await sendTransaction({ to: chat, data: encodeFunctionData({ abi: ABI, functionName: 'setKey', args: [keys.bundleHex] }), gas: 'estimate' });
-  onStep('block', hash);
+// The block of a transaction that went through. No receipt within the waiting time is not a failure: the message (and the coins
+// with it) may still arrive, so the page must not offer to send it again.
+async function mined(hash) {
   const r = await waitForReceipt(hash);
-  if (!r || r.status !== '0x1') throw fault('tx', 'The transaction did not go through. Try again.');
+  if (!r) throw Object.assign(fault('tx', 'It was sent, but its confirmation has not been seen yet. Do not send it again: look for it in your wallet or on the explorer first.'), { unsure: true });
+  if (r.status !== '0x1') throw fault('tx', 'The transaction did not go through. Try again.');
   return { hash, block: Number(BigInt(r.blockNumber)) };
+}
+
+// One transaction: publish (or replace) the chat key. -> receipt
+export async function publishKey(chat, keys, onStep = () => {}, from = undefined) {
+  onStep('wallet');
+  const hash = await sendTransaction({ to: chat, data: encodeFunctionData({ abi: ABI, functionName: 'setKey', args: [keys.bundleHex] }), gas: 'estimate', expect: from });
+  onStep('block', hash);
+  return mined(hash);
 }
 
 // A normal message (who writes to whom is public; coins may go with it). -> { hash, block }
@@ -211,21 +224,20 @@ export async function sendMessage({ chat, keys, from, to, text, re = null, value
   const k = await lockKeyOf(to);
   if (!k.key) throw fault('nokey', 'This address has not opened OysBio Chat yet.');
   const env = cc.seal({ me: keys, from, to, toBundle: k.key, text, re, kind: value > 0n ? 'pay' : 'text', chain: await chainOf() });
-  return sendData({ chat, to, data: env, value, onStep });
+  return sendData({ chat, from, to, data: env, value, onStep });
 }
 
 // A public message: plain text that anyone can read, from the sender's wallet; no chat keys on either side. -> { hash, block }
-export async function sendPublic({ chat, to, text, re = null, value = 0n, onStep = () => {} }) {
-  return sendData({ chat, to, data: cc.publicMessage({ text, re, kind: value > 0n ? 'pay' : 'text' }), value, onStep });
+export async function sendPublic({ chat, from, to, text, re = null, value = 0n, onStep = () => {} }) {
+  return sendData({ chat, from, to, data: cc.publicMessage({ text, re, kind: value > 0n ? 'pay' : 'text' }), value, onStep });
 }
 
-async function sendData({ chat, to, data, value, onStep }) {
+// from: the account the message was written with; another one in the wallet is refused
+async function sendData({ chat, from, to, data, value, onStep }) {
   onStep('wallet');
-  const hash = await sendTransaction({ to: chat, data: encodeFunctionData({ abi: ABI, functionName: 'send', args: [to, cc.toHex(data)] }), value, gas: 'estimate' });
+  const hash = await sendTransaction({ to: chat, data: encodeFunctionData({ abi: ABI, functionName: 'send', args: [to, cc.toHex(data)] }), value, gas: 'estimate', expect: from });
   onStep('block', hash);
-  const r = await waitForReceipt(hash);
-  if (!r || r.status !== '0x1') throw fault('tx', 'The transaction did not go through. Try again.');
-  return { hash, block: Number(BigInt(r.blockNumber)) };
+  return mined(hash);
 }
 
 // A sealed message through the relay (the chain names neither side). -> { hash, block }
@@ -255,7 +267,7 @@ export async function deliverWaiting(messages, me, keys) {
     const k = await lockKeyOf(m.to).catch(() => ({ key: null }));
     if (!k.key) continue;
     handed.add(m.id);
-    // one message that cannot be locked or sent never stops the others (final audit 21 Dec 2026, L6)
+    // one message that cannot be locked or sent never stops the others
     try {
       const env = cc.seal({ me: keys, from: mine, to: m.to, toBundle: k.key, text: m.text, re: m.re, kind: 'text', at: m.at, x: { waiting: m.id }, chain });
       await post('/chat/relay', await relayBody(cc.toHex(env)));
@@ -276,7 +288,7 @@ async function relay(env, onStep) {
   try {
     ({ id, wait } = await post('/chat/relay', await relayBody(cc.toHex(env))));
   } catch (e) {
-    // busy or away: the page can offer the wallet way instead (final audit 21 Dec 2026, L3)
+    // busy or away: the page can offer the wallet way instead
     if (e.status === 429 || e.status === 503) throw fault('busy', e.message);
     throw e;
   }
@@ -440,8 +452,8 @@ export function resetGroups() { useGroups(null); }
 export const groupsVersion = () => gVersion;
 function addItem(it) {
   const old = gItems.get(it.id);
-  // one copy per envelope: a copy from the chain before one the page read back after sending (GC7), a signed one before one
-  // without, then the first on the chain (as mergeCopies)
+  // one copy per envelope: a copy from the chain before one the page read back after sending, a signed one before one without,
+  // then the first on the chain (as mergeCopies)
   if (old) {
     if (!!old.local !== !!it.local) { if (it.local) return; }
     else if ((old.check === 'ok') !== (it.check === 'ok') ? old.check === 'ok' : old.block <= it.block) return;
@@ -487,13 +499,13 @@ async function groupOwn(o, raw, me) {
     addItem({ type: 'invite', id: o.id, inv, block: raw.block, log: raw.log, tx: raw.tx, check, local: !!raw.local });
     return;
   }
-  // a group message that my own key opened: only my own sent copy. Anyone who knows a group's id could lock a "group" message
-  // for my key alone, without holding the group key (review 22 Dec 2026, GC3)
+  // a group message that my own key opened: only my own sent copy. Anyone who knows a group's id could lock a "group" message for
+  // my key alone, without holding the group key
   if (o.body.f !== me) return;
   const m = cg.groupMsgOf(o.body);
   if (!m) return;
-  // and only with a valid signature: a copy of mine always has one, a text someone else locked for my key in my name does not
-  // (re-review 22 Dec 2026, GC13). The same message is found again with the group key if it was really sent to the group.
+  // and only with a valid signature: a copy of mine always has one, a text someone else locked for my key in my name does not.
+  // The same message is found again with the group key if it was really sent to the group.
   const check = await groupCheck(o, m.g, raw.block);
   if (check === 'ok') addItem(msgItem(o, m, raw, check, 'own'));
 }
@@ -504,8 +516,8 @@ async function groupTry(raw, me, only = null) {
   if (!keys.length) return null;
   const r = cg.openGroup(raw.data, keys);
   if (!r) return null;
-  // in a public group anyone holds the key: a sender on none of its lists is not shown anyway, so their published keys are
-  // not looked up (GC8); the message is checked when a list names them
+  // in a public group anyone holds the key: a sender on none of its lists is not shown anyway, so their published keys are not
+  // looked up; the message is checked when a list names them
   const G = groupState().get(r.g);
   const skip = G && (G.pub || G.candidate) && !G.ever.has(r.opened.body.f);
   addItem(msgItem(r.opened, r.msg, raw, skip ? 'skipped' : await groupCheck(r.opened, r.g, raw.block), 'group', r.sid));
@@ -557,8 +569,8 @@ export async function groupCatchUp(me, { maxPages = 400 } = {}) {
 // out, left, waiting, messages, hidden, last, lastBlock)
 export function groups(me) {
   if (String(me || '').toLowerCase() !== gMe) return [];
-  // a link alone shows a group once its member list was read (a link of a private group opens nothing)
-  // (only once its admin signed it public: a link of a private group shows nothing; GC2)
+  // a link alone shows a group once its member list was read, and only when its admin signed it public: a link of a private group
+  // shows nothing
   return [...groupState().values()].filter((G) => (G.epoch > 0 || G.out) && (G.isAdmin || G.myInvite || G.roster) && (!G.candidate || G.pub))
     .sort((a, b) => b.lastBlock - a.lastBlock);
 }
@@ -586,7 +598,7 @@ async function manyConf() {
   if (!many) {
     const c = await api('/chat').catch(() => null);
     const m = c && c.relay && c.relay.many;
-    // max 0 (or more work than a page does): one by one (re-review 22 Dec 2026, GC14)
+    // max 0 (or more work than a page does): one by one
     const max = m ? Number(m.max) | 0 : 0;
     const bits = m ? Number(m.powBits) | 0 : 0;
     many = max > 0 && bits >= 0 && manyPowBits(bits, Math.min(24, max)) <= MANY_POW_CAP ? { max: Math.min(24, max), bits } : { max: 0, bits: 0 };
@@ -607,7 +619,7 @@ async function relayMany(envs, onStep = () => {}) {
     const part = hexes.slice(i, i + many.max);
     onStep('relay', { done: i, of: hexes.length });
     const body = { data: part };
-    // base bits + ceil(log2(count)): never less work per message than single ones (review 22 Dec 2026, GC6)
+    // base bits + ceil(log2(count)): never less work per message than single ones
     if (many.bits > 0) body.pow = await relayWork(part.join(''), manyPowBits(many.bits, part.length), MANY_POW_CAP);
     let r;
     try {
@@ -654,10 +666,10 @@ async function memberKeys(list) {
   return out;
 }
 const groupOf = (G) => ({ g: G.g, salt: G.salt, admin: G.admin, name: G.name, epoch: G.epoch, secret: G.secret, rev: G.rev, pub: !!G.pub });
-// What a plan sends, in this order (review 22 Dec 2026, GC1): the key to the admin (so its other devices find it) and the new
-// member list in the first request, so the list of an epoch is on the chain before any of its keys goes to a member; then the
-// key to every member in inviteTo that has a chat key, and the note to removed members. A plan of more than one request sends
-// the list once more at its end, so a member whose key came later also finds it after their key.
+// What a plan sends, in this order: the key to the admin (so its other devices find it) and the new member list in the first
+// request, so the list of an epoch is on the chain before any of its keys goes to a member; then the key to every member in
+// inviteTo that has a chat key, and the note to removed members. A plan of more than one request sends the list once more at its
+// end, so a member whose key came later also finds it after their key.
 // -> { envs, waiting: members without a chat key }
 async function planEnvelopes(plan, keys) {
   const chain = await chainOf();
@@ -677,7 +689,7 @@ async function planEnvelopes(plan, keys) {
   return { envs, waiting };
 }
 // What was sent is read back at once (my own key opens the sender copy), each with the block of its own request, as a copy that
-// the one read from the chain replaces; one without a block (the relay had it already) is left to the chain (GC7)
+// the one read from the chain replaces; one without a block (the relay had it already) is left to the chain
 async function readBack(env, r, keys, me) {
   if (!r || !Number.isSafeInteger(r.block)) return;
   const o = cc.open(env, keys);
@@ -702,8 +714,8 @@ function adminGroup(me, g) {
   if (!G.roster || !G.secret) throw fault('group', 'The member list of this group has not been read yet. Wait a moment and try again.');
   return G;
 }
-// Right before a change of members the newest messages are read once more: if another window or device of the admin changed
-// the members meanwhile, this change is refused instead of making a second key for the same epoch (re-review 22 Dec 2026, GC11)
+// Right before a change of members the newest messages are read once more: if another window or device of the admin changed the
+// members meanwhile, this change is refused instead of making a second key for the same epoch
 async function sameAsChain(me, keys, G) {
   const s = await api('/chat/sealed');
   for (const m of s.messages) await shape(m, me, keys, true).catch(() => null);
@@ -716,8 +728,8 @@ async function sameAsChain(me, keys, G) {
 }
 // the members a change starts from: after two changes made at once, the winning list less everyone either of them removed
 const baseOf = (G) => (G.conflict ? G.fixRoster : G.roster);
-// More members (admin only). A private group gets a new key for everyone on the new list, so the new members read what is
-// written from now on and not before (GC5); a public group hands them its one key (they read everything).
+// More members (admin only). A private group gets a new key for everyone on the new list, so the new members read what is written
+// from now on and not before; a public group hands them its one key (they read everything).
 export async function addMembers({ keys, me, g, add, onStep = () => {} }) {
   me = String(me).toLowerCase();
   const G = await sameAsChain(me, keys, adminGroup(me, g));
@@ -731,7 +743,7 @@ export async function removeMembers({ keys, me, g, remove, onStep = () => {} }) 
   return runPlan(cg.planRemove(groupOf(G), baseOf(G), remove), keys, me, onStep);
 }
 // After two changes of members made at once (another window or device): a new key for the winning list less everyone either
-// change removed; those left out are told (admin only, private groups; GC11)
+// change removed; those left out are told (admin only, private groups)
 export async function rekeyGroup({ keys, me, g, onStep = () => {} }) {
   me = String(me).toLowerCase();
   const G = await sameAsChain(me, keys, adminGroup(me, g));
@@ -762,9 +774,9 @@ export async function leaveGroup({ keys, me, g, onStep = () => {} }) {
   await readBack(env, r, keys, me);
   return r;
 }
-// The admin's app hands the current key to members who had no chat key before (like deliverWaiting): only to members on the
-// list of the current epoch who were never removed at that list or later (chat-group.js waiting, GC1), then that list again,
-// so a key that comes long after the list still finds it (GC12). -> the number of keys handed
+// The admin's app hands the current key to members who had no chat key before (like deliverWaiting): only to members on the list
+// of the current epoch who were never removed at that list or later (chat-group.js waiting), then that list again, so a key that
+// comes long after the list still finds it. -> the number of keys handed
 export async function deliverGroupWaiting(me, keys) {
   me = String(me).toLowerCase();
   if (me !== gMe) return 0;

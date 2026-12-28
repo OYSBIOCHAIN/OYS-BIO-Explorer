@@ -8,7 +8,10 @@ import CoinMark from '../components/CoinMark.vue';
 import CopyBtn from '../components/CopyBtn.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
-import { wallet, connect, ensureChain, hasWallet, restoreAccount, sendTransaction, signTypedData, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, connect, ensureChain, hasWallet, restoreAccount, sendTransaction, signTypedData, waitForReceipt, walletError, network } from '../lib/wallet.js';
+import { safeMismatch } from '../lib/pins.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { chainName, isTestnet, store, toast } from '../lib/store.js';
 import { short } from '../lib/format.js';
 import {
@@ -98,9 +101,9 @@ watch(safeAddr, () => {
   loadSafe();
 });
 const isOwner = computed(() => !!(safe.value && safe.value.isSafe && me.value && safe.value.owners.includes(me.value)));
-// B3 (hybrid accounts, docs/hybrid-pq-accounts.md 8.11): the Safe checks owner signatures with ecrecover, which gives
-// nothing for a hybrid account. Such an owner approves on chain (approveHash, a normal transaction from the account)
-// instead of signing; the explorer reads the approval from the Safe. The answer comes from /api/pq-account (the node).
+// the Safe checks owner signatures with ecrecover, which gives
+// nothing for a hybrid account. Such an owner approves on chain (approveHash, a normal transaction from the account) instead of
+// signing; the explorer reads the approval from the Safe. The answer comes from /api/pq-account (the node).
 const myPq = ref(null);
 const hybrid = computed(() => !!(myPq.value && myPq.value.active && myPq.value.enrolled && myPq.value.address.toLowerCase() === me.value));
 watch(me, async (a) => {
@@ -112,9 +115,9 @@ watch(me, async (a) => {
 const usableSigs = (p) => p.signatures.filter((s) => s.usable !== false);
 const hasMine = (p) => usableSigs(p).some((s) => s.owner === me.value);
 async function approveOnChain(hash) {
-  await connect();
+  const who = wallet.account || (await connect());
   await ensureChain();
-  const tx = await sendTransaction({ to: safeAddr.value, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'approveHash', args: [hash] }) });
+  const tx = await sendTransaction({ to: safeAddr.value, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'approveHash', args: [hash] }), expect: who });
   toast('Approving on chain…');
   const r = await waitForReceipt(tx);
   if (!r) throw new Error('No receipt yet. Check the transaction in a minute, then press the button again.');
@@ -191,13 +194,14 @@ async function createSafe() {
   if (ownerCheck.value.errors.length) return toast(ownerCheck.value.errors[0]);
   creating.value = true;
   try {
-    await connect();
-    await ensureChain();
+    const who = wallet.account || (await connect());
+    // the factory, the Safe and its handler must be the ones built into this page for this chain
+    const bad = safeMismatch((await ensureChain()).chainId, c.value);
+    if (bad) throw new Error(bad);
     const call = createSafeCall({ factory: c.value.SafeProxyFactory.address, singleton: c.value.SafeL2.address, fallbackHandler: c.value.CompatibilityFallbackHandler.address, owners: ownerCheck.value.owners, threshold: ownerCheck.value.threshold, saltNonce: saltNonce.value });
-    const hash = await sendTransaction({ to: call.to, data: call.data });
+    const hash = await sendTransaction({ to: call.to, data: call.data, expect: who });
     toast('Creating the Safe…');
-    const r = await waitForReceipt(hash);
-    if (!r || r.status !== '0x1') throw new Error('The creation transaction failed.');
+    const r = mustSucceed(await waitForReceipt(hash), 'The creation transaction failed.');
     let addr = null;
     for (const l of r.logs) {
       try {
@@ -256,7 +260,7 @@ watch(() => f.value.token, async (t) => {
   if (!isAddress(String(t).trim(), { strict: false })) return;
   try {
     const [sym, dec, bal] = await Promise.all([read(t.trim(), ERC20_ABI, 'symbol'), read(t.trim(), ERC20_ABI, 'decimals'), read(t.trim(), ERC20_ABI, 'balanceOf', [safeAddr.value])]);
-    // a late answer for an earlier address is dropped (internal review 22 Dec 2026, WF10)
+    // a late answer for an earlier address is dropped
     if (f.value.token === t) f.value.tokenInfo = { symbol: sym, decimals: Number(dec), balance: bal };
   } catch {
     if (f.value.token === t) f.value.tokenInfo = { error: 'Not an ERC-20 token.' };
@@ -470,9 +474,9 @@ async function reject(p) {
     busy.value = '';
   }
 }
-// OYS-70: the waiting transactions and their signatures as a file the owners keep, and that file loaded again (for
-// example into a restored or another explorer). Each transaction is checked against its own Safe hash here, and the server
-// checks every signature again against the Safe on chain before it keeps it.
+// the waiting transactions and their signatures as a file the owners keep, and that file loaded again (for example into a
+// restored or another explorer). Each transaction is checked against its own Safe hash here, and the server checks every
+// signature again against the Safe on chain before it keeps it.
 function exportQueue() {
   const text = JSON.stringify(queueExport({ chainId: info.value.chainId, safe: safeAddr.value, queue: safe.value.queue }), null, 2);
   const a = document.createElement('a');
@@ -507,14 +511,14 @@ const canExecute = (p) => safe.value && p.nonce === safe.value.nonce && (p.confi
 async function execute(p) {
   busy.value = p.safeTxHash;
   try {
-    await connect();
+    const who = wallet.account || (await connect());
     await ensureChain();
     const tx = normalizeTx(p.tx);
     const { signatures } = packSignatures(p.signatures, { executor: isOwner.value ? me.value : undefined, threshold: p.threshold });
     const call = execCall({ safe: safeAddr.value, tx, signatures });
     const sim = await post('/call', { to: call.to, data: call.data, from: me.value });
     if (sim.error) throw new Error(explainSafeError(sim.error) || sim.error);
-    const hash = await sendTransaction({ to: call.to, data: call.data });
+    const hash = await sendTransaction({ to: call.to, data: call.data, expect: who });
     toast('Executing…');
     const r = await waitForReceipt(hash);
     if (!r) throw new Error('No receipt yet. Check the transaction in a minute.');
@@ -538,8 +542,8 @@ async function execute(p) {
 onMounted(async () => {
   await loadInfo();
   if (c.value) {
-    try {
-      proxyCode.value = await read(c.value.SafeProxyFactory.address, FACTORY_ABI, 'proxyCreationCode');
+    try { // no address is foretold for contracts this page does not know: money could be sent there before the Safe is made
+      if (!safeMismatch((await network()).chainId, c.value)) proxyCode.value = await read(c.value.SafeProxyFactory.address, FACTORY_ABI, 'proxyCreationCode');
     } catch {}
   }
   if (wallet.account || (await restoreAccount())) {
@@ -547,14 +551,14 @@ onMounted(async () => {
     loadMine();
   }
   await loadSafe();
-  timer = setInterval(() => safeAddr.value && !busy.value && loadSafe(true), 8000);
+  timer = everySeen(() => safeAddr.value && !busy.value && loadSafe(true), 8000);
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => clearSeen(timer));
 </script>
 
 <template>
   <div>
-    <PageHead art="multisig" :crumbs="safeAddr ? [{ to: '/multisig', label: 'Multisig' }, short(safeAddr, 8, 6)] : ['Multisig']" title="Multisig." quiet="One wallet, several signers."
+    <PageHead art="multisig" :crumbs="safeAddr ? [{ to: '/multisig', label: 'Multisig' }, short(safeAddr, 6, 4)] : ['Multisig']" title="Multisig." quiet="One wallet, several signers."
       :sub="`Wallets on ${chainName()} that need several people to approve each transaction (Safe ${info ? info.version : '1.4.1'}). Approvals are signatures in each owner's wallet; nothing moves until enough owners have signed.`" />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="infoError" :message="infoError" />
@@ -572,7 +576,7 @@ onBeforeUnmount(() => clearInterval(timer));
               <div v-if="!wallet.account || !chainOk" class="pg-empty"><Spot k="wallet" />
                 <b>Connect the wallet that holds your owner key</b>The Safes it can sign for show here.
                 <button v-if="hasWallet()" class="btn primary mg-connect" type="button" @click="doConnect">Connect wallet</button>
-                <p v-else class="pg-small">No browser wallet found. Install MetaMask (or another EVM wallet), then reload this page.</p>
+                <p v-else class="pg-small">No browser wallet found. Install OysBio Wallet or another EVM wallet, then reload this page.</p>
               </div>
               <p v-else-if="!mySafes || !mySafes.length" class="pg-empty"><Spot v-if="mySafes" k="empty" /><b>{{ mySafes ? 'No Safe yet' : 'Reading your Safes…' }}</b>{{ mySafes ? 'This address is not an owner of any Safe here. Create one, or open one by its address.' : '' }}</p>
               <ul v-else class="mg-safes">
@@ -591,9 +595,9 @@ onBeforeUnmount(() => clearInterval(timer));
 
           <section class="card iv pg-act mg-create" aria-label="Create a Safe">
             <h2>Create a Safe</h2>
-            <label class="field">
+            <label class="field" for="ms-owners">
               <span class="field-row"><span>Owners, one address per line</span><button v-if="me" class="btn sm" type="button" @click="addMe">Add my address</button></span>
-              <textarea v-model="ownersText" rows="5" spellcheck="false" placeholder="0x1111…1111&#10;0x2222…2222&#10;0x3333…3333" />
+              <textarea id="ms-owners" v-model="ownersText" rows="5" spellcheck="false" placeholder="0x1111…1111&#10;0x2222…2222&#10;0x3333…3333" />
             </label>
             <label class="field">
               <span>Signatures needed</span>
@@ -630,7 +634,7 @@ onBeforeUnmount(() => clearInterval(timer));
                   <div class="mg-facts">
                     <div><span>Signatures needed</span><b>{{ safe.threshold }} of {{ safe.owners.length }}</b></div>
                     <div><span>Executed so far</span><b>{{ safe.nonce }}</b></div>
-                    <div v-if="safe.created"><span>Created</span><b><RouterLink :to="`/tx/${safe.created.tx}`">block {{ safe.created.block }}</RouterLink></b></div>
+                    <div v-if="safe.created"><span>Created</span><b><RouterLink :to="safe.created.tx ? `/tx/${safe.created.tx}` : `/block/${safe.created.block}`">block {{ safe.created.block }}</RouterLink></b></div>
                   </div>
                 </section>
                 <section class="card" aria-label="Owners">
@@ -742,7 +746,7 @@ onBeforeUnmount(() => clearInterval(timer));
 
             <section class="card">
               <div class="card-h"><h2>Waiting for signatures or execution</h2><span class="tag-r">{{ safe.queue.length }}</span></div>
-              <div class="mg-row" style="padding: 0 24px 14px" data-test="ms-backup">
+              <div class="mg-row" style="padding: 14px 24px" data-test="ms-backup">
                 <button v-if="me && readyRow.length > 1" class="btn primary sm" type="button" data-test="ms-execute-all" :disabled="!!busy" @click="executeRow">Execute all {{ readyRow.length }} in order</button>
                 <button v-if="safe.queue.length" class="btn sm" type="button" @click="exportQueue">Save the queue as a file</button>
                 <label class="btn sm" :class="{ disabled: !!busy }">Load a saved queue<input type="file" accept="application/json,.json" hidden :disabled="!!busy" @change="importQueue"></label>
@@ -774,7 +778,7 @@ onBeforeUnmount(() => clearInterval(timer));
                       <button v-if="isOwner && !hasMine(p)" class="btn sm" type="button" :disabled="!!busy" @click="signProposal(p)">{{ hybrid ? 'Approve on chain' : 'Sign' }}</button>
                       <button v-if="canExecute(p)" class="btn primary sm" type="button" :disabled="!!busy" @click="execute(p)">{{ busy === p.safeTxHash ? 'Working…' : p.confirmations >= p.threshold ? 'Execute' : 'Approve and execute' }}</button>
                       <span v-else-if="p.nonce > safe.nonce" class="faint">Waits for nonce {{ safe.nonce }} first</span>
-                      <button v-if="isOwner && !(p.tx.to === safe.address && p.tx.data === '0x' && p.tx.value === '0')" class="btn sm" type="button" :disabled="!!busy" @click="reject(p)">Reject</button>
+                      <button v-if="isOwner && !(String(p.tx.to).toLowerCase() === safe.address.toLowerCase() && p.tx.data === '0x' && p.tx.value === '0')" class="btn sm" type="button" :disabled="!!busy" @click="reject(p)">Reject</button>
                     </div>
                   </li>
                 </ul>
@@ -852,7 +856,7 @@ onBeforeUnmount(() => clearInterval(timer));
 .mg-tokens li:last-child { border-bottom: 0; }
 .mg-tokens b { font-weight: 500; font-variant-numeric: tabular-nums; }
 .mg-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); border-top: 1px solid var(--hair); }
-.mg-facts > div { display: grid; gap: 6px; padding: 17px 14px 19px 26px; border-left: 1px solid var(--hair); }
+.mg-facts > div { display: grid; align-content: space-between; gap: 6px; padding: 17px 14px 19px 26px; border-left: 1px solid var(--hair); }
 .mg-facts > div:first-child { border-left: 0; }
 .mg-facts span { font-size: var(--fs-small); color: var(--t3); }
 .mg-facts b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); }
@@ -899,6 +903,7 @@ onBeforeUnmount(() => clearInterval(timer));
   .mg-head { padding: 20px 18px; }
   .mg-tokens li, .mg-owners li { padding-inline: 18px; }
   .mg-facts > div { padding: 14px 10px 16px 18px; }
+  .mg-facts b { font-size: var(--fs-body); white-space: nowrap; }
   .mg-queue li { padding: 18px; }
 }
 /* the colour of what is wrong or right wins over the quiet one of .pg-small */

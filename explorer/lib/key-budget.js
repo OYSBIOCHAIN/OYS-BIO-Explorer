@@ -1,9 +1,9 @@
 'use strict';
-// A budget per explorer process for the requests that carry OysBio's Intents 1Click partner key (OYS-313,
-// 12 December 2026). The per-IP limits stay; this caps what all callers together can spend of the key in one minute, so
-// many addresses cannot use it up. Estimates (dry quotes anyone can ask for without signing in) have their own, smaller
+// A budget per explorer process for the requests that carry OysBio's Intents 1Click partner key. The per-IP limits stay; this
+// caps what all callers together can spend of the key in one minute, so many addresses cannot use it up. Estimates (dry quotes
+// anyone can ask for without signing in) have their own, smaller
 // share, so a flood of them never takes the room of real quotes and status checks of people who are paying. Status checks have
-// one too, and those for a deposit address this server has not quoted a small one (audit of 21 December 2026).
+// one too, and those for a deposit address this server has not quoted a small one.
 //   INTENTS_NEAR_KEY_ESTIMATES_PER_MIN   dry quotes, all callers together (default 60)
 //   INTENTS_NEAR_KEY_CALLS_PER_MIN       every request with the key (default 300); of these 60% for status, 12% for 'lookup'
 const WINDOW_MS = 60_000;

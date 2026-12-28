@@ -1,7 +1,7 @@
 'use strict';
 // OysBio Intents for the explorer, after Intents and its 1Click API: quotes with a deposit address, the status of
 // each quote, and the keeper that settles them. Two modes (registry "intents.mode"):
-//   router (since 30 November 2026): the deposit address swaps through the OysBio DeFi pools itself
+//   router: the deposit address swaps through the OysBio DeFi pools itself
 //          (contracts/src/intents/OysBioRouterDeposits.sol); nobody holds an inventory.
 //   solver: the OysBio solver fills each quote from its own balance in the OysBio Intents ledger
 //          (contracts/src/intents/OysBioIntents.sol, deposit addresses of contracts/src/intents/OysBioIntentDeposits.sol).
@@ -12,7 +12,8 @@
 // address after the deadline. This server holds the keeper (solver) key: it quotes, executes (in solver mode it also
 // signs the solver's side of each swap) and refunds, and pays the gas. It cannot change where a deposit goes. Only this
 // key may execute (the factory's `relayer`): an open caller could settle at exactly the quoted minimum and keep the
-// difference to the market (OYS-267); a refund after the deadline is open to anyone. Quotes of an earlier factory (registry "intents.legacy") are only refunded after their deadline.
+// difference to the market; a refund after the deadline is open to anyone. Quotes of an earlier factory (registry
+// "intents.legacy") are only refunded after their deadline.
 //
 // Beyond the chain the OysBio bridge reaches (Base), a bridge transfer goes on through Across from a remote deposit
 // address on Base (lib/intents-remote.js, registry "intents.remote"): to Ethereum, Robinhood Chain, Arbitrum.
@@ -105,16 +106,14 @@ function loadKey(dir, log) {
 
 // solverKey: a private key given directly (tests only); otherwise the keystore in <key dir>/intents-solver
 function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, swap, bridge, solverKey = null, clientKey = null, depositWait = undefined, receiptWaitMs = 8000, maxPerTick = 200, tickBudgetMs = 20000, allowSpotSolver = false }) {
-  // quotes kept per client (an IPv4 address or an IPv6 /64) until their deadline: a few clients cannot fill the cap
-  // over all clients and so stop private payments for everyone (audit 3 Dec 2026, E10)
+  // quotes kept per client (an IPv4 address or an IPv6 /64) until their deadline: a few clients cannot fill the cap over all
+  // clients and so stop private payments for everyone
   const openByClient = new Map();
   const openOf = (who, at) => (openByClient.get(who) || []).filter((t) => t > at);
   const keyBase = envFor('INTENTS_KEY_DIR', NETWORK) || envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
-  // the key folder is looked at only where the registry lists Intents (or INTENTS_KEY_DIR names one): on Mainnet there is
-  // none, and the unit hides /opt/oysbio/keys/mainnet, so a probe there only logged EACCES at every start (lane BA, 26 Dec 2026);
-  // a registry that adds Intents later needs one restart of the explorer to load the key. At start-up the server's registry
-  // reader is not ready yet (it is declared further down in server.js: it then gives null, or throws), so the registry file
-  // itself is read whenever the reader gives nothing.
+  // the key folder is looked at only where the registry lists Intents (or INTENTS_KEY_DIR names one); a registry that adds
+  // Intents later needs one restart of the explorer to load the key. At start-up the server's registry reader is not ready yet
+  // (it then gives null, or throws), so the registry file itself is read whenever the reader gives nothing.
   const listed = (() => {
     try { const reg = systemContracts(); if (reg) return !!reg.intents; } catch { /* start-up: the reader is not ready yet */ }
     try { return !!JSON.parse(fs.readFileSync(path.join(ROOT, 'chain', NETWORK, 'contracts.json'), 'utf8').replace(/^\uFEFF/, '')).intents; } catch { return false; }
@@ -155,7 +154,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     received: db.prepare('UPDATE intents_quotes SET received = ? WHERE id = ?'),
   };
   // Intents: a partner key lowers its fee (without one 1Click adds 0.25%); kept in explorer.env, never in the registry
-  const ext = R.createRemote({ solver, bridge, log, nearKey: envFor('INTENTS_NEAR_KEY', NETWORK) || '', maxGwei: Number(envFor('INTENTS_REMOTE_MAX_GWEI', NETWORK)) || 5 }); // W-7
+  const ext = R.createRemote({ solver, bridge, log, nearKey: envFor('INTENTS_NEAR_KEY', NETWORK) || '', maxGwei: Number(envFor('INTENTS_REMOTE_MAX_GWEI', NETWORK)) || 5 });
   const infoOf = (q) => {
     try { return q.remote_info ? JSON.parse(q.remote_info) : { router: 'across' }; } catch { return { router: 'across' }; }
   };
@@ -207,9 +206,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     };
   }
   // Solver mode prices each quote from the pools' spot reserves and pays at least the quote from the solver's own
-  // inventory, so a pool moved for one block can be quoted and settled at the moved price (continuous audit 22 Dec 2026,
-  // M7). It stays off until it has a TWAP or outside reference price, a cap on the deviation between quote and
-  // settlement, and a size limit against pool depth. Only the tests (allowSpotSolver) run it; router mode is unaffected.
+  // inventory, so a pool moved for one block can be quoted and settled at the moved price. It stays off until it has a TWAP or
+  // outside reference price, a cap on the deviation between quote and settlement, and a size limit against pool depth. Only the
+  // tests (allowSpotSolver) run it; router mode is unaffected.
   const solverModeBlocked = () => {
     const c = config();
     return !!(c && c.mode === 'solver' && !allowSpotSolver);
@@ -517,9 +516,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     return shape(q);
   }
 
-  // A reported deposit transaction is stored only when its receipt shows it paid this deposit address on the network
-  // named: it succeeded and it went to the address (the coin), or one of its logs names the address (a token Transfer, or
-  // the bridge's transfer from the other chain). The first such report stays (continuous audit 22 Dec 2026, M5).
+  // A reported deposit transaction is stored only when its receipt shows it paid this deposit address on the network named: it
+  // succeeded and it went to the address (the coin), or one of its logs names the address (a token Transfer, or the bridge's
+  // transfer from the other chain). The first such report stays.
   const VERIFY_MAX = 50;
   let verifying = 0;
   const TRANSFER_TOPIC = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
@@ -533,7 +532,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       if (r) {
         if (r.status !== '0x1') return false;
         if (lc(r.to || '') === dep) return true;
-        // RV2 (23 Dec 2026): a Transfer must pay the deposit address (its "to"); an Approval or a Transfer FROM it says nothing
+        // a Transfer must pay the deposit address (its "to"); an Approval or a Transfer FROM it says nothing
         return (r.logs || []).some((l) => {
           const t = (l.topics || []).map(lc);
           if (t[0] === APPROVAL_TOPIC) return false;
@@ -592,9 +591,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     };
   }
 
-  // ---- the solver: watch deposit addresses, execute, refund ----
-  // continuous audit 25 Dec 2026 (W-7): above this price of gas (gwei, INTENTS_MAX_GWEI) the solver signs nothing and the quote
-  // is worked on again in a later tick; the fee it offers never goes above it
+  // the solver: watch deposit addresses, execute, refund. Above this price of gas (gwei, INTENTS_MAX_GWEI) the solver signs
+  // nothing and the quote is worked on again in a later tick; the fee it offers never goes above it
   const MAX_FEE = (() => { const v = Number(envFor('INTENTS_MAX_GWEI', NETWORK)); return BigInt(Math.round((Number.isFinite(v) && v >= 1 ? v : 50) * 1e9)); })();
   async function sendTx(to, data, value = 0n) {
     const [nonce, fee, gas] = await Promise.all([
@@ -602,9 +600,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       rpc('eth_gasPrice'),
       rpc('eth_estimateGas', [{ from: solver.address, to, data, ...(value ? { value: hexn(value) } : {}) }]),
     ]);
-    // every node takes a tip of 1 gwei and no less (node 1.5.2, OYS-07): the solver pays exactly that
+    // every node takes a tip of 1 gwei and no less: the solver pays exactly that
     const tip = 1_000_000_000n;
-    if (BigInt(fee) > MAX_FEE) throw new Error(`gas costs ${BigInt(fee)} wei now, above the solver's limit of ${MAX_FEE}; it waits`); // W-7
+    if (BigInt(fee) > MAX_FEE) throw new Error(`gas costs ${BigInt(fee)} wei now, above the solver's limit of ${MAX_FEE}; it waits`);
     const most = BigInt(fee) * 2n + tip;
     const ceil = MAX_FEE > BigInt(fee) + tip ? MAX_FEE : BigInt(fee) + tip;
     const raw = await solver.signTransaction({
@@ -612,8 +610,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
     });
     const hash = await rpc('eth_sendRawTransaction', [raw]);
-    // a short wait only: a transaction not mined by then is followed in later ticks (awaiting below), so one slow
-    // transaction does not hold up every other quote (continuous audit 22 Dec 2026, M6)
+    // a short wait only: a transaction not mined by then is followed in later ticks (awaiting below), so one slow transaction
+    // does not hold up every other quote
     for (const end = Date.now() + receiptWaitMs; ;) {
       const r = await rpc('eth_getTransactionReceipt', [hash]);
       if (r) return { hash, ok: r.status === '0x1', logs: r.logs || [] };
@@ -623,9 +621,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     return { hash, ok: null, logs: [] };
   }
   // quote id -> { hash, at, done }: a sent transaction whose receipt is read in the next ticks; the quote is not worked
-  // on meanwhile. Past AWAIT_MAX_MS the quote is worked on again as before.
-  // OYS-1007: the hashes are kept in the database as well, so that after a restart a quote whose transaction is not mined
-  // yet still waits for it (no second transaction that would only fail and cost gas). An entry read back after a restart
+  // on meanwhile. Past AWAIT_MAX_MS the quote is worked on again. The hashes are kept in the database as well, so that after a
+  // restart a quote whose transaction is not mined yet still waits for it (no second transaction that would only fail and cost
+  // gas). An entry read back after a restart
   // has no follow-up of its own: once its transaction is mined, the quote is simply worked on again from the chain state.
   const AWAIT_MAX_MS = 10 * 60_000;
   db.exec('CREATE TABLE IF NOT EXISTS intents_awaiting (id TEXT PRIMARY KEY, hash TEXT NOT NULL, at INTEGER NOT NULL)');
@@ -1068,8 +1066,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       const c = config();
       const head = await rpc('eth_getBlockByNumber', ['latest', false]);
       const now = Number(BigInt(head.timestamp));
-      // Funded, reported or expired quotes first, then a turn of the quotes still waiting for a deposit; at most
-      // maxPerTick quotes and tickBudgetMs per tick, the rest in the next ones (continuous audit 22 Dec 2026, M6)
+      // Funded, reported or expired quotes first, then a turn of the quotes still waiting for a deposit; at most maxPerTick
+      // quotes and tickBudgetMs per tick, the rest in the next ones
       const all = Q.open.all(...OPEN);
       const waiting = all.filter((q) => q.status === 'PENDING_DEPOSIT' && now <= q.deadline && !awaiting.has(q.id));
       const first = all.filter((q) => !(q.status === 'PENDING_DEPOSIT' && now <= q.deadline && !awaiting.has(q.id)));

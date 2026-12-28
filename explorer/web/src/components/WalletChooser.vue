@@ -1,6 +1,6 @@
 <script setup>
-// One wallet list for every Connect button (audit OYS-255): connect() opens this when several wallets are installed and
-// none was chosen yet. The list is reactive, so a wallet that announces itself late appears while the box is open.
+// One wallet list for every Connect button: connect() opens this when several wallets are installed and none was chosen yet. The
+// list is reactive, so a wallet that announces itself late appears while the box is open.
 import { ref, watch, nextTick, onBeforeUnmount } from 'vue';
 import { wallets, chooser, answerChooser } from '../lib/wallet.js';
 

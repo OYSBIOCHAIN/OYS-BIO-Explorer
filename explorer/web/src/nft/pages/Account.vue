@@ -33,10 +33,12 @@ async function load() {
   data.value = null;
   err.value = '';
   if (!who.value) return;
+  const of = who.value;
   try {
-    data.value = await api(`/market/account/${who.value}`);
+    const d = await api(`/market/account/${of}`);
+    if (who.value === of) data.value = d; // not a late answer for the account before
   } catch (e) {
-    err.value = e.message;
+    if (who.value === of) err.value = e.message;
   }
 }
 watch(who, load);

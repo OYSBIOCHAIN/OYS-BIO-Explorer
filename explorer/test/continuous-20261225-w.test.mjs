@@ -1,6 +1,6 @@
-// Continuous audit 25 Dec 2026, lane W (relays that pay gas for users): W-2 chat relay gas budget kept in the database,
-// W-3 chat relay tip and gas caps, W-6 balance and spend metrics, W-7 gas price caps of the faucet, the privacy relayer,
-// the intents solver (here and on Base) and the mining relayer. Fake nodes only; no chain needed.
+// Relays that pay gas for users: the chat relay's gas budget kept in the database, its tip and gas caps, balance and spend
+// metrics, and the gas price caps of the faucet, the privacy relayer, the intents solver (here and on Base) and the mining
+// relayer. Fake nodes only; no chain needed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

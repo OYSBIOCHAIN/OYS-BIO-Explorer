@@ -1,10 +1,10 @@
 'use strict';
-// Chain statistics (2 December 2026): one answer for the explorer's Stats page with the
-// network right now (transactions a second over the last five minutes, the time between blocks, gas prices), the totals
-// since block 0, a row per UTC day over the chosen window (blocks, transactions by kind, fees and the burned base fee,
-// gas, active and new addresses, new and verified contracts, token transfers and new tokens), the same window's sums
-// against the window before it, and the top lists of the window (gas spenders, gas-heavy contracts, busiest contracts,
-// most moved tokens). Everything comes from this explorer's own index; an answer is kept five minutes per window.
+// Chain statistics: one answer for the explorer's Stats page with the
+// network right now (transactions a second over the last five minutes, the time between blocks, gas prices), the totals since
+// block 0, a row per UTC day over the chosen window (blocks, transactions by kind, fees and the burned base fee, gas, active and
+// new addresses, new and verified contracts, token transfers and new tokens), the same window's sums against the window before
+// it, and the top lists of the window (gas spenders, gas-heavy contracts, busiest contracts, most moved tokens). Everything comes
+// from this explorer's own index; an answer is kept five minutes per window.
 //   GET /api/chainstats?days=7|30|90|365|all
 
 const WINDOWS = { 7: 7, 30: 30, 90: 90, 365: 365, all: 0 };

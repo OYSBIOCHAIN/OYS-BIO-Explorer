@@ -1,7 +1,7 @@
-// Private transactions of OysBio Chain, version 2: notes and zero-knowledge proofs instead of balances. Everything a wallet,
-// a page and the validators' service need, without a page around it: keys, addresses, notes, the tree, what is encrypted for the
+// Private transactions of OysBio Chain, version 2: notes and zero-knowledge proofs instead of balances. Everything a wallet, a
+// page and the validators' service need, without a page around it: keys, addresses, notes, the tree, what is encrypted for the
 // receivers, the sender and the disclosure key, the bytes of an order and of a feed page, and the check of a proof.
-// Design: audit/shielded-20261215/SPEC.md and decisions.md. The circuit: shielded/circuits/transfer.circom.
+// The circuit: shielded/circuits/transfer.circom.
 // No network, no storage. One function is async (sharedSecrets), because WebCrypto is.
 import { twistedEdwards } from '@noble/curves/abstract/edwards';
 import { precomputeMSMUnsafe } from '@noble/curves/abstract/curve';
@@ -34,11 +34,12 @@ export const LIMITS = {
   maxValid: 900, // seconds an order may be valid
   workBits: 17, // of the small proof of work of a registration: 1 or 2 seconds on a PC
 };
-// What a withdrawal costs more than a transfer (decided 20 December 2026): a part of its amount, which goes to the fee vault of the chain. Only a
-// withdrawal has it: its amount is public. The price of a transfer stays the same for everybody, because the price is public, and a part of a hidden
-// amount would show the amount. from: the time of the first step with this rule (every step carries its time, so old steps stay right).
-// A change of the rate or of the address is a new line at the end of a list, with its start in the future; a line that has started is never edited,
-// because a server that takes the ledger from the beginning works every old step out again (audit of 20 December 2026, F6).
+// What a withdrawal costs more than a transfer: a part of its amount, which goes to the fee vault of the chain. Only a withdrawal
+// has it: its amount is public. The price of a transfer stays the same for everybody, because the price is public, and a part of
+// a hidden amount would show the amount. from: the time of the first step with this rule (every step carries its time, so old
+// steps stay right).
+// A change of the rate or of the address is a new line at the end of a list, with its start in the future; a line that has
+// started is never edited, because a server that takes the ledger from the beginning works every old step out again.
 export const CUTS = {
   69797: [{ from: 1_797_768_000, per10000: 500n, to: '0x842f1b0b10b44e374d8a80dd9fac17542908794c' }],
   69798: [{ from: 1_797_768_000, per10000: 500n, to: '0xe6063c83766d29dc35956c3389674b00a92c64ea' }],
@@ -73,9 +74,9 @@ export const nodeHash = (left, right) => poseidon2([left, right]);
 export const commitment = (v, pk, rnd) => poseidon4([P.CM, v, pk, rnd]);
 export const nullifier = (nk, cm, pos) => poseidon4([P.NF, nk, cm, BigInt(pos)]);
 
-// ---- keys: all from one signature of the wallet, never sent anywhere ----
-// Sign-In with Ethereum form (EIP-4361), so that a wallet can see that only app.oys.bio may ask for it. The text never changes: the same
-// wallet gets the same keys on every device. number: 1, and one higher each time the owner has to replace his keys.
+// Keys: all from one signature of the wallet, never sent anywhere. Sign-In with Ethereum form (EIP-4361), so that a wallet can
+// see that only app.oys.bio may ask for it. The text never changes: the same wallet gets the same keys on every device. number:
+// 1, and one higher each time the owner has to replace the keys.
 // The URI is the page of the network: the text of one network is never the text of the other. Other networks have no text.
 export const KEY_URI = { 69798: 'https://app.oys.bio/testnet/shielded', 69797: 'https://app.oys.bio/shielded' };
 export const keyText = (owner, chainId, number = 1) => [
@@ -263,10 +264,10 @@ export class Tree {
   }
 }
 
-// ---- what an order carries for its receivers: Noise X (Noise_X_25519_ChaChaPoly_SHA256), one message for each output ----
+// what an order carries for its receivers: Noise X (Noise_X_25519_ChaChaPoly_SHA256), one message for each output
 //   one-time key 32 | the sender's F, sealed 48 | v 8, rnd 32, the sender's 0x address 20, memo 24, sealed 100
-// The sender's static key is in the second key, so it was the holder of F who wrote it. The 0x address in it is only claimed: show it
-// after senderMatches() said that this address has registered that F.
+// The sender's static key is in the second key, so it was the holder of F who wrote it. The 0x address in it is only claimed:
+// show it after senderMatches() said that this address has registered that F.
 export const NOTE_BYTES = 180;
 const NO_NONCE = new Uint8Array(12); // every key below is used for one text only
 const seal = (key, text, ad) => chacha20poly1305(key, NO_NONCE, ad).encrypt(text);
@@ -751,7 +752,7 @@ export function publicNote({ chainId, source, ref, place = 0, pk, v }) {
   return { v, pk, rnd, cm: commitment(v, pk, rnd) };
 }
 
-// ---- the feed: what every wallet reads, page by page ----
+// the feed: what every wallet reads, page by page
 // A page: version 1 | chain ID 4 | number 4 | entries 2, then the entries one behind the other:
 //   1 order S, 2 order L: kind 1 | time 4 | out 8 | to 20 | nf | cm | notes | record
 //   3 note of the validators: kind 1 | time 4 | source 1 | owner 20 | v 8 | pk 32 | ref 32 | place 4 | cm 32

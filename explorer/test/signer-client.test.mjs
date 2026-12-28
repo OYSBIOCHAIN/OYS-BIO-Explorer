@@ -1,6 +1,6 @@
-// OYS-71 / OYS-100 / OYS-112: with SIGNER_SOCKET set, the faucet, the privacy relayer and postman and the mining
-// relayer take their address from oysbio-keysigner and never open a key file; without it nothing changes. A fake
-// signer on a unix socket stands in for the real one (signer/test has the real one end to end).
+// with SIGNER_SOCKET set, the faucet, the privacy relayer and postman and the mining relayer take their address from
+// oysbio-keysigner and never open a key file; without it nothing changes. A fake signer on a unix socket stands in for the real
+// one (signer/test has the real one end to end).
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

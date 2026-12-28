@@ -1,5 +1,5 @@
-// What the continuous audit of 22 December 2026 found in the explorer backend (audit/continuous-20261222/explorer-backend.md,
-// F1-F5), as tests. No node and no network: the RPCs and the Ethereum client are stand-ins.
+// Limits, caches and public answers of the explorer backend. No node and no network: the RPCs and the Ethereum client are
+// stand-ins.
 //   node --test explorer/test/continuous-20261222.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ const { createMultisig } = require('../lib/multisig.js');
 const { createPortfolio } = require('../lib/portfolio.js');
 const { createEns, ENS_CONTRACT_NOTE } = require('../lib/ens.js');
 
-// ---------- the small cache ----------
+// the small cache
 test('ttl cache: entries expire after their time, the oldest goes first at the cap', () => {
   let t = 0;
   const c = createTtlCache({ ttlMs: 15000, max: 3, now: () => t });
@@ -35,7 +35,7 @@ test('ttl cache: entries expire after their time, the oldest goes first at the c
   assert.equal(c.get('c'), undefined);
 });
 
-// ---------- F1: Safe history and answers ----------
+// Safe history and answers
 const SAFE = '0x' + '5a'.repeat(20);
 const SINGLETON = '0x' + '11'.repeat(20);
 const FACTORY = '0x' + '22'.repeat(20);
@@ -132,7 +132,7 @@ test('F1: the Safe routes are rate-limited in server.js; a proposal or signature
   assert.doesNotMatch(m, /toBlock: 'latest'/, 'no scan from the creation block to latest on every request');
 });
 
-// ---------- F2: the address CSV ----------
+// the address CSV
 test('F2: the CSV export is rate-limited (10 a minute) and kept 15 s, bounded', () => {
   const s = src('server.js');
   assert.match(s, /if \(csv\) \{[\s\S]{0,200}rateLimit\(req, 'csv', 10, 60\);\s*\n\s*return send\(res, 200, net\.csv\(/);
@@ -141,7 +141,7 @@ test('F2: the CSV export is rate-limited (10 a minute) and kept 15 s, bounded', 
   assert.match(s, /return csvCache\.set\(csvKey, buildAddressCsv\(a, params\)\);/);
 });
 
-// ---------- F3: portfolio fresh reads per client ----------
+// portfolio fresh reads per client
 test('F3: one client gets at most 10 fresh portfolio reads a minute; others still get theirs', async () => {
   let t = 10_000_000;
   let reads = 0;
@@ -174,7 +174,7 @@ test('F3: the shared budget still applies on top of the per-client share', async
   assert.match(src('server.js'), /clientKey: \(req\) => ipKey\(clientIp\(req\)\)/, 'the server keys clients like its other limits (IPv6 /64)');
 });
 
-// ---------- F4: no internal error text in public answers ----------
+// no internal error text in public answers
 test('F4: stats, health and the generic error answer carry no internal error text', () => {
   const s = src('server.js');
   assert.match(s, /const publicIndexerError = \(\) => \(indexerError \? PUBLIC_INDEXER_ERROR : null\);/);
@@ -192,7 +192,7 @@ test('F4: stats, health and the generic error answer carry no internal error tex
   assert.doesNotMatch(helper[1], /ENOENT|sqlite|\//);
 });
 
-// ---------- F5: ENS and contract wallets ----------
+// ENS and contract wallets
 const A1 = '0x' + '1'.padStart(40, '0');
 const SAFE_ON_ETH = '0x' + 'aa'.repeat(20);
 function ensClient(calls = { code: 0 }) {

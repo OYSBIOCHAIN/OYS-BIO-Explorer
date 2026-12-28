@@ -1,7 +1,6 @@
-// The free name relay and the name look-up after round 3 of 24 Dec 2026 (audit/agents-20261224/round3/names.txt), against a
-// stand-in node (no chain): look-alike warnings with the wider skeleton (OYS-1158), since when a holder has a name
-// (OYS-1159), one gasless registration per wallet and the registration limits (OYS-1161, 1171, 1175 a), /held past stale
-// tokens (OYS-1175 b), and reverted relayed transactions and the per-name lock (OYS-1188).
+// The free name relay and the name look-up against a stand-in node (no chain): look-alike warnings with the wider skeleton, since
+// when a holder has a name, one gasless registration per wallet and the registration limits, /held past stale tokens, and
+// reverted relayed transactions and the per-name lock.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -180,8 +179,8 @@ test('OYS-1161/1171/1175 a: one gasless registration per wallet on Mainnet; a wa
   await r.n.apiRelay(await registerReq(r, '203.0.113.9', 'freshname', fresh));
   assert.equal(st.sent.length, 2);
   await refused(r.n.apiCommit(await commitReq(r, '203.0.113.10', fresh)), 409, /had a name before/);
-  // a wallet with a primary name: /held does not ask (the price is the fee anyway). Round 4 (OYS-1205): /held answers are
-  // cached until a names log names the address, so the stand-in logs the change the way the chain does
+  // a wallet with a primary name: /held does not ask (the price is the fee anyway). /held answers are cached until a names log
+  // names the address, so the stand-in logs the change the way the chain does
   st.fee[had.address.toLowerCase()] = 10n ** 21n;
   st.logs.push(transfer('extraone', ZERO, had.address, 3001));
   st.latest = 3001;
@@ -274,13 +273,12 @@ test('NR3-08/07: the relay asks for at most 24 bits of reservation work and give
 
 test('NR3-01/04/06/07: the Names page notes Mainnet wallets, asks before paying to keep a name, waits two blocks, uses the relay day', () => {
   const vue = fs.readFileSync(path.join(HERE, '..', 'web', 'src', 'pages', 'Names.vue'), 'utf8');
-  // NR3-01
   assert.match(vue, /names-mainnet-wallet/);
   assert.match(vue, /not for the names contract of this network/);
   assert.match(vue, /verAtLeast\(k\.version, '0\.10\.15'\)/);
   assert.match(vue, /MAINNET_ID = 69797/);
   assert.doesNotMatch(vue, /F[i]refox/);
-  // NR3-04: a 409 never sends anything from the wallet by itself (contract 1.6.0: it asks before the fee is paid once)
+  // a 409 never sends anything from the wallet by itself (it asks before the fee is paid once)
   const renew = vue.slice(vue.indexOf('async function renew('), vue.indexOf('function askKeep('));
   assert.ok(renew.length > 200);
   const on409 = renew.slice(renew.indexOf('e.status !== 409'));
@@ -290,11 +288,9 @@ test('NR3-01/04/06/07: the Names page notes Mainnet wallets, asks before paying 
   assert.match(renew, /renewAsk\.value = \{/);
   assert.match(vue, /Keep \{\{ renewAsk\.name \}\}\?/);
   assert.match(vue, /@click="makePermanent">Make permanent for \{\{ price \}\}/);
-  // NR3-06
   const reg = vue.slice(vue.indexOf('async function register('), vue.indexOf('async function buy('));
   assert.match(reg, /waitTwoBlocks\(crc\)/);
   assert.match(vue, /if \(i >= 2 \|\|/);
-  // NR3-07
   assert.match(vue, /MAX_WORK_BITS = 24/);
   assert.match(vue, /bits: Math\.min\(MAX_WORK_BITS, Number\(w\.bits\)\), day,/);
   assert.match(vue, /const deadline = nowSec\(\) \+ 3600;/);

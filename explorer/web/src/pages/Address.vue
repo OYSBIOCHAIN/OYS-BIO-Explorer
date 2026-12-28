@@ -33,14 +33,13 @@ const { data: a, error } = useLoad((route) => {
   return api(`/address/${encodeURIComponent(route.params.addr)}?tab=${tab}&page=${page(route)}&plain=1`);
 });
 const NOTE = 'Operations of service contracts are not listed here. They stay public on the chain, and each one can be opened by its hash. The CSV file leaves them out too.';
-// the OysBio name of the address (23 December 2026: free, optional, held on this chain), when it has no OysBio label;
-// the name is then the page title
+// the OysBio name of the address, when it has no OysBio label; the name is then the page title
 const oysName = computed(() => {
   if (!a.value || a.value.label || a.value.isContract) return null;
   wantName(a.value.address);
   return oysNames[String(a.value.address).toLowerCase()] || null;
 });
-// past its expiry, in the grace period: shown, but marked (it no longer resolves; NAMES-11)
+// past its expiry, in the grace period: shown, but marked (it does not resolve)
 const oysGraceOn = computed(() => !!oysName.value && !!oysGrace[String(a.value.address).toLowerCase()]);
 // every OysBio name the address holds (names are NFTs since contract 1.3.0; the primary one is the name above)
 const held = ref(null);
@@ -117,7 +116,7 @@ const tabItems = computed(() => {
         <section class="card"><div class="card-b">
           <h3>Overview</h3>
           <div class="row"><span><i class="sy">{{ sym() }}</i> balance</span><div class="big"><CoinMark :size="22" /> {{ units(a.balance, 18, 6) }} <small>{{ sym() }}</small></div></div>
-          <div class="row"><span>Share of total supply</span><div>{{ a.shareOfSupply < 0.0001 && a.balance !== '0' ? '< 0.0001%' : `${a.shareOfSupply.toFixed(4)}%` }} <Meter :value="a.shareOfSupply" style="margin-left:8px" /></div></div>
+          <div class="row"><span>Share of total supply</span><div>{{ a.balance === '0' ? '0%' : a.shareOfSupply < 0.0001 ? '< 0.0001%' : `${a.shareOfSupply.toFixed(4)}%` }} <Meter :value="a.shareOfSupply" style="margin-left:8px" /></div></div>
         </div></section>
         <section class="card"><div class="card-b">
           <h3>More info</h3>
@@ -167,7 +166,7 @@ const tabItems = computed(() => {
         </template>
 
         <template v-else-if="tabOf($route) === 'holdings'">
-          <div v-if="a.holdings.length || (a.balance && a.balance !== '0')" class="table-wrap rows held">
+          <div v-if="a.holdings.length || (a.balance && a.balance !== '0')" class="table-wrap rows snug held">
             <table>
               <thead><tr><th>Token</th><th>Standard</th><th>Contract</th><th class="r">Balance</th></tr></thead>
               <tbody>
@@ -212,6 +211,8 @@ const tabItems = computed(() => {
 <style scoped>
 .oys-title { font-weight: 600; letter-spacing: -0.01em; }
 .ad-chat { text-decoration: none; }
+/* the symbol of a token is whole, its long name goes on below */
+@media (max-width: 720px) { .held td.c-l > .addr { flex: 0 0 auto; max-width: 64%; } }
 /* on a phone the address keeps its two even halves, the button stands under it */
 @media (max-width: 700px) {
   .idline:has(.ad-chat) { flex-wrap: wrap !important; gap: 8px; max-width: 262px; padding: 10px 10px 10px 16px !important; }

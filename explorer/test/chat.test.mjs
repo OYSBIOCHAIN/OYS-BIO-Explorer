@@ -184,7 +184,7 @@ test('the relay takes only sealed messages of the one size, within its limits', 
   chat._test.queue.length = 0;
 });
 
-// final audit 21 Dec 2026, M1: a geth node takes no transaction above 128 KiB
+// a geth node takes no transaction above 128 KiB
 test('a full relay batch stays under the size a node takes, and a batch that is too large goes in halves', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const kb = keysOf('bob');
@@ -211,7 +211,7 @@ test('a full relay batch stays under the size a node takes, and a batch that is 
   for (const id of ids) assert.equal((await c2.get('/relay', params({ id }))).state, 'done');
 });
 
-// final audit 21 Dec 2026, M2: the relay does not post a copy of a message for free
+// the relay does not post a copy of a message for free
 test('the relay refuses an envelope it carries or carried in the last 24 hours', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const data = cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'once' }));
@@ -221,7 +221,7 @@ test('the relay refuses an envelope it carries or carried in the last 24 hours',
   await assert.rejects(chat.apiRelay({ ip: 'c3', body: { data: data.toUpperCase().replace('0X', '0x') } }), (e) => e.status === 409);
 });
 
-// final audit 21 Dec 2026, M3: anyone can post to the contract for a few wei
+// anyone can post to the contract for a few wei
 test('the sealed list holds only envelopes of the one size that a relay put on the chain', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const before = (await chat.get('/sealed', params({}))).messages.length;
@@ -242,7 +242,6 @@ test('the sealed list holds only envelopes of the one size that a relay put on t
   assert.equal(both.messages[0].data, lookalike);
 });
 
-// final audit 21 Dec 2026, L3
 test('a few addresses of one network cannot use up the relay for everybody', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   assert.equal(netOf('203.0.113.77'), '203.0.113.0/24');
@@ -264,7 +263,7 @@ test('a few addresses of one network cannot use up the relay for everybody', asy
   assert.equal((await c4.apiInfo()).chainId, 31337);
 });
 
-// internal review 21 Dec 2026: a copy handed in while its batch waits for a block, and a batch that is not mined in time
+// a copy handed in while its batch waits for a block, and a batch that is not mined in time
 test('the relay refuses a copy while its batch waits for a block, and sends a slow batch only once', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   let hold = false, sends = 0;
@@ -307,8 +306,8 @@ test('the relay refuses a copy while its batch waits for a block, and sends a sl
   assert.equal(c5._test.state().flying, 0);
 });
 
-// internal review 21 Dec 2026 (second reading): a batch whose sending lost its answer, and one that left the relay's node and was
-// mined elsewhere, may each be signed again only with the same nonce
+// a batch whose sending lost its answer, and one that left the relay's node and was mined elsewhere, may each be signed again
+// only with the same nonce
 test('a batch sent without an answer, or gone from the node, goes on the chain once: every signing of it has one nonce', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   const { parseTransaction } = require('viem');
@@ -398,7 +397,7 @@ test('above its price limit the relay waits instead of paying, and the last part
   c6._test.queue.length = 0;
 });
 
-// OYS-791: a small proof of work per relayed message
+// a small proof of work per relayed message
 function work(hex, bits = 16) {
   for (let i = 0; ; i++) {
     const n = i.toString(36);
@@ -432,7 +431,7 @@ test('the relay checks the small proof of work; messages without it only use the
   c2._test.queue.length = 0;
 });
 
-// groups (22 Dec 2026): several sealed messages in one request, one proof of work over all of them
+// groups: several sealed messages in one request, one proof of work over all of them
 test('relay-many: several sealed messages at once, within their own limits, sent again without harm', async (t) => {
   if (!anvil) return t.skip('anvil or the build of OysBioChat not found');
   let who = '198.51.100.1';
@@ -444,7 +443,7 @@ test('relay-many: several sealed messages at once, within their own limits, sent
   });
   const many = (await c8.apiInfo()).relay.many;
   assert.deepEqual(many, { max: BATCH_LIMIT, powBits: 8, powPerCount: 'log2' });
-  // the work grows with the count (review 22 Dec 2026, GC6): 8 bits for one, 8 + ceil(log2(n)) for n, never less per message
+  // the work grows with the count: 8 bits for one, 8 + ceil(log2(n)) for n, never less per message
   const bitsFor = (n) => many.powBits + Math.ceil(Math.log2(n));
   assert.deepEqual([1, 2, 5, 24].map(bitsFor), [8, 9, 11, 13]);
   const env = () => cc.toHex(cc.seal({ me: keysOf('alice'), from: A('alice'), to: A('bob'), toBundle: keysOf('bob').bundleHex, text: 'g' }));
@@ -495,8 +494,8 @@ test('relay-many: several sealed messages at once, within their own limits, sent
   await assert.rejects(ask(body([env()])), (e) => e.status === 429 && /busy/.test(e.message));
   who = '192.0.2.7';
   assert.equal((await ask(body([env()]))).n, 1);
-  // group sends have their own count per network (re-review 22 Dec 2026, GC16): the network 198.51.100.x has used all 20 of
-  // it, yet its single messages still go; and single messages do not use up the count of group sends
+  // group sends have their own count per network: the network 198.51.100.x has used all 20 of it, yet its single messages still
+  // go; and single messages do not use up the count of group sends
   who = '198.51.100.9';
   { const d = env(); assert.match((await c8.apiRelay({ ip: 'single-2', body: { data: d, pow: work(d, 8) } })).id, /^[0-9a-f]{32}$/); }
   who = '203.0.113.5';
@@ -508,8 +507,8 @@ test('relay-many: several sealed messages at once, within their own limits, sent
   for (let i = 0; i < 6; i++) await c8.apiRelayMany({ ...fixed, body: { data: [] } }).catch(() => {});
   await assert.rejects(c8.apiRelayMany({ ...fixed, body: body([env()]) }), /Too many/);
   c8._test.queue.length = 0;
-  // the server never asks for more work than a page does (GC14): 24 bits gives one message a request, above 24 none, and
-  // /chat says so (max 0), so pages send one by one
+  // the server never asks for more work than a page does: 24 bits gives one message a request, above 24 none, and /chat says so
+  // (max 0), so pages send one by one
   const at = (bits) => createChat({
     NETWORK: 'testnet', network: { name: 'Test', chainId: 31337, testnet: true }, ROOT: '/nonexistent', rpc,
     systemContracts: () => ({ contracts: { OysBioChat: { address: chatAddr, block: deployBlock } } }),

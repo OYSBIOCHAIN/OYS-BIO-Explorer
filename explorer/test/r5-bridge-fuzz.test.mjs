@@ -1,9 +1,9 @@
-// Round 5 tool review (OYS-206): property-based fuzz of the smart bridge's answer checks (web/src/lib/smart-bridge.js,
-// the same file as wallet/src/core/smart-bridge.js). A seeded generator changes 1 to 3 things in an honest Relay or
-// Across answer, the way a dishonest or broken API could, and runs the real check. The property is stated on its own,
-// not by calling the page's code: whatever the page accepts must pay exactly the asked amount, from the user, into a
-// pinned contract, on the asked chain, to the asked recipient, with at most OysBio's fee (2% + 0.5% rounding margin)
-// going anywhere else. Every refusal is fine; one accepted answer that breaks the property fails the test.
+// Property-based fuzz of the smart bridge's answer checks (web/src/lib/smart-bridge.js, the same file as
+// wallet/src/core/smart-bridge.js). A seeded generator changes 1 to 3 things in an honest Relay or Across answer, the way a
+// dishonest or broken API could, and runs the real check. The property is stated on its own, not by calling the page's code:
+// whatever the page accepts must pay exactly the asked amount, from the user, into a pinned contract, on the asked chain, to the
+// asked recipient, with at most OysBio's fee (2% + 0.5% rounding margin) going anywhere else. Every refusal is fine; one accepted
+// answer that breaks the property fails the test.
 //   node --test explorer/test/r5-bridge-fuzz.test.mjs        (R5_FUZZ_N=<cases per suite>, R5_FUZZ_SEED=<n>)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

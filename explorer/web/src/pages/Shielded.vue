@@ -1,11 +1,12 @@
 <script setup>
-// Private transactions version 2: notes and zero-knowledge proofs. On the Testnet, and on the Mainnet as an optional trial with limits. The coins lie in the private vault of the chain; adding and
-// withdrawing are visible there, what happens in between is a proof that the validators check without seeing who pays whom or how
-// much (audit/shielded-20261215/SPEC.md, shielded/service/DESIGN.md).
+// Private transactions version 2: notes and zero-knowledge proofs. On the Testnet, and on the Mainnet as an optional trial with
+// limits. The coins lie in the private vault of the chain; adding and withdrawing are visible there, what happens in between is a
+// proof that the validators check without seeing who pays whom or how much.
 //
 // What this page does not leave to the server (lib/shielded-client.js):
 //   - it shows only a state that a quorum of the validators signed; every page of the feed and of the list is checked against it;
-//   - the keys come from one signature of a fixed text, asked for twice before anything is registered or added (F1), and stay in this tab;
+//   - the keys come from one signature of a fixed text, asked for twice before anything is registered or added, and stay in this
+//     tab;
 //   - the proof is made here, in a worker; the service gets the order with its proof, nothing else;
 //   - the private address of a 0x address comes from the list with its owner's signature.
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, toRaw, watch } from 'vue';
@@ -26,7 +27,7 @@ import { prove, stop as stopProver } from '../lib/shielded-prover.js';
 import ChatNote from '../components/ChatNote.vue';
 import { pqFromApi } from '../lib/pq-core.js';
 
-// Two things can be done: put coins in, and send them on. Where a send arrives is a choice inside it (decided 20 December 2026): in the private balance of
+// Two things can be done: put coins in, and send them on. Where a send arrives is a choice inside it: in the private balance of
 // the receiver ('send'), or as ordinary coins in a wallet, paid by the vault in public ('withdraw').
 const TABS = [['add', 'Add'], ['send', 'Send']];
 const main = !isTestnet(); // the Mainnet: real coins, a trial
@@ -55,7 +56,7 @@ const done = ref(null);
 const held = ref(null); // an order with its proof whose answer is not known yet
 const agreed = ref(false); // the Mainnet: the terms of the trial, before the first coins go in
 const adding = ref(null); // { from, hash, amount (wei), block }
-const loose = ref(null); // the account that gets no private address: its wallet signs the key text in two ways (F1), or it is in a country where this is not offered
+const loose = ref(null); // the account that gets no private address: its wallet signs the key text in two ways, or it is in a country where this is not offered
 const looseWhy = ref('loose'); // 'loose' | 'region' | 'blocked'
 const otherKeys = ref(null); // the list has other keys of this address: { number }
 const pieces = ref(false); // the balance is in too many notes for this order
@@ -77,7 +78,7 @@ const prefix = computed(() => (info.value ? c.NETWORKS[sc.CHAIN].prefix : 'oyst'
 // the limits of the vault for deposits, where it is a contract: { until, most, held } in seconds and gwei
 const limits = computed(() => { const d = info.value?.deposits; return d ? { until: d.until, most: BigInt(d.most), held: d.held === null ? null : BigInt(d.held) } : null; });
 const ended = computed(() => !!limits.value && Math.floor(Date.now() / 1000) + offset >= limits.value.until);
-// an end more than twenty years away is none: the operator ends the trial himself, and says so before (decided 17 December 2026)
+// an end more than twenty years away is none: a real end is announced before
 const openEnd = computed(() => !!limits.value && limits.value.until - Date.now() / 1000 > 20 * 366 * 86_400);
 const room = computed(() => (limits.value && limits.value.held !== null ? (limits.value.most > limits.value.held ? limits.value.most - limits.value.held : 0n) : null));
 const endText = computed(() => (limits.value ? new Date(limits.value.until * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : ''));
@@ -89,7 +90,7 @@ const fmt = (gwei) => sc.show(gwei);
 const clock = (ts) => new Date(ts * 1000).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const now = () => Math.floor(Date.now() / 1000) + offset;
 // The end of an order: by the service's clock, but never more than 2 minutes past what this device's own clock allows.
-// The time of /info is not signed, so a service that says it is later than it is gets no longer-lived order (audit I5).
+// The time of /info is not signed, so a service that says it is later than it is gets no longer-lived order.
 const deadlineFrom = (at) => Math.min(at + sc.validFor(info.value.limits.deadline), Math.floor(Date.now() / 1000) + sc.validFor(info.value.limits.deadline) + 120);
 const gwei = (text) => sc.toGwei(v1.parseAmount(text));
 // "1.500" is one and a half here and fifteen hundred in many countries: in a list nobody looks at each line, so such an amount is asked about
@@ -144,9 +145,9 @@ function newer(n) {
   if (!top || n.seq > top.seq) { top = n; keep(seenKey(), `${n.seq}/${n.at}`); }
   return (s.value = top);
 }
-// A state is taken only when the anchor contract on the chain has the same step at its place (sc.checkAnchor; round 5 of the audit, OYS-573
-// and OYS-587), in a final block. The chain is read through the explorer of the network (POST /call), the host this page comes from or its sister
-// host; where the explorer does not take the call (the wallet's own page) or answers for another block, from the public node of the network.
+// A state is taken only when the anchor contract on the chain has the same step at its place (sc.checkAnchor), in a final block.
+// The chain is read through the explorer of the network (POST /call), the host this page comes from or its sister host; where the
+// explorer does not take the call (the wallet's own page) or answers for another block, from the public node of the network.
 // While the step is on its way to the chain (seconds), the page keeps the state it already shows.
 const chainCall = async (method, params) => {
   try {
@@ -180,14 +181,14 @@ function inLine(work) {
 }
 const readList = () => inLine(async () => { const state = await fresh(); dir = await checked((dir || new sc.Directory()).update(state, read('directory'))); });
 
-// B4 (hybrid accounts, docs/hybrid-pq-accounts.md 8.12): for a hybrid account the OysBio Wallet signs, on a site, only
-// the fixed key text of the private balance (from app.oys.bio). The orders of this page (the registration and the
-// withdrawal of a waiting balance, both typed data, and the claim-back text) stay refused, so the page says so and sends
-// them to the wallet's own Private page instead of asking for a signature that cannot come.
+// for a hybrid account the OysBio Wallet signs, on a site, only
+// the fixed key text of the private balance (from app.oys.bio). The orders of this page (the registration and the withdrawal of a
+// waiting balance, both typed data, and the claim-back text) stay refused, so the page says so and sends them to the wallet's own
+// Private page instead of asking for a signature that cannot come.
 // Inside the wallet this same file is that Private page (wallet/sync-private.mjs copies it; build-private.mjs gives it the
-// wallet's own lib/wallet.js, whose orders the wallet signs itself for its own page): there nothing is refused and no
-// notice is shown. The wallet build is told apart by the extension page it runs in, and by its wallet object (unlocked,
-// exists), which the explorer's wallet object does not have.
+// wallet's own lib/wallet.js, whose orders the wallet signs itself for its own page): there nothing is refused and no notice is
+// shown. The wallet build is told apart by the extension page it runs in, and by its wallet object (unlocked, exists), which the
+// explorer's wallet object does not have.
 const IN_WALLET = (typeof location !== 'undefined' && location.protocol === 'chrome-extension:') || ('unlocked' in wallet && 'exists' in wallet);
 const myPq = ref(null);
 const hybrid = computed(() => !IN_WALLET && !!(myPq.value && myPq.value.active && myPq.value.enrolled && wallet.account && myPq.value.address.toLowerCase() === wallet.account.toLowerCase()));
@@ -227,8 +228,9 @@ async function open(again = false, old = 0) {
     // what waits under the address (version 1, or coins added before a registration) becomes private with the registration; a wallet that
     // is refused below can still take it out
     if (!listed || renew) waiting.value = await readWaiting(account);
-    // the first time the text is signed twice: a wallet that signs it in two ways is refused here, before anything is registered or added
-    // (review F1). The keys of a registered wallet are compared with the list; when they differ, one more signature tells which case it is.
+    // the first time the text is signed twice: a wallet that signs it in two ways is refused here, before anything is registered
+    // or added. The keys of a registered wallet are compared with the list; when they differ, one more signature tells which case
+    // it is.
     const twice = !listed || renew;
     if (twice && refused.value) throw Object.assign(new Error(refusal.value.text), { code: 'region' }); // nothing is signed; what waits can be taken out
     let asked = 0;
@@ -288,7 +290,7 @@ async function ownBlocked(account) {
 }
 // A refused wallet takes out what waits under its address with a signed withdraw order of version 1, back to the same address.
 const WAIT_FEE = v1.LIMITS.withdrawFee;
-// the withdrawal fee in force now (a later line of the list starts at its own time: audit I7)
+// the withdrawal fee in force now
 const cutNow = computed(() => c.cutRule(sc.CHAIN, now()) || c.CUT[sc.CHAIN]);
 const waitMin = computed(() => BigInt(info.value?.limits?.minWaitingWithdrawal ?? 10n ** 8n) * v1.GWEI);
 const waitOut = computed(() => (waiting.value && waiting.value.amount * v1.GWEI >= waitMin.value + WAIT_FEE ? waiting.value.amount * v1.GWEI - WAIT_FEE : 0n));
@@ -757,8 +759,9 @@ async function move(kind) {
   }
   if (held.value && !held.value.again) await deliver();
 }
-// "final" is only what the service says. An order is done when a state that stands on the anchor contract (fresh) holds it: its coins are spent
-// there and the history shows it. A service with a second ledger can answer "final" for the other one, and that state is refused (OYS-573).
+// "final" is only what the service says. An order is done when a state that stands on the anchor contract (fresh) holds it: its
+// coins are spent there and the history shows it. A service with a second ledger can answer "final" for the other one, and that
+// state is refused.
 const CONFIRM = { tries: 12, pause: 1500 };
 async function onTheChain(h) {
   let why = null;
@@ -798,7 +801,7 @@ async function deliver() {
     if (held.value !== h) return;
     h.again = true;
     if (e.code === 'busy' || e.code === 'offline' || e.code === 'unknown' || e.code === 'waiting') { msg.value = `${e.message} Ask again sends the same order: its coins can be spent only once.`; return; }
-    // an answer that says nothing about an earlier try of the same order (review M1): the feed shows whether its coins are spent
+    // an answer that says nothing about an earlier try of the same order: the feed shows whether its coins are spent
     if (!sc.settled(e.code, h.tries)) {
       const seen = await refresh().then((x) => x ?? null, () => null);
       if (held.value !== h) return;
@@ -837,7 +840,7 @@ async function add() {
     if (gone() || !keys) throw new Error('Your wallet uses another account now. Open its balance first.');
     if (dir.find(from)?.pk !== keys.pk) throw new Error('Newer keys were registered for this address. Close your balance and open it again before you add coins. Nothing was sent.');
     if (info.value.pause || ended.value) throw new Error('The vault does not take deposits at the moment. Nothing was sent.');
-    const hash = await sendTransaction({ to: c.VAULT, value });
+    const hash = await sendTransaction({ to: c.VAULT, value, expect: from });
     if (gone()) throw new Error('Your wallet uses another account now. If it sent the coins, they belong to the private balance of the account that sent them.');
     addAmount.value = '';
     adding.value = { from, hash, amount: value, block: 0, had: view.balance };
@@ -1224,7 +1227,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
           </div>
           <div class="pg-col">
             <section class="card" data-test="sh-disclosure">
-              <div class="card-h"><h2>The disclosure key</h2><span class="tag-r mono">{{ s.key.tag }}</span></div>
+              <div class="card-h"><h2>The disclosure key</h2><span class="tag-r mono sh-tag">{{ s.key.tag }}</span></div>
               <dl class="sh-rules">
                 <div><dt>What it is</dt><dd>Every transfer carries a record of who paid whom and how much, sealed to one public key. The proof shows that the record is right. An offline disclosure key can open a single transfer when the law requires it.</dd></div>
                 <div><dt>Who holds it</dt><dd data-test="sh-holders">{{ main ? sc.trial.holders : sc.TEXTS.holders }}</dd></div>
@@ -1283,6 +1286,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
 .sh-who thead th { border-top: 0; font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 .sh-who :is(th, td):first-child { width: 118px; padding-left: 26px; }
 .sh-who tbody th { font: 500 var(--fs-small)/var(--lh-small) var(--font); color: var(--t1); }
+html.night .sh-tag { text-transform: none; } /* a value of the chain is written as it is */
 .sh-who .hot b { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); color: var(--t1); }
 
 .sh-res { display: grid; gap: 18px; padding: 22px 26px 26px; }
@@ -1422,6 +1426,7 @@ onBeforeUnmount(() => { window.removeEventListener('beforeunload', asks); clearI
   .sh-rules > div { grid-template-columns: minmax(0, 1fr); gap: 3px; padding: 13px 0; }
   .sh-who :is(th, td) { padding: 13px 14px 13px 0; font-size: var(--fs-small); }
   .sh-who :is(th, td):first-child { width: 84px; padding-left: 18px; }
+  .sh-who { table-layout: fixed; }
   .sh-acts dl > div { grid-template-columns: minmax(0, 1fr); padding: 13px 0; }
   .sh-leg { padding: 16px 16px 18px; }
   .sh-in input { font-size: var(--fs-h2); }

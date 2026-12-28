@@ -1,7 +1,7 @@
-// Whether a listed OysBio name may be bought (OYS-1172; internal review round 6, NEW-services-01). The market (version 3) keeps
-// with each listing the block in which the name was registered and refuses the purchase when the name was released and
-// registered again. This page also checks, before it sends anything, that the listing is for the registration (mintBlock) the
-// buyer was shown. The Names contract is pinned as well, so a name is recognised when /api/names does not answer.
+// Whether a listed OysBio name may be bought. The market (version 3) keeps
+// with each listing the block in which the name was registered and refuses the purchase when the name was released and registered
+// again. This page also checks, before it sends anything, that the listing is for the registration (mintBlock) the buyer was
+// shown. The Names contract is pinned as well, so a name is recognised when /api/names does not answer.
 // Pure (no wallet, no fetch), so the tests run it as it is.
 
 // the OysBio Names contract (1.6.0) of each network; explorer/test/services-r6-20261224.test.mjs compares them with

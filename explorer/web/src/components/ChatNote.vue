@@ -16,6 +16,7 @@ const sent = ref(null);
 const needsChat = ref(false);
 const bytes = computed(() => textBytes(text.value));
 let keys = null;
+let keysOf = ''; // the account they belong to
 
 async function send() {
   err.value = '';
@@ -31,16 +32,17 @@ async function send() {
     if (!mine.key) { needsChat.value = true; return; }
     const peer = await chat.keyOf(props.to, { fresh: true });
     if (!peer.key) throw new Error('The receiver has not opened OysBio Chat yet, so a message cannot be locked for them.');
-    if (!keys) {
+    if (!keys || keysOf !== me) {
       busy.value = 'Sign the fixed text of OysBio Chat in your wallet…';
-      const r = await chat.openKeys(me, { published: mine.key });
+      const r = await chat.openKeys(me, { published: mine.key, current: () => wallet.account });
       if (r.matches === false) throw new Error('This wallet gives another chat key than the one it published. Open OysBio Chat to publish the new one.');
       keys = r.keys;
+      keysOf = me;
     }
     sent.value = await chat.sendSealed({ keys, from: me, to: props.to.toLowerCase(), text: text.value, kind: 'private-transfer', x: props.amount ? { amount: props.amount, symbol: props.symbol } : null, onStep: (s) => { busy.value = s === 'relay' ? 'Handing the sealed message to the relay…' : 'Waiting for the block…'; } });
     text.value = '';
   } catch (e) {
-    err.value = e.code === 'loose' || e.code === 'relay' || e.code === 'nokey' || e.status || !e.code ? e.message : walletError(e);
+    err.value = e.code === 'loose' || e.code === 'moved' || e.code === 'relay' || e.code === 'nokey' || e.status || !e.code ? e.message : walletError(e);
   } finally {
     busy.value = '';
   }

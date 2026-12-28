@@ -94,7 +94,7 @@ test('one request sends the test coin and mints each token in its own decimals; 
   assert.equal(db.prepare('SELECT token_tx FROM faucet_drips').get().token_tx.split(',').length, 3);
 });
 
-// OYS-311: the optional proof of work (FAUCET_POW_BITS); off by default
+// the optional proof of work (FAUCET_POW_BITS); off by default
 function solve(chainId, address, ts, bits) {
   for (let n = 0; ; n++) {
     const h = crypto.createHash('sha256').update(powMessage(chainId, address, ts, n)).digest('hex');
@@ -142,7 +142,7 @@ test('OYS-311: with FAUCET_POW_BITS a drip needs a fresh proof of work bound to 
   assert.equal(checkPow({ bits: 0, chainId: 1, address: to, pow: null, now }), null, 'bits 0 = off');
 });
 
-// 28 Dec 2026: the wait between two drips is a setting (FAUCET_WAIT_HOURS); 24 hours stays the default
+// the wait between two drips is a setting (FAUCET_WAIT_HOURS); 24 hours is the default
 test('with FAUCET_WAIT_HOURS=168 an address and a connection wait 7 days', async () => {
   const { faucet, db } = setup({ FAUCET_WAIT_HOURS: '168' });
   assert.equal((await faucet.apiInfo()).limits.perAddressHours, 168);
@@ -166,7 +166,7 @@ test('without FAUCET_WAIT_HOURS the wait stays 24 hours', async () => {
   assert.equal((await faucet.apiDrip({ body: { address: a }, ip: '203.0.113.9' })).ok, true);
 });
 
-// 28 Dec 2026: the memory-hard proof of work. A connection that asks again needs four times the work; no limit on the day
+// the memory-hard proof of work: a connection that asks again needs four times the work; no limit on the day
 const { scryptSync } = crypto;
 const solveScrypt = (info, address, { bits = info.pow.bits, ts = info.pow.serverTime } = {}) => {
   const { salt, N, r, p } = info.pow;

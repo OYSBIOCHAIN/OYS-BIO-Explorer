@@ -1,6 +1,6 @@
 'use strict';
-// Compiles one input in a process of its own (21 December 2026; a thread before): what the compiler takes in memory is
-// counted and ended here, not together with the explorer. It gets no environment, so no setting of the server either.
+// Compiles one input in a process of its own: what the compiler takes in memory is counted and ended here, not together with the
+// explorer. It gets no environment, so no setting of the server either.
 const fs = require('node:fs');
 
 // when memory runs out the kernel ends this process first, never the explorer
@@ -13,7 +13,7 @@ process.once('message', ({ soljson, input }) => {
   try {
     const wrapper = require('solc/wrapper');
     const output = wrapper(require(soljson)).compile(input);
-    // a bounded answer: the explorer parses it on its main thread (internal review of 22 December 2026, EB9)
+    // a bounded answer: the explorer parses it on its main thread
     answer = output.length > MAX_ANSWER ? { error: `the compiler's answer is larger than ${MAX_ANSWER / 1048576} MB` } : { output };
   } catch (e) {
     answer = { error: e && e.message ? e.message : String(e) };

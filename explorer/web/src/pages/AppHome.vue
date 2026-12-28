@@ -1,11 +1,10 @@
 <script setup>
 // Home of the app host (app.oys.bio) and its front door: the apps open once a wallet is connected.
-// Since 17 December 2026 in the order of the explorer's home page: the name, the ivory panel with the one thing to do (connect; after
-// that the account), then every app in four groups. Since 28 December 2026 each group is one isometric platform with an object for every
-// app on it (components/AppPlatform.vue) beside its list; pointing at an app raises its object. At the right of an app stands the one figure
-// that matters, read from the contracts. Planned apps say when they start instead of looking open.
-// Since 27 December 2026 the page opens with a headline over a quiet isometric floor (lib/app-ground.js), and Chat, Mail and Payments stand together under
-// the one thing they share: the name of the wallet. Their pictures and the lines from the name are drawn by lib/iso-cards.js.
+// In this order: a headline over a quiet isometric floor (lib/app-ground.js), the ivory panel with the one thing to do (connect;
+// after that the account), Chat, Mail and Payments under the one thing they share, the name of the wallet (pictures and lines:
+// lib/iso-cards.js), then every app in four groups. Each group is one isometric platform with an object for every app on it
+// (components/AppPlatform.vue) beside its list; pointing at an app raises its object. At the right of an app stands the one
+// figure that matters, read from the contracts. Planned apps say when they start instead of looking open.
 import { ref, computed, defineAsyncComponent, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
@@ -369,8 +368,7 @@ onBeforeUnmount(() => { gone = true; offBlock(); if (floor) floor.remove(); if (
       </div>
     </section>
 
-    <!-- Chat first (decided 21 December 2026: "tonjolkan jadi fitur andalan kita ini chat"), with Mail and Payments beside it (27 December):
-         one name leads to all three, and the line between them is drawn. -->
+    <!-- Chat first, with Mail and Payments beside it: one name leads to all three, and the line between them is drawn. -->
     <section ref="reachEl" class="wrap rc" data-tour="reach" aria-labelledby="rc-h">
       <h2 id="rc-h">One name <em>for chat, mail and payments.</em></h2>
       <button type="button" class="rc-name" data-test="tool-names" @click="openApp({ to: '/names', title: 'Wallet names' })">
@@ -698,6 +696,8 @@ onBeforeUnmount(() => { gone = true; offBlock(); if (floor) floor.remove(); if (
   .gp h3 { font-size: var(--fs-h3); letter-spacing: var(--ls-h3); }
   .ga-r { gap: 11px; padding: 8px 10px; }
   .r-s { max-width: 106px; }
+  .gp.exchange .ga-r:first-child .r-s b { font-size: var(--fs-body); }
+  .ah-tl { justify-self: start; align-self: flex-start; text-align: left; }
   .gp.earn .ga-r:first-child .r-t b, .gp.earn .ga-r:first-child .r-s b { font-size: var(--fs-h3); }
 }
 @media (prefers-reduced-motion: reduce) { .ah-offer, .ah-door.ping { animation: none; } .rc-c, .ag { transition: none; } }

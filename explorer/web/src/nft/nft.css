@@ -280,6 +280,7 @@ html.night .n-range .btn { height: 40px; padding: 0 13px; border-radius: 12px; f
 .n-traitgrid a:hover { background: rgba(232, 246, 236, .035); }
 .n-traitgrid small { font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 .n-traitgrid b { color: var(--t1); font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 374px) { .n-traitgrid b { white-space: normal; } }
 .n-traitgrid em { font-size: var(--fs-small); font-style: normal; color: var(--t2); }
 .n-traitgrid em i { margin-left: 4px; font-style: normal; color: var(--t3); }
 .n-chart { display: block; width: 100%; height: 120px; padding: 18px 24px 6px; box-sizing: border-box; color: #a9e9c9; }
@@ -420,7 +421,7 @@ html.night .n-modal-box { width: min(460px, 100%); box-sizing: border-box; gap: 
   .n-img img, .n-card, .n-col, .n-card-buy { transition: none; }
 }
 
-/* ---------- the gallery, 28 December 2026: pictures first ---------- */
+/* the gallery: pictures first */
 html.night .n-home .n-open { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: end; gap: 16px 60px; padding-block: 52px 34px; padding-inline: calc(var(--g) + 28px); text-align: left; }
 html.night .n-open h1 { max-width: 12em; margin: 0; font-size: var(--fs-h1); }
 html.night .n-open p { max-width: 31em; margin: 0 0 8px; font-size: var(--fs-body); }
@@ -548,4 +549,32 @@ html.night .n-grid.six.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 374px) {
   .n-card .n-rank { display: none; } .n-card .badge { height: auto; white-space: normal; }
   .n-bar > .n-ftoggle ~ .n-sort { flex: 1 1 92px; }
+}
+html.night :is(.n-det, .n-about) dt { white-space: nowrap; }
+/* a tablet: all six columns of the market events are in view, "When" included */
+@media (min-width: 721px) and (max-width: 1020px) {
+  html.night .n-table.n-evt :is(th, td) { padding-inline: 6px; }
+  html.night .n-table.n-evt :is(th, td):first-child { padding-left: 20px; }
+  html.night .n-table.n-evt :is(th, td):last-child { padding-right: 20px; }
+  html.night .n-table.n-evt .n-who b { max-width: 190px; }
+}
+/* the narrowest phones: the mark of a collection stands under its name, never past the edge of the card */
+@media (max-width: 400px) {
+  .n-col-cap { grid-template-columns: minmax(0, 1fr); }
+  .n-col-cap .badge { justify-self: start; max-width: 100%; white-space: normal; }
+  html.night :is(.n-rankings, .n-home .n-table) :is(th, td):nth-child(n + 2) { padding-inline: 4px; }
+  html.night :is(.n-rankings, .n-home .n-table) :is(th, td):nth-child(3) { width: 24%; padding-right: 16px; }
+  html.night .n-home .n-table .n-who { gap: 9px; }
+  html.night .n-home .n-table .n-av { width: 32px; height: 32px; border-radius: 10px; }
+  html.night .n-home .n-table th { font-size: 10.5px; letter-spacing: 0; }
+  html.night .n-home .n-table :is(th, td):first-child { padding-right: 0; }
+  html.night .n-home .n-table :is(th, td):nth-child(2) { padding-inline: 6px 0; }
+  html.night .n-home .n-table :is(th, td):nth-child(3) { width: 72px; padding-left: 10px; }
+  html.night .n-home .n-table th:first-child { width: auto; }
+  html.night .n-home .n-table th:nth-child(2) { width: 42px; }
+}
+/* four small cards beside the large one: the name keeps its own line, the mark follows under it */
+@media (min-width: 901px) and (max-width: 1279px) {
+  .n-cols.lead > :not(:first-child) .n-col-cap { grid-template-columns: minmax(0, 1fr); }
+  .n-cols.lead > :not(:first-child) .n-col-cap .badge { justify-self: start; }
 }

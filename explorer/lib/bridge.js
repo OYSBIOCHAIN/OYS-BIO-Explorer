@@ -7,7 +7,7 @@
 //
 // Registry: chain/<network>/contracts.json "bridge" (only the testnet has one; the mainnet page stays status-only).
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector, parseAbi, formatEther } = require('viem');
-// (AG-7) the bridge agents on this server, read from their own local metrics: lib/bridge-agents.js
+// the bridge agents on this server, read from their own local metrics: lib/bridge-agents.js
 const { agentList, agentFigures } = require('./bridge-agents.js');
 const AGENTS = agentList(process.env.BRIDGE_AGENT_METRICS);
 
@@ -18,10 +18,9 @@ const TTL = 15000;
 const CHUNK = { local: 2000, remote: 1000 };
 const RESCAN = { local: 32, remote: 16 };
 const MAX_REMOTE_CHUNKS = 40; // per refresh, so a long gap never blocks a request for long
-// The public remote RPCs answer from several servers that can be a block apart: a range up to the head one of them gave
-// can be refused by the next ("block range extends beyond current head block"), and that scan was lost until the next
-// minute. The remote side stops this many blocks short of the head it read; the next refresh covers them (continuous
-// audit 25 Dec 2026).
+// The public remote RPCs answer from several servers that can be a block apart: a range up to the head one of them gave can be
+// refused by the next ("block range extends beyond current head block"). The remote side stops this many blocks short of the head
+// it read; the next refresh covers them.
 const REMOTE_LAG = 2;
 const CALL_GAS = '0x30d40';
 const b32 = (a) => '0x' + lc(a).replace(/^0x/, '').padStart(64, '0');
@@ -103,7 +102,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     const routes = c.routes.filter((r) => RE_ADDR.test(r.local || '') && RE_ADDR.test(r.remote || '')).map((r) => ({
       symbol: String(r.symbol || ''), remoteSymbol: String(r.remoteSymbol || ''), name: String(r.name || ''), decimals: Number(r.decimals || 18),
       kind: String(r.kind || ''), local: lc(r.local), remote: lc(r.remote),
-      // OYS-1009: the token a collateral route locks on the remote chain (else read from the router: wrappedToken())
+      // the token a collateral route locks on the remote chain (else read from the router: wrappedToken())
       remoteToken: RE_ADDR.test(r.remoteToken || '') ? lc(r.remoteToken) : null,
       // smart routing: the contract that swaps any OysBio DeFi token into this route's token and bridges it in one transaction
       swapBridge: r.swapBridge && RE_ADDR.test(r.swapBridge.address || '') ? lc(r.swapBridge.address) : null,
@@ -121,10 +120,9 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     };
   }
 
-  // ---- the remote chain, read from this server ----
-  // Continuous audit 25 Dec 2026 (L2): the remote RPCs are public endpoints run by others. Each one is asked for its chain
-  // ID before it is used (again every REMOTE_CHECK_MS and after any failure) and skipped when it serves another chain,
-  // and an answer larger than REMOTE_MAX_BYTES is dropped instead of read into memory.
+  // the remote chain, read from this server. The remote RPCs are public endpoints run by others: each one is asked for its chain
+  // ID before it is used (again every REMOTE_CHECK_MS and after any failure) and skipped when it serves another chain, and an
+  // answer larger than REMOTE_MAX_BYTES is dropped instead of read into memory.
   const REMOTE_MAX_BYTES = 8 * 1024 * 1024;
   const REMOTE_CHECK_MS = 10 * 60 * 1000;
   const remoteChain = new Map(); // url -> time its chain ID was last found right
@@ -282,9 +280,9 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
         let supply = null;
         let locked = null;
         try { supply = await call('local', r.local, ROUTER, 'totalSupply'); } catch {}
-        // BR9 (22 Dec 2026): the backing of a native route (HypNative) is the coin the router holds, never used for other kinds.
-        // OYS-1009 (23 Dec 2026): a collateral route reads balanceOf(router) of the token it locks; a route of any other
-        // kind (or none) has a backing this server cannot read, and it is paused (backed: false), never shown as fine.
+        // The backing of a native route (HypNative) is the coin the router holds, never used for other kinds. A collateral route
+        // reads balanceOf(router) of the token it locks; a route of any other kind (or none) has a backing this server cannot
+        // read, and it is paused (backed: false), never shown as fine.
         let unknownKind = false;
         if (r.kind === 'native') { try { locked = await balance('remote', r.remote); } catch {} }
         else if (r.kind === 'collateral') {
@@ -400,7 +398,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     (Date.now() - cache.at > 60000 ? apiInfo() : refreshOnce()).catch(() => {});
     if (AGENTS.length) readAgents().catch(() => {});
   };
-  // (AG-7) up, signing lag and relay lag of each agent named in BRIDGE_AGENT_METRICS (empty when none is named)
+  // up, signing lag and relay lag of each agent named in BRIDGE_AGENT_METRICS (empty when none is named)
   let agents = [];
   async function readAgents() {
     agents = await Promise.all(AGENTS.map(async (a) => {

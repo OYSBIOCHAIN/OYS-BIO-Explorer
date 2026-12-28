@@ -86,25 +86,31 @@ export const Meter = (props) =>
 Meter.props = ['value', 'width'];
 
 export const Loading = () =>
-  h('div', { class: 'wrap loading' }, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })]);
+  h('div', { class: 'wrap loading', role: 'status', 'aria-label': 'Loading' }, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })]);
 
 // On the explorer the visitor gets the search again, in the same ivory bar as on the home page.
+// The server did not answer, or not now: that is no wrong address, and the way on is to load the page again.
+export const NO_ANSWER = /^(failed to fetch|load failed|networkerror|request failed \((429|5\d\d)\))/i;
+const again = () => h('button', { class: 'btn', type: 'button', onClick: () => location.reload() }, 'Load this page again');
 export const ErrorState = (props) => {
+  const silent = !props.title && NO_ANSWER.test(props.message || '');
+  const said = silent ? 'The server did not answer. This is usually over in a moment.' : props.message;
   if (document.documentElement.classList.contains('night') && document.documentElement.dataset.site !== 'tool')
     return h('div', [
       h('div', { class: ['wrap page-head', { 'has-art': props.art }] }, [
         h('div', { class: 'crumbs' }, [h(RouterLink, { to: '/' }, () => 'Home'), h('span', { 'aria-hidden': 'true' }, '/'), h('span', props.title ? 'Not found' : 'Error')]),
-        h('h1', props.title || 'Nothing to show'),
-        h('p', { class: 'err-msg', role: 'alert' }, [props.title ? '' : props.message + ' ', 'Check the address, hash or block number and search again, or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.']),
+        h('h1', props.title || (silent ? 'This page could not be loaded' : 'Nothing to show')),
+        silent ? h('p', { class: 'err-msg', role: 'alert' }, said) : h('p', { class: 'err-msg', role: 'alert' }, [props.title ? '' : said + ' ', 'Check the address, hash or block number and search again, or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.']),
+        silent ? h('p', { class: 'tool-err-go' }, [again()]) : null,
         props.art ? h(Spot, { k: props.art, floor: true }) : null,
       ]),
-      h('div', { class: 'wrap desk desk-search' }, [h('div', { class: 'iv hx-search' }, [h(SearchBox, { id: 'err-q', hint: 'Address, ENS name, transaction hash, block or token', short: 'Address, tx hash or block' })])]),
+      h('div', { class: 'wrap desk desk-search' }, [h('div', { class: 'iv hx-search' }, [h(SearchBox, { id: 'err-q', hint: 'Address, OysBio name, transaction hash, block or token', short: 'Address, tx or block' })])]),
     ]);
   // On the app, the exchange and the market: inside the page's own desk, what went wrong and a way on.
   return h('div', { class: 'wrap tool-err' }, [
     h('div', { class: 'notice err', role: 'alert' }, [
-      h('b', props.title || props.message),
-      h('p', { style: 'margin:6px 0 0' }, [h('a', { href: location.href, onClick: (e) => { e.preventDefault(); location.reload(); } }, 'Load this page again'), ' or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.']),
+      h('b', props.title || said),
+      h('p', { class: 'tool-err-go' }, [again(), h('span', ['or go back to the ', h(RouterLink, { to: '/' }, () => 'home page'), '.'])]),
     ]),
   ]);
 };

@@ -23,7 +23,7 @@ const me = computed(() => String(wallet.account || '').toLowerCase());
 const meta = ref(null);
 const list = ref(null);
 const cursor = ref({});
-const keysMatch = ref(true); // false: this wallet now gives another chat key than the one it published (internal review 22 Dec 2026, WF5)
+const keysMatch = ref(true); // false: this wallet now gives another chat key than the one it published
 const sealedNext = ref(undefined); // block to read sealed messages before (undefined: newest; 0: done)
 const loadErr = ref('');
 const older = ref(false);
@@ -59,8 +59,8 @@ const WARN = {
   network: 'Copied from another network: it was written there and posted here again.',
 };
 
-// one row per place on the chain; an opened message that is on the chain more than once (anyone can post a copy again) is
-// shown once, where it first appeared (chat-crypto.js, mergeCopies; final audit 21 Dec 2026, M2)
+// one row per place on the chain; an opened message that is on the chain more than once (anyone can post a copy again) is shown
+// once, where it first appeared
 function merge(add) {
   const all = new Map((list.value || []).map((m) => [`${m.tx}:${m.log}`, m]));
   for (const m of add) all.set(`${m.tx}:${m.log}`, m);
@@ -77,13 +77,16 @@ async function load(more = false) {
   try {
     if (!meta.value) meta.value = await chat.info();
     if (!meta.value.available) { list.value = []; return; }
+    const [who, k] = [me.value, keys.value];
     const p = await chat.readOpenPage(target.value, more ? cursor.value : {});
-    const add = keys.value ? await chat.openLocked(p.messages, me.value, keys.value) : p.messages;
+    const add = k ? await chat.openLocked(p.messages, who, k) : p.messages;
+    if (k && me.value !== who) return; // opened for another account than the one the page shows now
     if (!more) list.value = [];
     merge(add);
     cursor.value = p.cursor;
-    if (own.value && keys.value && sealedNext.value !== 0 && (more || sealedNext.value === undefined)) {
-      const s = await chat.readSealed(me.value, keys.value, sealedNext.value);
+    if (own.value && k && sealedNext.value !== 0 && (more || sealedNext.value === undefined)) {
+      const s = await chat.readSealed(who, k, sealedNext.value);
+      if (me.value !== who) return;
       merge(s.messages);
       sealedNext.value = s.next;
     }
@@ -106,46 +109,50 @@ async function doConnect() {
 // the chat keys of the connected wallet, opened with one signature (two the first time on a new key); null when it has none
 async function ensureKeys() {
   if (keys.value) return keys.value;
-  const pub = await chat.keyOf(me.value, { fresh: true });
+  const who = me.value;
+  const pub = await chat.keyOf(who, { fresh: true });
   if (!pub.key) return null;
   try {
-    return await openWith(pub.key);
+    return await openWith(pub.key, who);
   } finally {
     keyBusy.value = '';
   }
 }
-async function openWith(published) {
-  const r = await chat.openKeys(me.value, { published, onAsk: (n, of) => { keyBusy.value = of > 1 ? `Sign the fixed text of OysBio Chat in your wallet (${n} of ${of})…` : 'Sign the fixed text of OysBio Chat in your wallet…'; } });
+async function openWith(published, who) {
+  const r = await chat.openKeys(who, { published, current: () => me.value, onAsk: (n, of) => { keyBusy.value = of > 1 ? `Sign the fixed text of OysBio Chat in your wallet (${n} of ${of})…` : 'Sign the fixed text of OysBio Chat in your wallet…'; } });
   keys.value = r.keys;
   keysMatch.value = r.matches !== false;
   if (r.matches === false) keyMsg.value = 'This wallet now gives another chat key than the one it published: messages locked for the published key stay closed. Open OysBio Chat to publish the new one.';
-  return keys.value;
+  return r.keys;
 }
 
 async function openMine() {
   keyMsg.value = '';
+  const who = me.value;
+  const moved = () => me.value !== who;
   try {
-    const pub = await chat.keyOf(me.value, { fresh: true });
+    const pub = await chat.keyOf(who, { fresh: true });
     if (!pub.key) { keyMsg.value = 'This wallet has not opened OysBio Chat, so nothing was locked for it yet.'; return; }
-    if (!keys.value) await openWith(pub.key);
+    const k = keys.value || (await openWith(pub.key, who));
     keyBusy.value = 'Opening…';
-    const opened = await chat.openLocked(list.value || [], me.value, keys.value);
+    const opened = await chat.openLocked(list.value || [], who, k);
+    if (moved()) return;
     list.value = [];
     merge(opened);
     if (own.value) {
       // every page of the sealed messages, so a waiting message is always seen, however many others are on the chain
-      // (final audit 21 Dec 2026, M3)
       sealedNext.value = undefined;
       for (let i = 0; i < 2000 && sealedNext.value !== 0; i++) {
-        const s = await chat.readSealed(me.value, keys.value, sealedNext.value);
+        const s = await chat.readSealed(who, k, sealedNext.value);
+        if (moved()) return;
         merge(s.messages);
         if (s.next === sealedNext.value) break;
         sealedNext.value = s.next;
       }
-      if (relayReady.value) chat.deliverWaiting(list.value, me.value, keys.value).catch(() => {});
+      if (relayReady.value) chat.deliverWaiting(list.value, who, k).catch(() => {});
     }
   } catch (e) {
-    keyMsg.value = e.code === 'loose' ? e.message : walletError(e);
+    keyMsg.value = e.code === 'loose' || e.code === 'moved' ? e.message : walletError(e);
   } finally {
     keyBusy.value = '';
   }
@@ -153,6 +160,7 @@ async function openMine() {
 
 async function send() {
   if (!canSend.value) return;
+  const who = me.value; // the account at the click writes and pays, or nothing is sent
   err.value = '';
   sent.value = null;
   needsChat.value = false;
@@ -167,18 +175,18 @@ async function send() {
       const peer = await chat.keyOf(target.value, { fresh: true });
       peerKey.value = peer.key || null;
       sent.value = peer.key
-        ? await chat.sendSealed({ keys: k, from: me.value, to: target.value, text: text.value, onStep: step })
-        : { ...(await chat.sendWaiting({ keys: k, from: me.value, to: target.value, text: text.value, onStep: step })), waiting: true };
+        ? await chat.sendSealed({ keys: k, from: who, to: target.value, text: text.value, onStep: step })
+        : { ...(await chat.sendWaiting({ keys: k, from: who, to: target.value, text: text.value, onStep: step })), waiting: true };
       sent.value.private = true;
     } else {
-      sent.value = await chat.sendPublic({ chat: meta.value.address, to: target.value, text: text.value, onStep: step });
+      sent.value = await chat.sendPublic({ chat: meta.value.address, from: who, to: target.value, text: text.value, onStep: step });
     }
     text.value = '';
     busy.value = '';
     await load();
   } catch (e) {
     busy.value = '';
-    err.value = ['tx', 'relay', 'nokey', 'loose'].includes(e.code) || e.status ? e.message : walletError(e);
+    err.value = ['tx', 'relay', 'nokey', 'loose', 'moved'].includes(e.code) || e.status ? e.message : walletError(e);
   }
 }
 watch(mode, () => { err.value = ''; needsChat.value = false; if (mode.value === 'private' && peerKey.value === undefined) chat.keyOf(target.value).then((k) => { peerKey.value = k.key || null; }).catch(() => {}); });
@@ -287,7 +295,7 @@ watch(me, () => { if (keys.value) { keys.value = null; keyMsg.value = ''; reset(
 .am-msg { display: grid; gap: 6px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--hair, var(--line)); }
 .am-msg.locked { opacity: .85; }
 .am-who { display: flex; align-items: center; gap: 8px; min-width: 0; }
-/* audit AH-1 (26 Dec 2026): stacked combining marks stay inside the message box (layout unchanged) */
+/* stacked combining marks stay inside the message box */
 .am-text { margin: -3px 0; padding: 3px 0; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-small); line-height: var(--lh-small); }
 .am-locked { margin: 0; display: flex; align-items: center; gap: 6px; font-size: var(--fs-small); color: var(--t3, var(--muted)); }
 .am-locked :deep(.icon), .am-tag :deep(.icon) { width: 12px; height: 12px; }

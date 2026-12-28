@@ -1,13 +1,11 @@
 'use strict';
-// Audit continuous-20261225 AG-7 (26 Dec 2026): the bridge health (lib/bridge.js) only turned "slow" once a transfer had
-// waited ten minutes, so a stopped relayer or a validator that stopped signing went unseen while nobody bridged. The
-// explorer on the server that runs the bridge agents now reads their own metrics (local addresses only) every 20 seconds:
+// The state of the bridge agents, also while nobody bridges: the explorer on the server that runs them reads their own metrics
+// (local addresses only) every 20 seconds:
 //   up        the agent answers (1) or not (0)
 //   signLag   a validator: messages it has seen on its chain and not signed yet (observed minus processed checkpoint)
 //   relayLag  the relayer: for the origin furthest behind, the newest tree index minus the lowest checkpoint index it has
 //             read from a validator (a validator that has not signed what the relayer must deliver)
-// Configured by BRIDGE_AGENT_METRICS: "name=http://127.0.0.1:<port>/metrics,..." (nothing else is accepted). Pure
-// functions; explorer/test/continuous-20261226-ag.test.mjs tests them.
+// Configured by BRIDGE_AGENT_METRICS: "name=http://127.0.0.1:<port>/metrics,..." (nothing else is accepted).
 
 const URL_OK = /^http:\/\/127\.0\.0\.1:\d{2,5}\/metrics$/;
 const NAME_OK = /^[a-z0-9][a-z0-9-]{0,39}$/;

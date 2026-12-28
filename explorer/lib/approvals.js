@@ -5,10 +5,9 @@ const TOPIC_APPROVAL_ALL = '0x17307eab39ab6107e8899845ad3d59bd9653f200f220920489
 const RE_TOPIC_ADDRESS = /^0x0{24}[0-9a-f]{40}$/;
 const RE_ADDRESS = /^0x[0-9a-f]{40}$/;
 
-// Bounded against made-up events (internal review of 22 December 2026, WF3): any contract can emit Approval(owner, x) for
-// any owner, so 500 such events used to push an address's real approvals out of the newest-500 cut while the scan still
-// read as complete. Now one contract keeps at most PER_TOKEN spenders (its newest), tokens this explorer indexed (known)
-// come first when the list is cut, and a cut list is never "complete".
+// Bounded against made-up events: any contract can emit Approval(owner, x) for any owner. One contract keeps at most PER_TOKEN
+// spenders (its newest), tokens this explorer indexed (known) come first when the list is cut, and a cut list is never
+// "complete".
 const PER_TOKEN = 20;
 
 async function scanApprovals({ rpc, owner, head, step = 250000, max = 500, known = () => false }) {
@@ -31,8 +30,8 @@ async function scanApprovals({ rpc, owner, head, step = 250000, max = 500, known
       const key = `${kind}:${token}:${spender}`;
       const cur = pairs.get(key);
       if (cur) { if (block > cur.lastBlock) cur.lastBlock = block; continue; }
-      // E3 (22 Dec): once the list is full, later ranges are still read, but only for tokens this explorer indexed,
-      // so 500 made-up events in an early range no longer hide the real approvals given later.
+      // once the list is full, later ranges are still read, but only for tokens this explorer indexed, so made-up events in an
+      // early range cannot hide the real approvals given later
       if (pairs.size >= max && !known(token)) { cut = true; continue; }
       pairs.set(key, { kind, token, spender, lastBlock: block });
       const keys = perToken.get(token) || [];

@@ -1,9 +1,10 @@
-// The SHA-256 of each circuit file of private transactions version 2, fixed in the page's own script when it is built (OYS-932). The list
-// /shielded-circuits.json that the site serves must name exactly these files, and the worker checks each downloaded file against these
-// values, so a changed file on the server is refused even when the list beside it was changed too. Mainnet and Testnet use the same
-// files. They are the same values as wallet/src/private/circuits.json in the OysBio Wallet (explorer/test/shielded-pins.test.mjs checks
-// that). A new circuit release therefore needs a new explorer build: put the new values here and in the wallet, then build both.
-// vkey: the SHA-256 of the verification key as the service names it in /info (circuits), so page and service speak of the same setup.
+// The SHA-256 of each circuit file of private transactions version 2, fixed in the page's own script when it is built. The list
+// /shielded-circuits.json that the site serves must name exactly these files, and the worker checks each downloaded file against
+// these values, so a changed file on the server is refused even when the list beside it was changed too. Mainnet and Testnet use
+// the same files. They are the same values as wallet/src/private/circuits.json in the OysBio Wallet
+// (explorer/test/shielded-pins.test.mjs checks that). A new circuit release therefore needs a new explorer build: put the new
+// values here and in the wallet, then build both. vkey: the SHA-256 of the verification key as the service names it in /info
+// (circuits), so page and service speak of the same setup.
 export const SHIELDED_PINS = Object.freeze({
   S: Object.freeze({
     vkey: '0974125d0069a1ec558d4628dd98e757405b67b0e6f76665e0961d7e04a3591e',

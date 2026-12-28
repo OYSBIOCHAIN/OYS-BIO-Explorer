@@ -1,6 +1,6 @@
-// OysBio Names, speed (24 Dec 2026): the proofs of work of a registration on Web Workers. The fast search
-// (web/src/lib/names-pow-core.js) must give nonces that the hashes of names.js (and so the contract and the relay)
-// accept; the worker reports them; the pool checks them and falls back to names.js without Web Workers.
+// OysBio Names, speed: the proofs of work of a registration on Web Workers. The fast search (web/src/lib/names-pow-core.js) must
+// give nonces that the hashes of names.js (and so the contract and the relay) accept; the worker reports them; the pool checks
+// them and falls back to names.js without Web Workers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

@@ -99,7 +99,7 @@ test('an NFT collection made with the earlier template (before setBaseURI was al
   assert.equal(r.template, 'nft');
   assert.equal(saved[0][1], 'OysBioStudioNFT');
   assert.ok(!JSON.parse(saved[0][9]).some((x) => x.name === 'BaseURIChanged'), 'published with its own ABI');
-  // a collection made from the page now is published with the new ABI (BaseURIChanged), and each kind is listed once
+  // a collection made from the page is published with the ABI that has BaseURIChanged, and each kind is listed once
   const nft = T.templates.nft;
   const b = harness(encodeDeployData({ abi: nft.abi, bytecode: nft.bytecode, args }));
   assert.equal((await b.studio.apiVerify({})).template, 'nft');

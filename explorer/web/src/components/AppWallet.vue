@@ -9,6 +9,7 @@ import { connectAndGo, leave } from '../lib/appgate.js';
 import { toast, chainName, copy, isTestnet } from '../lib/store.js';
 import { needsWallet, explorerHref, onAppHost } from '../lib/net.js';
 import { avatarStyle, short } from '../lib/format.js';
+import { focusBack } from '../lib/keep-focus.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -65,8 +66,13 @@ async function onAddNetwork() {
 const outside = (e) => {
   if (root.value && !root.value.contains(e.target)) open.value = pick.value = false;
 };
-onMounted(() => document.addEventListener('click', outside));
-onBeforeUnmount(() => document.removeEventListener('click', outside));
+const onEsc = (e) => {
+  if (e.key !== 'Escape' || !(open.value || pick.value)) return;
+  open.value = pick.value = false;
+  focusBack(root.value && root.value.querySelector('button'));
+};
+onMounted(() => { document.addEventListener('click', outside); document.addEventListener('keydown', onEsc); });
+onBeforeUnmount(() => { document.removeEventListener('click', outside); document.removeEventListener('keydown', onEsc); });
 </script>
 
 <template>

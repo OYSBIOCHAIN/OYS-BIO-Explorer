@@ -26,7 +26,7 @@ const ZERO = '0x0000000000000000000000000000000000000000';
 function chain(side) {
   const c = { side, head: 1000, logs: [], txs: {}, supply: 0n, balances: {}, delivered: new Set(), quote: [], gasPrice: 1000000000n };
   c.rpc = async (method, params) => {
-    // continuous audit 25 Dec 2026 (L2): the remote RPC is asked for its chain ID before it is used
+    // the remote RPC is asked for its chain ID before it is used
     if (method === 'eth_chainId') return '0x' + (side === 'local' ? LOCAL.chainId : REMOTE.chainId).toString(16);
     if (method === 'eth_blockNumber') return '0x' + c.head.toString(16);
     if (method === 'eth_gasPrice') return '0x' + c.gasPrice.toString(16);
@@ -258,7 +258,7 @@ test('under-backed pauses both directions; the swap bridge of a route is passed 
   assert.equal((await setup().bridge.apiInfo()).routes[0].swapBridge, null);
 });
 
-// OYS-1009 (23 Dec 2026): a collateral route reads balanceOf(router) of its token; a route of an unknown kind pauses
+// a collateral route reads balanceOf(router) of its token; a route of an unknown kind pauses
 test('OYS-1009: collateral routes read the locked token; unknown kinds pause instead of reading as fine', async () => {
   const relayer = A('5');
   const TOKEN = A('8');

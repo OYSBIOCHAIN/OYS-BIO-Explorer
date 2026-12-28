@@ -1,6 +1,6 @@
 <script setup>
-// The GHAI logo in the bar of the explorer, the app, the DEX and the NFT market (decided 28 December 2026): it beats like a heart and opens
-// the page of the Global Health Access Initiative on oys.bio. Drawing and rhythm are those of oys.bio (website/src/site/ghai/).
+// The GHAI logo in the bar of the explorer, the app, the DEX and the NFT market: it beats like a heart and opens the page of the
+// Global Health Access Initiative on oys.bio. Drawing and rhythm are those of oys.bio (website/src/site/ghai/).
 import '../styles/ghai-button.css';
 </script>
 

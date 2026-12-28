@@ -76,7 +76,7 @@ const v = computed(() => (s.value ? s.value.validators : null));
         <section class="card st-tile">
           <span class="st-k">Average block time</span>
           <b class="st-v">{{ s.blockTime.last100 ? secs(s.blockTime.last100.avgBlockTime, 2) : '—' }}</b>
-          <span class="faint">last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks · target&nbsp;{{ s.blockTime.target }}&nbsp;s</span>
+          <span class="faint">last {{ s.blockTime.last100 ? s.blockTime.last100.blocks : 100 }} blocks, target&nbsp;{{ s.blockTime.target }}&nbsp;s</span>
         </section>
         <section class="card st-tile">
           <span class="st-k">Transactions per second</span>
@@ -97,7 +97,7 @@ const v = computed(() => (s.value ? s.value.validators : null));
 
       <section class="card">
         <div class="card-h"><h2><Icon name="clock" />Block time and throughput</h2><span class="sub">From the explorer's index</span></div>
-        <div class="table-wrap rows">
+        <div class="table-wrap rows snug">
           <table>
             <thead><tr><th>Window</th><th class="r">Blocks</th><th class="r">Average block time</th><th class="r">Transactions</th><th class="r">TPS</th></tr></thead>
             <tbody>
@@ -129,8 +129,8 @@ const v = computed(() => (s.value ? s.value.validators : null));
           <dd v-if="s.latency.blockArrival">median {{ ms(s.latency.blockArrival.medianMs) }}, 90% within {{ ms(s.latency.blockArrival.p90Ms) }}, slowest {{ ms(s.latency.blockArrival.maxMs) }} <span class="faint">over the last {{ s.latency.blockArrival.blocks }} blocks seen live</span></dd>
           <dd v-else class="faint">Not measured yet: no block seen live since the explorer started.</dd>
           <template v-for="r in s.latency.publicRpc" :key="r.url">
-            <dt><Icon name="globe" />Public RPC <span class="mono st-url">{{ r.url }}</span></dt>
-            <dd>{{ r.ms != null ? ms(r.ms) : 'no answer' }} <span class="faint">{{ r.at ? `round trip, checked ${ago(r.at)}` : 'not checked yet' }}</span></dd>
+            <dt><Icon name="globe" />Public RPC</dt>
+            <dd>{{ r.ms != null ? ms(r.ms) : 'no answer' }} <span class="faint">{{ r.at ? `round trip, checked ${ago(r.at)}` : 'not checked yet' }}</span> <span class="mono st-url">{{ r.url }}</span></dd>
           </template>
         </dl>
         <p class="st-note faint">{{ s.notes.blockArrival }}</p>
@@ -147,13 +147,13 @@ const v = computed(() => (s.value ? s.value.validators : null));
       </section>
 
       <section class="card">
-        <div class="card-h"><h2><Icon name="gitBranch" />Reorganization history</h2><span class="sub">Recorded by this explorer since {{ when(s.measuredSince) }}</span></div>
+        <div class="card-h"><h2><Icon name="gitBranch" />Reorganisation history</h2><span class="sub">Recorded by this explorer since {{ when(s.measuredSince) }}</span></div>
         <div class="st-sum">
           <div><span>Last 24 hours</span><b>{{ s.reorgs.last24h.count }}</b><small v-if="s.reorgs.last24h.count">deepest {{ s.reorgs.last24h.deepest }} {{ s.reorgs.last24h.deepest === 1 ? 'block' : 'blocks' }}</small></div>
           <div><span>Last 7 days</span><b>{{ s.reorgs.last7d.count }}</b><small v-if="s.reorgs.last7d.count">deepest {{ s.reorgs.last7d.deepest }} {{ s.reorgs.last7d.deepest === 1 ? 'block' : 'blocks' }}</small></div>
           <div><span>Safe blocks undone</span><b :class="s.reorgs.all.safeReverted ? 't-bad' : 't-ok'">{{ s.reorgs.all.safeReverted }}</b><small>since {{ when(s.measuredSince) }}</small></div>
         </div>
-        <div v-if="s.reorgs.recent.length" class="table-wrap rows">
+        <div v-if="s.reorgs.recent.length" class="table-wrap rows two-l lab st-re">
           <table>
             <thead><tr><th>When</th><th class="r">Blocks replaced</th><th>Old head</th><th>Common block</th><th>New branch starts</th><th>Safe block undone</th></tr></thead>
             <tbody>
@@ -168,14 +168,14 @@ const v = computed(() => (s.value ? s.value.validators : null));
             </tbody>
           </table>
         </div>
-        <EmptyState v-else title="No reorganizations recorded" :sub="`None since ${when(s.measuredSince)}.`" />
+        <EmptyState v-else title="No reorganisations recorded" :sub="`None since ${when(s.measuredSince)}.`" />
         <button v-if="s.reorgs.recent.length > 8" class="st-more" type="button" :aria-expanded="everyReorg" @click="everyReorg = !everyReorg">{{ everyReorg ? 'Show the newest 8' : `Show all ${s.reorgs.recent.length}` }}</button>
         <p class="st-note faint">{{ s.notes.reorgs }}</p>
       </section>
 
       <section class="card">
         <div class="card-h"><h2><Icon name="globe" />RPC availability</h2><span class="sub">Public endpoints, probed every 60 seconds</span></div>
-        <div class="table-wrap rows">
+        <div class="table-wrap rows two-l lab st-rpc">
           <table>
             <thead><tr><th>Endpoint</th><th>Now</th><th class="r">Latency</th><th class="r">Block</th><th class="r">Last 24 hours</th><th class="r">Last 7 days</th><th>Last failure</th></tr></thead>
             <tbody>
@@ -184,8 +184,8 @@ const v = computed(() => (s.value ? s.value.validators : null));
                 <td class="c-r"><span :class="['badge', stateBadge[r.state][0]]"><Icon :name="stateBadge[r.state][1]" />{{ stateBadge[r.state][2] }}</span><div v-if="r.error" class="faint st-err">{{ r.error }}</div></td>
                 <td class="r c-w" data-l="Latency">{{ ms(r.latencyMs) }}</td>
                 <td class="r c-w" data-l="Block">{{ r.head != null ? `#${group(r.head)}` : '—' }}<div v-if="r.behind" class="faint">{{ r.behind }} behind at that check</div></td>
-                <td class="r c-w" data-l="Last 24 hours">{{ avail(r.day) }} <div class="faint">{{ r.day.ok }} of {{ r.day.checks }} checks</div></td>
-                <td class="r c-w" data-l="Last 7 days">{{ avail(r.week) }} <div class="faint">{{ r.week.ok }} of {{ r.week.checks }} checks</div></td>
+                <td class="r c-w" data-l="Last 24 hours">{{ avail(r.day) }} <div class="faint">{{ group(r.day.ok) }} of {{ group(r.day.checks) }} checks</div></td>
+                <td class="r c-w" data-l="Last 7 days">{{ avail(r.week) }} <div class="faint">{{ group(r.week.ok) }} of {{ group(r.week.checks) }} checks</div></td>
                 <td class="c-w" data-l="Last failure">{{ r.lastFailure ? when(r.lastFailure.at) : 'none recorded' }}<div v-if="r.lastFailure" class="faint st-err">{{ r.lastFailure.error }}</div></td>
               </tr>
             </tbody>
@@ -214,6 +214,12 @@ const v = computed(() => (s.value ? s.value.validators : null));
 .st-sum > div { background: var(--surface); padding: 14px 20px; display: grid; align-content: start; gap: 2px; }
 .st-more { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 50px; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text-2); font: 500 var(--fs-small) var(--font); cursor: pointer; transition: color .2s; }
 .st-more:hover { color: var(--text); }
+@media (min-width: 721px) and (max-width: 1100px) {
+  .st-re tbody tr { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .st-rpc tbody tr { grid-template-columns: repeat(5, minmax(0, auto)); justify-content: space-between; }
+  .st-rpc td:nth-child(1) { grid-column: 1 / 5; } .st-rpc td:nth-child(2) { align-items: flex-end !important; }
+}
+@media (max-width: 900px) { .st-rng { display: block; } }
 @media (max-width: 720px) {
   .st-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-sum > div:last-child { grid-column: 1 / -1; }

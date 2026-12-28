@@ -1,8 +1,8 @@
-// OysBio Chat, the list and the thread as the user arranges them (25 December 2026): pinned, archived and muted chats, read
-// marks, chats and messages hidden from this device. Kept in this browser only, apart for every wallet (localStorage), never
-// written to the chain and never sent anywhere: the messages themselves stay on the chain, whatever is hidden here. Also the
-// pure helpers of the page: sorting, filters, search, day labels, avatar tones and the kind of a message. Nothing here reads,
-// opens or sends a message, and nothing here imports anything (the wallet's copy of the page uses the same file).
+// OysBio Chat, the list and the thread as the user arranges them: pinned, archived and muted chats, read marks, chats and
+// messages hidden from this device. Kept in this browser only, apart for every wallet (localStorage), never written to the chain
+// and never sent anywhere: the messages themselves stay on the chain, whatever is hidden here. Also the pure helpers of the page:
+// sorting, filters, search, day labels, avatar tones and the kind of a message. Nothing here reads, opens or sends a message, and
+// nothing here imports anything (the wallet's copy of the page uses the same file).
 
 export const MAX_PINS = 5;
 const MAX_IDS = 2000;

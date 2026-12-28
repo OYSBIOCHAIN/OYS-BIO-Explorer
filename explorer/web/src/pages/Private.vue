@@ -1,21 +1,20 @@
 <script setup>
-// Private: one private balance to send, swap and bridge from (the flow of private payment apps such as app.rail20.org,
-// on the plumbing of OysBio Intents). Testnet, and Mainnet with a pool of ETH bridged from Base:
-// there a bridge transfer goes to Base over the OysBio bridge, or on from Base through Across to the other chains the
-// registry names (Ethereum, Robinhood Chain, Arbitrum). Into OysBio Chain only the OysBio bridge is used.
+// Private: one private balance to send, swap and bridge from (through OysBio Intents). Testnet, and Mainnet with a pool of ETH
+// bridged from Base: there a bridge transfer goes to Base over the OysBio bridge, or on from Base through Across to the other
+// chains the registry names (Ethereum, Robinhood Chain, Arbitrum). Into OysBio Chain only the OysBio bridge is used.
 //
-// The balance is this user's deposits in the OysBio privacy pool (Privacy Pools by 0xbow), opened with keys derived
-// from a wallet signature that never leaves this tab (lib/privacy-core.js: the same keys as the Private transactions
-// page). Every payment out is a zero-knowledge withdrawal proven in this browser and sent by the relayer, so no wallet
-// of the user signs it or pays its gas:
+// The balance is this user's deposits in the OysBio privacy pool (Privacy Pools by 0xbow), opened with keys derived from a wallet
+// signature that never leaves this tab (lib/privacy-core.js: the same keys as the Private transactions page). Every payment out
+// is a zero-knowledge withdrawal proven in this browser and sent by the relayer, so no wallet of the user signs it or pays its
+// gas:
 //   send:   straight to the recipient, in the coin;
 //   swap:   to a one-time OysBio Intents deposit address whose terms pay the chosen token to the recipient;
 //   bridge: to a deposit address whose terms swap to sepETH and bridge it to the recipient on Sepolia.
-// Adding funds: the coin goes straight into the pool from the wallet; another token, or ETH from Sepolia, goes to a
-// deposit address whose terms swap it to the coin and shield it under this balance's next precommitment.
+// Adding funds: the coin goes straight into the pool from the wallet; another token, or ETH from Sepolia, goes to a deposit
+// address whose terms swap it to the coin and shield it under this balance's next precommitment.
 // Every deposit address is recomputed in this page from its quote terms before anything is sent to it
-// (lib/intents-client.js), so the server cannot point a payment anywhere the quote does not say. Payments in progress
-// are kept in this browser under the balance's fingerprint, never sent anywhere.
+// (lib/intents-client.js), so the server cannot point a payment anywhere the quote does not say. Payments in progress are kept in
+// this browser under the balance's fingerprint, never sent anywhere.
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { encodeFunctionData, decodeFunctionResult, formatUnits, parseUnits, parseAbi, isAddress, getAddress, pad } from 'viem';
@@ -23,7 +22,11 @@ import { PageHead, Loading } from '../components/Ui.js';
 import TokenIcon from '../components/TokenIcon.vue';
 import Icon from '../components/Icon.vue';
 import { api, post } from '../lib/api.js';
-import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransaction, sendOnChain, estimateWithMargin, signTypedData, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransaction, sendOnChain, estimateWithMargin, signTypedData, waitForReceipt, walletError, walletKind } from '../lib/wallet.js';
+import { mustSucceed, txOutcome } from '../lib/tx-outcome.js';
+import { RELAY_FAILED, RELAY_UNKNOWN, relayReceipt, relayUnknown } from '../lib/relay-outcome.js';
+import { once } from '../lib/once.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { isTestnet, sym, now, copy } from '../lib/store.js';
 import { short, ago } from '../lib/format.js';
 import { net, explorerHref } from '../lib/net.js';
@@ -184,14 +187,36 @@ const keys = ref(null);
 const seed = ref('');
 const unlockedBy = ref('');
 const unlock = reactive({ busy: false, error: '', mismatch: false, recovery: '', showRecovery: false, showSeed: false });
+// As on the Private transactions page: only OysBio Wallet keeps the key request to this site. With any other wallet a
+// new balance starts from a random recovery key, and a balance opened with a signature can be spent but takes no new deposit.
+const source = computed(() => { void wallet.account; return P.keySource(walletKind()); });
+const fresh = reactive({ made: false, saved: false });
+const older = ref(false); // opened with the signature of a wallet that signs for any site
+function opened(s, by, { made = false, old = false } = {}) {
+  const k = P.masterKeys(s);
+  older.value = old;
+  Object.assign(fresh, { made, saved: false });
+  seed.value = s;
+  unlockedBy.value = by;
+  keys.value = k;
+}
+function createKey() {
+  unlock.error = '';
+  try {
+    opened(P.newSeed(), '', { made: true });
+    unlock.showSeed = true;
+  } catch (e) {
+    unlock.error = e.message;
+  }
+}
 const fpKey = (account) => `oys_privacy_fp:${pinfo.value.chainId}:${pinfo.value.entrypoint}:${account}`;
 const typedJson = () => {
   const req = P.keyRequest(pinfo.value.chainId, pinfo.value.entrypoint);
   return JSON.stringify({ ...req, types: { EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'chainId', type: 'uint256' }], ...req.types } });
 };
-// B4 (hybrid accounts, docs/hybrid-pq-accounts.md 8.11/8.12): the unlock key of this pool is a typed-data signature.
-// The OysBio Wallet gives no typed-data signature for a hybrid account (8.12 point 3), so the wallet unlock would only
-// fail. Such an account opens its balance with the recovery key it saved; the page says so before anything is asked.
+// the unlock key of this pool is a typed-data signature.
+// The OysBio Wallet gives no typed-data signature for a hybrid account (8.12 point 3), so the wallet unlock would only fail. Such
+// an account opens its balance with the recovery key it saved; the page says so before anything is asked.
 const myPq = ref(null);
 const hybrid = computed(() => !!(myPq.value && myPq.value.active && myPq.value.enrolled && wallet.account && myPq.value.address.toLowerCase() === wallet.account.toLowerCase()));
 watch(() => wallet.account, async (a) => {
@@ -224,9 +249,8 @@ async function unlockWithWallet() {
       if (second !== first) throw new Error('This wallet gives a different signature every time, so it could not reopen your private balance later. Use another wallet, or a recovery key.');
       try { localStorage.setItem(fpKey(account), k.fingerprint); } catch {}
     } else if (known !== k.fingerprint) unlock.mismatch = true;
-    seed.value = first;
-    keys.value = k;
-    unlockedBy.value = account;
+    if (wallet.account !== account) throw new Error('Your wallet uses another account now. Unlock again with that account.');
+    opened(first, account, { old: P.keySource(walletKind()) !== 'wallet' });
   } catch (e) {
     unlock.error = walletError(e);
   } finally {
@@ -236,10 +260,7 @@ async function unlockWithWallet() {
 function unlockWithKey() {
   unlock.error = '';
   try {
-    const s = unlock.recovery.trim().toLowerCase();
-    keys.value = P.masterKeys(s);
-    seed.value = s;
-    unlockedBy.value = '';
+    opened(unlock.recovery.trim().toLowerCase(), '');
     unlock.recovery = '';
     unlock.showRecovery = false;
   } catch (e) {
@@ -252,6 +273,8 @@ function lock() {
   unlockedBy.value = '';
   unlock.showSeed = false;
   unlock.mismatch = false;
+  older.value = false;
+  Object.assign(fresh, { made: false, saved: false });
   review.value = null;
   back.open = '';
   jobs.value = [];
@@ -345,7 +368,7 @@ const quoteOut = computed(() => {
   return addKey.value ? estimate(addKey.value, A.value, amountUnits.value) : null;
 });
 const shown = computed(() => (tab.value === 'add' && quoteOut.value != null ? afterVetting(quoteOut.value) : quoteOut.value));
-// AI-1 (continuous audit 26 Dec 2026): the pool's deposit fee of this add (OYS-134: 5% on deposit, the relay fee 0), shown before signing
+// the pool's deposit fee of this add, shown before signing
 const addFee = computed(() => (tab.value === 'add' && quoteOut.value != null ? quoteOut.value - afterVetting(quoteOut.value) : null));
 const outDec = computed(() => (tab.value === 'swap' ? outTok.value.decimals : isFar.value ? D.value.decimals : 18));
 const outSym = computed(() => (tab.value === 'swap' ? outTok.value.symbol : isFar.value ? D.value.symbol : tab.value === 'bridge' ? (R.value ? R.value.symbol : 'ETH') : S.value));
@@ -483,7 +506,8 @@ const action = computed(() => {
   if (!keys.value) {
     if (!hasWallet()) return { ok: false, label: 'Install a wallet, or use a recovery key' };
     if (hybrid.value) return { ok: true, label: 'Open with the recovery key', run: 'unlock' };
-    return unlock.busy ? { ok: false, label: 'Check your wallet…' } : { ok: true, label: 'Unlock private balance', run: 'unlock' };
+    if (unlock.busy) return { ok: false, label: 'Check your wallet…' };
+    return source.value === 'wallet' ? { ok: true, label: 'Unlock private balance', run: 'unlock' } : { ok: true, label: 'Create a recovery key', run: 'create' };
   }
   if (busy.value) return { ok: false, label: busy.value };
   const a = amountUnits.value;
@@ -493,6 +517,8 @@ const action = computed(() => {
   }
   if (tab.value === 'add') {
     if (pinfo.value.dead) return { ok: false, label: 'The pool takes no new deposits' };
+    if (older.value) return { ok: false, label: 'This balance takes no new deposits' };
+    if (fresh.made && !fresh.saved) return { ok: false, label: 'Save your recovery key first' };
     if (f.source === 'sepolia' && !bridgeOn.value) return { ok: false, label: `Adding from ${R.value ? R.value.name : 'Sepolia'} is not open` };
     if (!direct.value && !intentsOn.value) return { ok: false, label: `Only ${S.value} can be added right now` };
     if (!wallet.account) return { ok: true, label: 'Connect wallet', run: 'connect' };
@@ -525,11 +551,14 @@ const action = computed(() => {
   return { ok: true, label: tab.value === 'swap' ? 'Review swap' : 'Review transfer', run: 'review' };
 });
 
-async function go() {
+// one run at a time, from the click: the first request of a run goes out before the busy text is there
+const go = once(goNow);
+async function goNow() {
   msg.value = '';
   const a = action.value;
   if (!a.ok) return;
   if (a.run === 'unlock') return unlockWithWallet();
+  if (a.run === 'create') return createKey();
   if (a.run === 'connect') {
     try { await connect(); await refreshWallet(); } catch (e) { msg.value = walletError(e); }
     return;
@@ -612,6 +641,7 @@ async function runPrivate(kind) {
     if (r) {
       if (r.far) {
         checkRemoteQuote(r.q, iinfo.value, r.want);
+        busy.value = 'Checking the quote with the router…';
         if (paysDeposit(r.q)) await verifyIntentsQuote(r.q, iinfo.value, r.want);
       } else checkQuote(r.q, iinfo.value, r.want);
     }
@@ -648,23 +678,31 @@ async function runPrivate(kind) {
     update(job.key, { phase: 'relaying', proved: true });
     busy.value = 'Sending through the relayer…';
     const res = await post('/privacy/relay', { withdrawal, proof: P.proofToJson(P.packProof(out.proof, out.publicSignals)), scope: scope.toString() });
-    update(job.key, { phase: 'sent', txs: { relay: res.txHash }, ...(kind === 'send' ? { final: 'SUCCESS' } : {}) });
+    update(job.key, { phase: 'sent', txs: { relay: res.txHash } });
     if (job.dep) reportDeposit(job.dep, res.txHash, 'oysbio');
     f.amount = '';
     review.value = null;
+    // "Done" only for a withdrawal that is in a block: the relayer may answer before it has seen one
+    if (res.pending) busy.value = 'Waiting for the block…';
+    const rc = await relayReceipt(res, waitForReceipt);
+    if (txOutcome(rc) === 'failed') update(job.key, { final: 'FAILED' });
+    mustSucceed(rc, RELAY_FAILED);
+    if (kind === 'send') update(job.key, { final: 'SUCCESS' });
     busy.value = 'Updating your balance…';
-    await catchUp(res.block);
+    await catchUp(rc.blockNumber);
     follow();
   } catch (e) {
     msg.value = walletError(e);
     if (job) {
       const cur = jobs.value.find((j) => j.key === job.key);
-      // Before the relayer was asked, nothing left the pool; an answer from the relayer (refused, reverted or not sent)
-      // also means nothing moved. Only a request cut off without an answer leaves it open: then the deposit address
-      // tells what happened.
-      const unknown = cur && cur.phase === 'relaying' && !(e && typeof e.status === 'number');
-      if (unknown && job.dep) update(job.key, { error: msg.value });
-      else update(job.key, { phase: 'stopped', error: unknown ? 'No answer from the relayer. Check your balance and the receiver before you try again.' : msg.value });
+      // Before the relayer was asked, nothing left the pool; a refusal of the relayer also means nothing moved. A request
+      // without a clear answer leaves it open (lib/relay-outcome.js): then the deposit address tells what happened.
+      const unknown = cur && cur.phase === 'relaying' && relayUnknown(e);
+      if (unknown) msg.value = RELAY_UNKNOWN;
+      if (cur && cur.phase === 'sent') { // it is on its way or done: never "stopped"
+        if (!cur.final) update(job.key, { error: msg.value });
+      } else if (unknown && job.dep) update(job.key, { error: msg.value });
+      else update(job.key, { phase: 'stopped', error: msg.value });
       follow();
     }
   } finally {
@@ -675,6 +713,8 @@ async function runPrivate(kind) {
 // ---- adding: the coin straight into the pool ----
 async function runAddDirect() {
   let job = null;
+  const me = wallet.account; // the account this deposit was entered with; another one is refused
+  busy.value = 'Check your wallet…';
   try {
     const value = amountUnits.value;
     await connect();
@@ -689,15 +729,14 @@ async function runAddDirect() {
       busy.value = 'Confirm the approval in your wallet';
       const token = getAddress(A.value);
       const ap = encodeFunctionData({ abi: APPROVE, functionName: 'approve', args: [getAddress(pinfo.value.entrypoint), value] });
-      const ah = await sendTransaction({ to: token, data: ap, gas: await estimateWithMargin({ from: wallet.account, to: token, data: ap }) });
-      const ar = await waitForReceipt(ah);
-      if (!ar || ar.status !== '0x1') throw new Error('The approval did not go through. Nothing was deposited.');
+      const ah = await sendTransaction({ to: token, data: ap, gas: await estimateWithMargin({ from: me, to: token, data: ap }), expect: me });
+      mustSucceed(await waitForReceipt(ah), 'The approval did not go through. Nothing was deposited.');
       busy.value = 'Confirm the deposit in your wallet';
       const data = encodeFunctionData({ abi: P.ENTRYPOINT_ABI, functionName: 'deposit', args: [token, value, pre] });
-      hash = await sendTransaction({ to: pinfo.value.entrypoint, data, gas: await estimateWithMargin({ from: wallet.account, to: pinfo.value.entrypoint, data }) });
+      hash = await sendTransaction({ to: pinfo.value.entrypoint, data, gas: await estimateWithMargin({ from: me, to: pinfo.value.entrypoint, data }), expect: me });
     } else {
       busy.value = 'Confirm in your wallet';
-      hash = await sendTransaction({ to: pinfo.value.entrypoint, data: encodeFunctionData({ abi: P.ENTRYPOINT_ABI, functionName: 'deposit', args: [pre] }), value });
+      hash = await sendTransaction({ to: pinfo.value.entrypoint, data: encodeFunctionData({ abi: P.ENTRYPOINT_ABI, functionName: 'deposit', args: [pre] }), value, expect: me });
     }
     update(job.key, { phase: 'sent', txs: { deposit: hash } });
     busy.value = 'Waiting for the block…';
@@ -722,6 +761,7 @@ async function runAddDirect() {
 // ---- adding through a deposit address: a token from this wallet, or ETH from Sepolia (or any sender, by hand) ----
 async function runAddQuoted(manual) {
   const r = review.value;
+  const me = r.want.refundTo; // the account the quote was made for: it pays, and it gets a refund
   let job = null;
   try {
     checkQuote(r.q, iinfo.value, r.want);
@@ -738,15 +778,15 @@ async function runAddQuoted(manual) {
     if (r.from === 'sepolia') {
       busy.value = `Confirm in your wallet (on ${R.value.name})`;
       const data = encodeFunctionData({ abi: ROUTE, functionName: 'transferRemote', args: [Number(pinfo.value.chainId), pad(getAddress(r.q.depositAddress), { size: 32 }), r.amount] });
-      hash = await sendOnChain(R.value, { to: route.value.remote, data, value: r.amount + BigInt((route.value.fee && route.value.fee.in) || 0), gas: 'estimate' });
+      hash = await sendOnChain(R.value, { to: route.value.remote, data, value: r.amount + BigInt((route.value.fee && route.value.fee.in) || 0), gas: 'estimate', expect: me });
       reportDeposit(r.q.depositAddress, hash, 'remote');
     } else {
       busy.value = 'Confirm in your wallet';
       await ensureChain();
       const token = getAddress(r.want.tokenIn);
       const data = encodeFunctionData({ abi: ERC20, functionName: 'transfer', args: [getAddress(r.q.depositAddress), r.amount] });
-      const gas = await estimateWithMargin({ from: wallet.account, to: token, data });
-      hash = await sendTransaction({ to: token, data, gas });
+      const gas = await estimateWithMargin({ from: me, to: token, data });
+      hash = await sendTransaction({ to: token, data, gas, expect: me });
       reportDeposit(r.q.depositAddress, hash, 'oysbio');
     }
     update(job.key, { phase: 'sent', txs: { deposit: hash }, remote: r.from === 'sepolia' });
@@ -840,6 +880,8 @@ const noteOf = (j) => (Number.isInteger(j.index) ? rows.value.find((r) => r.n.de
 watch(rows, () => {
   for (const j of jobs.value) {
     if (j.kind === 'add' && !j.dep && !j.final && j.txs && j.txs.deposit && noteOf(j)) update(j.key, { final: 'SUCCESS', phase: 'sent', error: null });
+    // a payment the relayer sent and this page did not see in a block: done once the pool lists its withdrawal
+    if (j.kind === 'send' && !j.final && j.txs && j.txs.relay && events.value && events.value.withdrawals.some((w) => w.tx === j.txs.relay)) update(j.key, { final: 'SUCCESS', error: null });
   }
 });
 function readyStep(j) {
@@ -880,11 +922,10 @@ async function giveBack(r) {
     const proof = P.packProof(out.proof, out.publicSignals);
     back.step = 'Confirm the transaction in your wallet…';
     const hash = back.who.kind === 'intents'
-      ? await sendTransaction({ to: getAddress(r.depositor), data: encodeFunctionData({ abi: ACCOUNT, functionName: 'ragequit', args: [termsArgs(back.who.terms), proof] }) })
-      : await sendTransaction({ to: pinfo.value.pool, data: encodeFunctionData({ abi: P.POOL_ABI, functionName: 'ragequit', args: [proof] }) });
+      ? await sendTransaction({ to: getAddress(r.depositor), data: encodeFunctionData({ abi: ACCOUNT, functionName: 'ragequit', args: [termsArgs(back.who.terms), proof] }), expect: me })
+      : await sendTransaction({ to: pinfo.value.pool, data: encodeFunctionData({ abi: P.POOL_ABI, functionName: 'ragequit', args: [proof] }), expect: me });
     back.step = 'Waiting for the block…';
-    const rc = await waitForReceipt(hash);
-    if (!rc || rc.status !== '0x1') throw new Error('The transaction failed. Your private balance is unchanged.');
+    const rc = mustSucceed(await waitForReceipt(hash), 'The transaction failed. Your private balance is unchanged.');
     back.done = hash;
     await catchUp(rc.blockNumber);
   } catch (e) {
@@ -901,12 +942,12 @@ onMounted(async () => {
   await refresh(true);
   await restoreAccount();
   await refreshSide();
-  timer = setInterval(() => refresh(false), 8000);
-  slow = setInterval(() => { if (!busy.value) refreshSide(); }, 30000);
+  timer = everySeen(() => refresh(false), 8000);
+  slow = everySeen(() => { if (!busy.value) refreshSide(); }, 30000);
 });
 onBeforeUnmount(() => {
-  clearInterval(timer);
-  clearInterval(slow);
+  clearSeen(timer);
+  clearSeen(slow);
   clearInterval(poll);
   lock();
 });
@@ -948,7 +989,8 @@ onBeforeUnmount(() => {
               </div>
               <div v-else class="pr-balb">
                 <b class="pr-num pr-hidden" aria-label="Hidden until you unlock"><span aria-hidden="true">0000.0000 {{ S }}</span></b>
-                <p class="pr-sub">Unlock with a signature from your wallet. It costs nothing, sends nothing and stays in this tab.</p>
+                <p v-if="source === 'wallet' || hybrid" class="pr-sub">Unlock with a signature from your wallet. It costs nothing, sends nothing and stays in this tab.</p>
+                <p v-else class="pr-sub">A recovery key opens it. Your browser makes the key, and only you have it: save it, because nobody can restore it.</p>
               </div>
             </section>
             <section v-if="keys" class="card">
@@ -1107,7 +1149,7 @@ onBeforeUnmount(() => {
                 <div><dt>Smallest</dt><dd>{{ fmt(minDeposit) }} {{ S }} must reach the pool</dd></div>
               </template>
               <template v-else>
-                <div><dt>Relayer fee</dt><dd v-if="feeBps > 0n"><span class="mono">{{ amountUnits > 0n ? `${fmt(relayFee)} ${S}` : `${Number(feeBps) / 100}%` }}</span> <small>{{ amountUnits > 0n ? `${Number(feeBps) / 100}%, ` : '' }}{{ pinfo.relayer.feeToVault ? 'to the OysBio vault' : 'to the relayer' }}</small></dd><dd v-else data-test="pr-no-relay-fee">none <small>{{ vetBps > 0n ? `the ${Number(vetBps) / 100}% fee was taken when the coins were added` : 'nothing is taken from the payment' }}</small></dd></div>
+                <div><dt>Relayer fee</dt><dd v-if="feeBps > 0n"><span class="mono">{{ amountUnits > 0n ? `${fmt(relayFee)} ${S}` : `${Number(feeBps) / 100}%` }}</span> <small>{{ amountUnits > 0n ? `${Number(feeBps) / 100}%, ` : '' }}{{ pinfo.relayer.feeToVault ? 'to the OysBio vault' : 'to the relayer' }}</small></dd><dd v-else data-test="pr-no-relay-fee">none, <small>{{ vetBps > 0n ? `the ${Number(vetBps) / 100}% fee was taken when the coins were added` : 'nothing is taken from the payment' }}</small></dd></div>
                 <div v-if="tab !== 'send'"><dt>Swap</dt><dd>OysBio Intents, pool price less {{ Number(spread) / 100 }}%</dd></div>
                 <div v-if="tab === 'bridge'"><dt>Bridge</dt><dd>OysBio bridge (Hyperlane) to {{ R ? R.name : 'Sepolia' }}, about 1 to 2 minutes, no bridge fee</dd></div>
                 <div v-if="isFar"><dt>Router</dt><dd>then {{ farMine && !farFee.error ? farFee.router : (D.routers || []).join(' or ') }} to {{ destName }} <small>{{ farMine && !farFee.error ? `about ${(farFee.feeBps / 100).toFixed(2)}% on the way` : 'fee shown with the quote' }}</small></dd></div>
@@ -1116,6 +1158,8 @@ onBeforeUnmount(() => {
               </template>
             </dl>
 
+            <label v-if="keys && fresh.made" class="pr-saved"><input v-model="fresh.saved" type="checkbox" data-test="pr-key-saved"><span>I saved my recovery key. Without it this balance is lost.</span></label>
+            <p v-if="keys && older" class="st-warn" data-test="pr-older"><b>Move this balance to a recovery key.</b> It was opened with a signature that this wallet gives to any site that asks. Send it out, lock this page, then create a recovery key.</p>
             <button class="btn primary pg-cta st-go" type="button" :disabled="!action.ok" data-test="pr-go" @click="go">{{ action.label }}</button>
             <div v-if="review" class="pr-alt">
               <button v-if="review.kind === 'add' && review.from === 'wallet'" type="button" class="st-link" :disabled="!!busy" data-test="pr-manual" @click="runAddQuoted(true)">Pay it from another wallet instead</button>
@@ -1124,12 +1168,13 @@ onBeforeUnmount(() => {
             <p v-if="hybrid && !keys" class="notice warn" role="note" data-test="pr-hybrid"><b>Hybrid account.</b> This wallet is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44). The private balance is unlocked with a typed-data signature, which the OysBio Wallet does not give for a hybrid account. Open a balance you paid in before enrolling with the recovery key you saved, and withdraw it to any address. Without the recovery key this page cannot open it. Before enrolling another account, withdraw its private balance first.</p>
             <div v-if="!keys" class="pr-alt">
               <button type="button" class="st-link" data-test="pr-recovery-toggle" @click="unlock.showRecovery = !unlock.showRecovery">Use a recovery key</button>
+              <button v-if="source !== 'wallet' && !hybrid && hasWallet()" type="button" class="st-link plain" :disabled="unlock.busy" data-test="pr-unlock-older" @click="unlockWithWallet">Open an older balance with a signature</button>
             </div>
             <div v-if="!keys && unlock.showRecovery" class="pr-recover">
               <input v-model="unlock.recovery" class="mono" type="password" aria-label="Recovery key" placeholder="Recovery key, 0x…" spellcheck="false" autocomplete="off" data-test="pr-recovery-input" @keydown.enter.prevent="unlockWithKey">
               <button class="btn" type="button" data-test="pr-recovery-use" @click="unlockWithKey">Open</button>
             </div>
-            <p v-if="!keys && !unlock.error" class="pr-hint">The first time, your wallet asks twice: that checks it always signs the same, so the balance opens again later.</p>
+            <p v-if="!keys && !unlock.error && source === 'wallet'" class="pr-hint">The first time, your wallet asks twice: that checks it always signs the same, so the balance opens again later.</p>
             <p v-if="unlock.error" class="st-msg" data-test="pr-unlock-error">{{ unlock.error }}</p>
             <p v-if="msg" class="st-msg" data-test="pr-msg">{{ msg }}</p>
 
@@ -1176,6 +1221,7 @@ onBeforeUnmount(() => {
 .pr-steps p { margin: 0; color: var(--t2); }
 .pr-rules dt { color: var(--t3); }
 .pr-rules dd { margin: 0; color: var(--t2); }
+.pr-rules dd::first-letter { text-transform: uppercase; }
 .pg-cap a { color: var(--t2); }
 
 /* the ticket, on ivory */
@@ -1226,6 +1272,7 @@ onBeforeUnmount(() => {
 .pr-to select { font: 500 var(--fs-body) var(--font); }
 .pr-to :is(input, select):focus, .pr-recover input:focus { outline: 0; border-color: var(--t1); box-shadow: 0 0 0 4px var(--brand-soft); }
 .pr-dest { margin: 0 0 14px; }
+.pr-saved { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0 0; color: var(--t2); font-size: var(--fs-small); line-height: var(--lh-small); }
 .pr-hint { margin: 10px 0 0; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
 
 .pr-review { margin-top: 18px; padding: 18px 20px 16px; border: 1px solid var(--border-strong); border-radius: 20px; background: #fff; }

@@ -1,6 +1,5 @@
-// Continuous audit 22 Dec 2026, explorer modules (audit/continuous-20261222/explorer-modules.md): M1 to M8 and the
-// log line in privacy.js. Behaviour where a module can run on stubs; the order of checks in the source where a test
-// would need a local chain (mining, the privacy relay).
+// Explorer modules: behaviour where a module can run on stubs; the order of checks in the source where a test would need a local
+// chain (mining, the privacy relay).
 //   node --test explorer/test/continuous-20261222b-modules.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +17,7 @@ const src = (f) => fs.readFileSync(path.join(EXPLORER, f), 'utf8');
 const httpError = (code, message) => Object.assign(new Error(message), { status: code, code });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ---- M1: Treasury / timelock holdings are listed tokens only ----
+// Treasury / timelock holdings are listed tokens only
 test('M1: governance holdings show listed tokens only, picked before the cap of 20', () => {
   const { createGovernance } = require('../lib/governance.js');
   const db = new DatabaseSync(':memory:');
@@ -44,12 +43,12 @@ test('M1: governance holdings show listed tokens only, picked before the cap of 
   const held = G.heldListed(cfg, treasury);
   assert.deepEqual(held.map((t) => t.token), [real]);
   assert.equal(held[0].balance, '5');
-  // the SQL no longer cuts at 20 rows sorted by symbol before the listed filter
+  // the SQL does not cut at 20 rows sorted by symbol before the listed filter
   assert.doesNotMatch(src('lib/governance.js'), /ORDER BY t\.symbol LIMIT 20"/);
   assert.equal((src('lib/governance.js').match(/tokens: heldListed\(cfg, t\.address\)/g) || []).length, 2);
 });
 
-// ---- M8: one computation at a time, and route limits ----
+// one computation at a time, and route limits
 test('M8: parallel /governance, /staking and /earn requests share one computation', async () => {
   const counting = () => {
     const n = { calls: 0 };
@@ -100,7 +99,7 @@ test('M8: /staking, /staking/operator, /governance and /earn/account have a per-
   assert.match(s, /staking\\\/operator[^\n]*\{\s*rateLimit\(req, 'staking-operator', 60, 60\)/);
 });
 
-// ---- M2 / M3: mining relayer ----
+// mining relayer
 test('M2: the mining relayer reserves the digest and the counters before its first await after the checks', () => {
   const s = src('lib/mining.js');
   const body = s.slice(s.indexOf('async function apiSubmit'), s.indexOf('function metrics()'));
@@ -131,7 +130,7 @@ test('M3: the mining relayer goes back to the chain pending nonce when a transac
   assert.equal(N.pick(9, t + 40_000), 9, 'the node ahead of us: its nonce');
 });
 
-// ---- M4: privacy relay ----
+// privacy relay
 test('M4: the privacy relay has a minimum, holds nullifiers in flight, reserves counts first, waits for receipts outside the queue', () => {
   const s = src('lib/privacy.js');
   assert.match(s, /RELAY_MIN_AMOUNT = BigInt\(Math\.round\(num\('PRIVACY_RELAY_MIN', 1\)/);
@@ -145,7 +144,7 @@ test('M4: the privacy relay has a minimum, holds nullifiers in flight, reserves 
   assert.match(body, /finally \{\s*inflight\.delete\(nullifier\);/);
   // the fee must cover the gas, checked before signing
   assert.match(body, /if \((?:want > 0n && )?fee < gas \* gasPrice\) throw httpError\(400/);
-  assert.match(s, /if \(check\) check\(BigInt\(gas\), BigInt\(fee\)\);\s*(?:const nonce = nonces\.pick\([^;]*\);\s*)?const raw = await account\.signTransaction/); // OYS-1006: the local nonce is picked in between
+  assert.match(s, /if \(check\) check\(BigInt\(gas\), BigInt\(fee\)\);\s*(?:const nonce = nonces\.pick\([^;]*\);\s*)?const raw = await account\.signTransaction/); // the local nonce is picked in between
   // the serial queue only sends; the receipt is waited for after it (relay and postman)
   assert.match(body, /const hash = await serial\([\s\S]*?\}\);\s*\{\s*const r = await waitReceipt\(hash\);/);
   assert.match(s, /const sent = await serial\(\(\) => sendRaw\(postman[\s\S]*?\);\s*const r = await waitReceipt\(sent\);/);
@@ -156,7 +155,7 @@ test('M4: the privacy relay has a minimum, holds nullifiers in flight, reserves 
   assert.match(s, /minAmount: formatEther\(RELAY_MIN_AMOUNT\)/);
 });
 
-// ---- M5, M6, M7: intents ----
+// intents
 function intents({ rpc = async () => null, reg = null, bridge = null, extra = {} } = {}) {
   const { createIntents } = require('../lib/intents.js');
   const db = new DatabaseSync(':memory:');

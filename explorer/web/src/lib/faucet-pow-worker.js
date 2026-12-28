@@ -1,7 +1,7 @@
-// The testnet faucet's proof of work (28 December 2026): scrypt, which needs memory (8 MB a try), so a fast machine gains
-// little over a phone. A Web Worker without imports; faucet.oys.bio serves the same file (website/devsite/assets).
-// The work: scrypt("oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>", "oysbio-faucet-v2", N, r, p, 32 bytes) must
-// start with `bits` zero bits. No third party, no tracking.
+// The testnet faucet's proof of work: scrypt, which needs memory (8 MB a try), so a fast machine gains little over a phone. A Web
+// Worker without imports; faucet.oys.bio serves the same file (website/devsite/assets).
+// The work: scrypt("oysbio-faucet:<chainId>:<address lowercase>:<ts>:<nonce>", "oysbio-faucet-v2", N, r, p, 32 bytes) must start
+// with `bits` zero bits. No third party, no tracking.
 (() => {
   const K = new Uint32Array(64);
   const H0 = new Uint32Array(8);

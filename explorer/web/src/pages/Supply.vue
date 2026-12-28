@@ -94,8 +94,13 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
 </script>
 
 <template>
-  <ErrorState v-if="error" :message="error" />
-  <Loading v-else-if="!d" />
+  <div v-if="error || !d">
+    <PageHead art="supply" :crumbs="['Supply & unlocks']" title="Supply &amp; unlocks," quiet="read from the chain." />
+    <div class="wrap desk">
+      <ErrorState v-if="error" :message="error" />
+      <Loading v-else />
+    </div>
+  </div>
   <div v-else>
     <PageHead art="supply" :crumbs="['Supply & unlocks']" title="Supply &amp; unlocks," quiet="read from the chain."
       :sub="`${chainName()} has a fixed supply of ${group(units(d.totalSupply, 18, 0))} ${sym()}, all created in the genesis block. Every balance below is live.`" />
@@ -198,7 +203,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
 .sp-holders > div { display: grid; grid-template-columns: 126px auto; align-items: center; gap: 12px; }
 .sp-holders > div > span:first-child { color: var(--text-3); font-size: var(--fs-small); }
 .sp-holders :deep(.av) { display: none; }
-@media (max-width: 1020px) {
+@media (max-width: 1100px) {
   /* each allocation as a block: its name, then one row per fact */
   .sp-table :is(tbody, tr, td) { display: block; }
   .sp-table thead { display: none; }
@@ -210,8 +215,18 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
   .sp-table td[data-l]::before { content: attr(data-l); grid-row: 1 / span 2; color: var(--text-3); font-size: var(--fs-small); }
   .sp-table td .faint { grid-column: 2; margin: 0; white-space: normal; }
 }
+@media (min-width: 721px) and (max-width: 1100px) {
+  /* the facts on the left, who holds the coins beside them */
+  .sp-table tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 40px; align-content: start; }
+  .sp-table td:first-child { grid-column: 1 / -1; }
+  .sp-table td[data-l] { grid-column: 1; align-content: start; text-wrap: balance; }
+  .sp-table td[data-l="Held by"] { grid-column: 2; grid-row: 2 / span 4; grid-template-columns: minmax(0, 1fr); }
+  .sp-table td[data-l="Held by"]::before { grid-row: 1; }
+  .sp-holders { min-width: 0; }
+}
 @media (max-width: 720px) {
   /* on a phone: the label left, the value right, one line each */
+  .sp-table td { text-wrap: balance; }
   .sp-table tr { padding: 17px 18px 15px; }
   .sp-table td[data-l] { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 0 12px; margin-top: 7px; font-size: var(--fs-small); text-align: right; }
   .sp-table td[data-l]::before { margin-right: auto; }

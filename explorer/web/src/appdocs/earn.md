@@ -15,10 +15,10 @@ planned for 1 July 2027:
 - **One target rate, 7% a year**, for everybody, paid from the reward pool and counted every second; not guaranteed.
 - Buyers of the private and the public sale are staked from the first day, also with the parts that
   are still to be released.
-- Other holders can put {{SYMBOL}} in at any time once it is open.
-- Rewards come from the Holder staking allocation of 10,000,000 {{SYMBOL}}. The rate is a target paid
+- Other holders can put {{BASE_SYMBOL}} in at any time once it is open.
+- Rewards come from the Holder staking allocation of 10,000,000 {{BASE_SYMBOL}}. The rate is a target paid
   from that reward pool, not guaranteed.
-- You can ask to take your {{SYMBOL}} out at any time. It leaves when the market has room for it,
+- You can ask to take your {{BASE_SYMBOL}} out at any time. It leaves when the market has room for it,
   buyers of the sales first; until then it keeps earning.
 
 The page [Token release](/release) shows what your wallet holds in the release contract, what is released on which day,

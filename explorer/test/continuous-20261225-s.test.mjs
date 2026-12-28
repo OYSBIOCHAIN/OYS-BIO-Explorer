@@ -1,12 +1,8 @@
-// What the continuous audit of 25 December 2026 (area s-hybrid-stack, hybrid transactions type 0x50 across the services) found in the
-// explorer, as tests.
+// Hybrid transactions (type 0x50) in the explorer: /api/tx has `hybrid` (lib/pqaccount.js pqTxDetails: what it did and the sizes,
+// never the bytes) and Tx.vue shows a badge for an enrolment or a key change (web/src/lib/pq-core.js pqTxNote).
 //   node --test explorer/test/continuous-20261225-s.test.mjs
-// S-3: /api/tx gave a type 0x50 transaction only its type number: the page could not say that a transaction registered the sender's
-//      ML-DSA-44 key (enrolment) or changed it (rotation), so the first transaction of a hybrid account looked like any other.
-//      Now /api/tx has `hybrid` (lib/pqaccount.js pqTxDetails: what it did and the sizes, never the bytes) and Tx.vue shows a badge
-//      for an enrolment or a key change (web/src/lib/pq-core.js pqTxNote).
-// The transaction shapes below are those of the node (eth_getTransactionByHash on Testnet, block 920,070 enrolment and 920,073 transfer
-// of the fork smoke of 24 Dec 2026): pqPublicKey only on the enrolment, pqNewPublicKey + pqNewSignature only on a key change.
+// The transaction shapes below are those of the node: pqPublicKey only on the enrolment, pqNewPublicKey + pqNewSignature only on
+// a key change.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

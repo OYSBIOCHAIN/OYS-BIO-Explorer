@@ -1,9 +1,9 @@
 'use strict';
 // The pages of one address (transactions, internal transactions, token transfers), without sorting all rows of the address.
 //
-// An address is a sender, a recipient or a contract. Each of those is read in index order (txs_sender_page and its
-// siblings in server.js) with a limit of offset + page size, and the few rows that come back are merged. The first page of the
-// busiest address reads a page, not its whole history (internal review of 22 December 2026, EB5). The functions keep the
+// An address is a sender, a recipient or a contract. Each of those is read in index order (txs_sender_page and its siblings in
+// server.js) with a limit of offset + page size, and the few rows that come back are merged. The first page of the busiest
+// address reads a page, not its whole history. The functions keep the
 // parameters of the statements they replace and return rows in the same order.
 
 const BIG = Number.MAX_SAFE_INTEGER;
@@ -23,8 +23,8 @@ function addressQueries(db) {
     LEFT JOIN tokens t ON t.address = x.token ORDER BY x.block DESC, x.log_idx DESC`);
   const IN = 'block DESC, tx, idx';
   const internals = db.prepare(merged('internal_txs', ['sender = ?', 'recipient = ?'], IN));
-  // OYS-1101: a payment the vault makes through a child contract it creates and destroys in the same call (CREATE, then
-  // SELFDESTRUCT to the payee) is hidden too: rows sent by an address the vault created in that transaction.
+  // a payment the vault makes through a child contract it creates and destroys in the same call (CREATE, then SELFDESTRUCT to the
+  // payee) is hidden too: rows sent by an address the vault created in that transaction.
   const NOT_SVC2 = 'sender IS NOT ? AND recipient IS NOT ? AND ' + NOT_CHILD;
   const plainInternals = db.prepare(merged('internal_txs', ['sender = ? AND ' + NOT_SVC2, 'recipient = ? AND ' + NOT_SVC2], IN));
   const cap = (limit, off) => [Math.max(0, Math.min(BIG, Number(limit) || 0)), Math.max(0, Math.min(BIG, Number(off) || 0))];

@@ -40,8 +40,6 @@ const T_SEALED = toEventSelector('Sealed(bytes32,bytes,uint64)');
 // web/src/lib/chat-crypto.js: ENVELOPE and KEY_BYTES; a sealed message of another size would stand out, so the relay takes only this one
 const ENVELOPE = 4398;
 const KEY_BYTES = 1249;
-// a geth node takes no transaction above 128 KiB (txpool: txMaxSize); a batch stays well under it: 24 sealed messages are
-// about 108,300 bytes of call data (final audit 21 Dec 2026, M1)
 const BATCH_LIMIT = 24;
 const TX_DATA_MAX = 120000;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
@@ -80,47 +78,44 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   const BATCH_MS = num('CHAT_BATCH_MS', 6000, 500);
   const BATCH_MAX = Math.min(BATCH_LIMIT, num('CHAT_BATCH_MAX', BATCH_LIMIT, 1));
   const PER_IP_HOUR = num('CHAT_RELAY_PER_IP', 60, 1);
-  // an IPv4 /24 or an IPv6 /48 counts once more as one network, so a few addresses of one network cannot use up the hourly
-  // limit of everybody (final audit 21 Dec 2026, L3)
+  // an IPv4 /24 or an IPv6 /48 counts once more as one network, so a few addresses of one network cannot use up the hourly limit
+  // of everybody
   const PER_NET_HOUR = num('CHAT_RELAY_PER_NET', 200, 1);
   const PER_HOUR = num('CHAT_RELAY_PER_HOUR', 2000, 1);
   const QUEUE_MAX = num('CHAT_QUEUE_MAX', 400, 1);
-  // the last quarter of the hourly limit is kept for networks that sent little this hour (fewer than a tenth of their own
-  // limit), so a flood from several networks still leaves room for everybody else (internal review 21 Dec 2026)
+  // the last quarter of the hourly limit is kept for networks that sent little this hour (fewer than a tenth of their own limit),
+  // so a flood from several networks still leaves room for everybody else
   const RESERVE = Math.floor(PER_HOUR / 4);
   const QUIET_NET = Math.max(1, Math.floor(PER_NET_HOUR / 10));
-  // Several sealed messages in one request (groups, 22 Dec 2026: making a group, adding or removing members hands one message
-  // per member). Up to MANY_MAX in a request and MANY_PER_IP requests an hour from one address. Every message counts against
-  // the hourly limit of the relay like any other. A network has two counts: PER_NET_HOUR single messages and MANY_PER_NET
-  // messages sent in requests of several; group changes never use up the count of single messages, so two big changes of
-  // members cannot stop the chat of everybody else on that network (re-review 22 Dec 2026, GC16). One proof of work covers
-  // the whole request and grows with it: POW_BITS + ceil(log2(n)) bits for n messages, so it is never less work per message
-  // than n single ones (GC6). A page works at most MANY_POW_CAP bits, so when POW_BITS is high a request holds fewer messages
-  // (MANY_MAX); above MANY_POW_CAP there are no requests of several at all (MANY_MAX 0, /chat says so and pages send one by
-  // one; GC14).
+  // Several sealed messages in one request (making a group, adding or removing members hands one message per member). Up to
+  // MANY_MAX in a request and MANY_PER_IP requests an hour from one address. Every message counts against the hourly limit of the
+  // relay like any other. A network has two counts, PER_NET_HOUR single messages and MANY_PER_NET messages sent in requests of
+  // several, so big changes of members cannot stop the chat of everybody else on that network.
+  // One proof of work covers the whole request: POW_BITS + ceil(log2(n)) bits for n messages, never less work per message than n
+  // single ones. A page works at most MANY_POW_CAP bits, so when POW_BITS is high a request holds fewer messages, and above
+  // MANY_POW_CAP none of several (MANY_MAX 0: pages send one by one).
   const MANY_PER_IP = num('CHAT_MANY_PER_IP', 20, 1);
   const MANY_PER_NET = num('CHAT_MANY_PER_NET', 400, 1);
   const MANY_POW_CAP = 24;
-  // A small piece of work per relayed message (hashcash, OYS-791): sha256(envelope hex + ":" + nonce) must start with POW_BITS zero
-  // bits (about 65,000 tries, a second in a browser). A message without it is still accepted during the grace window for
-  // old pages, but only while the hour is less than half used, so messages with work always find room. CHAT_POW_REQUIRED=1
-  // ends the grace window.
+  // A small piece of work per relayed message: sha256(envelope hex + ":" + nonce) must start with POW_BITS zero bits (about
+  // 65,000 tries, a second in a browser). A message without it is still accepted during the grace window for old pages, but only
+  // while the hour is less than half used, so messages with work always find room. CHAT_POW_REQUIRED=1 ends the grace window.
   const POW_BITS = Math.min(28, num('CHAT_POW_BITS', 16, 0));
   const POW_REQUIRED = String(envFor('CHAT_POW_REQUIRED', NETWORK) || '') === '1';
   const MANY_MAX = POW_BITS === 0 ? BATCH_LIMIT : POW_BITS > MANY_POW_CAP ? 0 : Math.max(1, Math.min(BATCH_LIMIT, 2 ** (MANY_POW_CAP - POW_BITS)));
   const manyBits = (n) => (POW_BITS === 0 ? 0 : POW_BITS + Math.ceil(Math.log2(Math.max(1, n))));
-  // gas on OysBio Chain costs about 1 gwei (the minimum tip of every node since node 1.5.2): 0.001 OYS pays for a batch of
-  // a million gas, so the relay stops taking messages before it signs one it cannot pay for
+  // gas on OysBio Chain costs about 1 gwei (the minimum tip of every node): 0.001 OYS pays for a batch of a million gas, so the
+  // relay stops taking messages before it signs one it cannot pay for
   const MIN_BALANCE = parseEther(String(num('CHAT_RELAY_MIN', 0.001)));
-  // above this price of gas the relay waits instead of paying (about 1 gwei is normal; internal review 21 Dec 2026)
+  // above this price of gas the relay waits instead of paying
   const MAX_FEE = BigInt(Math.round(num('CHAT_RELAY_MAX_GWEI', 10, 0) * 1e9));
-  // Continuous audit 25 Dec 2026 (W-2): the most gas money the relay spends in any 24 hours (default 0.25 OYS on Mainnet, 5 on
+  // The most gas money the relay spends in any 24 hours (default 0.25 OYS on Mainnet, 5 on
   // Testnet; 0 turns it off). It is kept in the explorer's database, so a restart does not start it again (the hourly counts
-  // above are in memory). Every batch is booked at the most it can cost when it is signed and corrected to its receipt once it
-  // is mined; at the budget new messages are refused (503) and queued ones wait for room, like at a high gas price.
+  // above are in memory). Every batch is booked at the most it can cost when it is signed and corrected to its receipt once it is
+  // mined; at the budget new messages are refused (503) and queued ones wait for room, like at a high gas price.
   const DAILY_OYS = parseEther(String(num('CHAT_RELAY_DAILY_OYS', network.testnet ? 5 : 0.25)));
-  // W-3: the tip offered is the minimum tip of the nodes (1 gwei), not the whole price of gas, and the fee offered never goes
-  // above CHAT_RELAY_MAX_GWEI; a batch that needs more than CHAT_RELAY_MAX_GAS is sent in smaller batches
+  // the tip offered is the minimum tip of the nodes (1 gwei), not the whole price of gas, and the fee offered never goes above
+  // CHAT_RELAY_MAX_GWEI; a batch that needs more than CHAT_RELAY_MAX_GAS is sent in smaller batches
   const TIP = BigInt(Math.round(num('CHAT_RELAY_TIP_GWEI', 1, 0) * 1e9));
   const MAX_GAS = BigInt(Math.round(num('CHAT_RELAY_MAX_GAS', 4_000_000, 200_000)));
   const feeOf = (price) => {
@@ -141,12 +136,12 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   const viaSigner = /^(1|on|true)$/i.test(String(envFor('CHAT_RELAY_SIGNER', NETWORK) || ''));
   const remote = relayAccount || relayOff || !viaSigner ? undefined : remoteAccount({ envFor, NETWORK, role: 'chat-relay', chainId: network.chainId, log });
   const relay = relayAccount || (relayOff ? null : remote !== undefined ? remote : loadKey(keyDir, log));
-  // the accounts whose sealed messages the API serves: this relay and earlier or other relays of this network. Anyone can
-  // post to the contract for little gas; only what a relay put on the chain (through its limits) is served, so a flood from
-  // other accounts cannot push real messages out of the pages the apps read (final audit 21 Dec 2026, M3)
+  // the accounts whose sealed messages the API serves: this relay and other relays of this network. Anyone can post to the
+  // contract for little gas; only what a relay put on the chain (through its limits) is served, so a flood from other accounts
+  // cannot push real messages out of the pages the apps read
   const relayAddrs = new Set([relay ? relay.address : '', ...String(envFor('CHAT_RELAY_ADDRESSES', NETWORK) || '').split(',')]
     .map((a) => a.trim().toLowerCase()).filter((a) => RE_ADDR.test(a)));
-  // E4 (22 Dec): say it once when no relay is known, so a server that serves every sender's sealed posts is seen in the log
+  // say it once when no relay is known, so a server that serves every sender's sealed posts is seen in the log
   if (!relayAddrs.size) log(`chat: no relay address is known on ${NETWORK}; sealed posts of every sender are served (set CHAT_RELAY_ADDRESSES)`);
 
   const contract = () => {
@@ -168,8 +163,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     const data = encodeFunctionData({ abi: ABI, functionName: fn, args });
     return decodeFunctionResult({ abi: ABI, functionName: fn, data: await rpc('eth_call', [{ to: c.address, data }, 'latest']) });
   }
-  // OYS-796 (23 Dec 2026): the logs of one block for one topic list are kept LOG_CACHE_MS (default 30 s), so pages that
-  // read the same inbox again do not make the node read the same blocks again; a reorg is seen at most that late.
+  // The logs of one block for one topic list are kept LOG_CACHE_MS (default 30 s), so pages that read the same inbox again do not
+  // make the node read the same blocks again; a reorg is seen at most that late.
   const LOG_CACHE_MS = num('CHAT_LOG_CACHE_SECONDS', 30, 0) * 1000;
   const logCache = createTtlCache({ ttlMs: LOG_CACHE_MS, max: num('CHAT_LOG_CACHE_MAX', 5000, 1) });
   async function logsAt(c, block, topics, budget) {
@@ -184,8 +179,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     if (LOG_CACHE_MS > 0) logCache.set(key, logs);
     return logs;
   }
-  // OYS-796: at most NODE_CALLS node reads (cache misses) per request for keys and messages; a list that needs more stops
-  // early and returns `next`, which the page already follows
+  // at most NODE_CALLS node reads (cache misses) per request for keys and messages; a list that needs more stops early and
+  // returns `next`, which the page already follows
   const NODE_CALLS = num('CHAT_NODE_CALLS', 20, 1);
   const newBudget = () => ({ left: NODE_CALLS });
   const decode = (l) => decodeEventLog({ abi: ABI, data: l.data, topics: l.topics });
@@ -227,7 +222,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     const budget = newBudget();
     while (b > 0 && out.length < limit && blocks < MAX_BLOCKS) {
       const raw = await logsAt(c, b, topics, budget);
-      if (!raw) break; // OYS-796: node budget used up; `next` = b, the page asks again from here
+      if (!raw) break; // node budget used up; `next` = b, the page asks again from here
       blocks++;
       const logs = raw.filter((l) => Number(l.blockNumber) === b);
       for (const l of logs.sort((x, y) => Number(y.logIndex) - Number(x.logIndex))) out.push({ l, e: decode(l) });
@@ -268,9 +263,9 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   }
   const envelopeOk = (data) => typeof data === 'string' && data.length === 2 + ENVELOPE * 2 && data.toLowerCase().startsWith('0x0102');
   // Sealed posts are kept in a table (scope, block, log) and read from it with an indexed, paged query, so a page never walks the
-  // chain block by block and is not cut at 60 blocks (internal review of 22 December 2026, EB3). The table is filled from the
-  // chain in ranges (eth_getLogs over a block range, then the receipts of the blocks that hold a post), only with envelopes of the
-  // one size that one of this network's relays sent. It changes no chain data; a copy that is lost is simply read again.
+  // chain block by block. The table is filled from the chain in ranges (eth_getLogs over a block range, then the receipts of the
+  // blocks that hold a post), only with envelopes of the one size that one of this network's relays sent. A copy that is lost is
+  // simply read again.
   const REORG_BACK = 16; // blocks read again on every round, so a short reorg cannot leave a post that is gone
   const RANGE = 2000; // blocks in one eth_getLogs call
   const ROUND_BLOCKS = 300; // blocks with posts read in one round; the next request goes on
@@ -304,8 +299,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     const scope = scopeOf(c);
     const st = q.state.get(scope);
     const head = Number(BigInt(await rpc('eth_blockNumber', [])));
-    // E2 (22 Dec): a reader who comes while the head has not moved does not make the server read
-    // the last blocks and their receipts again; a re-read still happens at least once a minute.
+    // A reader who comes while the head has not moved does not make the server read the last blocks and their receipts again; a
+    // re-read still happens at least once a minute.
     const seen = lastRead.get(scope);
     if (st && st.done >= head && seen && seen.head === head && Date.now() - seen.at < 60_000) return;
     let from = Math.max(st ? st.done + 1 - REORG_BACK : 0, c.block, 0);
@@ -353,14 +348,13 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   let nets = { t: 0, n: new Map() };
   let manyNets = { t: 0, n: new Map() };
   // what the relay has put on the chain in the last 24 hours: the same envelope again is refused, so nobody posts a copy of a
-  // message through the relay for free (final audit 21 Dec 2026, M2; a copy sent from a wallet is shown at its first place)
+  // message through the relay for free
   const posted = new Map(); // sha256 of the envelope -> time
   const POSTED_MS = 24 * 3600e3;
-  // and what is on its way: taken from the queue into a batch, until that batch is on the chain or given up (internal review
-  // 21 Dec 2026: a copy sent while its batch waited for a block was taken)
+  // and what is on its way: taken from the queue into a batch, until that batch is on the chain or given up
   const flying = new Set();
-  // a batch that was sent but not mined within 2 minutes, or sent without an answer: nothing else is sent before its fate is known,
-  // so it never goes on the chain twice (internal review 21 Dec 2026)
+  // a batch that was sent but not mined within 2 minutes, or sent without an answer: nothing else is sent before its fate is
+  // known, so it never goes on the chain twice
   let waiting = null; // { txs, nonce, gas, batch }: every transaction signed for the batch, all with one nonce
   let priceySaid = 0;
   let balance = null;
@@ -368,12 +362,12 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   let timer = null;
   let busy = false;
   let splitTo = 0; // after a batch that was too large: the size to try next
-  // OYS-795: bytes put on the chain through the relay and busy answers, for the metrics (oysbio_explorer_chat_*)
+  // bytes put on the chain through the relay and busy answers, for the metrics (oysbio_explorer_chat_*)
   const stats = { relayed: 0, batches: 0, failed: 0, bytes: 0, busy: 0, budget: 0 };
   const refuse = () => { stats.busy++; return httpError(429, 'The relay is busy. Try again in a few minutes.'); };
 
-  // W-2: the gas the relay booked, one row per nonce of its account (a batch signed again keeps its nonce: booked once, at the
-  // higher of its costs), in the explorer's database (in memory for a server without one)
+  // the gas the relay booked, one row per nonce of its account (a batch signed again keeps its nonce: booked once, at the higher
+  // of its costs), in the explorer's database (in memory for a server without one)
   const DAY_MS = 24 * 3600e3;
   const spendQ = () => {
     if (!spendQ.q) {
@@ -443,14 +437,14 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     if (nonce && !worked) throw httpError(400, 'The small proof of work for this message is not valid. Reload the page and send it again.');
     if (!worked && POW_REQUIRED) throw httpError(400, 'This page is out of date: reload it, then send the message again.');
     if (posted.has(h) || flying.has(h) || queue.some((m) => m.h === h)) throw httpError(409, 'This sealed message is on its way or on the chain already.');
-    if (overBudget()) throw budgetUsed(); // W-2
+    if (overBudget()) throw budgetUsed();
     const t = Math.floor(Date.now() / 3600e3);
     if (hour.t !== t) hour = { t, n: 0 };
     if (nets.t !== t) nets = { t, n: new Map() };
     const net = netOf(clientKey(req));
     const sent = nets.n.get(net) || 0;
     if ((!worked && hour.n >= Math.floor(PER_HOUR / 2)) || hour.n >= PER_HOUR || queue.length >= QUEUE_MAX || sent >= PER_NET_HOUR || (hour.n >= PER_HOUR - RESERVE && sent >= QUIET_NET)) throw refuse();
-    // count first, then wait for the balance: every request sees the ones before it (internal review 22 Dec 2026, EB6)
+    // count first, then wait for the balance: every request sees the ones before it
     hour.n++;
     nets.n.set(net, sent + 1);
     const undo = () => { if (hour.t === t) { hour.n--; nets.n.set(net, Math.max(0, (nets.n.get(net) || 1) - 1)); } };
@@ -486,7 +480,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     const isNew = (m) => !posted.has(m.h) && !flying.has(m.h) && !queue.some((q) => q.h === m.h);
     let fresh = all.filter(isNew);
     if (!fresh.length) return { id: null, wait: 0, n: 0, skipped: all.length };
-    if (overBudget()) throw budgetUsed(); // W-2
+    if (overBudget()) throw budgetUsed();
     const t = Math.floor(Date.now() / 3600e3);
     if (hour.t !== t) hour = { t, n: 0 };
     if (manyNets.t !== t) manyNets = { t, n: new Map() };
@@ -521,8 +515,8 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   }
 
   // A batch is signed with a nonce, and its hash is known before it is sent. Every transaction ever signed for one batch has the
-  // same nonce, so at most one of them can be mined and a batch never goes on the chain twice (internal review 21 Dec 2026).
-  // same: { nonce, gas } of the batch's first signing, for signing it again.
+  // same nonce, so at most one of them can be mined and a batch never goes on the chain twice. same: { nonce, gas } of the
+  // batch's first signing, for signing it again.
   async function signBatch(c, batch, same = null) {
     const data = encodeFunctionData({ abi: ABI, functionName: 'postMany', args: [batch.map(() => '0x' + crypto.randomBytes(32).toString('hex')), batch.map((m) => m.data)] });
     if ((data.length - 2) / 2 > TX_DATA_MAX) throw Object.assign(new Error(`relay batch of ${batch.length} is too large for a node`), { oversized: true });
@@ -532,7 +526,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
       // waits like a high gas price
       const price = BigInt(await rpc('eth_gasPrice'));
       if (price > MAX_FEE) throw Object.assign(new Error("gas costs more than the relay's limit now; it waits"), { pricey: true });
-      // W-2: a batch signed again keeps its booked nonce; a new one waits while the day's gas is used
+      // a batch signed again keeps its booked nonce; a new one waits while the day's gas is used
       if (!same && overBudget()) throw Object.assign(new Error("the relay used its gas budget of the last 24 hours; it waits"), { pricey: true });
       const booked = (nonce, gas) => book(nonce, BigInt(gas) * feeOf(price).max);
       try {
@@ -552,10 +546,10 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
     ]);
     const fee = BigInt(price);
     if (fee > MAX_FEE) throw Object.assign(new Error(`gas costs ${fee} wei now, above the relay's limit; it waits`), { pricey: true });
-    // W-3: too much gas for one batch: in smaller batches (a batch signed again keeps its gas)
+    // too much gas for one batch: in smaller batches (a batch signed again keeps its gas)
     if (!same && gas > MAX_GAS) throw Object.assign(new Error(`relay batch of ${batch.length} needs ${gas} gas, above the relay's limit of ${MAX_GAS}`), { oversized: true });
     const { tip, max } = feeOf(fee);
-    // W-2: booked at the most it can cost before it is signed; a batch signed again keeps its nonce and is not held back
+    // booked at the most it can cost before it is signed; a batch signed again keeps its nonce and is not held back
     if (!same && overBudget(gas * max)) throw Object.assign(new Error('the relay used its gas budget of the last 24 hours; it waits'), { pricey: true });
     const raw = await relay.signTransaction({
       type: 'eip1559', chainId: network.chainId, nonce, to: c.address, value: 0n, data, gas, maxFeePerGas: max, maxPriorityFeePerGas: tip,
@@ -565,7 +559,7 @@ function createChat({ NETWORK, network, ROOT, rpc, systemContracts, envFor, http
   }
   // the node's own "no" (it does not hold the transaction): anything else, a lost answer or "already known", leaves its fate open
   const REFUSED = /oversized|nonce too (low|high)|underpriced|base fee|insufficient funds|intrinsic gas|gas limit|invalid sender|txpool is full|fee cap/i;
-  // -32002 and -32003 style answers are a timeout or a busy node, not a refusal (internal review 22 Dec 2026, EB8)
+  // -32002 and -32003 style answers are a timeout or a busy node, not a refusal
 const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.message)) && e.code !== -32002 && (typeof e.code === 'number' || REFUSED.test(String(e && e.message)));
   async function sendBatch(c, batch) {
     const s = await signBatch(c, batch);
@@ -584,7 +578,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
       await sleep(2000);
       const r = await rpc('eth_getTransactionReceipt', [s.hash]).catch(() => null);
       if (r && r.blockNumber) {
-        paid(s.nonce, r); // W-2: what it cost, in place of the most it could cost
+        paid(s.nonce, r); // what it cost, in place of the most it could cost
         if (r.status !== '0x1') throw new Error(`relay batch reverted (${s.hash})`);
         return { tx: s.hash, block: Number(BigInt(r.blockNumber)) };
       }
@@ -611,8 +605,8 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
     for (const m of batch) {
       flying.delete(m.h);
       const j = jobs.get(m.id);
-      // once more per message (a job of several messages may have more than one in a batch); a job with a message given up
-      // stays failed
+      // once more per message (a job of several messages may have more than one in a batch); a job with a message given up stays
+      // failed
       if (j && !m.retried && j.state !== 'failed') {
         m.retried = true;
         j.state = 'queued';
@@ -641,7 +635,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
       try { r = await rpc('eth_getTransactionReceipt', [tx]); } catch { return; } // the node did not answer: the next round
       if (r && r.blockNumber) {
         waiting = null;
-        paid(w.nonce, r); // W-2
+        paid(w.nonce, r);
         if (r.status === '0x1') landed(w.batch, { tx, block: Number(BigInt(r.blockNumber)) });
         else { log(`Chat relay: relay batch reverted (${tx})`); again(w.batch); }
         return;
@@ -712,7 +706,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
     for (const [id, j] of jobs) if (j.at < old && j.state !== 'queued' && j.state !== 'sent') jobs.delete(id);
     const dayAgo = Date.now() - POSTED_MS;
     for (const [h, at] of posted) if (at < dayAgo) posted.delete(h);
-    if (relay) { try { spendQ().old.run(Date.now() - 2 * DAY_MS); } catch { /* the next round */ } } // W-2
+    if (relay) { try { spendQ().old.run(Date.now() - 2 * DAY_MS); } catch { /* the next round */ } }
   }
 
   async function apiInfo() {
@@ -723,7 +717,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
     return { ...base, available: true, address: c.address, block: c.block, version: c.version, lastSealed: Number(lastSealed), sealedCount: Number(sealedCount), relay: await relayState() };
   }
 
-  // OYS-796: reads that walk the chain also have a per-client limit in the app (nginx limit_req stays the first one)
+  // reads that walk the chain also have a per-client limit in the app (nginx limit_req stays the first one)
   const READ_PER_MIN = num('CHAT_READ_PER_MIN', 120, 1);
   async function get(p, params, req = null) {
     if (req && (p === '/key' || p === '/messages')) rateLimit(req, 'chat-read', READ_PER_MIN, 60);
@@ -749,7 +743,7 @@ const refused = (e) => !/already known|timed? ?out|timeout/i.test(String(e && e.
       if (timer) clearInterval(timer);
       timer = null;
     },
-    // W-6: the relay's balance and the gas of the last 24 hours, for the alerts (OysbioChatRelayLow, OysbioChatRelayBudget)
+    // the relay's balance and the gas of the last 24 hours, for the alerts (OysbioChatRelayLow, OysbioChatRelayBudget)
     metrics: () => {
       if (relay && Date.now() - balanceAt > 60000) relayBalance().catch(() => {});
       let spent = null;

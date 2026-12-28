@@ -31,12 +31,10 @@ function pictureOf(uri) {
   }
 }
 
-// Reads are bounded (internal review of 22 December 2026): a holder of 100,000 made-up tokens used to start 100,000
-// node calls with the node's full gas at once, and every answer was kept for ever. Now each call carries READ_GAS,
-// at most LOADS calls run at once, at most QUEUE wait (others are skipped and tried on a later visit), and the cache
-// keeps at most CACHE_BYTES of pictures and CACHE_ITEMS entries, dropping the oldest first.
-// 3,000,000: a logo of 9 to 12 KB made in OysBio Studio needs between 500,000 and 1,000,000 (measured on the Testnet), the largest
-// picture we accept (MAX_IMAGE) about twice that. The first limit, 500,000, hid every logo.
+// Reads are bounded, because anyone can hold thousands of made-up tokens: each call carries READ_GAS, at most LOADS calls run at
+// once, at most QUEUE wait (others are skipped and tried on a later visit), and the cache keeps at most CACHE_BYTES of pictures
+// and CACHE_ITEMS entries, dropping the oldest first. READ_GAS is 3,000,000: a logo of 9 to 12 KB made in OysBio Studio needs up
+// to 1,000,000, the largest picture we accept (MAX_IMAGE) about twice that.
 const READ_GAS = '0x2dc6c0';
 const LOADS = 4;
 const QUEUE = 64;

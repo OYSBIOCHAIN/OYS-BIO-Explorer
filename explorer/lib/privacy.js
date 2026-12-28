@@ -60,12 +60,11 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   };
   const DELAY = num('PRIVACY_APPROVAL_DELAY', 600);
   const FEE_BPS = BigInt(Math.floor(num('PRIVACY_RELAY_FEE_BPS', 50)));
-  // OYS-134: the relay fee asked is never above the highest relay fee the pool allows (maxRelayFeeBPS). With the 5% deposit
-  // fee the pool allows 0, so the relayer asks nothing from that block on, whatever PRIVACY_RELAY_FEE_BPS still says, and
-  // pays the gas itself (the per-IP, daily and minimum-amount limits stay)
+  // the relay fee asked is never above the highest relay fee the pool allows (maxRelayFeeBPS). When the pool allows 0, the
+  // relayer asks nothing, whatever PRIVACY_RELAY_FEE_BPS still says, and pays the gas itself (the per-IP, daily and
+  // minimum-amount limits stay)
   const feeNow = (ch) => (ch && ch.maxRelayFeeBPS != null && BigInt(ch.maxRelayFeeBPS) < FEE_BPS ? BigInt(ch.maxRelayFeeBPS) : FEE_BPS);
-  // Who receives the relay fee: the vault (decided 27 November 2026: 5% to the vault), or the relayer
-  // itself when no vault is set. The relayer pays the gas either way.
+  // Who receives the relay fee: the vault, or the relayer itself when no vault is set. The relayer pays the gas either way.
   const FEE_TO = (() => {
     const v = String(envFor('PRIVACY_FEE_RECIPIENT', NETWORK) || '').trim();
     return /^0x[0-9a-fA-F]{40}$/.test(v) ? v.toLowerCase() : null;
@@ -74,22 +73,20 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   const PER_IP = num('PRIVACY_RELAY_PER_IP', 12, 1);
   const DAILY = num('PRIVACY_RELAY_DAILY', 500, 1);
   const ROOT_INTERVAL = num('PRIVACY_ROOT_INTERVAL', 120);
-  // the priority fee of the relayer's and postman's transactions (gwei), and the least the relayer must hold (in the
-  // coin) to take a withdrawal. The tip never goes below 1 gwei, the minimum of every node since node 1.5.2 (OYS-07)
+  // the priority fee of the relayer's and postman's transactions (gwei), and the least the relayer must hold (in the coin) to
+  // take a withdrawal. The tip never goes below 1 gwei, the minimum of every node
   const TIP = BigInt(Math.max(1e9, Math.round(num('PRIVACY_TIP_GWEI', 1) * 1e9)));
   const RELAYER_MIN = BigInt(Math.round(num('PRIVACY_RELAYER_MIN', 0.01) * 1e9)) * 10n ** 9n;
-  // The least a relayed withdrawal may take out (in the coin, default 1): below it the fee does not pay for the proof
-  // check the relayer pays gas for; the fee must also cover the gas at the price of the moment (continuous audit
-  // 22 Dec 2026, M4a)
+  // The least a relayed withdrawal may take out (in the coin, default 1): below it the fee does not pay for the proof check the
+  // relayer pays gas for; the fee must also cover the gas at the price of the moment
   const RELAY_MIN_AMOUNT = BigInt(Math.round(num('PRIVACY_RELAY_MIN', 1) * 1e9)) * 10n ** 9n;
   const SYNC_MS = num('PRIVACY_SYNC_MS', 4000, 500);
   const CHECK_MS = num('PRIVACY_CHECK_MS', 20000, 500);
-  // continuous audit 25 Dec 2026 (W-7): above this price of gas (gwei) the relayer and the postman sign nothing, and the fee
-  // they offer never goes above it
+  // above this price of gas (gwei) the relayer and the postman sign nothing, and the fee they offer never goes above it
   const MAX_FEE = BigInt(Math.round(num('PRIVACY_MAX_GWEI', 50, 1) * 1e9));
   const PRICEY = 'Gas costs more than the relayer pays right now. Try again later, or withdraw from your own address.';
   const keyBase = envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
-  // OYS-100: with SIGNER_SOCKET set both keys stay in oysbio-keysigner and are never opened here
+  // with SIGNER_SOCKET set both keys stay in oysbio-keysigner and are never opened here
   const keyOf = (role, what) => {
     if (!enabled) return null;
     const remote = remoteAccount({ envFor, NETWORK, role, chainId: network.chainId, log });
@@ -108,7 +105,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     times: new Map(), scope: null, asp: null, flags: new Map(), flagsAt: 0, checkedSeq: -1, chain: null, chainAt: 0, lastRootTx: 0, error: null,
   });
   const counters = { relayed: 0, refused: 0, failed: 0, roots: 0 };
-  // W-7: the relayer's day count is kept in a file beside the association sets, so a restart does not start it again
+  // the relayer's day count is kept in a file beside the association sets, so a restart does not start it again
   const dayFile = path.join(aspDir, 'relay-day.json');
   const day = (() => {
     try {
@@ -251,17 +248,17 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     txChain = p.catch(() => {});
     return p;
   };
-  // Sends and returns at once; the receipt is waited for outside the serial queue, so one slow transaction does not
-  // hold up the others (continuous audit 22 Dec 2026, M4c). `check(gas, gasPrice)` may refuse before signing.
-  // OYS-1006 (23 Dec 2026): the nonce is kept here per account; the chain's `pending` count is only taken when it is ahead,
-  // so quick sends in a row get different nonces even when RPC_URL is a gateway with several nodes behind it.
+  // Sends and returns at once; the receipt is waited for outside the serial queue, so one slow transaction does not hold up the
+  // others. `check(gas, gasPrice)` may refuse before signing.
+  // The nonce is kept here per account; the chain's `pending` count is only taken when it is ahead, so quick sends in a row get
+  // different nonces even when RPC_URL is a gateway with several nodes behind it.
   const nonces = createNonceKeeper({ log: (m) => log(`Privacy: ${m}`) });
   async function sendRaw(account, { to, data }, check) {
     if (account.remote) {
       // the signer picks gas, fee and nonce itself; the fee check still runs here first, on the same figures
       if (check) {
         const [fee, gas] = await Promise.all([rpc('eth_gasPrice'), rpc('eth_estimateGas', [{ from: account.address, to, data }])]);
-        if (BigInt(fee) > MAX_FEE) throw httpError(503, PRICEY); // W-7
+        if (BigInt(fee) > MAX_FEE) throw httpError(503, PRICEY);
         check(BigInt(gas), BigInt(fee));
       }
       return account.send({ to, data });
@@ -272,7 +269,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
       rpc('eth_estimateGas', [{ from: account.address, to, data }]),
     ]);
     const tip = TIP > 0n ? TIP : 1n;
-    if (BigInt(fee) > MAX_FEE) throw httpError(503, PRICEY); // W-7
+    if (BigInt(fee) > MAX_FEE) throw httpError(503, PRICEY);
     const most = BigInt(fee) * 2n + tip;
     const ceil = MAX_FEE > BigInt(fee) + tip ? MAX_FEE : BigInt(fee) + tip;
     if (check) check(BigInt(gas), BigInt(fee));
@@ -354,7 +351,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
       const st = await sync(0);
       if (st) await postmanStep();
       // keep the pool, relayer and postman balances fresh for /metrics even when nobody opens /api/privacy, so the
-      // OysbioPrivacyRelayerLow rule has data to read (OYS-100)
+      // OysbioPrivacyRelayerLow rule has data to read
       if (st) { const c = config(); if (c) await chainInfo(st, c, await C()).catch((e) => log(`Privacy: balance read failed: ${e.message}`)); }
     } catch (e) {
       if (state) state.error = e.message;
@@ -422,8 +419,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
         : { available: false },
       roles: { owner: c.registry.owner || null, postman: c.registry.postman || null, screenAdmin: c.registry.screenAdmin || null, screenGuardian: c.registry.screenGuardian || null },
       review: c.registry.review || null, source: c.registry.source || null,
-      // the raw text (file paths, node answers) stays in the server log; the public answer only says
-      // that the last refresh failed (continuous audit 25 Dec 2026, M2)
+      // the raw text (file paths, node answers) stays in the server log; the public answer only says that the last refresh failed
       error: st.error ? PUBLIC_SYNC_ERROR : null,
     };
   }
@@ -478,7 +474,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     let scope;
     let proof;
     let relay;
-    // a decimal field element at most (tenth audit, C12): BigInt of a long string costs time before any check
+    // a decimal field element at most: BigInt of a long string costs time before any check
     if (!/^\d{1,78}$/.test(String(body.scope))) throw httpError(400, 'Bad request: scope must be a decimal number.');
     try {
       scope = BigInt(body.scope);
@@ -501,8 +497,8 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     const hour = Math.floor(Date.now() / 3600e3);
     const h = ipHits.get(ip);
     if (h && h.hour === hour && h.n >= PER_IP) throw httpError(429, `This connection already used the relayer ${PER_IP} times this hour. Try again later.`);
-    // Reserve the nullifier, the connection's hour count and the day count before the first await; a refusal before
-    // the send gives them back (continuous audit 22 Dec 2026, M4b)
+    // Reserve the nullifier, the connection's hour count and the day count before the first await; a refusal before the send
+    // gives them back
     const nullifier = String(proof.pubSignals[1]);
     if (inflight.has(nullifier)) throw httpError(409, 'This withdrawal is being passed on already. Wait for it to finish.');
     inflight.add(nullifier);

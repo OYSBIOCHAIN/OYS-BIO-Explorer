@@ -1,11 +1,10 @@
 'use strict';
-// The first HTML of a page of explorer, app, dex and nft.oys.bio (27 December 2026). One Vue build serves the four hosts, so
-// without this every page of every host had the same title and an empty body for a reader that runs no JavaScript (link previews,
-// most answer engines, the first pass of a search engine). The server writes the title, description, canonical address, preview
-// tags and structured data of the page that was asked for, and a short true text with links into #app. The browser never shows
+// The first HTML of a page of explorer, app, dex and nft.oys.bio. One Vue build serves the four hosts; for a reader that runs no
+// JavaScript (link previews, search engines) the server writes the title, description, canonical address, preview tags and
+// structured data of the page that was asked for, and a short true text with links into #app. The browser never shows
 // that text while the app starts (html.night, set before the first paint) and Vue replaces it when it mounts.
 // Texts: web/src/seo-pages.json, copied into the build (dist/seo-pages.json) with the app guide as HTML. A build without that
-// file is served as it was. Nothing here reads the chain or a request beyond its path: no name, message or amount of a user is
+// file is served unchanged. Nothing here reads the chain or a request beyond its path: no name, message or amount of a user is
 // ever printed, only the letters and digits of an address, hash or number in the path, escaped.
 const fs = require('node:fs');
 const path = require('node:path');

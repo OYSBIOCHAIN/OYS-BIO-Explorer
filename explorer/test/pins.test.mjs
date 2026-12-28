@@ -23,7 +23,7 @@ test('every network whose registry has a privacy pool or OysBio Intents is pinne
     if (x) {
       const px = PINS[id] && PINS[id].xchain;
       assert.ok(px, `${net} has the private bridge between chains but no pins for it`);
-      const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex'); // the page pins these by their hash (OYS-741)
+      const sha = (s) => createHash('sha256').update(s, 'utf8').digest('hex'); // the page pins these by their hash
       assert.equal(px.apiHash, sha(x.api));
       assert.equal(px.confidentiality, x.confidentiality);
       assert.equal(px.feeBps, x.feeBps);
@@ -117,7 +117,7 @@ test('pinMismatch: equal values pass, any other value or an unknown chain is ref
   assert.match(pinMismatch(69798, 'privacy', { entrypoint: t.privacy.entrypoint }, PINS, ['entrypoint', 'nope']), /the nope/, 'a key that is not pinned is refused, not skipped');
 });
 
-// (AW2) the contracts that receive funds (holder staking, validator staking, booster shop, DEX router) are pinned per network
+// the contracts that receive funds (holder staking, validator staking, booster shop, DEX router) are pinned per network
 test('AW2: the pinned fund contracts equal the registry of each network', () => {
   for (const net of ['mainnet', 'testnet']) {
     const r = reg(net);
@@ -130,7 +130,7 @@ test('AW2: the pinned fund contracts equal the registry of each network', () => 
     assert.equal(f.nftMarket, r.market ? lc(r.market.address) : null, `${net} NFT market (DN1)`);
     // the earlier markets the server reads (those with a deployBlock), newest first
     assert.deepEqual(f.nftMarketEarlier, (r.marketPrevious || []).filter((p) => p.deployBlock).map((p) => lc(p.address)).reverse(), `${net} earlier NFT markets`);
-    // OYS-61: the Multi-Send contract the server names (V2 when there is one, else V1) is the pinned one
+    // the Multi-Send contract the server names (V2 when there is one, else V1) is the pinned one
     const ms = (r.contracts.OysBioMultiSenderV3 && r.contracts.OysBioMultiSenderV3.address) || (r.contracts.OysBioMultiSenderV2 && r.contracts.OysBioMultiSenderV2.address) || (r.contracts.OysBioMultiSender && r.contracts.OysBioMultiSender.address);
     assert.equal(f.multiSender, ms ? lc(ms) : null, `${net} Multi-Send (OYS-61)`);
     const b = r.mining && r.mining.boosterShop;

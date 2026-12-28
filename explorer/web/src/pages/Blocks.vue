@@ -24,7 +24,7 @@ const burnt = (b) => (feeVaultAt(b.number) ? '0' : (BigInt(b.baseFee || 0) * Big
     <PageHead :crumbs="['Blocks']" title="Blocks" :sub="`Block ${group(d.head)} is the latest. Each block is sealed by a validator about every ${store.stats ? store.stats.network.blockPeriod : 3} seconds.`" />
     <div class="wrap desk">
       <section class="card">
-        <div class="table-wrap rows">
+        <div class="table-wrap rows pair snug">
           <table>
             <thead>
               <tr><th>Block</th><th>Age</th><th class="r">Txn</th><th class="r">Gas used</th><th class="r">Gas limit</th><th class="r">Base fee</th><th class="r">Burnt fees</th></tr>

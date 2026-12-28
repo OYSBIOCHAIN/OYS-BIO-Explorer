@@ -18,6 +18,7 @@ import { pickPool } from '../lib/dex-guard.js';
 import { api } from '../lib/api.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { ago, short } from '../lib/format.js';
 import { net, explorerHref } from '../lib/net.js';
 
@@ -39,8 +40,8 @@ const qSym = computed(() => (pool.value ? symbolOf(pool.value.quote) : ''));
 const bSym = computed(() => (pool.value ? symbolOf(pool.value.base) : ''));
 const reserveOf = (p, a) => fromUnits(a === p.token0 ? p.reserve0 : p.reserve1, a === p.token0 ? p.token0Decimals : p.token1Decimals);
 
-// ?pair= with an address opens that pool; a label ("oys-usdc") and the default only pick pools whose two tokens are on the
-// OysBio list (DN2): anyone can create a pool of look-alike tokens. Without one the page asks the visitor to choose.
+// ?pair= with an address opens that pool; a label ("oys-usdc") and the default only pick pools whose two tokens are on the OysBio
+// list: anyone can create a pool of look-alike tokens. Without one the page asks the visitor to choose.
 function pickDefault() {
   if (!pools.value.length) return;
   const p = pickPool(pools.value, route.query.pair, { label: pairLabel, tokenOf, woys: dex.info.woys, quoteSymbol: (x) => symbolOf(x.quote) });
@@ -56,10 +57,13 @@ function choose(p) {
 }
 async function loadMarket() {
   if (!pool.value) return;
+  const at = pool.value.address, every = interval.value;
   const [c, t] = await Promise.all([
     api(`/swap/candles?pair=${pool.value.address}&interval=${interval.value}&limit=${interval.value >= 86400 ? 90 : 120}`).catch(() => null),
     api(`/swap/trades?pair=${pool.value.address}&limit=40`).catch(() => null),
   ]);
+  // another market or interval was chosen meanwhile: this answer belongs to the one before
+  if (!pool.value || pool.value.address !== at || interval.value !== every) return;
   if (c) candles.value = c.candles;
   if (t) trades.value = t.trades;
 }
@@ -81,9 +85,9 @@ let timer;
 onMounted(async () => {
   await restoreAccount().catch(() => {});
   await refresh();
-  timer = setInterval(refresh, 10000);
+  timer = everySeen(refresh, 10000);
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => clearSeen(timer));
 watch([pairAddr, interval], loadMarket);
 watch(() => wallet.account, () => loadAccount().catch(() => {}));
 const onDoc = (e) => { if (listOpen.value && !e.target.closest('.tr-pick')) listOpen.value = false; };

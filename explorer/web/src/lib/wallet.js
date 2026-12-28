@@ -16,7 +16,8 @@ const OYSBIO_WALLET = 'bio.oys.wallet';
 const found = new Map();
 export const wallets = reactive([]);
 let picked = null;
-// the exact wallet the visitor chose on this page: two wallets may announce the same name, and the name alone would take the first (W3)
+// the exact wallet the visitor chose on this page: two wallets may announce the same name, and the name alone would take the
+// first
 let pickedUuid = null;
 try {
   picked = localStorage.getItem('oys_wallet');
@@ -74,8 +75,8 @@ const eth = () => {
 };
 export const hasWallet = () => !!eth();
 // Requests to the wallet carry plain copies of their parameters. MetaMask passes a request to its extension with
-// window.postMessage, which cannot copy Vue's reactive objects (the network list is one): Add to wallet failed with
-// "could not be cloned" (2 December 2026). Arrays and plain objects are copied; numbers, strings and bigints stay.
+// window.postMessage, which cannot copy Vue's reactive objects (the network list is one: "could not be cloned"). Arrays and plain
+// objects are copied; numbers, strings and bigints stay.
 // A bigint becomes a 0x quantity (wallets pass requests on as JSON); a function is a mistake and is refused here
 // rather than by the wallet with a message nobody can act on.
 const plain = (x) => {
@@ -99,7 +100,7 @@ export function walletTwins(ms = 500) {
     setTimeout(() => { window.removeEventListener('message', on); done(n > 1); }, ms);
   });
 }
-const NO_WALLET = 'No browser wallet found. Install MetaMask (or another EVM wallet), then try again.';
+const NO_WALLET = 'No browser wallet found. Install OysBio Wallet or another EVM wallet, then try again.';
 
 export async function refreshSession() {
   try {
@@ -109,10 +110,10 @@ export async function refreshSession() {
   }
 }
 
-// The chain comes from the server of the network the page shows; on the app, DEX and NFT hosts the Testnet's server is
-// another one. Its answer must name the chain this host lists for that network (/api/networks, same origin): a changed
-// remote server could otherwise switch the wallet to the Mainnet under a "Testnet" header (internal review 22 Dec 2026, WF1).
-// also for pages that send to this chain from another one (Bridge.vue, G3)
+// The chain comes from the server of the network the page shows; on the app, DEX and NFT hosts the Testnet's server is another
+// one. Its answer must name the chain this host lists for that network (/api/networks, same origin): a changed remote server
+// could otherwise switch the wallet to the Mainnet under a "Testnet" header.
+// Also for pages that send to this chain from another one (Bridge.vue).
 export async function network() {
   const n = (store.stats || (await loadStats())).network;
   const listed = net.list.find((x) => x.key === net.key);
@@ -155,7 +156,7 @@ export async function addOrSwitch(target) {
     await toSwitch();
     return 'switched';
   } catch (e) {
-    // a wallet that lets only connected sites change its network (OysBio Wallet since 0.6.1): connect, then again
+    // a wallet that lets only connected sites change its network (OysBio Wallet does): connect, then again
     if (e && e.code === 4100) {
       await connect();
       try {
@@ -170,10 +171,10 @@ export async function addOrSwitch(target) {
   return 'added';
 }
 
-// Providers are remembered here, not marked: OysBio Wallet freezes its provider object so pages
-// cannot tamper with it, and writing a property to a frozen object throws.
-// Only the wallet in use speaks: with two wallets installed and both connected, an account change in the other one
-// must not become the account this page shows, estimates from or bridges to (audit 3 Dec 2026).
+// Providers are remembered here, not marked: OysBio Wallet freezes its provider object so pages cannot tamper with it, and
+// writing a property to a frozen object throws.
+// Only the wallet in use speaks: with two wallets installed and both connected, an account change in the other one must not
+// become the account this page shows, estimates from or bridges to.
 const watched = new WeakSet();
 function watch(p) {
   if (p.on && !watched.has(p)) {
@@ -214,8 +215,8 @@ export async function connect() {
   return wallet.account;
 }
 
-// The wallet on this explorer's chain, or an error. Adding a network does not always switch to it (MetaMask lets the
-// user add without switching), so the chain is read again afterwards (audit 3 Dec 2026).
+// The wallet on this explorer's chain, or an error. Adding a network does not always switch to it (MetaMask lets the user add
+// without switching), so the chain is read again afterwards.
 export async function ensureChain() {
   const n = await network();
   const current = await ask({ method: 'eth_chainId' });
@@ -244,7 +245,7 @@ export async function signIn({ uuid, onStep = () => {} } = {}) {
     try {
       return await signAs(account);
     } catch (e) {
-      // 4100: the wallet showed an address but holds no permission for it here (seen 17 Dec 2026). Ask for the permission, once.
+      // 4100: the wallet showed an address but holds no permission for it here. Ask for the permission, once.
       if (!e || e.code !== 4100) throw e;
       onStep('again');
       try {
@@ -292,15 +293,19 @@ export async function signOut() {
 }
 
 // gas: a limit, nothing (the wallet estimates), or 'estimate': this page estimates on the right chain and adds room. The chat
-// needs room: a message writes the block number into two slots, which costs less in the estimate when the last message
-// of that address is in the newest block, and a wallet that sends the bare estimate then runs out of gas (21 December 2026).
-// expect: the account the page planned with (a job of several transactions); another account in the wallet is refused,
-// so a later batch is never paid from an account the user switched to meanwhile (internal review 22 Dec 2026, WF9).
-export async function sendTransaction({ to, data, value = 0n, gas, expect }) {
-  const from = await connect();
+// needs room: a message writes the block number into two slots, which costs less in the estimate when the last message of that
+// address is in the newest block, and a wallet that sends the bare estimate then runs out of gas. expect: the account the page
+// planned with (a job of several transactions); another account in the wallet is refused, so a later batch is never paid from an
+// account the user switched to meanwhile.
+// expect: the account the person reviewed the transaction with; another one is refused
+function mustBe(from, expect) {
   if (expect && String(from).toLowerCase() !== String(expect).toLowerCase()) {
     throw new Error(`Your wallet is now on ${from}, not on ${expect}, which this job was planned with. Switch back, then try again. Nothing was sent.`);
   }
+}
+export async function sendTransaction({ to, data, value = 0n, gas, expect }) {
+  const from = await connect();
+  mustBe(from, expect);
   const n = await ensureChain();
   if (gas === 'estimate') gas = await estimateWithMargin({ from, to, data, value });
   // chainId in the request: the wallet refuses it if the user changed network after the check above
@@ -336,8 +341,9 @@ export async function callOnChain(chain, { to, data }) {
   return ask({ method: 'eth_call', params: [{ to, data }, 'latest'] });
 }
 
-export async function sendOnChain(chain, { to, data, value = 0n, gas }) {
+export async function sendOnChain(chain, { to, data, value = 0n, gas, expect }) {
   const from = await connect();
+  mustBe(from, expect);
   await switchToChain(chain);
   const limit = gas === 'estimate' ? await estimateWithMargin({ from, to, data, value }) : gas;
   return ask({
@@ -357,7 +363,6 @@ export async function signTypedData(json) {
   const from = await connect();
   const n = await ensureChain();
   // the chain named inside the data must be the chain of this page's network, never one a server answer brought in
-  // (internal review 22 Dec 2026 evening, W4: the multisig page took it from /multisig)
   let domainChain = null;
   try { domainChain = JSON.parse(json)?.domain?.chainId ?? null; } catch { throw new Error('The data to sign could not be read. Nothing was signed.'); }
   if (domainChain !== null && domainChain !== undefined && Number(domainChain) !== Number(n.chainId)) {
@@ -371,9 +376,9 @@ export async function rpcCall(method, params = []) {
   return ask({ method, params });
 }
 
-// The receipt is read from the public RPC of the network of the page, not through the wallet: switching network while
-// waiting then no longer stalls the page (audit OYS-255). viaWallet: true is for a transaction on ANOTHER chain (bridge
-// origin chain), where only the wallet knows the RPC. If the public RPC fails, the wallet is asked as before.
+// The receipt is read from the public RPC of the network of the page, not through the wallet: switching network while waiting
+// then does not stall the page. viaWallet: true is for a transaction on ANOTHER chain (bridge origin chain), where only the
+// wallet knows the RPC. If the public RPC fails, the wallet is asked.
 async function publicReceipt(url, hash) {
   const res = await fetch(url, { signal: AbortSignal.timeout(8000), method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getTransactionReceipt', params: [hash] }) });
   if (!res.ok) throw new Error('rpc ' + res.status);
@@ -407,10 +412,10 @@ export function walletError(e) {
   return e.shortMessage || e.message || String(e);
 }
 
-// (no listener on window.ethereum here: watch() listens to the wallet in use only, audit 3 Dec 2026)
+// no listener on window.ethereum here: watch() listens to the wallet in use only
 
-// Which wallet answers this page: OysBio Wallet says isOysBio on its provider (and, from a later release, its version).
-// Names on Mainnet uses it to say when the free registration needs another wallet for now (review NR3-01).
+// Which wallet answers this page: OysBio Wallet says isOysBio on its provider (and newer releases their version).
+// Names on Mainnet uses it to say when the free registration needs another wallet for now.
 export function walletKind() {
   let p = null;
   try { p = eth(); } catch { p = null; }

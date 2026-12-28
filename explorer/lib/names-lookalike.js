@@ -1,11 +1,10 @@
 'use strict';
-// Look-alike names for the send warnings of OysBio Names (OYS-1158, round 3 of 24 Dec 2026).
+// Look-alike names for the send warnings of OysBio Names.
 //
-// The contract already refuses a name whose skeleton equals a held name (contracts/lib/names.mjs: 0/o, 1/i/l, 5/s, 8/b,
-// w/vv, rn/m, cl/d). Some pairs stay apart on chain because folding them would refuse too many honest names: nn and m,
-// uu and w, 9 / g / q, 6 and b, 2 and z, 7 and t, j and i. This wider skeleton folds those too. It refuses nothing: the
-// explorer uses it only to warn, at the moment a name is looked up or a payment is about to go to it, that another held
-// name looks almost the same and points somewhere else.
+// The contract already refuses a name whose skeleton equals a held name (contracts/lib/names.mjs: 0/o, 1/i/l, 5/s, 8/b, w/vv,
+// rn/m, cl/d). Some pairs stay apart on chain because folding them would refuse too many honest names: nn and m, uu and w, 9 / g
+// / q, 6 and b, 2 and z, 7 and t, j and i. This wider skeleton folds those too. It refuses nothing: the explorer uses it only to
+// warn that another held name looks almost the same and points somewhere else.
 const MAP = { 0: 'o', 1: 'l', i: 'l', j: 'l', 5: 's', 8: 'b', 6: 'b', 9: 'g', q: 'g', 2: 'z', 7: 't', u: 'v', w: 'vv' };
 const PAIRS = [[/rn/g, 'm'], [/nn/g, 'm'], [/vv/g, 'w'], [/cl/g, 'd']];
 

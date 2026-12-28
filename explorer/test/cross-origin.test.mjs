@@ -65,8 +65,7 @@ test('wallet 0.10.8: group sends (relay-many); only the Chrome wallet origin cou
   assert.equal(fromWalletFor('')(req(F)), false);
 });
 
-// security review 23 Dec 2026 (SR-11): the wallet posts step one of a name registration to /names/commit; from its own origin
-// that is accepted like /names/relay (before, it fell through to the same-site check and got 403)
+// the wallet posts step one of a name registration to /names/commit; from its own origin that is accepted like /names/relay
 test('wallet names: /names/commit and /names/relay from the wallet origin, nothing else new (SR-11)', () => {
   const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
   const req = (origin) => ({ headers: origin ? { origin } : {} });
@@ -77,7 +76,7 @@ test('wallet names: /names/commit and /names/relay from the wallet origin, nothi
   for (const o of ['https://evil.example', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', '']) assert.equal(ok(req(o), '/names/commit'), false, o);
 });
 
-// internal review 21 Dec 2026: the private orders of the wallet (/api/shielded) use the same check, so a wrong WALLET_ORIGIN opens nothing
+// the private orders of the wallet (/api/shielded) use the same check, so a wrong WALLET_ORIGIN opens nothing
 test('only a real extension origin counts as the wallet, for the private orders as for the relay', () => {
   const W = 'chrome-extension://ehlhmoebnkcbjifpooeaalihnacjoodc';
   const req = (origin) => ({ headers: origin ? { origin } : {} });

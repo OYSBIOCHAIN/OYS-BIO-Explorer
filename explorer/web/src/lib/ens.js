@@ -1,7 +1,7 @@
-// ENS names of addresses on the page (2 December 2026): every <Addr> without an official label asks for its address,
-// the asks of a moment are sent together (GET /api/ens/names, up to 50 at a time) and the answers are kept for the visit.
-// A name is the owner's own choice on Ethereum (and resolves back to the address), so pages show it as an ENS name,
-// never as an OysBio label.
+// ENS names of addresses on the page: every <Addr> without an official label asks for its address, the asks of a moment are sent
+// together (GET /api/ens/names, up to 50 at a time) and the answers are kept for the visit.
+// A name is the owner's own choice on Ethereum (and resolves back to the address), so pages show it as an ENS name, never as an
+// OysBio label.
 import { reactive } from 'vue';
 import { api } from './api.js';
 

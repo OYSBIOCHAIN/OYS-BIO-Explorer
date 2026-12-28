@@ -105,5 +105,6 @@ const words = computed(() => (props.state === 'shut' ? `The bridge from ${props.
 .bs small { font-size: 13px; color: var(--t3); }
 .bs b { font: 500 23px/1.15 var(--display); letter-spacing: -.03em; color: var(--t1); text-wrap: balance; }
 @media (max-width: 720px) { .bs b { font-size: 18px; } }
+@media (max-width: 480px) { .bs svg { margin-top: 44px; } } /* the name of the chain on the right stands above the bridge, not on it */
 @media (prefers-reduced-motion: reduce) { .bs .way { animation: none; } }
 </style>

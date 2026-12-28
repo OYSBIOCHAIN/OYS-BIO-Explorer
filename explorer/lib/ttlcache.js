@@ -1,7 +1,6 @@
 'use strict';
-// A small in-memory cache with a time to live and a cap on its entries: the oldest entry goes first when the cap is
-// reached (continuous audit 22 Dec 2026, F1/F2: Safe answers and address CSV files are kept a few seconds). With lru, an
-// entry that is read moves to the back, so the least recently used goes first (names lookups, NAMES-08).
+// A small in-memory cache with a time to live and a cap on its entries: the oldest entry goes first when the cap is reached. With
+// lru, an entry that is read moves to the back, so the least recently used goes first.
 function createTtlCache({ ttlMs, max, now = Date.now, lru = false }) {
   const m = new Map(); // key -> { at, value }
   function get(key) {

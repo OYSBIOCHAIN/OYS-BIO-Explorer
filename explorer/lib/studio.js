@@ -24,9 +24,9 @@ function createStudio({ db, Q, rpc, rateLimit, readJson, httpError, log, file = 
   } catch {
     T = null;
   }
-  // Each template by its contract name; earlier templates (`earlier`, e.g. the token lock before SC2 of 22 December 2026)
-  // are kept under their own id with `contractName`, so contracts made with them stay verifiable. Longest code first, so
-  // the match is never a shorter code that happens to be a prefix.
+  // Each template by its contract name; earlier templates (`earlier`) are kept under their own id with `contractName`, so
+  // contracts made with them stay verifiable. Longest code first, so the match is never a shorter code that happens to be a
+  // prefix.
   const list = T
     ? Object.entries(T.templates)
         .map(([id, t]) => ({ ...t, id, name: t.contractName || id, code: t.bytecode.slice(2).toLowerCase() }))

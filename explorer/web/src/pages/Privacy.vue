@@ -6,6 +6,9 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, ensureChain, restoreAccount, sendTransaction, signTypedData, waitForReceipt, walletError, walletKind } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
+import { RELAY_FAILED, RELAY_UNKNOWN, relayReceipt, relayUnknown } from '../lib/relay-outcome.js';
+import { everySeen, clearSeen } from '../lib/seen.js';
 import { chainName, isTestnet, sym, toast, copy, now } from '../lib/store.js';
 import { short, units, ago, group } from '../lib/format.js';
 import * as P from '../lib/privacy-core.js';
@@ -59,8 +62,8 @@ const keys = ref(null);
 const seed = ref('');
 const unlockedBy = ref('');
 const unlock = reactive({ busy: false, error: '', mismatch: false, recovery: '', showRecovery: false, showSeed: false });
-// OYS-101: only OysBio Wallet keeps the key request to this site. With any other wallet a new balance starts from a random
-// recovery key, and a balance opened with a signature can be taken out but gets no new deposit.
+// only OysBio Wallet keeps the key request to this site. With any other wallet a new balance starts from a random recovery key,
+// and a balance opened with a signature can be taken out but gets no new deposit.
 const source = computed(() => { void wallet.account; return P.keySource(walletKind()); });
 const fresh = reactive({ made: false, saved: false });
 const older = ref(false); // opened with the signature of a wallet that signs for any site
@@ -109,6 +112,7 @@ async function unlockWithWallet() {
     } else if (known !== k.fingerprint) {
       unlock.mismatch = true;
     }
+    if (wallet.account !== account) throw new Error('Your wallet uses another account now. Unlock again with that account.');
     older.value = P.keySource(walletKind()) !== 'wallet';
     Object.assign(fresh, { made: false, saved: false });
     seed.value = first;
@@ -236,7 +240,7 @@ function openWithdraw(r) {
   if (wd.open) prover.warm('withdraw').catch(() => {});
 }
 const wdRow = computed(() => rows.value.find((r) => r.key === wd.open) || null);
-// OYS-134: the deposit fee the pool takes (vettingFeeBPS), shown before the wallet opens
+// the deposit fee the pool takes (vettingFeeBPS), shown before the wallet opens
 const depFee = computed(() => {
   try {
     const v = parseEther(dep.amount.trim() || '0');
@@ -293,6 +297,8 @@ async function withdraw() {
   }
   wd.busy = true;
   wd.step = 'Reading the pool…';
+  let asked = false; // the relayer was asked and has not answered yet
+  let me = ''; // the account the proof of a direct withdrawal names
   const t0 = Date.now();
   try {
     await refresh(true);
@@ -311,7 +317,7 @@ async function withdraw() {
     if (wd.mode === 'relay') {
       withdrawal = { processooor: info.value.entrypoint, data: P.relayData({ recipient: wd.to.trim(), feeRecipient: info.value.relayer.feeRecipient || info.value.relayer.address, relayFeeBPS: BigInt(info.value.relayer.feeBPS) }) };
     } else {
-      const me = await connect();
+      me = await connect();
       await ensureChain();
       withdrawal = { processooor: me, data: '0x' };
     }
@@ -325,23 +331,25 @@ async function withdraw() {
     let block = null;
     if (wd.mode === 'relay') {
       wd.step = 'Sending through the relayer…';
+      asked = true;
       const r = await post('/privacy/relay', { withdrawal, proof: P.proofToJson(packed), scope: scope.toString() });
+      asked = false;
       wd.tx = r.txHash;
-      block = r.block;
+      if (r.pending) wd.step = 'Waiting for the block…';
+      block = mustSucceed(await relayReceipt(r, waitForReceipt), RELAY_FAILED).blockNumber;
     } else {
       wd.step = 'Confirm the transaction in your wallet…';
-      const hash = await sendTransaction({ to: info.value.pool, data: encodeFunctionData({ abi: P.POOL_ABI, functionName: 'withdraw', args: [withdrawal, packed] }) });
+      const hash = await sendTransaction({ to: info.value.pool, data: encodeFunctionData({ abi: P.POOL_ABI, functionName: 'withdraw', args: [withdrawal, packed] }), expect: me });
       wd.tx = hash;
       wd.step = 'Waiting for the block…';
-      const rc = await waitForReceipt(hash);
-      if (!rc || rc.status !== '0x1') throw new Error('The withdrawal transaction failed. Your private balance is unchanged.');
+      const rc = mustSucceed(await waitForReceipt(hash), 'The withdrawal transaction failed. Your private balance is unchanged.');
       block = rc.blockNumber;
     }
     wd.seconds = Math.round((Date.now() - t0) / 1000);
     await catchUp(block);
     wd.done = true;
   } catch (e) {
-    wd.error = walletError(e);
+    wd.error = asked && relayUnknown(e) ? RELAY_UNKNOWN : walletError(e);
   } finally {
     wd.busy = false;
     wd.step = '';
@@ -369,11 +377,10 @@ async function giveBack() {
     }
     const out = await prover.prove('commitment', P.ragequitInputs(row.n.current), progress(back));
     back.step = 'Confirm the transaction in your wallet…';
-    const hash = await sendTransaction({ to: info.value.pool, data: encodeFunctionData({ abi: P.POOL_ABI, functionName: 'ragequit', args: [P.packProof(out.proof, out.publicSignals)] }) });
+    const hash = await sendTransaction({ to: info.value.pool, data: encodeFunctionData({ abi: P.POOL_ABI, functionName: 'ragequit', args: [P.packProof(out.proof, out.publicSignals)] }), expect: me });
     back.tx = hash;
     back.step = 'Waiting for the block…';
-    const rc = await waitForReceipt(hash);
-    if (!rc || rc.status !== '0x1') throw new Error('The transaction failed. Your private balance is unchanged.');
+    const rc = mustSucceed(await waitForReceipt(hash), 'The transaction failed. Your private balance is unchanged.');
     await catchUp(rc.blockNumber);
     back.done = true;
   } catch (e) {
@@ -496,10 +503,10 @@ const recent = computed(() => {
 onMounted(async () => {
   await refresh(true);
   restoreAccount();
-  timer = setInterval(() => refresh(false), 8000);
+  timer = everySeen(() => refresh(false), 8000);
 });
 onBeforeUnmount(() => {
-  clearInterval(timer);
+  clearSeen(timer);
   lock();
 });
 </script>
@@ -712,7 +719,7 @@ onBeforeUnmount(() => {
         <section class="card">
           <div class="card-h"><h2>Latest pool activity</h2><span class="tag-r">Public, like every transaction</span></div>
           <p v-if="!recent.length" class="pg-empty">Nothing yet.</p>
-          <div v-else class="table-wrap rows pv-last"><table>
+          <div v-else class="table-wrap rows snug pv-last"><table>
             <thead><tr><th>What</th><th>Address</th><th class="r">Amount</th><th>Block</th><th>Transaction</th></tr></thead>
             <tbody>
               <tr v-for="x in recent" :key="x.tx + x.i">
@@ -799,6 +806,7 @@ onBeforeUnmount(() => {
 .pv-sub { padding-left: 14px; color: var(--t3); font-size: var(--fs-small); line-height: var(--lh-small); }
 .t-warn, .pg-small.t-warn { color: var(--warn); }
 
+@media (max-width: 370px) { .pv-last td:nth-child(1) { flex-basis: 34% !important; } }
 @media (max-width: 1020px) {
   .pv-act { position: static; order: -1; }
 }

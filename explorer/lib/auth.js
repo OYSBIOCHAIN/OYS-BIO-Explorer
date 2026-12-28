@@ -32,7 +32,7 @@ function createAuth({ db, rpcUrl, chain, explorerUrl, appUrl = '', cookieName = 
       rpcUrls: { default: { http: [rpcUrl] } },
     },
     transport: http(rpcUrl, { timeout: 10000 }),
-    // sign-in checks never follow an offchain lookup (EIP-3668) to a URL a contract names (tenth audit, I9)
+    // sign-in checks never follow an offchain lookup (EIP-3668) to a URL a contract names
     ccipRead: false,
   });
   const fixed = explorerUrl ? new URL(explorerUrl) : null;
