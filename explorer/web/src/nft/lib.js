@@ -55,6 +55,8 @@ export function loadCollections(force = false) {
   return loading;
 }
 export const collectionOf = (a) => (market.collections || []).find((c) => c.address === String(a || '').toLowerCase()) || null;
+/** Collections of OysBio that a newer contract replaced: not shown on the home page. Their pages, the full list and the owners' NFTs stay. */
+export const RETIRED = new Set(['0xc9f19f884d2c8f37139d2165dff888e6a164c026']); // OysBio Names 1.5.0 on Mainnet, carried over into 1.6.0
 /** Another collection of this network has the same name: its address is then shown beside it. */
 export const hasTwin = (c) => (market.collections || []).some((x) => x.name === c.name && x.address !== c.address);
 /** One line of a list of events or sales: an official name as itself, any other NFT as its collection and number. */

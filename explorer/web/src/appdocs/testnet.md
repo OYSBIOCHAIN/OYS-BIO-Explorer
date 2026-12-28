@@ -89,7 +89,8 @@ The [Bridge](/bridge) of the testnet moves test ETH between Sepolia and this net
 
 ## Health programme, a trial
 
-The planned OysBio Foundation tries out its health programme here: a contract adds up the staking rewards that were
-really paid on the testnet and writes down a quarter of that amount for health partners. Stakers keep their whole reward.
-It uses test coins, it is not on mainnet, and nothing has been paid to anyone. The live figures and the rules are on
-[foundation.oys.bio/health](https://foundation.oys.bio/health).
+From the Network Launch, 25% of every reward is planned to go to GHAI, the Global Health Access Initiative, and 75% to
+the person who earned it. Coins you buy, stake or bond are never cut. The testnet contracts for this are being prepared.
+Until then a first contract only counts: it adds up the staking rewards that were really paid on the testnet and writes
+down a quarter of that amount. It takes nothing from your reward, and nothing has been collected or paid to anyone. The
+live figures and the rules are on [foundation.oys.bio/health](https://foundation.oys.bio/health).

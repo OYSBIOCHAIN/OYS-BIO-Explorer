@@ -222,7 +222,7 @@ watch(() => wallet.account, () => loadMine());
           </section>
         </div>
 
-        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available. The rewards paid here also feed a <a href="https://foundation.oys.bio/health">trial of a health programme</a> with test coins; your own reward stays whole.</div>
+        <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available. From the Network Launch, 25% of every reward is planned to go to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and 75% to you; your bond is never cut. Today a trial only counts, with test coins, and takes nothing from your reward.</div>
 
         <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> The staking contract is audited internally. Validator staking on Mainnet opens after an external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released (planned for December 2028). The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
 

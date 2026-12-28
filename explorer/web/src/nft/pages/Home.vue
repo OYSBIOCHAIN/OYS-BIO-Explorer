@@ -14,7 +14,7 @@ import { api } from '../../lib/api.js';
 import { appHref, explorerHref } from '../../lib/net.js';
 import { isTestnet } from '../../lib/store.js';
 import { ago, short } from '../../lib/format.js';
-import { market, loadCollections, img, avatar, price, pctOf, coin, itemName, collectionOf } from '../lib.js';
+import { market, loadCollections, img, avatar, price, pctOf, coin, itemName, collectionOf, RETIRED } from '../lib.js';
 
 const info = ref(null);
 const err = ref('');
@@ -23,7 +23,7 @@ const slide = ref(0);
 const win = ref('7d');
 const buying = ref(null);
 
-const ranked = computed(() => [...(market.collections || [])].sort((x, y) => y.volume7d - x.volume7d || y.volume - x.volume || Number(y.verified) - Number(x.verified) || y.items - x.items));
+const ranked = computed(() => (market.collections || []).filter((c) => !RETIRED.has(c.address)).sort((x, y) => y.volume7d - x.volume7d || y.volume - x.volume || Number(y.verified) - Number(x.verified) || y.items - x.items));
 // featured: the collections people trade first, then verified ones with the most items
 const featured = computed(() => ranked.value.filter((c) => c.items > 0).slice(0, 5));
 const cur = computed(() => featured.value[slide.value] || null);
