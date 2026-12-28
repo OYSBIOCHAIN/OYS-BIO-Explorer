@@ -34,7 +34,8 @@ The full rules are on [oys.bio/security](https://oys.bio/security#report). In sh
   not ask others to. If you are not sure whether something is allowed, ask first. We cannot speak for other companies or
   authorities.
 
-There is no paid bug bounty at this time.
+Reports received from 1 January 2027 can earn a reward in $OYS. The amounts, the yearly limit and the conditions are on
+[oys.bio/security](https://oys.bio/security#report).
 
 ## Supported versions
 
