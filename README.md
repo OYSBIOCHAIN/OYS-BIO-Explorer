@@ -2,6 +2,8 @@
   <a href="https://explorer.oys.bio"><img src=".github/assets/oysbio-explorer-github-banner.jpg" alt="OysBio Explorer: every block, open to read. Run the explorer yourself." width="100%"></a>
 </p>
 
+<h3 align="center">$OYS - Powering a healthier world</h3>
+
 <p align="center">
   <a href="https://explorer.oys.bio"><img src=".github/assets/pill-openexplorer.png" alt="Open the explorer" height="40"></a>&nbsp;
   <a href="https://explorer-testnet.oys.bio"><img src=".github/assets/pill-testnet.png" alt="Testnet explorer" height="40"></a>&nbsp;
