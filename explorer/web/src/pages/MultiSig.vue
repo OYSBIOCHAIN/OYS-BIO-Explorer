@@ -13,7 +13,7 @@ import { chainName, isTestnet, store, toast } from '../lib/store.js';
 import { short } from '../lib/format.js';
 import {
   SAFE_ABI, FACTORY_ABI, ERC20_ABI, checkOwners, createSafeCall, predictSafeAddress, safeTxTypedData, typedDataJson, normalizeTx,
-  packSignatures, execCall, templates, describeTx, explainSafeError, safeTxHash, queueExport, queueImportList,
+  packSignatures, execCall, templates, describeTx, explainSafeError, safeTxHash, queueExport, queueImportList, replacements,
 } from '../lib/multisig-core.js';
 import { pqFromApi } from '../lib/pq-core.js';
 import { actions as govActions, scheduleTx, cancelTx, saltOf, decodeTimelockTx, describeAction, GOVERNANCE_DELAY_SECONDS } from '../lib/governance-core.js';
@@ -377,6 +377,60 @@ async function propose() {
     busy.value = '';
   }
 }
+// ?replace=<old>-<new>,…: the owner changes of this link as transactions, at the next nonce of the Safe. One that already waits
+// (the same content, so the same hash) is not proposed again; other transactions in the queue stop it, because the order counts.
+const swapPlan = computed(() => {
+  const q = route.query.replace;
+  if (!q || !safe.value || !safe.value.isSafe || !info.value) return null;
+  try {
+    const list = replacements({ safe: safeAddr.value, owners: safe.value.owners, query: q, nonce: safe.value.nonce }).map((x) => ({ ...x, hash: safeTxHash({ chainId: info.value.chainId, safe: safeAddr.value, tx: x.tx }).toLowerCase() }));
+    const waits = (safe.value.queue || []).map((p) => p.safeTxHash.toLowerCase());
+    if (list.length && waits.some((h) => !list.some((x) => x.hash === h))) return { list, error: 'Another transaction waits in this Safe. Execute or reject it first.' };
+    // the owner the first change takes out cannot sign the later ones: its signature would no longer count
+    if (list.length > 1 && me.value === list[0].oldOwner.toLowerCase()) return { list, error: `This wallet is replaced first, so it cannot sign the second change. Connect another owner wallet.` };
+    const mine = (h) => (safe.value.queue || []).some((p) => p.safeTxHash.toLowerCase() === h && hasMine(p));
+    return { list, open: list.filter((x) => !mine(x.hash)) };
+  } catch (e) {
+    return { list: [], error: e.message };
+  }
+});
+async function proposeSwaps() {
+  busy.value = 'swaps';
+  try {
+    for (const x of swapPlan.value.open) {
+      const signature = await approve(x.tx);
+      await post('/multisig/propose', { safe: safeAddr.value, tx: plain(x.tx), signature, note: 'Owner change' });
+    }
+    toast('Signed. The other owners can sign now.');
+  } catch (e) {
+    toast(walletError(e));
+  } finally {
+    busy.value = '';
+    await loadSafe(true);
+  }
+}
+// every waiting transaction from the next nonce on that has its signatures: executed one after the other
+const readyRow = computed(() => {
+  if (!safe.value || !safe.value.isSafe) return [];
+  const out = [];
+  for (let n = safe.value.nonce; ; n++) {
+    const p = (safe.value.queue || []).find((x) => x.nonce === n && x.confirmations >= x.threshold);
+    if (!p) return out;
+    out.push(p);
+  }
+});
+async function executeRow() {
+  for (let left = readyRow.value.length; left > 0 && readyRow.value.length; left--) {
+    const p = readyRow.value[0];
+    if (!(await execute(p))) return; // execute() has said why
+    // the answer of the explorer is up to 15 seconds old; the next one is taken from the new state (its signatures too)
+    for (let i = 0; i < 15 && safe.value.nonce <= p.nonce; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      await loadSafe(true);
+    }
+    if (safe.value.nonce <= p.nonce) return;
+  }
+}
 async function signProposal(p) {
   busy.value = p.safeTxHash;
   try {
@@ -473,6 +527,7 @@ async function execute(p) {
     });
     toast(ok ? 'Executed.' : 'The transaction did not succeed. See the history.');
     await loadSafe();
+    return ok;
   } catch (e) {
     toast(explainSafeError(e) || walletError(e));
   } finally {
@@ -585,6 +640,22 @@ onBeforeUnmount(() => clearInterval(timer));
                 </section>
               </div>
 
+              <section v-if="swapPlan" class="card iv pg-act mg-new" aria-label="Owner change" data-test="ms-swaps">
+                <h2>Owner change</h2>
+                <p v-if="!swapPlan.error && !swapPlan.list.length">The old owners of this link are no longer owners of this Safe. Nothing is left to do.</p>
+                <template v-else>
+                  <div v-for="x in swapPlan.list" :key="x.newOwner" class="mg-preview">
+                    <b>Replace owner {{ x.oldOwner }} with {{ x.newOwner }}</b><span>Nonce {{ x.tx.nonce }}. The threshold stays {{ safe.threshold }} of {{ safe.owners.length }}.</span>
+                  </div>
+                  <p v-if="swapPlan.list.length" class="mg-warn">These addresses come from the link you opened. Sign only if the new addresses are wallets you made yourself: compare every character.</p>
+                  <p v-if="swapPlan.error" class="pg-small t-bad" data-test="ms-swaps-error">{{ swapPlan.error }}</p>
+                  <p v-else-if="isOwner && !swapPlan.open.length" class="pg-small">You have signed. {{ readyRow.length ? 'It can be executed below.' : 'The other owners sign next.' }}</p>
+                  <div v-if="!me && hasWallet()" class="pg-do"><button class="btn primary pg-cta" type="button" @click="doConnect">Connect wallet</button></div>
+                  <p v-else-if="!isOwner" class="pg-small">The connected wallet is not an owner of this Safe.</p>
+                  <p v-else-if="hybrid" class="pg-small t-bad">A hybrid account cannot sign here. Connect another owner.</p>
+                  <div v-else-if="!swapPlan.error && swapPlan.open.length" class="pg-do"><button class="btn primary pg-cta" type="button" data-test="ms-swaps-sign" :disabled="!!busy" @click="proposeSwaps">{{ busy === 'swaps' ? 'Check your wallet…' : swapPlan.open.length > 1 ? `Sign and propose all ${swapPlan.open.length}` : 'Sign and propose' }}</button></div>
+                </template>
+              </section>
               <section class="card iv pg-act mg-new" aria-label="New transaction">
                 <h2>New transaction</h2>
                 <p v-if="isOwner && hybrid" class="mg-hy" role="note" data-test="ms-hybrid">This wallet is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44). The Safe cannot check its signatures, so this page approves on chain instead: proposing, approving and rejecting each send a small approveHash transaction from this account (gas applies).</p>
@@ -672,6 +743,7 @@ onBeforeUnmount(() => clearInterval(timer));
             <section class="card">
               <div class="card-h"><h2>Waiting for signatures or execution</h2><span class="tag-r">{{ safe.queue.length }}</span></div>
               <div class="mg-row" style="padding: 0 24px 14px" data-test="ms-backup">
+                <button v-if="me && readyRow.length > 1" class="btn primary sm" type="button" data-test="ms-execute-all" :disabled="!!busy" @click="executeRow">Execute all {{ readyRow.length }} in order</button>
                 <button v-if="safe.queue.length" class="btn sm" type="button" @click="exportQueue">Save the queue as a file</button>
                 <label class="btn sm" :class="{ disabled: !!busy }">Load a saved queue<input type="file" accept="application/json,.json" hidden :disabled="!!busy" @change="importQueue"></label>
               </div>

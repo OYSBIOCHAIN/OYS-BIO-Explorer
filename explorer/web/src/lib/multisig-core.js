@@ -257,6 +257,27 @@ export const templates = {
   changeThreshold: ({ safe, threshold }) => ({ to: safe, value: 0n, data: encodeFunctionData({ abi: SAFE_ABI, functionName: 'changeThreshold', args: [BigInt(threshold)] }) }),
 };
 
+// Several owners replaced one after the other, from a link such as ?replace=<old>-<new>,<old>-<new> (at most 5): one plain
+// swapOwner transaction for each, in nonce order. The owner that stands later in the list goes first, so every call names the
+// right previous owner. An old address that is no owner any more is left out (that part is done). Throws on anything else.
+export function replacements({ safe, owners, query, nonce }) {
+  const list = owners.map((o) => getAddress(o));
+  const pairs = String(query || '').split(',').filter(Boolean).map((p) => p.split('-'));
+  if (!pairs.length) return [];
+  if (pairs.length > 5 || pairs.some((p) => p.length !== 2)) throw new Error('This link does not name the owners in the right way.');
+  const typed = pairs.map(([o, n]) => [typedAddress(o, 'old owner'), typedAddress(n, 'new owner')]);
+  if (new Set(typed.flat()).size !== typed.length * 2) throw new Error('This link names an address twice.');
+  if (typed.some(([, n]) => [zeroAddress, SENTINEL, String(safe).toLowerCase()].includes(n.toLowerCase()))) throw new Error('This link names an address that cannot be an owner.');
+  const open = typed.filter(([o]) => list.includes(o));
+  for (const [, n] of open) if (list.includes(n)) throw new Error(`${n} is already an owner of this Safe.`);
+  open.sort((x, y) => list.indexOf(y[0]) - list.indexOf(x[0]));
+  return open.map(([oldOwner, newOwner], k) => {
+    const tx = normalizeTx({ ...templates.replaceOwner({ safe, owners: list, oldOwner, newOwner }), nonce: BigInt(nonce) + BigInt(k) });
+    list[list.indexOf(oldOwner)] = newOwner;
+    return { oldOwner, newOwner, tx };
+  });
+}
+
 // Calls of a Safe to itself that hand over control of it. Signers must not meet them as "a contract call".
 const SELF_CALLS = {
   '0x610b5925': ['enableModule', 'It lets another contract take everything out of this Safe without any signature.'],
