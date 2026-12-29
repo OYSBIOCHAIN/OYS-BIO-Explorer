@@ -1008,7 +1008,7 @@
       "allocation": "team",
       "label": "Team (vesting)",
       "beneficiary": "0x620319780032e493c54137f10b630061fd82e613",
-      "amount": "8000000",
+      "amount": "7000000",
       "atLaunch": "0",
       "releases": [
         "2028-08-20T00:00:00.000Z",
@@ -1064,7 +1064,7 @@
       "allocation": "staking",
       "label": "Validator staking rewards (vesting)",
       "beneficiary": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
-      "amount": "7840000",
+      "amount": "8000000",
       "atLaunch": "160000",
       "releases": [
         "2027-08-04T00:00:00.000Z",
@@ -1131,7 +1131,7 @@
       "allocation": "public",
       "label": "Public sale (vesting)",
       "beneficiary": "0xda533e20e927661cae17a343b665fc06faf92da6",
-      "amount": "9000000",
+      "amount": "10000000",
       "atLaunch": "1000000",
       "releases": [
         "2027-09-10T00:00:00.000Z",
@@ -2214,59 +2214,89 @@
       "replacedAt": "2026-12-27T15:09:42.888Z"
     }
   ],
-  "allocationChange": {
-    "block": 520000,
-    "nodeRelease": "1.3.0",
-    "note": "At the end of this block every node moved whole OYS between vesting contracts of the genesis once (tokenomics v3). The contracts, their dates and the total supply of 100,000,000 OYS did not change.",
-    "moves": [
-      {
-        "from": "ecosystem",
-        "fromAddress": "0xe64d7b5c9c2ebf630af58b708ab54a9cfd02662e",
-        "to": "private",
-        "toAddress": "0xc92c11c6e49e4bd33051744759311606b1779fff",
-        "oys": 5000000
-      },
-      {
-        "from": "treasury",
-        "fromAddress": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
-        "to": "public",
-        "toAddress": "0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
-        "oys": 5000000
-      },
-      {
-        "from": "treasury",
-        "fromAddress": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
-        "to": "holders",
-        "toAddress": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
-        "oys": 3000000
-      },
-      {
-        "from": "airdrop",
-        "fromAddress": "0x32cbe9de237ce125734dd88cd7f7a8ddfde41d79",
-        "to": "holders",
-        "toAddress": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
-        "oys": 2000000
-      },
-      {
-        "from": "advisors",
-        "fromAddress": "0xccc9f8b9ba6b60088360beee10c2a140fd8af3e4",
-        "to": "holders",
-        "toAddress": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
-        "oys": 1000000
+  "allocationChange": [
+    {
+      "block": 520000,
+      "nodeRelease": "1.3.0",
+      "note": "At the end of this block every node moved whole OYS between vesting contracts of the genesis once (tokenomics v3). The contracts, their dates and the total supply of 100,000,000 OYS did not change.",
+      "moves": [
+        {
+          "from": "ecosystem",
+          "fromAddress": "0xe64d7b5c9c2ebf630af58b708ab54a9cfd02662e",
+          "to": "private",
+          "toAddress": "0xc92c11c6e49e4bd33051744759311606b1779fff",
+          "oys": 5000000
+        },
+        {
+          "from": "treasury",
+          "fromAddress": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
+          "to": "public",
+          "toAddress": "0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
+          "oys": 5000000
+        },
+        {
+          "from": "treasury",
+          "fromAddress": "0x33ddfc97a26df267ef5aad10d2ab57174ecb2aea",
+          "to": "holders",
+          "toAddress": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+          "oys": 3000000
+        },
+        {
+          "from": "airdrop",
+          "fromAddress": "0x32cbe9de237ce125734dd88cd7f7a8ddfde41d79",
+          "to": "holders",
+          "toAddress": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+          "oys": 2000000
+        },
+        {
+          "from": "advisors",
+          "fromAddress": "0xccc9f8b9ba6b60088360beee10c2a140fd8af3e4",
+          "to": "holders",
+          "toAddress": "0xe5d83ff2bbc939e1de96bc45f45f3877d7bab184",
+          "oys": 1000000
+        }
+      ],
+      "genesisAmounts": {
+        "ecosystem": 20000000,
+        "treasury": 18000000,
+        "private": 15000000,
+        "liquidity": 6000000,
+        "team": 8000000,
+        "staking": 7840000,
+        "public": 4000000,
+        "airdrop": 5000000,
+        "holders": 4000000,
+        "mining": 3880000,
+        "advisors": 3000000
       }
-    ],
-    "genesisAmounts": {
-      "ecosystem": 20000000,
-      "treasury": 18000000,
-      "private": 15000000,
-      "liquidity": 6000000,
-      "team": 8000000,
-      "staking": 7840000,
-      "public": 4000000,
-      "airdrop": 5000000,
-      "holders": 4000000,
-      "mining": 3880000,
-      "advisors": 3000000
+    },
+    {
+      "block": 957300,
+      "nodeRelease": "1.6.6",
+      "note": "At the end of this block every node moved 1,160,001 OYS once, so that every allocation holds its round amount: 1,000,000 OYS of the team contract into the public sale contract, the 160,000 OYS of the validator staking rewards in their timelock into their vesting contract, and 1 OYS of the liquidity multisig to the fee vault. The contracts, their dates and the total supply of 100,000,000 OYS did not change.",
+      "moves": [
+        {
+          "from": "team",
+          "fromAddress": "0xbb775261ffd01c60ef237deb0694fb1c0ce8f5c0",
+          "to": "public",
+          "toAddress": "0xd1fe9cdcdf771551ad078c01cb9d71527fa3b959",
+          "oys": 1000000
+        },
+        {
+          "from": "staking",
+          "fromAddress": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
+          "to": "staking",
+          "toAddress": "0xc026b305976d9f7a346952d4859c7bf52fd069d0",
+          "oys": 160000
+        },
+        {
+          "from": "liquidity",
+          "fromAddress": "0xb5178fed95e4dadd69960d30ab1c023ac827d457",
+          "to": "feeVault",
+          "toAddress": "0x842f1b0b10b44e374d8a80dd9fac17542908794c",
+          "oys": 1
+        }
+      ]
     }
-  }
+  ]
 }
