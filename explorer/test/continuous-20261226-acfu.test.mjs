@@ -31,7 +31,9 @@ test('OYS-311: the explorer faucet page solves the proof of work the server chec
   const now = Math.floor(Date.now() / 1000);
   const pow = await solve({ pow: { bits: 12, chainId: 69798 } })(A);
   assert.equal(checkPow({ bits: 12, chainId: 69798, address: A.toLowerCase(), pow, now }), null, 'the server accepts the page\'s work');
-  assert.match(checkPow({ bits: 12, chainId: 69797, address: A.toLowerCase(), pow, now }) || '', /not valid/, 'bound to the chain');
+  // work for one chain fits another one by chance once in 4096, so three others are asked
+  const elsewhere = [69797, 1, 56].map((chainId) => checkPow({ bits: 12, chainId, address: A.toLowerCase(), pow, now }));
+  assert.ok(elsewhere.some((r) => /not valid/.test(r || '')), 'bound to the chain');
   assert.equal(await solve({})(A), null, 'no pow asked, none made');
   // the request carries pow only when GET /faucet showed one, and the page follows the server clock
   assert.match(vue, /post\('\/faucet', \{ address: to, \.\.\.\(info\.value && info\.value\.pow \? \{ pow: await proofOfWork\(to\) \} : \{\}\) \}\)/);

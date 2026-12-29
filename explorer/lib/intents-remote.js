@@ -18,7 +18,7 @@ const { sharedKeyBudget } = require('./key-budget.js');
 //     chains: [{ chainId, name, spokePool, wrappedNative, explorer, walletRpc, rpc: [...] }],
 //     near: { api, originAsset, slippageBps, maxFeeBps, destinations: [{ id, name, asset, symbol, decimals, txUrl,
 //             addressRe, sample, chainId? }] } }
-const { encodeFunctionData, decodeFunctionResult, decodeEventLog, parseAbi, toEventSelector } = require('viem');
+const { encodeFunctionData, decodeFunctionResult, decodeEventLog, parseAbi, keccak256, toEventSelector } = require('viem');
 
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RE_HASH = /^0x[0-9a-fA-F]{64}$/;
@@ -272,7 +272,8 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
   }
 
   // ---- transactions on Base, signed by this server's keeper key ----
-  async function send(r, to, data, value = 0n) {
+  // `mark` gets the hash before the transaction leaves. The wait for the receipt is short: the caller follows it in later ticks
+  async function send(r, to, data, value = 0n, mark = null) {
     const [nonce, price, gas, tipHex] = await Promise.all([
       rrpc('eth_getTransactionCount', [solver.address, 'pending']),
       rrpc('eth_gasPrice'),
@@ -288,8 +289,16 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
       type: 'eip1559', chainId: r.chainId, nonce: Number(BigInt(nonce)), to, value, data,
       gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
     });
-    const hash = await rrpc('eth_sendRawTransaction', [raw]);
-    for (let i = 0; i < 60; i++) {
+    const own = keccak256(raw);
+    if (mark) mark(own);
+    let hash = own;
+    try {
+      hash = (await rrpc('eth_sendRawTransaction', [raw])) || own;
+    } catch (e) {
+      // the answer was lost, or the node has it already: a transaction the node knows was sent
+      if (!(await rrpc('eth_getTransactionByHash', [own]).catch(() => null))) throw e;
+    }
+    for (let i = 0; i < 8; i++) {
       const rc = await rrpc('eth_getTransactionReceipt', [hash]).catch(() => null);
       if (rc) return { hash, ok: rc.status === '0x1', logs: rc.logs || [] };
       await sleep(1500);
@@ -304,18 +313,18 @@ function createRemote({ solver, bridge, log, fetchImpl = fetch, nearKey = '', ke
     return null;
   };
   /** Sends the deposit address's ETH into Across with the relay parameters of quote `a`. */
-  function forwardAcross(r, terms, a) {
+  function forwardAcross(r, terms, a, mark = null) {
     const now = Math.floor(Date.now() / 1000);
     const q = {
       outputAmount: a.outputAmount, exclusiveRelayer: a.exclusiveRelayer, quoteTimestamp: a.quoteTimestamp,
       // a short fill window: an unfilled deposit comes back to the refund address on Base sooner
       fillDeadline: Math.min(a.fillDeadline, now + FILL_WINDOW), exclusivityDeadline: a.exclusivityDeadline,
     };
-    return send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'execute', args: [terms, q] }));
+    return send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'execute', args: [terms, q] }), 0n, mark);
   }
-  const refund = (r, terms) => send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'refund', args: [terms] }));
+  const refund = (r, terms, mark = null) => send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'refund', args: [terms] }), 0n, mark);
   /** Pays all the deposit address's ETH to the one address of its terms (a Intents deposit address). */
-  const forwardPay = (r, terms) => send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'execute', args: [terms, NO_QUOTE] }));
+  const forwardPay = (r, terms, mark = null) => send(r, r.deposits, encodeFunctionData({ abi: DEPOSITS, functionName: 'execute', args: [terms, NO_QUOTE] }), 0n, mark);
 
   return { rrpc, rcall, held, addressOf, quote, status, nearQuote, nearStatus, nearSubmit, codeOn, send, forwardAcross, forwardPay, refund, executedOf, log };
 }

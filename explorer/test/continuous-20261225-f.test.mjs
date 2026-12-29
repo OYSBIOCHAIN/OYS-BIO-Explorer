@@ -101,12 +101,12 @@ test('F1: the Treasury history (/api/governance/treasury) reads page 1 for ?page
     CREATE TABLE multisig_signatures (safe_tx_hash TEXT, owner TEXT, signature TEXT, created_at INTEGER);
     CREATE TABLE tokens (address TEXT PRIMARY KEY, symbol TEXT, decimals INTEGER, kind TEXT);
     CREATE TABLE token_balances (holder TEXT, token TEXT, bal TEXT);
-    CREATE TABLE txs (hash TEXT, block INTEGER, ts INTEGER, sender TEXT, recipient TEXT, value TEXT, status INTEGER);
-    CREATE TABLE internal_txs (tx TEXT, block INTEGER, ts INTEGER, sender TEXT, recipient TEXT, value TEXT, error TEXT, depth INTEGER);
-    CREATE TABLE transfers (tx TEXT, block INTEGER, ts INTEGER, sender TEXT, recipient TEXT, value TEXT, token TEXT);`);
+    CREATE TABLE txs (hash TEXT, block INTEGER, idx INTEGER, ts INTEGER, sender TEXT, recipient TEXT, value TEXT, status INTEGER);
+    CREATE TABLE internal_txs (tx TEXT, block INTEGER, idx INTEGER, ts INTEGER, sender TEXT, recipient TEXT, value TEXT, error TEXT, depth INTEGER);
+    CREATE TABLE transfers (tx TEXT, block INTEGER, log_idx INTEGER, ts INTEGER, sender TEXT, recipient TEXT, value TEXT, token TEXT);`);
   const treasury = '0x' + '7'.repeat(40);
   const other = '0x' + '8'.repeat(40);
-  const ins = db.prepare('INSERT INTO txs VALUES (?, ?, ?, ?, ?, ?, 1)');
+  const ins = db.prepare('INSERT INTO txs VALUES (?, ?, 0, ?, ?, ?, ?, 1)');
   for (let i = 1; i <= 30; i++) ins.run('0x' + i.toString(16).padStart(64, '0'), i, 1000 + i, other, treasury, '1000');
   const reg = { governance: { timelocks: [{ address: '0x' + '1'.repeat(40), proposer: '0x' + '2'.repeat(40) }], treasury: [{ address: treasury, label: 'Treasury' }] }, swap: { listed: [] } };
   const G = createGovernance({ db, rpc: async () => { throw new Error('no node'); }, systemContracts: () => reg, network: { chainId: 1, name: 'test' }, labels: {}, log: () => {} });
@@ -122,7 +122,7 @@ test('F1: the Treasury history (/api/governance/treasury) reads page 1 for ?page
 
 test('F1: every page number that reaches LIMIT/OFFSET in the explorer is made whole first', () => {
   const src = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
-  assert.match(src('lib/governance.js'), /const page = Math\.floor\(Math\.max\(1, Math\.min\(1000, Number\(params\.get\('page'\)\) \|\| 1\)\)\);/);
+  assert.match(src('lib/governance.js'), /const page = Math\.floor\(Math\.max\(1, Math\.min\(MOVES \/ size, Number\(params\.get\('page'\)\) \|\| 1\)\)\);/);
   assert.match(src('lib/market.js'), /const page = Math\.floor\(Math\.max\(1, Math\.min\(200, Number\(params\.get\('page'\)\) \|\| 1\)\)\);/);
   // no other "Number(params.get(...))" without Math.floor in server.js
   const loose = SERVER.split('\n').filter((l) => /Number\(params\.get\('(page|limit|before|offset)'\)\)/.test(l) && !/Math\.floor/.test(l));

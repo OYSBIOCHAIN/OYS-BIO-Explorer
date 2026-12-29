@@ -221,7 +221,7 @@ test('M6: the intents keeper waits briefly for receipts, follows them in later t
   assert.match(s, /if \(await followUp\(q, now\)\) return;/);
   assert.equal((s.match(/return afterSend\(q, r, now, /g) || []).length, 3, 'refund, solver execute and router execute');
   const tick = s.slice(s.indexOf('async function tick'), s.indexOf('function start()'));
-  assert.match(tick, /const work = first\.concat\(waiting\.slice\(from\), waiting\.slice\(0, from\)\)\.slice\(0, maxPerTick\)/);
+  assert.match(tick, /work\.length < maxPerTick && \(i < a\.length \|\| j < b\.length\)/); // both kinds take turns (explorer/test/intents-keeper.test.mjs)
   assert.match(tick, /if \(Date\.now\(\) - t0 > tickBudgetMs\) break;/);
 });
 

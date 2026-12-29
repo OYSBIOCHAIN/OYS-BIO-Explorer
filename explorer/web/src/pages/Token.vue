@@ -6,7 +6,7 @@ import TokenLink from '../components/TokenLink.vue';
 import TransferTable from '../components/TransferTable.vue';
 import NftViewer from '../components/NftViewer.vue';
 import { BlockLink, TxLink } from '../components/Links.js';
-import { Tabs, Pager, Meter, EmptyState, Loading, ErrorState } from '../components/Ui.js';
+import { Tabs, Pager, Share, EmptyState, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { group, units } from '../lib/format.js';
@@ -66,7 +66,7 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
                   <td class="faint c-l h-n">{{ h.rank }}</td>
                   <td class="c-l h-a"><Addr :address="h.address" show-hex /> <span v-if="h.label" class="lbl">{{ h.label }}</span></td>
                   <td class="r c-w h-q" data-l="Quantity">{{ amount(h.balance) }}</td>
-                  <td class="r c-r h-s"><Meter :value="h.share" width="80px" style="margin-right:8px" />{{ h.share < 0.0001 && h.balance !== '0' ? '< 0.0001%' : `${h.share.toFixed(4)}%` }}</td>
+                  <td class="r c-r h-s"><Share :value="h.share" :none="h.balance === '0'" /></td>
                 </tr>
               </tbody>
             </table>

@@ -15,6 +15,7 @@ links to the contract that holds it on the explorer.
 
 The page shows the release plan: 20% of the private and the public sale at the
 listing and then 0.15% a day over 18 months; the company's own allocations start only
-after that. The plan runs in a release contract that is installed on mainnet before the listing. Until
+after that, apart from 1,000,000 {{BASE_SYMBOL}} of the team that are already paid out. The plan runs in a release contract that is installed on mainnet before the listing. Until
 then 94,720,000 {{BASE_SYMBOL}} stay in the vesting contracts of the genesis block, and none of them releases
-anything before 1 July 2027.
+anything before 1 July 2027. The contract of the public sale holds 9,000,000 of its 10,000,000 {{BASE_SYMBOL}}
+today; the other 1,000,000 come from the contract of the team when the release contract is installed.

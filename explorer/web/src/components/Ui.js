@@ -85,6 +85,14 @@ export const Meter = (props) =>
   ]);
 Meter.props = ['value', 'width'];
 
+// A share in a table: the line and the number each keep their own width, so both stand in one column. A holder never reads 0%.
+export const Share = (props) =>
+  h('span', { class: 'share' }, [
+    h(Meter, { value: props.value, width: '80px' }),
+    h('span', { class: 'share-n' }, props.value < 0.01 && !props.none ? '< 0.01%' : `${props.value.toFixed(2)}%`),
+  ]);
+Share.props = { value: Number, none: Boolean };
+
 export const Loading = () =>
   h('div', { class: 'wrap loading', role: 'status', 'aria-label': 'Loading' }, [h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' }), h('div', { class: 'skeleton' })]);
 

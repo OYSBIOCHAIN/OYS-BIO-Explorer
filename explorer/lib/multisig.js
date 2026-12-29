@@ -1,6 +1,7 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, toEventSelector, getAddress, keccak256 } = require('viem');
+const { encodeFunctionData, decodeFunctionResult, toEventSelector, getAddress, keccak256 } = require('viem');
+const { decodeParams, decodeLog } = require('./abi-safe.js');
 const { listedTokens } = require('./addresses.js');
 const { createTtlCache } = require('./ttlcache.js');
 
@@ -128,7 +129,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
       const to = Math.min(head, scanned + 20000);
       const logs = await rpc('eth_getLogs', [{ address: e.SafeProxyFactory.address, topics: [topic], fromBlock: '0x' + (scanned + 1).toString(16), toBlock: '0x' + to.toString(16) }]);
       for (const l of logs) {
-        const d = decodeEventLog({ abi: FACTORY_ABI, data: l.data, topics: l.topics });
+        const d = decodeLog({ abi: FACTORY_ABI, data: l.data, topics: l.topics });
         // only proxies of the OysBio Safe contract: the factory makes a proxy of any code anybody names
         if (String(d.args.singleton).toLowerCase() !== e.SafeL2.address.toLowerCase()) continue;
         Q.addSafe.run(String(d.args.proxy).toLowerCase(), Number(BigInt(l.blockNumber)), l.transactionHash);
@@ -239,8 +240,11 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
   function addLogs(SAFE_ABI, byTx, logs, approvals) {
     for (const l of logs || []) {
       let d;
+      let info = [];
       try {
-        d = decodeEventLog({ abi: SAFE_ABI, data: l.data, topics: l.topics });
+        d = decodeLog({ abi: SAFE_ABI, data: l.data, topics: l.topics });
+        // a Safe's own code writes 96 bytes here; code that it called with its own rights may have written anything
+        if (d.eventName === 'SafeMultiSigTransaction') info = decodeParams([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], d.args.additionalInfo);
       } catch {
         continue;
       }
@@ -256,7 +260,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
       }
       const h = byTx.get(l.transactionHash) || { txHash: l.transactionHash, block: Number(BigInt(l.blockNumber)) };
       if (d.eventName === 'SafeMultiSigTransaction') {
-        const [nonce, sender] = decodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], d.args.additionalInfo);
+        const [nonce, sender] = info;
         Object.assign(h, { to: d.args.to.toLowerCase(), value: d.args.value.toString(), data: d.args.data, nonce: Number(nonce), executor: sender.toLowerCase() });
       } else {
         h.safeTxHash = d.args.txHash;

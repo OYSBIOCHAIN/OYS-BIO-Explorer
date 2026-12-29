@@ -15,7 +15,8 @@ const net = require('node:net');
 const dns = require('node:dns');
 const os = require('node:os');
 const https = require('node:https');
-const { decodeAbiParameters, getAddress } = require('viem');
+const { getAddress } = require('viem');
+const { decodeParams } = require('./abi-safe.js');
 const { HIDDEN } = require('./tokenmeta.js');
 
 const SEL_TOKEN_URI = '0xc87b56dd';
@@ -262,7 +263,7 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
       if (!hex || hex === '0x' || hex.length > MAX_URI_BYTES * 2 + 300) continue;
       let uri;
       try {
-        [uri] = decodeAbiParameters([{ type: 'string' }], hex);
+        [uri] = decodeParams([{ type: 'string' }], hex);
       } catch {
         continue;
       }
@@ -421,7 +422,7 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
     try {
       const hex = await rpc('eth_call', [{ to: token, data: SEL_CONTRACT_URI, gas: READ_GAS }, 'latest']);
       if (!hex || hex === '0x' || hex.length > MAX_URI_BYTES * 2 + 300) return { ...out, error: 'no contractURI' };
-      [uri] = decodeAbiParameters([{ type: 'string' }], hex);
+      [uri] = decodeParams([{ type: 'string' }], hex);
     } catch {
       return { ...out, error: 'no contractURI' };
     }

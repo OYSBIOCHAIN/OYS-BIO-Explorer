@@ -418,7 +418,7 @@ async function runFrom(first) {
         // a stored job without a start block: its hash decides alone
         const log = mined || pending || job.value.fromBlock == null ? null
           : await findPaid(rpcCall, { contract: job.value.contract, batchId: b.batchId, sender: job.value.sender, fromBlock: job.value.fromBlock }).catch(none);
-        const next = beforeSending({ hash: b.hash, receipt, pending, log, asked: b.asked });
+        const next = beforeSending({ hash: b.hash, receipt, pending, log, asked: b.asked, sure: b.sure });
         if (next === 'unsure') {
           b.status = 'unknown';
           b.error = 'The chain did not answer, so this batch was not sent again. Try again in a minute.';
@@ -426,9 +426,9 @@ async function runFrom(first) {
           break;
         }
         if (next === 'confirm') {
-          b.asked = false;
+          b.sure = true; // the next Continue asks the chain once more, then sends
           b.status = 'stopped';
-          b.error = 'Your wallet was asked for this batch before and the chain shows no payment yet. If the request is still open or waiting in your wallet, do not send it again. Otherwise press Continue once more.';
+          b.error = b.hash ? 'The chain no longer knows the earlier transaction of this batch, and shows no payment. If your wallet still lists it as pending, cancel it there first. Then press Continue once more.' : 'Your wallet was asked for this batch before and the chain shows no payment yet. If the request is still open or waiting in your wallet, do not send it again. Otherwise press Continue once more.';
           saveJob();
           break;
         }
@@ -447,6 +447,7 @@ async function runFrom(first) {
         }
         if (next === 'resend') b.hash = null; // it failed on the chain: nobody was paid
         if (next === 'wait') {
+          b.sure = false;
           b.status = 'pending';
           b.error = 'Still waiting for the earlier transaction of this batch; it was not sent again.';
           const r2 = await waitForReceipt(b.hash, { isStopped: () => stopAsked.value });
@@ -458,6 +459,7 @@ async function runFrom(first) {
       }
       b.status = 'wallet';
       b.error = '';
+      b.sure = false;
       b.asked = true; // kept before the wallet opens: a reload in the middle must not forget the request
       saveJob();
       try {

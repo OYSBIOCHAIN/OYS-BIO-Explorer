@@ -712,6 +712,10 @@ html.night .vstart dl > div { display: grid; grid-template-columns: 150px minmax
 html.night .vstart dt { font: 500 var(--fs-label)/1.8 var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t3); }
 html.night .vstart dd { margin: 0; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t1); }
 html.night .vstart > div:last-child { margin-top: auto; }
+/* a drawing in the room a short white card has left beside a taller one; the stacked layout has no such room */
+html.night .spot.iv-fill { flex: 1 1 0; display: grid; place-items: center; align-self: center; width: 210px; height: auto; min-height: 150px; margin: 0; }
+html.night .spot.iv-fill svg { height: auto; }
+@media (max-width: 1020px) { html.night .spot.iv-fill { display: none; } }
 html.night .vstart .btn.primary { height: 54px; padding: 0 28px; font-size: var(--fs-body); }
 html.night .verify-help .card-b { padding: 0; }
 html.night .verify-help h3 { margin: 0; padding: 17px 24px 15px; border-bottom: 1px solid var(--hair); font: 500 var(--fs-label)/var(--lh-label) var(--mono); letter-spacing: var(--ls-label); text-transform: uppercase; color: var(--t2); }

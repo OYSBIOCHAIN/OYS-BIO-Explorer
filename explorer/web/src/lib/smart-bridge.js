@@ -142,10 +142,15 @@ const word = (b) => { const h = lc(b); return /^0x0{24}[0-9a-f]{40}$/.test(h) ? 
 function refuse(router, what) {
   throw new Error(`${ROUTER_NAMES[router]} answered with ${what}. Nothing was sent; choose another route.`);
 }
+// Lists inside a transaction can name the same bytes again and again, so long data costs far more to read than to send: an answer with
+// a text beyond this is not read at all.
+export const MAX_ANSWER_TEXT = 48000; // 24 KB of transaction data
+const longText = (v) => (typeof v === 'string' ? v.length > MAX_ANSWER_TEXT : !!v && typeof v === 'object' && Object.values(v).some(longText));
 async function getJson(fetchImpl, url, init) {
   const res = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(20000), credentials: 'omit' });
   let j = null;
   try { j = await res.json(); } catch {}
+  if (longText(j)) throw new Error('This route answered with more data than a transfer needs. Nothing was sent; choose another route.');
   if (!res.ok || !j) {
     const m = j && (j.message || j.errorMessage || j.error);
     throw new Error(m ? String(m).slice(0, 160) : `HTTP ${res.status}`);
@@ -301,7 +306,9 @@ function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
   // OysBio's fee, with a margin for rounding; anything above it is not a fee
   const cap = (d.outputAmount * BigInt(feeBps + 50)) / 10000n;
   const fee = lc(feeRecipient);
-  let drains = 0;
+  // what the handler still holds, in the order of the calls: the delivered asset, and the coin once it is unwrapped. The handler
+  // is a public contract: what is left there after the last call can be taken by anybody.
+  const holds = { asset: true, coin: false };
   // every payment to the fee address together, not each on its own, stays within the cap
   let feePaid = 0n;
   const payFee = (v) => { feePaid += v; if (feePaid > cap) refuse('across', 'a fee above OysBio\'s'); };
@@ -313,11 +320,17 @@ function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
       if (c.value !== 0n) refuse('across', 'instructions that move coins elsewhere');
       if (x.functionName === 'drainLeftoverTokens') {
         if (lc(x.args[1]) !== lc(rcpt)) refuse('across', 'instructions that hand the asset to someone else');
-        drains++;
+        if (lc(x.args[0]) === outTok) holds.asset = false;
+        if (lc(x.args[0]) === Z) holds.coin = false;
       } else {
         let inner = null;
         try { inner = decodeFunctionData({ abi: TOKEN_CALLS, data: x.args[1] }); } catch {}
         if (lc(x.args[0]) !== outTok || !inner || inner.functionName !== 'withdraw' || x.args[2] !== 0n) refuse('across', 'instructions with a call this page does not accept');
+        // the amount to unwrap: written in the call, or replaced by the whole balance of the delivered asset, nothing else
+        const whole = x.args[3].length === 1 && lc(x.args[3][0].token) === outTok && x.args[3][0].offset === 4n;
+        if (x.args[3].length && !whole) refuse('across', 'instructions with a call this page does not accept');
+        holds.coin = true;
+        if (whole) holds.asset = false;
       }
     } else if (target === outTok) {
       try { x = decodeFunctionData({ abi: TOKEN_CALLS, data: c.callData }); } catch { refuse('across', 'instructions this page cannot read'); }
@@ -329,7 +342,7 @@ function acrossDelivery({ d, tc, tcur, rcpt, minOut, feeRecipient, feeBps }) {
     }
     // any other call carries no value and is not to the delivered asset: it cannot move what the handler holds
   }
-  if (!drains) refuse('across', 'instructions that never hand the asset to the recipient');
+  if (holds.asset || holds.coin) refuse('across', 'instructions that never hand the asset to the recipient');
 }
 
 // deBridge's order, read in full: given asset and amount, taken asset, chain and at least the amount shown, the

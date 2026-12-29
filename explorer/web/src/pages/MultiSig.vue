@@ -670,6 +670,7 @@ onBeforeUnmount(() => clearSeen(timer));
                     <div><dt>Next nonce</dt><dd>{{ safe.nonce }}</dd></div>
                     <div><dt>Waiting</dt><dd>{{ safe.queue.length }}</dd></div>
                   </dl>
+                  <Spot class="iv-fill" k="lock" />
                   <div v-if="!me && hasWallet()" class="pg-do"><button class="btn primary pg-cta" type="button" @click="doConnect">Connect wallet</button></div>
                 </template>
                 <template v-else>

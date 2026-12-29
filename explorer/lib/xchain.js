@@ -151,6 +151,7 @@ function createXchain({ NETWORK, network, systemContracts, envFor, httpError, ra
     const q = j.quote || {};
     if (!q.depositAddress || typeof q.depositAddress !== 'string' || q.depositAddress.length > 128) throw httpError(502, 'Intents gave no deposit address.');
     if (q.depositMemo) throw httpError(502, 'Intents asked for a memo with the deposit; this page does not take those.');
+    if (v.lossBps == null) throw httpError(409, 'The value of this swap could not be checked right now. Please try again in a minute.');
     if (v.tooLow) throw httpError(409, `This amount would lose ${(v.lossBps / 100).toFixed(2)}% on the way (fees there are mostly fixed); send more.`);
     quoted.delete(q.depositAddress);
     quoted.set(q.depositAddress, true);

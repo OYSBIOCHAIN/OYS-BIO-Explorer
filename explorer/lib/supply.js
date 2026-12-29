@@ -18,8 +18,13 @@ function unlockedShare(schedule, m) {
 
 // "plan" in network.json is the release plan that replaces the dates of the genesis
 // vesting contracts before the listing. While it is set, the page shows the plan, says so, and leaves out the release counts of
-// the contracts it replaces. The liquidity bound to a price (plan.rule) has no date and is never counted.
-const planOf = (a) => (a.plan ? { months: a.plan.months || null, atLaunchPercent: a.plan.atLaunchPercent || 0, offsetDays: 0, daily: !!a.plan.daily, dailyPercent: a.plan.dailyPercent || null, rule: a.plan.rule || null } : null);
+// the contracts it replaces. The liquidity bound to a price (plan.rule) has no date and is never counted. "paidOut" is the part of
+// an allocation, in whole coins, that its owner has already: it counts as released from the start.
+const planOf = (a, supply) => {
+  if (!a.plan) return null;
+  const p = a.plan, paidOut = p.paidOut || 0;
+  return { months: p.months || null, atLaunchPercent: (p.atLaunchPercent || 0) + (paidOut * 10000) / (supply * a.percent), offsetDays: 0, daily: !!p.daily, dailyPercent: p.dailyPercent || null, rule: p.rule || null, ...(paidOut ? { paidOut } : {}) };
+};
 
 function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
   const allocations = network.allocations || [];
@@ -83,7 +88,7 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
       });
       locked += lockedHere;
       company += companyHere;
-      const plan = planOf(a);
+      const plan = planOf(a, network.totalSupply);
       if (plan) releases = null;
       const schedule = plan || (a.vesting && a.vesting.months ? { months: a.vesting.months, atLaunchPercent: a.vesting.atLaunchPercent || 0, offsetDays: a.vesting.offsetDays || 0 }
         : a.schedule || null);

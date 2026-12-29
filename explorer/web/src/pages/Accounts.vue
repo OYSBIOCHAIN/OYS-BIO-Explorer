@@ -1,15 +1,30 @@
 <script setup>
+import { computed, ref } from 'vue';
 import Addr from '../components/Addr.vue';
-import { PageHead, Pager, Meter, Loading, ErrorState } from '../components/Ui.js';
+import { PageHead, Pager, Share, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { group, units } from '../lib/format.js';
 import { store, sym } from '../lib/store.js';
 
-// a holder is never shown with 0%: below the last decimal it says so
-const share = (a) => (a.share < 0.0001 && a.balance !== '0' ? '< 0.0001%' : `${a.share.toFixed(4)}%`);
+// whole coins and the part after the point stand apart, so that the whole coins line up in every row
+const parts = (wei) => { const [int, frac] = units(wei, 18, 2).split('.'); return { int, frac: frac ? `.${frac.padEnd(2, '0')}` : '' }; };
 const page = (route) => Math.max(1, Number(route.query.page) || 1);
 const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route)));
+// an allocation can stand at more than one address: each of them says what it is a part of, and in which rows the rest is
+const whole = ref({});
+const rankOf = computed(() => Object.fromEntries(((d.value && d.value.accounts) || []).map((a) => [a.address, a.rank])));
+const partText = (w) => {
+  const rows = w.others.map((x) => rankOf.value[x]).filter(Boolean);
+  return `part of ${w.amount}${rows.length ? `, with row ${rows.join(' and ')}` : ''}`;
+};
+api('/supply').then((s) => {
+  const out = {};
+  for (const a of s.allocations || []) for (const x of a.holders) if (x.balance !== '0' && x.balance !== a.amount) {
+    out[x.address.toLowerCase()] = { amount: units(a.amount, 18, 0), others: a.holders.filter((y) => y !== x && y.balance !== '0').map((y) => y.address.toLowerCase()) };
+  }
+  whole.value = out;
+}).catch(() => {});
 </script>
 
 <template>
@@ -22,14 +37,14 @@ const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route
       <section class="card">
         <div class="table-wrap rows snug acc">
           <table>
-            <thead><tr><th>Rank</th><th>Address</th><th>Name tag</th><th class="r">Balance</th><th class="r">Percentage</th><th class="r">Txn count</th></tr></thead>
+            <thead><tr><th>Rank</th><th>Address</th><th>Name tag</th><th class="r">Balance ({{ sym() }})</th><th class="r">Percentage</th><th class="r">Txn count</th></tr></thead>
             <tbody>
               <tr v-for="a in d.accounts" :key="a.address">
                 <td class="faint c-l a-n">{{ a.rank }}</td>
                 <td class="c-l a-a"><Addr :address="a.address" show-hex /></td>
-                <td class="c-w a-l"><span v-if="a.label" class="lbl">{{ a.label }}</span></td>
-                <td class="r c-l a-b"><b>{{ units(a.balance, 18, 4) }}</b> <span class="faint">{{ sym() }}</span></td>
-                <td class="r c-r a-s"><Meter :value="a.share" width="80px" style="margin-right:8px" />{{ share(a) }}</td>
+                <td class="c-w a-l"><span v-if="a.label" class="lbl">{{ a.label }}</span><small v-if="whole[a.address]" class="a-of">{{ partText(whole[a.address]) }}</small></td>
+                <td class="r c-l a-b"><span class="a-v"><b :title="`${units(a.balance, 18, 18)} ${sym()}`">{{ parts(a.balance).int }}</b><span class="a-f faint">{{ parts(a.balance).frac }}</span><span class="a-u faint">&nbsp;{{ sym() }}</span></span></td>
+                <td class="r c-r a-s"><Share :value="a.share" :none="a.balance === '0'" /></td>
                 <td class="r c-r a-t" data-l="Txns">{{ group(a.txCount) }}</td>
               </tr>
             </tbody>
@@ -42,6 +57,10 @@ const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route
 </template>
 
 <style scoped>
+.a-f { display: inline-block; width: 3ch; text-align: left; }
+.a-v { white-space: nowrap; }
+.a-of { margin-left: 10px; color: var(--text-3); font-size: var(--fs-small); white-space: nowrap; }
+@media (min-width: 721px) { .a-u { display: none; } }
 @media (max-width: 900px) { .a-s :deep(.meter) { display: none; } }
 @media (min-width: 721px) and (max-width: 900px) {
   /* the name tag stands under its address, so that the last columns stay in view */
@@ -55,9 +74,12 @@ const { data: d, error } = useLoad((route) => api('/accounts?page=' + page(route
   .a-a { grid-column: 2; grid-row: 1; }
   .a-l { grid-column: 2; grid-row: 2; padding-top: 5px !important; }
   .a-l:empty { display: none; }
+  .a-of { display: block; margin: 4px 0 0 2px; }
   .acc th:nth-child(3) { display: none; }
 }
 @media (max-width: 720px) {
+  .a-f { width: auto; }
+  .a-of { margin-left: 0; }
   .a-n { order: 1; flex: 0 0 24px !important; }
   .a-a { order: 2; flex-basis: 45% !important; }
   .a-s { order: 3; }

@@ -23,7 +23,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
-const { encodeFunctionData, decodeFunctionResult, decodeEventLog, parseAbi, getAddress, formatUnits, toEventSelector } = require('viem');
+const { encodeFunctionData, decodeFunctionResult, decodeEventLog, parseAbi, getAddress, formatUnits, keccak256, toEventSelector } = require('viem');
 const { privateKeyToAccount } = require('viem/accounts');
 const { decryptKeystore } = require('./faucet.js');
 const R = require('./intents-remote.js');
@@ -105,7 +105,7 @@ function loadKey(dir, log) {
 }
 
 // solverKey: a private key given directly (tests only); otherwise the keystore in <key dir>/intents-solver
-function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, swap, bridge, solverKey = null, clientKey = null, depositWait = undefined, receiptWaitMs = 8000, maxPerTick = 200, tickBudgetMs = 20000, allowSpotSolver = false }) {
+function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFor, httpError, rateLimit, readJson, log, swap, bridge, solverKey = null, clientKey = null, depositWait = undefined, receiptWaitMs = 8000, maxPerTick = 200, tickBudgetMs = 20000, latePerTick = 10, allowSpotSolver = false }) {
   // quotes kept per client (an IPv4 address or an IPv6 /64) until their deadline: a few clients cannot fill the cap over all
   // clients and so stop private payments for everyone
   const openByClient = new Map();
@@ -148,7 +148,10 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     // the first report of a deposit transaction stays: the hash is shown to whoever asks for the status
     depositTx: db.prepare("UPDATE intents_quotes SET deposit_tx = ?, deposit_chain = ?, status = CASE WHEN status = 'PENDING_DEPOSIT' THEN 'KNOWN_DEPOSIT_TX' ELSE status END, updated = ? WHERE id = ? AND deposit_tx IS NULL"),
     counts: db.prepare('SELECT status, COUNT(*) AS n FROM intents_quotes GROUP BY status'),
-    prune: db.prepare("DELETE FROM intents_quotes WHERE status = 'EXPIRED' AND updated < ?"),
+    // a quote whose deposit was reported stays much longer: its terms are what refund(terms) needs, and nothing else holds them
+    prune: db.prepare("DELETE FROM intents_quotes WHERE status = 'EXPIRED' AND updated < CASE WHEN deposit_tx IS NULL THEN ? ELSE ? END"),
+    // ended quotes in the order of their making, for the look at what arrived after the deadline
+    ended: db.prepare("SELECT * FROM intents_quotes WHERE status = 'EXPIRED' AND rowid > ? ORDER BY rowid LIMIT ?"),
     remote: db.prepare('UPDATE intents_quotes SET remote_chain = ?, remote_deposit = ?, remote_terms = ?, remote_info = ? WHERE id = ?'),
     relaying: db.prepare("UPDATE intents_quotes SET status = 'RELAYING', remote_tx = ?, received = ?, reason = NULL, updated = ? WHERE id = ?"),
     received: db.prepare('UPDATE intents_quotes SET received = ? WHERE id = ?'),
@@ -594,7 +597,8 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
   // the solver: watch deposit addresses, execute, refund. Above this price of gas (gwei, INTENTS_MAX_GWEI) the solver signs
   // nothing and the quote is worked on again in a later tick; the fee it offers never goes above it
   const MAX_FEE = (() => { const v = Number(envFor('INTENTS_MAX_GWEI', NETWORK)); return BigInt(Math.round((Number.isFinite(v) && v >= 1 ? v : 50) * 1e9)); })();
-  async function sendTx(to, data, value = 0n) {
+  // `mark` gets the hash before the transaction leaves, so a lost answer or a restart never loses it
+  async function sendTx(to, data, value = 0n, mark = null) {
     const [nonce, fee, gas] = await Promise.all([
       rpc('eth_getTransactionCount', [solver.address, 'pending']),
       rpc('eth_gasPrice'),
@@ -609,7 +613,15 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       type: 'eip1559', chainId: network.chainId, nonce: Number(BigInt(nonce)), to, value, data,
       gas: (BigInt(gas) * 13n) / 10n + 50_000n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
     });
-    const hash = await rpc('eth_sendRawTransaction', [raw]);
+    const own = keccak256(raw);
+    if (mark) mark(own);
+    let hash = own;
+    try {
+      hash = (await rpc('eth_sendRawTransaction', [raw])) || own;
+    } catch (e) {
+      // the answer was lost, or the node has it already: a transaction the node knows was sent
+      if (!(await rpc('eth_getTransactionByHash', [own]).catch(() => null))) throw e;
+    }
     // a short wait only: a transaction not mined by then is followed in later ticks (awaiting below), so one slow transaction
     // does not hold up every other quote
     for (const end = Date.now() + receiptWaitMs; ;) {
@@ -638,6 +650,28 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     else QA.del.run(r.id);
   }
   const unawait = (id) => { awaiting.delete(id); QA.del.run(id); };
+  // Every transaction sent for a quote, written down before it leaves. When a deposit address is found empty, their receipts
+  // say why: the deposit was executed or refunded, though this server did not see it happen (a restart, a lost answer).
+  db.exec('CREATE TABLE IF NOT EXISTS intents_sent (id TEXT NOT NULL, hash TEXT NOT NULL, kind TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (id, hash))');
+  const QS = {
+    put: db.prepare('INSERT OR IGNORE INTO intents_sent (id, hash, kind, at) VALUES (?, ?, ?, ?)'),
+    of: db.prepare('SELECT hash, kind FROM intents_sent WHERE id = ? ORDER BY at DESC, rowid DESC LIMIT 20'),
+    prune: db.prepare('DELETE FROM intents_sent WHERE at < ?'),
+  };
+  const marks = (q, kind) => (hash) => QS.put.run(q.id, hash, kind, Date.now());
+  async function reconcile(c, q, terms, now) {
+    for (const s of QS.of.all(q.id)) {
+      if (s.kind.startsWith('remote')) continue;
+      const rc = await rpc('eth_getTransactionReceipt', [s.hash]);
+      if (!rc || rc.status !== '0x1') continue;
+      const r = { hash: s.hash, ok: true, logs: rc.logs || [] };
+      if (s.kind === 'refund') Q.refund.run(r.hash, 'Not settled before the deadline.', now, q.id);
+      else if (c.mode === 'router') executedThroughRouter(q, terms, BigInt(q.amount_out), r, now);
+      else executed(c, q, terms, { out: BigInt(q.amount_out) }, r, now);
+      return true;
+    }
+    return false;
+  }
   async function afterSend(q, r, now, status, reason, done) {
     if (r.ok !== null) return done(r, now);
     const at = Date.now();
@@ -715,6 +749,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       return;
     }
     const held = await heldAt(q.deposit, kIn);
+    if (held === 0n && (await reconcile(c, q, terms, now))) return;
     if (now > q.deadline) {
       const other = kIn === keyOf(terms.tokenOut) ? 0n : await heldAt(q.deposit, keyOf(terms.tokenOut));
       const coin = kIn === 'native' ? 0n : BigInt(await rpc('eth_getBalance', [q.deposit, 'latest']));
@@ -740,7 +775,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       let r;
       try {
         // refund(terms) is the same function on every deposit factory, earlier ones included
-        r = await sendTx(factory, encodeFunctionData({ abi: DEPOSITS, functionName: 'refund', args: [terms] }));
+        r = await sendTx(factory, encodeFunctionData({ abi: DEPOSITS, functionName: 'refund', args: [terms] }), 0n, marks(q, 'refund'));
       } catch (e) {
         Q.set.run(q.status, `Refund refused: ${reasonOf(e)}`, now, q.id);
         return;
@@ -777,7 +812,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     const data = encodeFunctionData({ abi: DEPOSITS, functionName: 'execute', args: [terms, o.offer] });
     let r;
     try {
-      r = await sendTx(c.deposits, data);
+      r = await sendTx(c.deposits, data, 0n, marks(q, 'execute'));
     } catch (e) {
       Q.set.run('PROCESSING', `Execution refused: ${reasonOf(e)}`, now, q.id);
       return;
@@ -842,7 +877,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     }
     let r;
     try {
-      r = await sendTx(c.deposits, encodeFunctionData({ abi: ROUTER_DEPOSITS, functionName: 'execute', args: [terms, path, limit] }), fee);
+      r = await sendTx(c.deposits, encodeFunctionData({ abi: ROUTER_DEPOSITS, functionName: 'execute', args: [terms, path, limit] }), fee, marks(q, 'execute'));
     } catch (e) {
       Q.set.run('PROCESSING', `Execution refused: ${reasonOf(e)}`, now, q.id);
       return;
@@ -926,8 +961,31 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       }
       return;
     }
+    // a transaction on the other network that was not mined yet: nothing more is sent until it is, or its time is over
+    const a0 = awaiting.get(q.id);
+    if (a0) {
+      if (!(await ext.rrpc('eth_getTransactionReceipt', [a0.hash])) && Date.now() - a0.at < AWAIT_MAX_MS) return;
+      unawait(q.id);
+    }
+    const follow = (hash) => { const at = Date.now(); awaiting.set(q.id, { hash, at, done: null }); QA.put.run(q.id, hash, at); };
+    const payOn = async (rc) => {
+      if (viaNear) await ext.nearSubmit(r, rc.hash, info.near.depositAddress);
+      const ev = viaNear ? null : ext.executedOf(rc, q.remote_deposit);
+      Q.relaying.run(rc.hash, ev ? ev.amountOut.toString() : null, now, q.id);
+    };
     // FORWARDING. The remote deadline is measured on Base's own clock (its latest block), as the contract measures it.
     const held = await ext.held(r, q.remote_deposit);
+    if (held === 0n) {
+      // empty: was it passed on or refunded without this server seeing it (a restart, a lost answer)?
+      for (const s of QS.of.all(q.id)) {
+        if (!s.kind.startsWith('remote')) continue;
+        const rc = await ext.rrpc('eth_getTransactionReceipt', [s.hash]);
+        if (!rc || rc.status !== '0x1') continue;
+        if (s.kind === 'remote-refund') Q.refund.run(s.hash, `It went to ${rt.refundTo} on ${r.name}.`, now, q.id);
+        else await payOn({ hash: s.hash, logs: rc.logs || [] });
+        return;
+      }
+    }
     const head = await ext.rrpc('eth_getBlockByNumber', ['latest', false]);
     const baseNow = Number(BigInt(head.timestamp));
     if (baseNow > Number(rt.deadline)) {
@@ -939,11 +997,12 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       if (tried && now - q.updated < 300) return;
       let rc;
       try {
-        rc = await ext.refund(r, rt);
+        rc = await ext.refund(r, rt, marks(q, 'remote-refund'));
       } catch (e) {
         Q.set.run('FORWARDING', `Refund on ${r.name} refused: ${reasonOf(e)}`, now, q.id);
         return;
       }
+      if (rc.ok === null) follow(rc.hash);
       if (rc.ok) Q.refund.run(rc.hash, `The router could not take it before the deadline; it went to ${rt.refundTo} on ${r.name}.`, now, q.id);
       else Q.set.run('FORWARDING', `Refund on ${r.name} not confirmed yet (${rc.hash}).`, now, q.id);
       return;
@@ -966,11 +1025,12 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       }
       let rc;
       try {
-        rc = await ext.forwardPay(r, rt);
+        rc = await ext.forwardPay(r, rt, marks(q, 'remote-execute'));
       } catch (e) {
         Q.set.run('FORWARDING', `Forwarding refused: ${reasonOf(e)}`, now, q.id);
         return;
       }
+      if (rc.ok === null) follow(rc.hash);
       if (!rc.ok) {
         Q.set.run('FORWARDING', rc.ok === null ? `Forwarding sent, not confirmed yet (${rc.hash}).` : `Forwarding reverted (${rc.hash}); retrying until the deadline.`, now, q.id);
         return;
@@ -998,11 +1058,12 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     }
     let rc;
     try {
-      rc = await ext.forwardAcross(r, rt, a);
+      rc = await ext.forwardAcross(r, rt, a, marks(q, 'remote-execute'));
     } catch (e) {
       Q.set.run('FORWARDING', `Forwarding refused: ${reasonOf(e)}`, now, q.id);
       return;
     }
+    if (rc.ok === null) follow(rc.hash);
     if (!rc.ok) {
       Q.set.run('FORWARDING', rc.ok === null ? `Forwarding sent, not confirmed yet (${rc.hash}).` : `Forwarding reverted (${rc.hash}); retrying until the deadline.`, now, q.id);
       return;
@@ -1047,8 +1108,29 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     };
   }
 
+  // What reaches a deposit address after its quote has ended (a bridge delivery that took long, a late payment) goes back to
+  // the refund address too: a few ended quotes are looked at in every tick, and one that holds something is opened again,
+  // past its deadline, so that settle() refunds it. Dust is left alone, as there.
+  let lateFrom = 0;
+  async function lookAtEnded() {
+    const rows = Q.ended.all(lateFrom, latePerTick);
+    lateFrom = rows.length < latePerTick ? 0 : rowOf(rows.at(-1).id);
+    for (const q of rows) {
+      const terms = parse(q.terms);
+      const [kIn, kOut] = [keyOf(terms.tokenIn), keyOf(terms.tokenOut)];
+      const held = await heldAt(q.deposit, kIn);
+      const other = kIn === kOut ? 0n : await heldAt(q.deposit, kOut);
+      const coin = kIn === 'native' || kOut === 'native' ? 0n : await heldAt(q.deposit, 'native');
+      if (held * 100n < BigInt(terms.minAmountIn) && other + coin === 0n) continue;
+      Q.set.run('PROCESSING', 'It arrived after the deadline; it goes back to the refund address.', q.updated, q.id);
+    }
+  }
+  const Q_ROW = db.prepare('SELECT rowid AS n FROM intents_quotes WHERE id = ?');
+  const rowOf = (id) => Q_ROW.get(id).n;
+
   let busy = false;
   let turn = 0;
+  let firstTurn = 0;
   let timer = null;
   let gauges = null;
   let lastTick = 0;
@@ -1066,17 +1148,24 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       const c = config();
       const head = await rpc('eth_getBlockByNumber', ['latest', false]);
       const now = Number(BigInt(head.timestamp));
-      // Funded, reported or expired quotes first, then a turn of the quotes still waiting for a deposit; at most maxPerTick
-      // quotes and tickBudgetMs per tick, the rest in the next ones
-      const all = Q.open.all(...OPEN);
+      // Funded, reported or expired quotes take three places of four, a turn of the quotes still waiting for a deposit the
+      // fourth; at most maxPerTick quotes and tickBudgetMs per tick, and the next tick goes on where this one stopped. So quotes
+      // that cannot be finished (part of a deposit, a refund address that refuses the payment) never keep the others waiting.
+      // A refused refund is not looked at again before its five minutes are over.
+      const all = Q.open.all(...OPEN).filter((q) => !(now > q.deadline && now - q.updated < 300 && /^Refund refused/.test(q.reason || '') && !awaiting.has(q.id)));
       const waiting = all.filter((q) => q.status === 'PENDING_DEPOSIT' && now <= q.deadline && !awaiting.has(q.id));
       const first = all.filter((q) => !(q.status === 'PENDING_DEPOSIT' && now <= q.deadline && !awaiting.has(q.id)));
-      const from = waiting.length ? turn % waiting.length : 0;
-      const work = first.concat(waiting.slice(from), waiting.slice(0, from)).slice(0, maxPerTick);
-      turn += Math.max(1, maxPerTick - first.length);
+      const round = (list, at) => { const from = list.length ? at % list.length : 0; return list.slice(from).concat(list.slice(0, from)); };
+      const [a, b] = [round(first, firstTurn), round(waiting, turn)];
+      const work = [];
+      for (let i = 0, j = 0; work.length < maxPerTick && (i < a.length || j < b.length);) {
+        for (let n = 0; n < 3 && i < a.length && work.length < maxPerTick; n++) work.push([a[i++], true]);
+        if (j < b.length && work.length < maxPerTick) work.push([b[j++], false]);
+      }
       const t0 = Date.now();
-      for (const q of work) {
+      for (const [q, isFirst] of work) {
         if (Date.now() - t0 > tickBudgetMs) break;
+        if (isFirst) firstTurn++; else turn++;
         try {
           await settle(c, q, now);
         } catch (e) {
@@ -1087,8 +1176,10 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
           }
         }
       }
+      if (Date.now() - t0 <= tickBudgetMs) await lookAtEnded();
       if (logged.size > 2000) logged.clear();
-      Q.prune.run(now - 7 * 86400);
+      Q.prune.run(now - 7 * 86400, now - 180 * 86400);
+      QS.prune.run(Date.now() - 180 * 86400_000);
       lastTick = Date.now();
       if (!gauges || now - gauges.at >= 30) {
         let gas = null;

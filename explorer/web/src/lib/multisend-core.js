@@ -250,11 +250,13 @@ export function explainRevert(data) {
  * What to do with a batch before it is sent (again). receipt, pending: what the chain answered for the hash of the batch
  * (null: the chain knows none), or undefined when no answer came. log: the BatchDispersed event of this batch and sender
  * (null: none, undefined: not read). asked: the wallet was asked for this batch and the page never got the answer.
+ * sure: the person was asked ('confirm') and wants it sent. A transaction the chain no longer knows can still be sent again by
+ * the wallet that holds it, so it is asked about too. Ask the chain again before the second answer.
  *   'settle' a receipt is there · 'resend' the earlier transaction failed on the chain, so nobody was paid
  *   'wait' it is still on its way · 'paid' the event is on the chain · 'confirm' ask the person first
  *   'send' · 'unsure' not every answer came: send nothing
  */
-export function beforeSending({ hash, receipt, pending, log, asked = false }) {
+export function beforeSending({ hash, receipt, pending, log, asked = false, sure = false }) {
   if (log) return 'paid';
   if (hash) {
     if (receipt === undefined) return 'unsure';
@@ -263,18 +265,21 @@ export function beforeSending({ hash, receipt, pending, log, asked = false }) {
     if (pending) return 'wait';
   }
   if ((hash || asked) && log === undefined) return 'unsure';
-  return asked && !hash ? 'confirm' : 'send';
+  return (hash || asked) && !sure ? 'confirm' : 'send';
 }
 
 const BATCH_TOPIC = keccak256(stringToHex('BatchDispersed(bytes32,address,address,uint256,uint256)'));
 const LOG_STEP = 5000; // blocks per request, below the limit of the public RPC
 /** The payment of a batch on the chain, found by its event (batch and sender are indexed). -> log, or null when there is none */
 export async function findPaid(rpc, { contract, batchId, sender, fromBlock }) {
+  // without a real start block no block would be read, and "not paid" would be the answer
+  const from = typeof fromBlock === 'bigint' ? Number(fromBlock) : fromBlock;
+  if (!Number.isSafeInteger(from) || from < 0) throw new Error('fromBlock must be the number of the block where the job started.');
   const head = Number(await rpc('eth_blockNumber', []));
   const hex = (n) => '0x' + n.toString(16);
   const topics = [BATCH_TOPIC, batchId, '0x' + String(sender).toLowerCase().slice(2).padStart(64, '0')];
-  if (!Number.isSafeInteger(head) || head < fromBlock) throw new Error('The chain gave no usable answer.');
-  for (let at = fromBlock; at <= head; at += LOG_STEP) {
+  if (!Number.isSafeInteger(head) || head < from) throw new Error('The chain gave no usable answer.');
+  for (let at = from; at <= head; at += LOG_STEP) {
     const logs = await rpc('eth_getLogs', [{ address: contract, topics, fromBlock: hex(at), toBlock: hex(Math.min(head, at + LOG_STEP - 1)) }]);
     if (!Array.isArray(logs)) throw new Error('The chain gave no usable answer.');
     if (logs.length) return logs[0];

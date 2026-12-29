@@ -84,6 +84,9 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   const CHECK_MS = num('PRIVACY_CHECK_MS', 20000, 500);
   // above this price of gas (gwei) the relayer and the postman sign nothing, and the fee they offer never goes above it
   const MAX_FEE = BigInt(Math.round(num('PRIVACY_MAX_GWEI', 50, 1) * 1e9));
+  // the most gas one relayed withdrawal may be sent with: the number of the signer (maxGasPerTx of privacy-relayer in
+  // signer/signer.example.json), so the relay without a signer has the same limit. The receiver can be a contract that burns gas
+  const RELAY_MAX_GAS = 2_000_000n;
   const PRICEY = 'Gas costs more than the relayer pays right now. Try again later, or withdraw from your own address.';
   const keyBase = envFor('PRIVACY_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
   // with SIGNER_SOCKET set both keys stay in oysbio-keysigner and are never opened here
@@ -253,6 +256,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
   // The nonce is kept here per account; the chain's `pending` count is only taken when it is ahead, so quick sends in a row get
   // different nonces even when RPC_URL is a gateway with several nodes behind it.
   const nonces = createNonceKeeper({ log: (m) => log(`Privacy: ${m}`) });
+  const gasLimit = (estimate) => (estimate * 13n) / 10n; // the same margin as the signer
   async function sendRaw(account, { to, data }, check) {
     if (account.remote) {
       // the signer picks gas, fee and nonce itself; the fee check still runs here first, on the same figures
@@ -276,7 +280,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     const nonce = nonces.pick(account.address, numh(pending));
     const raw = await account.signTransaction({
       type: 'eip1559', chainId: network.chainId, nonce, to, value: 0n, data,
-      gas: (BigInt(gas) * 13n) / 10n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
+      gas: gasLimit(BigInt(gas)), maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
     });
     let hash;
     try {
@@ -537,6 +541,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     }
     const fee = (proof.pubSignals[2] * BigInt(relay.relayFeeBPS)) / 10000n;
     const coverGas = (gas, gasPrice) => {
+      if (gasLimit(gas) > RELAY_MAX_GAS) throw httpError(400, 'Paying this receiving address takes more gas than the relayer spends on one withdrawal. Use another receiving address, or withdraw from your own address.');
       if (want > 0n && fee < gas * gasPrice) throw httpError(400, `The fee on this amount (${formatEther(fee)}) does not cover the gas of the withdrawal (${formatEther(gas * gasPrice)}). Withdraw more, or from your own address.`);
     };
     const hash = await serial(async () => {

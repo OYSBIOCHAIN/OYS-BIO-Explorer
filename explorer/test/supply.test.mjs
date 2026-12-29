@@ -9,18 +9,21 @@ const mainnet = require('../../chain/mainnet/network.json');
 
 const A = (n) => '0x' + n.toString(16).padStart(40, '0');
 
-// 8.62% is released at the listing (8.5% to sellers and the pool, 0.12% into the mining pool), the sale is out after month 18,
+// 9.62% is released at the listing (8.5% to sellers and the pool, 0.12% into the mining pool, 1% paid out to the team already), the sale is out after month 18,
 // and 7.5% of the supply (liquidity) is bound to a price, not to a date.
-test('release plan from network.json: 8.62% at the listing, sale out by month 18, 92.5% by month 48', async () => {
+test('release plan from network.json: 9.62% at the listing, sale out by month 18, 92.5% by month 48', async () => {
   const s = createSupply({ rpcBatch: async (calls) => calls.map(() => '0x0'), network: { ...mainnet, allocations: mainnet.allocations.map(({ address, ...a }) => a) }, totalSupplyWei: parseEther('100000000'), burnedWei: () => 0 });
   const r = await s.apiSupply();
   const c = r.schedule.curve;
   assert.equal(r.schedule.source, 'plan');
-  assert.equal(Math.round(c[0].percent * 100) / 100, 8.62);
+  assert.equal(Math.round(c[0].percent * 100) / 100, 9.62);
   const by = (k) => r.allocations.find((a) => a.key === k);
   assert.equal(unlockedShare(by('private').schedule, 18), 1, 'private out at month 18');
   assert.equal(unlockedShare(by('public').schedule, 0), 0.2);
-  for (const k of ['ecosystem', 'treasury', 'staking', 'airdrop', 'team', 'advisors']) assert.equal(unlockedShare(by(k).schedule, 18), 0, `${k} waits for the sale`);
+  for (const k of ['ecosystem', 'treasury', 'staking', 'airdrop', 'advisors']) assert.equal(unlockedShare(by(k).schedule, 18), 0, `${k} waits for the sale`);
+  assert.equal(by('team').schedule.paidOut, 1000000);
+  for (const m of [0, 21]) assert.equal(unlockedShare(by('team').schedule, m), 0.125, 'of the 8,000,000 of the team only the 1,000,000 paid out already, until month 22');
+  assert.equal(unlockedShare(by('team').schedule, 48), 1);
   assert.equal(unlockedShare(by('liquidity').schedule, 48), 0.25, 'the rest of the liquidity has a price, not a date');
   assert.ok(c[47].percent < 92.5 && Math.abs(c[48].percent - 92.5) < 1e-9, '92.5% by month 48');
   assert.equal(r.allocations.reduce((s2, a) => s2 + a.percent, 0), 100);

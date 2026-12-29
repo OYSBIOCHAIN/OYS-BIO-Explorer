@@ -6,7 +6,8 @@
 // this server (the pages only talk to this API and to the visitor's wallet).
 //
 // Registry: chain/<network>/contracts.json "bridge" (only the testnet has one; the mainnet page stays status-only).
-const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector, parseAbi, formatEther } = require('viem');
+const { encodeFunctionData, decodeFunctionResult, toEventSelector, parseAbi, formatEther } = require('viem');
+const { decodeLog } = require('./abi-safe.js');
 // the bridge agents on this server, read from their own local metrics: lib/bridge-agents.js
 const { agentList, agentFigures } = require('./bridge-agents.js');
 const AGENTS = agentList(process.env.BRIDGE_AGENT_METRICS);
@@ -206,7 +207,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     // a transfer is the SentTransferRemote of a router and the DispatchId that follows it in the same transaction
     for (const l of sent) {
       const route = c.routes.find((r) => (side === 'remote' ? r.remote : r.local) === lc(l.address));
-      const ev = decodeEventLog({ abi: ROUTER, data: l.data, topics: l.topics });
+      const ev = decodeLog({ abi: ROUTER, data: l.data, topics: l.topics });
       const d = ids.find((x) => x.transactionHash === l.transactionHash && Number(x.logIndex) > Number(l.logIndex));
       if (!route || !d) continue;
       const id = lc(d.topics[1]);

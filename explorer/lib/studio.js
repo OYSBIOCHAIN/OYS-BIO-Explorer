@@ -6,7 +6,7 @@
 // what an address created with the Studio.
 const fs = require('fs');
 const path = require('path');
-const { decodeAbiParameters } = require('viem');
+const { decodeParams } = require('./abi-safe.js');
 
 const VERIFIED_BY = 'OysBio Studio';
 
@@ -91,7 +91,7 @@ function createStudio({ db, Q, rpc, rateLimit, readJson, httpError, log, file = 
     const ctor = t.abi.find((x) => x.type === 'constructor');
     let decoded = null;
     try {
-      const values = decodeAbiParameters(ctor.inputs, '0x' + args);
+      const values = decodeParams(ctor.inputs, '0x' + args);
       decoded = ctor.inputs.map((p, i) => ({ name: p.name, type: p.type, value: toPlain(values[i]) }));
     } catch {
       throw httpError(400, 'The constructor arguments of this contract do not decode for its template.');

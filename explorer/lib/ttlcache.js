@@ -19,4 +19,20 @@ function createTtlCache({ ttlMs, max, now = Date.now, lru = false }) {
   return { get, set, delete: (key) => m.delete(key), clear: () => m.clear(), get size() { return m.size; } };
 }
 
-module.exports = { createTtlCache };
+// Answers of long reads on the thread that serves visitors: keep(key, read) gives the kept answer for `ttlMs`, and for at least
+// twenty times as long as it took to read, so one kind of read never takes more than a twentieth of the thread for one key.
+function createCostCache({ ttlMs, max, now = Date.now }) {
+  const m = new Map(); // key -> { until, value }
+  function keep(key, read) {
+    const e = m.get(key), t = now();
+    if (e && t < e.until) return e.value;
+    const value = read(), end = now();
+    m.delete(key);
+    m.set(key, { until: end + Math.max(ttlMs, 20 * (end - t)), value });
+    while (m.size > max) m.delete(m.keys().next().value);
+    return value;
+  }
+  return { keep, clear: () => m.clear(), get size() { return m.size; } };
+}
+
+module.exports = { createTtlCache, createCostCache };

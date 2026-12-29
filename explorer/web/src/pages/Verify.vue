@@ -101,6 +101,7 @@ const goToContract = () => router.push({ path: `/address/${done.value.address}`,
             <div><dt>Compiler</dt><dd>Its version, the optimizer setting and the EVM version</dd></div>
             <div><dt>Source</dt><dd>One flattened .sol file, or the standard JSON input</dd></div>
           </dl>
+          <Spot class="iv-fill" k="wallet" />
           <div>
             <button class="btn primary" type="button" data-test="verify-signin" @click="signPanel.open = true">Sign in with your wallet</button>
           </div>

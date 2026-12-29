@@ -1186,6 +1186,7 @@ onBeforeUnmount(() => {
               <div v-if="j.via === 'manual' && !j.final" class="pr-pay">
                 <p>Send exactly <b class="mono">{{ fmt(j.amount, j.inDec) }} {{ j.inSym }}</b> on {{ netName }}, from any wallet, before {{ clock(j.deadline) }} to:</p>
                 <div class="pr-addr"><code class="mono" data-test="pr-deposit-address">{{ j.dep }}</code><button class="btn sm" type="button" @click="copy(j.dep)">Copy</button></div>
+                <p class="faint">Send only {{ j.inSym }}. Any other token sent to this address cannot be returned.</p>
               </div>
               <p v-if="j.final === 'REFUNDED'" class="pr-note">{{ j.onBase && j.reason ? j.reason : 'Not settled in time: everything went back to the refund address.' }} <a v-if="j.txs.refund" :href="txHref(j.txs.refund, j.onBase)" target="_blank" rel="noopener">Refund ↗</a></p>
               <p v-else-if="j.reason && !j.final && j.server" class="pr-note">{{ j.reason }}</p>

@@ -47,9 +47,10 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
     </PageHead>
     <div class="wrap desk">
       <section class="card">
-        <Tabs :items="[{ key: 'overview', label: 'Overview' }, { key: 'logs', label: 'Logs', count: t.logs.length }, { key: 'internal', label: 'Internal txns', count: t.internals.length }]" :active="tab" />
+        <Tabs :items="[{ key: 'overview', label: 'Overview' }, { key: 'logs', label: 'Logs', count: t.logsTotal ?? t.logs.length }, { key: 'internal', label: 'Internal txns', count: t.internals.length }]" :active="tab" />
 
         <template v-if="tab === 'logs'">
+          <p v-if="t.logsTotal > t.logs.length" class="faint">The first {{ group(t.logs.length) }} of {{ group(t.logsTotal) }} logs. The RPC has all of them.</p>
           <div v-if="t.logs.length" class="logs">
             <div v-for="l in t.logs" :key="l.index" class="log">
               <div class="idx">{{ l.index }}</div>
@@ -80,7 +81,7 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
                     </div>
                   </dd>
                 </template>
-                <dt>Data</dt><dd><pre class="code">{{ l.data }}</pre></dd>
+                <dt>Data</dt><dd><pre class="code">{{ l.data }}</pre><span v-if="l.dataCut" class="faint">The first 1,024 of {{ group(l.dataSize) }} bytes.</span></dd>
               </dl>
             </div>
           </div>
@@ -123,7 +124,8 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
               <RouterLink v-if="valueMoves.length > 6" :to="{ query: { tab: 'internal' } }">View all {{ valueMoves.length }}</RouterLink>
             </div>
           </Kv>
-          <Kv v-if="t.transfers.length" icon="coins" :label="`Tokens transferred (${t.transfers.length})`">
+          <Kv v-if="t.transfers.length" icon="coins" :label="`Tokens transferred (${t.transfersTotal ?? t.transfers.length})`">
+            <p v-if="t.transfersTotal > t.transfers.length" class="faint">The first {{ group(t.transfers.length) }} of {{ group(t.transfersTotal) }}.</p>
             <div class="mv">
               <div v-for="(x, i) in t.transfers" :key="i">
                 <span><b>{{ amount(x) }}</b> <TokenLink :token="x" /></span><span><i>From</i><Addr :address="x.from" /></span><span><i>To</i><Addr :address="x.to" /></span>

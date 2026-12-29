@@ -152,4 +152,4 @@ function reader(dir) {
   };
 }
 
-module.exports = { ORIGIN, API_OPEN, resolve, shell, robots, sitemap, reader };
+module.exports = { STYLE, ORIGIN, API_OPEN, resolve, shell, robots, sitemap, reader };

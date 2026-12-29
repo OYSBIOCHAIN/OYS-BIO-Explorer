@@ -41,6 +41,10 @@ const JOBS = {
                          (SELECT COUNT(*) FROM token_balances b WHERE b.token = t.address AND b.rank_key IS NOT NULL) AS holders
                        FROM tokens t ORDER BY transfers DESC, first_block ASC LIMIT ?`).all(limit).map((r) => ({ ...r }));
   },
+  // the figures of the Stats page for one window
+  chainstats(db, { key, t }) {
+    return require('./chainstats.js').readStats(db, { key, t });
+  },
   performance(db, { window, clique }) {
     return require('./validators.js').createValidatorStats({ db, clique, readOnly: true }).performance(window);
   },

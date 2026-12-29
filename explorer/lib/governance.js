@@ -1,9 +1,11 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const {
-  encodeFunctionData, decodeFunctionResult, decodeEventLog, decodeAbiParameters, getAddress, hashTypedData, hashMessage, recoverAddress, toEventSelector,
+  encodeFunctionData, decodeFunctionResult, getAddress, hashTypedData, hashMessage, recoverAddress, toEventSelector,
 } = require('viem');
+const { decodeParams, decodeLog } = require('./abi-safe.js');
 const { listedTokens } = require('./addresses.js');
+const { createCostCache } = require('./ttlcache.js');
 
 const GOV_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'governance-core.js')).href;
 const MS_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
@@ -112,7 +114,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
       for (const l of logs || []) {
         let d;
         try {
-          d = decodeEventLog({ abi: events, data: l.data, topics: l.topics });
+          d = decodeLog({ abi: events, data: l.data, topics: l.topics });
         } catch {
           continue;
         }
@@ -169,7 +171,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
   const safeCall = (p) => p.catch(() => null);
 
   function signersOf(safe, a) {
-    const [nonce, , threshold] = decodeAbiParameters([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], a.additionalInfo);
+    const [nonce, , threshold] = decodeParams([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], a.additionalInfo);
     const hash = hashTypedData({
       domain: { chainId: network.chainId, verifyingContract: getAddress(safe) }, types: SAFE_TX_TYPES, primaryType: 'SafeTx',
       message: { to: a.to, value: BigInt(a.value), data: a.data, operation: Number(a.operation), safeTxGas: BigInt(a.safeTxGas), baseGas: BigInt(a.baseGas), gasPrice: BigInt(a.gasPrice), gasToken: a.gasToken, refundReceiver: a.refundReceiver, nonce },
@@ -368,25 +370,61 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     return body;
   }
 
+  // The movements of the treasury addresses, newest first. Anybody can send them any number of token transfers for next to nothing,
+  // so nothing here reads or sorts all of them: each address is read in the order of an index, as a sender and as a recipient (not
+  // from another treasury address, that row is the sender's), and the parts are merged up to the page asked for. The total stops
+  // at MOVES.
+  const MOVES = 10_000;
+  const kept = createCostCache({ ttlMs: 3000, max: 100 });
+  let parts = { of: '', list: [] };
+  function partsOf(addrs) {
+    if (parts.of === addrs.join()) return parts.list;
+    const others = `(sender IS NULL OR sender NOT IN (${addrs.map(() => '?').join(',')}))`;
+    const tables = [
+      ["'tx' AS kind, hash AS tx, block, ts, sender, recipient, value, NULL AS token", 'txs', "status = 1 AND value != '0'", 'block DESC, idx DESC'],
+      ["'internal' AS kind, tx, block, ts, sender, recipient, value, NULL AS token", 'internal_txs', `value IS NOT NULL AND value != '0' AND (error IS NULL OR error = '') AND depth > 0
+        AND EXISTS (SELECT 1 FROM txs p WHERE p.hash = internal_txs.tx AND p.status = 1)`, 'block DESC, tx, idx'],
+      ["'token' AS kind, tx, block, ts, sender, recipient, value, token", 'transfers', '1', 'block DESC, log_idx DESC'],
+    ];
+    const list = [];
+    for (const [cols, table, which, order] of tables) for (const a of addrs) for (const [side, args] of [['sender = ?', [a]], [`recipient = ? AND ${others}`, [a, ...addrs]]]) {
+      list.push({
+        args, order, rows: db.prepare(`SELECT ${cols} FROM ${table} WHERE ${side} AND ${which} ORDER BY ${order}`),
+        count: db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${table} WHERE ${side} AND ${which} LIMIT ${MOVES})`),
+      });
+    }
+    parts = { of: addrs.join(), list };
+    return list;
+  }
+  function movements(addrs, page, size) {
+    const list = partsOf(addrs);
+    let total = 0;
+    for (const p of list) if (total < MOVES) total += p.count.get(...p.args).n;
+    const open = list.map((p) => p.rows.iterate(...p.args));
+    try {
+      const heads = open.map((it) => it.next());
+      const rows = [], skip = (page - 1) * size;
+      for (let n = 0; n < skip + size; n++) {
+        let best = -1;
+        for (let i = 0; i < heads.length; i++) if (!heads[i].done && (best < 0 || heads[i].value.block > heads[best].value.block)) best = i;
+        if (best < 0) break;
+        if (n >= skip) rows.push(heads[best].value);
+        heads[best] = open[best].next();
+      }
+      return { total: Math.min(total, MOVES), rows };
+    } finally {
+      for (const it of open) it.return();
+    }
+  }
+
   async function apiTreasury(params) {
     const cfg = config();
     if (!cfg || !cfg.treasury.length) return { available: false, rows: [], total: 0 };
     const addrs = cfg.treasury.map((t) => t.address);
-    const ph = addrs.map(() => '?').join(',');
-    // a whole page number: SQLite refuses an OFFSET such as 12.5
-    const page = Math.floor(Math.max(1, Math.min(1000, Number(params.get('page')) || 1)));
     const size = 25;
-    const sql = `
-      SELECT 'tx' AS kind, hash AS tx, block, ts, sender, recipient, value, NULL AS token FROM txs
-        WHERE status = 1 AND value != '0' AND (sender IN (${ph}) OR recipient IN (${ph}))
-      UNION ALL SELECT 'internal', tx, block, ts, sender, recipient, value, NULL FROM internal_txs
-        WHERE value IS NOT NULL AND value != '0' AND (error IS NULL OR error = '') AND depth > 0 AND (sender IN (${ph}) OR recipient IN (${ph}))
-          AND EXISTS (SELECT 1 FROM txs p WHERE p.hash = internal_txs.tx AND p.status = 1)
-      UNION ALL SELECT 'token', tx, block, ts, sender, recipient, value, token FROM transfers
-        WHERE sender IN (${ph}) OR recipient IN (${ph})`;
-    const args = [...addrs, ...addrs, ...addrs, ...addrs, ...addrs, ...addrs];
-    const total = db.prepare(`SELECT COUNT(*) AS n FROM (${sql})`).get(...args).n;
-    const rows = db.prepare(`${sql} ORDER BY block DESC, tx LIMIT ? OFFSET ?`).all(...args, size, (page - 1) * size);
+    // a whole page number, no deeper than the other lists
+    const page = Math.floor(Math.max(1, Math.min(MOVES / size, Number(params.get('page')) || 1)));
+    const { total, rows } = kept.keep(addrs.join() + '|' + page, () => movements(addrs, page, size));
     const tok = db.prepare('SELECT symbol, decimals FROM tokens WHERE address = ?');
     return {
       available: true, page, pageSize: size, total,

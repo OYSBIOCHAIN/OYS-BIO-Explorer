@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { fork } = require('node:child_process');
-const { decodeAbiParameters } = require('viem');
+const { decodeParams } = require('./abi-safe.js');
 
 const BIN_URL = 'https://binaries.soliditylang.org/bin/';
 const COMPILE_TIMEOUT_MS = 180000;
@@ -605,7 +605,7 @@ function constructorArgs(c, creationInput, opts = {}) {
   let decoded = null;
   if (ctor && ctor.inputs && ctor.inputs.length && hex) {
     try {
-      const values = decodeAbiParameters(ctor.inputs, '0x' + hex);
+      const values = decodeParams(ctor.inputs, '0x' + hex);
       decoded = ctor.inputs.map((p, i) => ({ name: p.name, type: p.type, value: toPlain(values[i]) }));
     } catch {
       decoded = null;

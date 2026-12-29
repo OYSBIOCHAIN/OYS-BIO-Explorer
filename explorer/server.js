@@ -32,7 +32,7 @@ const { createPrices } = require('./lib/prices.js');
 const { createPortfolio } = require('./lib/portfolio.js');
 const { createChainStats } = require('./lib/chainstats.js');
 const { createEns } = require('./lib/ens.js');
-const { createTtlCache } = require('./lib/ttlcache.js');
+const { createTtlCache, createCostCache } = require('./lib/ttlcache.js');
 const { createSourcifyApi } = require('./lib/sourcify-api.js');
 const { createNftMedia } = require('./lib/nftmedia.js');
 const { createMining } = require('./lib/mining.js');
@@ -51,7 +51,9 @@ const { createBridge } = require('./lib/bridge.js');
 const { createCallGuard } = require('./lib/callguard.js');
 const { createPQAccountProxy, pqTxDetails } = require('./lib/pqaccount.js');
 const { createVaultCalls } = require('./lib/vault-calls.js');
-const { decodeFunctionData, decodeEventLog, toFunctionSelector, toEventSelector } = require('viem');
+const { decodeCall, decodeLog: decodeAbiLog } = require('./lib/abi-safe.js');
+const { txLogs } = require('./lib/tx-logs.js');
+const { toFunctionSelector, toEventSelector } = require('viem');
 const { formatAbiItem } = require('viem/utils');
 
 let DatabaseSync;
@@ -709,7 +711,7 @@ function createNetwork(NETWORK, prefix) {
   // the Stats page: the network now, totals, a row per day and top lists, from this explorer's index
   // ENS names of addresses (read on Ethereum) and ENS names in the search
   const ens = createEns({ log });
-  const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [] });
+  const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [], heavy });
   const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
   const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log });
@@ -1264,7 +1266,7 @@ function createNetwork(NETWORK, prefix) {
     const fn = a.fns.get(input.slice(0, 10));
     if (!fn) return null;
     try {
-      const { args } = decodeFunctionData({ abi: [fn], data: input });
+      const { args } = decodeCall(fn, input);
       return {
         name: fn.name, signature: formatAbiItem(fn), verified: true,
         params: fn.inputs.map((p, i) => ({ name: p.name || `arg${i}`, type: p.type, value: toPlain(args[i]) })),
@@ -1278,7 +1280,7 @@ function createNetwork(NETWORK, prefix) {
     const ev = a && l.topics.length && a.events.get(l.topics[0]);
     if (!ev) return null;
     try {
-      const { args } = decodeEventLog({ abi: [ev], data: l.data, topics: l.topics });
+      const { args } = decodeAbiLog({ abi: [ev], data: l.data, topics: l.topics });
       const out = {};
       ev.inputs.forEach((p, i) => {
         const key = p.name || `arg${i}`;
@@ -1376,9 +1378,10 @@ function createNetwork(NETWORK, prefix) {
   function totals() {
     const t = Date.now();
     const c = indexTotals;
-    if (c && t - c.at < 30000 && (c.indexed === indexed || t - c.at < 2000)) return c.v;
+    if (c && t - c.at < Math.max(20 * c.ms, c.indexed === indexed ? 30000 : 2000)) return c.v;
     const v = { txs: Q.countTxs.get().n, internal: Q.internalCount.get().n, tokens: Q.tokenCount.get().n, accounts: Q.accCount.get().n, burned: Q.burned.get().b || 0 };
-    indexTotals = { at: t, indexed, v };
+    const done = Date.now();
+    indexTotals = { at: done, ms: done - t, indexed, v };
     return v;
   }
 
@@ -1516,20 +1519,14 @@ function createNetwork(NETWORK, prefix) {
       if (!tokenMeta.has(a)) tokenMeta.set(a, Q.token.get(a) || (await fetchTokenMeta(a)));
       return tokenMeta.get(a);
     };
+    const shown = txLogs((r && r.logs) || [], { num, decode: (l) => decodeLogWithAbi(l) || decodeLog(l), transfersOf: tokenTransfers });
     const transfers = [];
-    const logs = [];
-    for (const l of (r && r.logs) || []) {
-      const address = l.address.toLowerCase();
-      logs.push({ index: num(l.logIndex), address, topics: l.topics, data: l.data, decoded: decodeLogWithAbi(l) || decodeLog(l) });
-      const tt = tokenTransfers(l);
-      if (!tt.length) continue;
-      const t = await metaFor(address);
-      for (const tr of tt) {
-        transfers.push({
-          token: address, from: tr.sender, to: tr.recipient, value: tr.value, tokenId: tr.tokenId,
-          name: t.name, symbol: t.symbol, decimals: tr.kind === 'ERC-20' ? t.decimals : null, kind: tr.kind,
-        });
-      }
+    for (const tr of shown.transfers) {
+      const t = await metaFor(tr.token);
+      transfers.push({
+        token: tr.token, from: tr.sender, to: tr.recipient, value: tr.value, tokenId: tr.tokenId,
+        name: t.name, symbol: t.symbol, decimals: tr.kind === 'ERC-20' ? t.decimals : null, kind: tr.kind,
+      });
     }
 
     let internals = Q.txInternals.all(hash).map(rowToInternal);
@@ -1570,7 +1567,9 @@ function createNetwork(NETWORK, prefix) {
       decodedInput: tx.to ? decodeInputWithAbi(tx.to.toLowerCase(), tx.input) : null,
       toVerified: tx.to ? !!abiOf(tx.to.toLowerCase()) : false,
       transfers,
-      logs,
+      transfersTotal: shown.transfersTotal,
+      logs: shown.logs,
+      logsTotal: shown.logsTotal,
       internals,
       tracing,
     };
@@ -1613,23 +1612,21 @@ function createNetwork(NETWORK, prefix) {
     return body;
   }
 
-  // the counts and first/last seen of an address read its whole history: kept 30 s
-  const addrStats = new Map();
+  // the counts and first/last seen of an address read its whole history: kept 30 s, and longer when they took long
+  const addrStats = createCostCache({ ttlMs: 30000, max: 5000 });
   function statsOf(a, plain, V) {
-    const k = a + (plain ? '|p' : '');
-    const hit = addrStats.get(k);
-    if (hit && Date.now() - hit.at < 30000) return hit;
-    const span = plain ? Q.plainSpan.get(a, a, a, V, V) : Q.addrSpan.get(a, a, a);
-    const out = {
-      at: Date.now(), span,
+    return addrStats.keep(a + (plain ? '|p' : ''), () => ({
+      span: plain ? Q.plainSpan.get(a, a, a, V, V) : Q.addrSpan.get(a, a, a),
       txs: (plain ? Q.plainCount.get(a, a, a, V, V) : Q.addrCount.get(a, a, a)).n,
       internal: (plain ? Q.plainInternalCount.get(a, a, V, V, V) : Q.addrInternalCount.get(a, a)).n,
       transfers: Q.addrTransferCount.get(a, a).n,
-    };
-    if (addrStats.size >= 5000) addrStats.delete(addrStats.keys().next().value);
-    addrStats.set(k, out);
-    return out;
+    }));
   }
+  // the same for a token: its holders and transfers are counted over all of them
+  const tokenStats = createCostCache({ ttlMs: 15000, max: 5000 });
+  const tokenCounts = (a) => tokenStats.keep(a, () => ({ holders: Q.tbCount.get(a).n, transfers: Q.tokenTransferCount.get(a).n }));
+  const tokenSum = (a) => tokenStats.keep(a + '|sum', () => Q.tbAll.all(a).reduce((s, h) => s + BigInt(h.bal), 0n));
+  const rankedAccounts = () => tokenStats.keep('accounts', () => Q.accRanked.get().n);
 
   async function apiAddress(addr, params) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address (0x followed by 40 hex characters).');
@@ -1808,8 +1805,8 @@ function createNetwork(NETWORK, prefix) {
       };
     }
     const [supplyHex] = await rpcBatch([['eth_call', [{ to: a, data: '0x18160ddd', gas: READ_GAS }, 'latest']]], true);
-    const holderCount = Q.tbCount.get(a).n;
-    const supply = supplyHex && supplyHex !== '0x' ? big(supplyHex) : holderCount <= 20_000 ? Q.tbAll.all(a).reduce((s, h) => s + BigInt(h.bal), 0n) : 0n;
+    const { holders: holderCount, transfers: transferCount } = tokenCounts(a);
+    const supply = supplyHex && supplyHex !== '0x' ? big(supplyHex) : holderCount <= 20_000 ? tokenSum(a) : 0n;
     const signers = (await getSigners()) || [];
     const creator = Q.creator.get(a);
     const off = (page - 1) * PAGE;
@@ -1817,7 +1814,7 @@ function createNetwork(NETWORK, prefix) {
       address: a, name: t.name, symbol: t.symbol, decimals: t.decimals, kind: t.kind, firstBlock: t.first_block, logo: await logos.get(a),
       totalSupply: supply.toString(),
       holderCount,
-      transferCount: Q.tokenTransferCount.get(a).n,
+      transferCount,
       creator: creator ? { tx: creator.hash, address: creator.sender } : null,
       studio: studioMade(a),
       tab, page, pageSize: PAGE,
@@ -1838,7 +1835,7 @@ function createNetwork(NETWORK, prefix) {
       rank: off + i + 1, address: r.addr, label: labelFor(r.addr, signers), txCount: r.txs,
       balance: r.wei, share: share(BigInt(r.wei), TOTAL_SUPPLY_WEI),
     }));
-    return { total: Q.accRanked.get().n, page, pageSize: PAGE, accounts };
+    return { total: rankedAccounts(), page, pageSize: PAGE, accounts };
   }
 
   async function apiValidators() {
@@ -2445,6 +2442,9 @@ const SECURITY_HEADERS = {
     "worker-src 'self'",
     // fonts come from the host itself
     "style-src 'self' 'unsafe-inline'",
+    // of whole <style> blocks only the one of the first text (lib/seo.js); style attributes stay open: the charts write them
+    `style-src-elem 'self' 'sha256-${require('node:crypto').createHash('sha256').update(seo.STYLE.replace(/<\/?style>/g, '')).digest('base64')}'`,
+    "style-src-attr 'unsafe-inline'",
     "font-src 'self'",
     // NFT pictures of a remote network come from its explorer (the NFT host's testnet pages)
     `img-src 'self' data:${[...APP_REMOTE_URL.values()].map((u) => ' ' + u).join('')}`,
