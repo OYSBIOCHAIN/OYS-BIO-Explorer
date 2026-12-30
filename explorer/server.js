@@ -38,6 +38,7 @@ const { createNftMedia } = require('./lib/nftmedia.js');
 const { createMining } = require('./lib/mining.js');
 const { createStudio } = require('./lib/studio.js');
 const { createTokenLogos } = require('./lib/tokenlogo.js');
+const OWN_LOGOS = require('./lib/own-logos.js');
 const { createStaking } = require('./lib/staking.js');
 const { feeVaultOf, paysVault, burnedWei } = require('./lib/feevault.js');
 const { createEarn } = require('./lib/earn.js');
@@ -656,7 +657,7 @@ function createNetwork(NETWORK, prefix) {
   // bodies sized to what each API needs: a Safe transaction carries at most 64 KB of call data
   const msig = createMultisig({ db, rpc, rpcBatch, systemContracts: () => systemContracts(), network, httpError, rateLimit, readJson: (r) => readJson(r, 512 * 1024), log });
   const studio = createStudio({ db, Q, rpc, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), httpError, log });
-  const logos = createTokenLogos({ rpc });
+  const logos = createTokenLogos({ rpc, own: OWN_LOGOS });
   const faucet = createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log, logos });
   // the names contract's metadata (Kind, Expiry) is read live, never from the six-hour cache
   const namesLive = (token) => {
@@ -1779,10 +1780,15 @@ function createNetwork(NETWORK, prefix) {
     return { count: out.length, txs: out.slice(0, 200) };
   }
 
+  // OysBio contracts that a newer one has replaced: left out of the token list, their own pages stay
+  function replaced() {
+    const c = (systemContracts() || {}).contracts || {};
+    return new Set(Object.values(c).flatMap((x) => (x && Array.isArray(x.previous) ? x.previous : [])).filter((p) => p && p.retiredAt && isAddr(p.replacedBy) && isAddr(p.address)).map((p) => p.address.toLowerCase()));
+  }
   async function apiTokens() {
-    const rows = await heavy.ask('tokens', 'tokens', { limit: 5000 }, 5000);
+    const rows = await heavy.ask('tokens', 'tokens', { limit: 5000 }, 5000), old = replaced();
     return {
-      tokens: rows.map((t) => ({
+      tokens: rows.filter((t) => !old.has(t.address)).map((t) => ({
         address: t.address, name: t.name, symbol: t.symbol, decimals: t.decimals, kind: t.kind,
         firstBlock: t.first_block, transfers: t.transfers, holders: t.holders, logo: logos.peek(t.address),
       })),

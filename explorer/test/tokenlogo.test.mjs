@@ -58,3 +58,12 @@ test('a holder of many tokens starts few reads at once, each with a gas limit, a
   assert.ok(st.bytes <= 8 * 1024 * 1024, `cache kept under 8 MB (${st.bytes})`);
   assert.ok(st.items <= 5000);
 });
+
+test('a coin of OysBio shows its own newer picture, without asking the contract', async () => {
+  const own = require('../lib/own-logos.js'), a = '0x2bee127ecb52c13183c426657253da8848407175';
+  for (const [k, v] of Object.entries(own)) { assert.match(k, /^0x[0-9a-f]{40}$/); assert.equal(pictureOf(v), v, 'small enough and a kind that is shown'); }
+  const logos = createTokenLogos({ own, rpc: async () => { throw new Error('asked'); } });
+  assert.equal(await logos.get(a.toUpperCase().replace('0X', '0x')), own[a]);
+  assert.equal(logos.peek(a), own[a]);
+  assert.equal(await logos.get('0x' + '44'.repeat(20)), null);
+});

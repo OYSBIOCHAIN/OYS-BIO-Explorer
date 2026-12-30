@@ -2,6 +2,7 @@
 // Token pictures for the explorer: a token or collection that publishes ERC-7572 metadata (contractURI(),
 // as OysBio Studio tokens do) shows its picture. Only small on-chain data: images are used: nothing is
 // fetched from other hosts, so a picture can never track visitors or slow the explorer.
+// The coins of OysBio itself may have a newer picture than the one fixed in their contract (own-logos.js).
 const SELECTOR = '0xe8a3d485'; // contractURI()
 const MAX_URI = 40000;
 const MAX_IMAGE = 16000;
@@ -41,7 +42,7 @@ const QUEUE = 64;
 const CACHE_ITEMS = 5000;
 const CACHE_BYTES = 8 * 1024 * 1024;
 
-function createTokenLogos({ rpc }) {
+function createTokenLogos({ rpc, own = {} }) {
   const cache = new Map();
   let bytes = 0;
   let running = 0;
@@ -80,6 +81,7 @@ function createTokenLogos({ rpc }) {
   // For one token page: wait for the answer.
   async function get(address) {
     const a = String(address).toLowerCase();
+    if (Object.hasOwn(own, a)) return own[a];
     const c = cache.get(a);
     if (c && !c.pending && Date.now() - c.at < TTL) return c.logo;
     return load(a);
@@ -87,6 +89,7 @@ function createTokenLogos({ rpc }) {
   // For lists: answer from the cache at once and refresh in the background, while the queue has room.
   function peek(address) {
     const a = String(address).toLowerCase();
+    if (Object.hasOwn(own, a)) return own[a];
     const c = cache.get(a);
     if ((!c || (!c.pending && Date.now() - c.at >= TTL)) && waiting.length < QUEUE) {
       put(a, { logo: c ? c.logo : null, at: c ? c.at : 0, pending: true });
