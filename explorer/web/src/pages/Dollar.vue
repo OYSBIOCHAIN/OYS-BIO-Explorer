@@ -30,6 +30,8 @@ const rows = computed(() => {
   if (fresh.value && !seen.has(fresh.value.hash)) list.unshift({ key: fresh.value.hash, title: `${money(fresh.value.amount)} USDC to OYSD`, href: `${BASE.explorer}/tx/${fresh.value.hash}`, at: 1, steps: ['Sent', 'Final on Base', 'OYSD in your wallet'] });
   return [...mine.value.out.map((x) => ({ key: `r${x.id}`, title: `${money(x.amount)} OYSD to USDC`, href: x.hash ? `${BASE.explorer}/tx/${x.hash}` : '', at: x.hash ? 2 : 1, steps: ['OYSD given back', 'USDC sent on Base'] })).reverse(), ...list];
 });
+// what the step under way is waiting for
+const waits = (s) => (s === 'Final on Base' ? 'Waiting for Base, up to 25 minutes after you paid' : 'Waiting for OysBio to confirm it');
 const waiting = computed(() => rows.value.some((r) => r.at < r.steps.length));
 
 async function read() {
@@ -97,8 +99,8 @@ async function go() {
             <h2>Your exchanges</h2>
             <article v-for="r in rows" :key="r.key" data-test="row">
               <h3>{{ r.title }}</h3>
-              <p v-if="r.at === r.steps.length" class="od-done">{{ r.steps[r.steps.length - 1] }}</p>
-              <ol v-else><li v-for="(s, i) in r.steps" :key="s" :class="{ done: i < r.at, now: i === r.at }">{{ s }}</li></ol>
+              <p v-if="r.at === r.steps.length" class="od-done">Done</p>
+              <ol v-else><li v-for="(s, i) in r.steps" :key="s" :class="{ done: i < r.at, now: i === r.at }">{{ s }}<small v-if="i === r.at">{{ waits(s) }}</small></li></ol>
               <a v-if="r.href" class="od-tl" :href="r.href" target="_blank" rel="noopener">See it on Basescan</a>
             </article>
             <p v-if="waiting" class="pg-small">You can close this page. What is under way goes on without it.</p>
@@ -145,6 +147,8 @@ async function go() {
 .od-out li::before { content: ''; position: absolute; left: 0; top: .28em; width: 12px; height: 12px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--t3); }
 .od-out li.done { color: var(--t1); } .od-out li.done::before { background: var(--mint); box-shadow: none; }
 .od-out li.now { color: var(--t1); } .od-out li.now::before { box-shadow: inset 0 0 0 3px var(--mint); }
+
+.od-out li small { display: block; margin-top: 2px; font-size: var(--fs-small); color: var(--t2); }
 .od-how { margin: 0 0 20px; }
 .od-how > div { padding: 16px 0; border-top: 1px solid var(--hair); }
 .od-how dt { font-weight: 500; color: var(--t1); }
