@@ -208,17 +208,18 @@ test('prices: a CoinGecko rates answer without any offered currency does not rep
   assert.equal(p.fiatStale, false);
 });
 
-test('market box: ten coins, each priced by the server and with a logo of its own', async () => {
+test('market box: OYSD first at its one dollar of reserve, then nine coins priced by the server, each with a logo of its own', async () => {
   const src = fs.readFileSync(new URL('../web/src/components/MarketStrip.vue', import.meta.url), 'utf8');
-  const shown = [...src.matchAll(/\{ key: '([a-z]+)', name: '[^']+', logo: ([a-z]+) \}/g)];
-  assert.equal(shown.length, 10);
+  const shown = [...src.matchAll(/\{ key: '([a-z]+)', name: '[^']+', logo: ([a-z]+)(?:, fixed: (\d+), note: '([^']+)')? \}/g)];
+  assert.deepEqual(shown.map((m) => m[1]), ['oysd', 'btc', 'eth', 'sol', 'bnb', 'xrp', 'hype', 'doge', 'link', 'cc']);
+  assert.deepEqual(shown.filter((m) => m[3]).map((m) => [m[1], m[3], m[4]]), [['oysd', '1', 'backed 1:1 by USDC']], 'only OYSD has a fixed price, and says why');
   const asked = [];
   await createPrices({ fetchImpl: async (url) => { asked.push(String(url)); return json({}, 404); } }).apiPrices();
   const ids = new URL(asked.find((u) => u.includes('/coins/markets'))).searchParams.get('ids').split(',');
-  const id = { btc: 'bitcoin', eth: 'ethereum', sol: 'solana', bnb: 'binancecoin', xrp: 'ripple', hype: 'hyperliquid', doge: 'dogecoin', avax: 'avalanche-2', link: 'chainlink', cc: 'canton-network' };
-  for (const [, key, logo] of shown) {
+  const id = { btc: 'bitcoin', eth: 'ethereum', sol: 'solana', bnb: 'binancecoin', xrp: 'ripple', hype: 'hyperliquid', doge: 'dogecoin', link: 'chainlink', cc: 'canton-network' };
+  for (const [, key, logo, fixed] of shown) {
     assert.equal(logo, key);
-    assert.ok(ids.includes(id[key]), key);
+    if (!fixed) assert.ok(ids.includes(id[key]), key);
     const file = src.match(new RegExp(`import ${key} from '\\.\\./(assets/coins/${key}\\.(?:svg|png))\\?no-inline'`))[1];
     assert.ok(fs.statSync(new URL(`../web/src/${file}`, import.meta.url)).size > 200, file);
   }

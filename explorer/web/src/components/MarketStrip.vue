@@ -1,12 +1,13 @@
 <script setup>
-// Market prices on the explorer home: ten well-known coins in US dollars, from GET /api/prices (CoinGecko, with Coinbase and
+// Market prices on the explorer home: OYSD, then nine well-known coins in US dollars from GET /api/prices (CoinGecko, with Coinbase and
 // Binance as backups; lib/prices.js on the server). The same prices are on the RPC (oys_getPrices). Display only: nothing here
-// signs or settles anything.
+// signs or settles anything. OYSD has no market price: it is shown at the one US dollar of USDC its reserve holds for each coin.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { api } from '../lib/api.js';
 import { everySeen, clearSeen } from '../lib/seen.js';
 import { money, pct, fiatOf } from '../lib/portfolio-core.js';
 import { ago } from '../lib/format.js';
+import oysd from '../assets/coins/oysd.svg?no-inline';
 import btc from '../assets/coins/btc.svg?no-inline';
 import eth from '../assets/coins/eth.svg?no-inline';
 import sol from '../assets/coins/sol.svg?no-inline';
@@ -14,11 +15,11 @@ import bnb from '../assets/coins/bnb.svg?no-inline';
 import xrp from '../assets/coins/xrp.svg?no-inline';
 import hype from '../assets/coins/hype.svg?no-inline';
 import doge from '../assets/coins/doge.svg?no-inline';
-import avax from '../assets/coins/avax.svg?no-inline';
 import link from '../assets/coins/link.svg?no-inline';
 import cc from '../assets/coins/cc.png?no-inline';
 
 const COINS = [
+  { key: 'oysd', name: 'OysBio Dollar', logo: oysd, fixed: 1, note: 'backed 1:1 by USDC' },
   { key: 'btc', name: 'Bitcoin', logo: btc },
   { key: 'eth', name: 'Ether', logo: eth },
   { key: 'sol', name: 'Solana', logo: sol },
@@ -26,7 +27,6 @@ const COINS = [
   { key: 'xrp', name: 'XRP', logo: xrp },
   { key: 'hype', name: 'Hyperliquid', logo: hype },
   { key: 'doge', name: 'Dogecoin', logo: doge },
-  { key: 'avax', name: 'Avalanche', logo: avax },
   { key: 'link', name: 'Chainlink', logo: link },
   { key: 'cc', name: 'Canton', logo: cc },
 ];
@@ -61,7 +61,7 @@ const dir = (p) => (p == null ? '' : p > 0 ? 'up' : p < 0 ? 'down' : '');
 
 const rows = computed(() => COINS.map((c) => {
   const a = data.value && data.value.assets && data.value.assets[c.key];
-  return { ...c, price: a ? a.usd : null, change: a ? a.change24h : null };
+  return { ...c, price: c.fixed || (a ? a.usd : null), change: a ? a.change24h : null };
 }));
 const updated = computed(() => (data.value && data.value.updatedAt ? ago(data.value.updatedAt, nowTs.value * 1000) : null));
 </script>
@@ -79,11 +79,12 @@ const updated = computed(() => (data.value && data.value.updatedAt ? ago(data.va
     <ul class="mkt-row">
       <li v-for="r in rows" :key="r.key" class="mkt-c" :data-test="`market-${r.key}`">
         <span class="mkt-t"><img class="mkt-l" :src="r.logo" alt="" width="24" height="24"><b>{{ r.key.toUpperCase() }}</b> <em v-if="r.name !== r.key.toUpperCase()">{{ r.name }}</em></span>
-        <span class="mkt-p">{{ data ? price(r.price) : '…' }}</span>
-        <span class="mkt-s"><span :class="dir(r.change)">{{ pct(r.change) }}</span> 24h</span>
+        <span class="mkt-p">{{ data || r.fixed ? price(r.price) : '…' }}</span>
+        <span v-if="r.note" class="mkt-s">{{ r.note }}</span>
+        <span v-else class="mkt-s"><span :class="dir(r.change)">{{ pct(r.change) }}</span> 24h</span>
       </li>
     </ul>
-    <p class="mkt-f">In US dollars, for display only. Also on the RPC: <code>oys_getPrices</code>, <code>oys_getPrice</code>.</p>
+    <p class="mkt-f">In US dollars, for display only. Market prices are also on the RPC: <code>oys_getPrices</code>, <code>oys_getPrice</code>.</p>
   </section>
 </template>
 
