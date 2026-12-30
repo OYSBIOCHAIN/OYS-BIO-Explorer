@@ -22,7 +22,7 @@ const GROUPS = [
   ['Trade', [['dex', 'OysBio DeFi: trade, swap, market']]],
   ['Create', [['create', 'Tokens, meme coins, NFTs, locks'], ['nft-json', 'NFT pictures, JSON, folders']]],
   ['Earn', [['earn', 'Stake & earn'], ['staking', 'Validator staking'], ['mining', 'Mining']]],
-  ['Move', [['chat', 'Chat'], ['mail', 'Mail'], ['payments', 'Payments'], ['dollar', 'OysBio Dollar'], ['names', 'Wallet names'], ['multisig', 'Multisig'], ['multisend', 'Multi-Send']]],
+  ['Move', [['chat', 'Chat'], ['mail', 'Mail'], ['payments', 'Payments'], ['names', 'Wallet names'], ['multisig', 'Multisig'], ['multisend', 'Multi-Send']]],
   ['More', [['supply', 'Supply & unlocks'], ['private', 'Private transactions'], ['testnet', 'Testnet tools']]],
 ];
 const DOCS = GROUPS.flatMap(([g, list]) => list.map((d) => [...d, g]));

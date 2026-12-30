@@ -127,7 +127,7 @@ const APP_HOST = APP_URL ? new URL(APP_URL).host.toLowerCase() : '';
 const APP_ORIGIN = APP_URL ? new URL(APP_URL).origin : '';
 const EXPLORER_BASE = EXPLORER_URL.replace(/\/+$/, '');
 // Tools served on the app host. Verify contract, network status and governance stay on the explorer.
-const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|release|staking|faucet|privacy|private|shielded|chat|supply|create|docs|team|portfolio|revoke|names|pay|dollar)(\/|$)/;
+const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|release|staking|faucet|privacy|private|shielded|chat|supply|create|docs|team|portfolio|revoke|names|pay)(\/|$)/;
 // Remote networks whose tools this app host also serves, under /<key>/ (APP_REMOTE=testnet). Their pages
 // call the remote explorer's API directly, so the CSP allows it.
 const APP_REMOTE = new Set(String(process.env.APP_REMOTE || '').split(',').map((x) => x.trim()).filter(Boolean));
