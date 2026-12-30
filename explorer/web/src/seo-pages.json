@@ -69,6 +69,10 @@
      "Payment requests"
     ],
     [
+     "/dollar",
+     "OysBio Dollar"
+    ],
+    [
      "/revoke",
      "Token approvals"
     ],
@@ -354,6 +358,14 @@
     "updated": "2026-12-27",
     "guide": "names"
    },
+   "/dollar": {
+    "t": "OysBio Dollar (OYSD): Exchange USDC on Base",
+    "d": "Exchange USDC on Base for OYSD on OysBio Chain, and OYSD back for USDC, one for one and without an exchange fee.",
+    "h": "One dollar. On Base or on OysBio.",
+    "x": "Connect a wallet, choose the direction and the amount. Every OYSD is made for USDC that reached the reserve on Base.",
+    "updated": "2026-12-31",
+    "guide": "dollar"
+   },
    "/pay": {
     "t": "Crypto Payment Request: Make a QR Code or a Link",
     "d": "Ask for an amount in OYS with a QR code or a payment link. The payer checks it and approves it in the wallet. No account, no commission.",
@@ -587,6 +599,14 @@
     "x": "Make a payment request for OYS with a QR code or a link, pay one, and check that the payment is final.",
     "doc": "payments",
     "updated": "2026-12-27"
+   },
+   "/docs/dollar": {
+    "t": "How to Exchange USDC and OysBio Dollar (OYSD)",
+    "d": "Exchange USDC on Base for OYSD on OysBio Chain and back, how long it takes, and what stands behind OYSD.",
+    "h": "",
+    "x": "Exchange USDC on Base for OYSD on OysBio Chain and back, how long it takes, and what stands behind OYSD.",
+    "doc": "dollar",
+    "updated": "2026-12-31"
    },
    "/docs/names": {
     "t": "How to Get a Free Wallet Name on OysBio Chain",

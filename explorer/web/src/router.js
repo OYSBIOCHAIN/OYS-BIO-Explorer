@@ -32,6 +32,7 @@ const routes = [
   { path: '/revoke', name: 'revoke', component: () => import('./pages/Revoke.vue'), meta: { title: 'Token approvals' } },
   { path: '/names', name: 'names', component: () => import('./pages/Names.vue'), meta: { title: 'Wallet names' } },
   { path: '/pay', name: 'pay', component: () => import('./pages/Pay.vue'), meta: { title: 'Payment request' } },
+  { path: '/dollar', name: 'dollar', component: () => import('./pages/Dollar.vue'), meta: { title: 'OysBio Dollar' } },
   { path: '/docs/:doc?', name: 'docs', component: () => import('./pages/AppDocs.vue'), meta: { title: 'Docs' } },
   { path: '/team', name: 'team', component: () => import('./pages/Team.vue'), meta: { title: 'Team' } },
   { path: '/create', name: 'create', component: () => import('./pages/Create.vue'), meta: { title: 'Create' } },

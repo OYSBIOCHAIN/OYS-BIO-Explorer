@@ -2,10 +2,10 @@ export const net = { key: '', path: '', api: '', list: [], appUrl: '', nftUrl: '
 
 // Pages served on the app host (app.oys.bio) when the server has APP_URL; everything else is the explorer.
 // Verify contract, network status and governance stay on the explorer.
-export const APP_PAGES = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'multisig', 'multisend', 'mining', 'earn', 'release', 'staking', 'faucet', 'privacy', 'private', 'private-pool', 'shielded', 'supply', 'create', 'docs', 'team', 'portfolio', 'revoke', 'chat', 'names', 'pay']);
+export const APP_PAGES = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'multisig', 'multisend', 'mining', 'earn', 'release', 'staking', 'faucet', 'privacy', 'private', 'private-pool', 'shielded', 'supply', 'create', 'docs', 'team', 'portfolio', 'revoke', 'chat', 'names', 'pay', 'dollar']);
 // On the app host these are readable before a wallet is connected: the guide, the team, the bridge status, the supply and what the release
 // contract does.
-export const OPEN_PAGES = new Set(['docs', 'team', 'bridge', 'revoke', 'names', 'release', 'pay', 'supply']);
+export const OPEN_PAGES = new Set(['docs', 'team', 'bridge', 'revoke', 'names', 'release', 'pay', 'supply', 'dollar']);
 export const needsWallet = (name) => APP_PAGES.has(name) && !OPEN_PAGES.has(name);
 const sameHost = (url) => {
   try {

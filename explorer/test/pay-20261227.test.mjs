@@ -43,7 +43,7 @@ test('OysBio Wallet makes the same link, and draws the same code', { skip: !fs.e
   }
 });
 test('the page is served and open without a wallet; the cards and the guides are there', () => {
-  assert.match(src('server.js'), /const APP_PAGE = .*\|pay\)/);
+  assert.match(src('server.js'), /const APP_PAGE = .*\|pay[|)]/);
   const net = src('web/src/lib/net.js');
   for (const s of ['APP_PAGES', 'OPEN_PAGES']) assert.match(net, new RegExp(`export const ${s} = new Set\\(\\[[^\\]]*'pay'`));
   const home = src('web/src/pages/AppHome.vue');

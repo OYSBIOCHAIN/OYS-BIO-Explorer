@@ -169,6 +169,7 @@ const appTools = computed(() => [
   ...(app ? [
     ['/chat', 'Chat', 'chat', 'Public or private messages, kept on the chain'],
     ['/pay', 'Payments', 'pay', 'Ask for an amount with a link or a QR code'],
+    ...(isTestnet() ? [] : [['/dollar', 'OysBio Dollar', 'dollar', 'Exchange USDC on Base and OYSD, one for one']]),
     ['/names', 'Wallet names', 'names', 'A free name for your wallet, easy to remember'],
     ['/portfolio', 'Portfolio', 'portfolio', 'Your assets on every chain, in your currency'],
     ['/revoke', 'Token approvals', 'revoke', 'See and revoke what contracts may spend'],

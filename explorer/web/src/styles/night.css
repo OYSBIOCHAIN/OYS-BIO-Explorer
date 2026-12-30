@@ -784,7 +784,7 @@ html.night.apphost .aw-txt b { font: 500 var(--fs-mono) var(--mono); }
 html.night.apphost .aw-pop { width: 320px; }
 html.night.apphost .aw-pick-h { padding: 8px 12px 6px; font: 500 var(--fs-label) var(--mono); letter-spacing: var(--ls-label); }
 html.night.apphost .pop .aw-copy { width: 36px; padding: 0; border-radius: 50%; border: 1px solid var(--hair-2); }
-@media (min-width: 1181px) { html.night.apphost .tools.open .tools-pop { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; width: 580px; } html.night.apphost .tools.open .tools-pop a { align-content: start; } }
+@media (min-width: 1181px) { html.night.apphost .tools.open .tools-pop { display: grid; grid-template-columns: 1fr 1fr; gap: 0 4px; width: 580px; left: auto; right: -110px; } html.night.apphost .tools.open .tools-pop a { align-content: start; } }
 /* the guided tour */
 html.night .gt-spot { border-radius: 30px; box-shadow: 0 0 0 9999px rgba(1, 10, 9, .72), 0 0 0 2px var(--mint); }
 html.night .gt-card { border-radius: 26px; border: 1px solid var(--hair-2); background: var(--pop); }
