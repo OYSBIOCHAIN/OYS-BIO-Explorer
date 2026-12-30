@@ -26,10 +26,10 @@ function index() {
   db.exec('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT); CREATE TABLE multisig_proposals (safe_tx_hash TEXT, safe TEXT, nonce INTEGER, tx TEXT, proposer TEXT, note TEXT, created_at INTEGER); CREATE TABLE multisig_signatures (safe_tx_hash TEXT, owner TEXT, created_at INTEGER)');
   return db;
 }
-const TREASURY = [A(1), A(2), A(3)], TOKEN = A(900);
+const TREASURY = [A(1), A(2), A(3)], TOKEN = A(900), TOKEN2 = A(901), STRANGE = A(902);
 const governance = (db) => createGovernance({
   db, rpc: async () => { throw new Error('no node'); }, labels: {}, log: () => {}, network: { chainId: 1, name: 'X', symbol: 'X' },
-  systemContracts: () => ({ governance: { timelocks: [{ address: A(50), proposer: A(51) }], treasury: TREASURY.map((address, i) => ({ address, label: 'T' + i })) } }),
+  systemContracts: () => ({ swap: { woys: TOKEN, listed: [TOKEN2] }, governance: { timelocks: [{ address: A(50), proposer: A(51) }], treasury: TREASURY.map((address, i) => ({ address, label: 'T' + i })) } }),
 });
 const page = (g, n) => g.apiTreasury(new URLSearchParams({ page: String(n) }));
 
@@ -64,12 +64,13 @@ test('treasury movements: the same rows as one query over everything, page by pa
   const it = db.prepare('INSERT INTO internal_txs VALUES (?,?,?,?,?,?,?,?,?,?)');
   for (let i = 0; i < 400; i++) it.run('0x' + rnd(300), 1000 + i, rnd(43), i, 'CALL', rnd(3), who(), who(), rnd(5) ? String(rnd(3)) : null, rnd(4) ? (rnd(2) ? null : '') : 'reverted');
   const tr = db.prepare('INSERT INTO transfers VALUES (?,?,?,?,?,?,?,?,NULL)');
-  for (let i = 0; i < 500; i++) tr.run('0x' + rnd(300), i, rnd(43), i, TOKEN, who(), who(), '5');
+  for (let i = 0; i < 500; i++) tr.run('0x' + rnd(300), i, rnd(43), i, [TOKEN, TOKEN2, STRANGE][rnd(3)], who(), who(), '5');
   const q = TREASURY.map(() => '?').join(','), args = [...TREASURY, ...TREASURY];
   const want = db.prepare(`SELECT 'tx' AS kind, hash AS tx, block, ts, sender, recipient, value, NULL AS token FROM txs WHERE status = 1 AND value != '0' AND (sender IN (${q}) OR recipient IN (${q}))
     UNION ALL SELECT 'internal', tx, block, ts, sender, recipient, value, NULL FROM internal_txs WHERE value IS NOT NULL AND value != '0' AND (error IS NULL OR error = '') AND depth > 0 AND (sender IN (${q}) OR recipient IN (${q}))
       AND EXISTS (SELECT 1 FROM txs p WHERE p.hash = internal_txs.tx AND p.status = 1)
-    UNION ALL SELECT 'token', tx, block, ts, sender, recipient, value, token FROM transfers WHERE sender IN (${q}) OR recipient IN (${q})`).all(...args, ...args, ...args);
+    UNION ALL SELECT 'token', tx, block, ts, sender, recipient, value, token FROM transfers WHERE token != '${STRANGE}' AND (sender IN (${q}) OR recipient IN (${q}))`).all(...args, ...args, ...args);
+  assert.ok(db.prepare('SELECT COUNT(*) AS n FROM transfers WHERE token = ?').get(STRANGE).n > 100);
   const g = governance(db), got = [];
   const first = await page(g, 1);
   assert.equal(first.total, want.length);
@@ -77,6 +78,7 @@ test('treasury movements: the same rows as one query over everything, page by pa
   assert.ok(want.length > 400 && got.length === want.length);
   const key = (r) => [r.kind, r.tx, r.block, r.ts ?? r.timestamp, r.sender ?? r.from, r.recipient ?? r.to, r.value, r.token].join();
   assert.deepEqual(got.map(key).sort(), want.map(key).sort());
+  assert.deepEqual([...new Set(got.map((r) => r.token))].sort(), [TOKEN, TOKEN2, null].sort(), 'a token nobody of us knows is not a movement');
   for (let i = 1; i < got.length; i++) assert.ok(got[i].block <= got[i - 1].block, 'newest first');
 });
 
@@ -102,6 +104,24 @@ test('treasury movements: a flood of token transfers does not make the page read
   for (const [table, order] of [['txs', 'block DESC, idx DESC'], ['internal_txs', 'block DESC, tx, idx'], ['transfers', 'block DESC, log_idx DESC']]) for (const side of ['sender', 'recipient']) {
     const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT * FROM ${table} WHERE ${side} = ? ORDER BY ${order}`).all(TREASURY[0]).map((r) => r.detail).join(' ');
     assert.ok(/USING INDEX/.test(plan) && !/TEMP B-TREE/.test(plan), `${table} ${side}: ${plan}`);
+  }
+});
+
+test('treasury movements: a flood of an unknown token is neither shown, counted nor read', async () => {
+  const db = index();
+  const tr = db.prepare('INSERT INTO transfers VALUES (?,?,?,?,?,?,?,?,NULL)');
+  db.exec('BEGIN');
+  for (let i = 0; i < 200_000; i++) tr.run('0x' + (i >> 9), i, 10 + (i >> 12), i, STRANGE, i % 2 ? A(1000) : TREASURY[i % 3], i % 2 ? TREASURY[i % 3] : A(1000), '5');
+  tr.run('0xreal', 1, 5, 5, TOKEN2, A(1000), TREASURY[1], '7');
+  db.exec('COMMIT');
+  const g = governance(db), t = performance.now();
+  const one = await page(g, 1);
+  const ms = performance.now() - t;
+  assert.deepEqual([one.total, one.rows.map((r) => [r.tx, r.value])], [1, [['0xreal', '7']]]);
+  assert.ok(ms < 100, `${Math.round(ms)} ms`);
+  for (const side of ['sender', 'recipient']) {
+    const plan = db.prepare(`EXPLAIN QUERY PLAN SELECT * FROM transfers WHERE ${side} = ? AND token = ? ORDER BY block DESC, log_idx DESC`).all(TREASURY[0], TOKEN).map((r) => r.detail).join(' ');
+    assert.ok(plan.includes(`transfers_${side}_token (${side}=? AND token=?)`) && !/TEMP B-TREE/.test(plan), plan);
   }
 });
 

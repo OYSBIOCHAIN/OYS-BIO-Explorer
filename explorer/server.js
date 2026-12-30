@@ -523,6 +523,8 @@ function createNetwork(NETWORK, prefix) {
     CREATE INDEX IF NOT EXISTS transfers_recipient ON transfers (recipient, block DESC);
     CREATE INDEX IF NOT EXISTS transfers_sender_page    ON transfers (sender, block DESC, log_idx DESC);
     CREATE INDEX IF NOT EXISTS transfers_recipient_page ON transfers (recipient, block DESC, log_idx DESC);
+    CREATE INDEX IF NOT EXISTS transfers_sender_token    ON transfers (sender, token, block DESC, log_idx DESC);
+    CREATE INDEX IF NOT EXISTS transfers_recipient_token ON transfers (recipient, token, block DESC, log_idx DESC);
     CREATE TABLE IF NOT EXISTS tokens (
       address TEXT PRIMARY KEY, name TEXT, symbol TEXT, decimals INTEGER, kind TEXT, first_block INTEGER
     );

@@ -374,31 +374,32 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
   // The movements of the treasury addresses, newest first. Anybody can send them any number of token transfers for next to nothing,
   // so nothing here reads or sorts all of them: each address is read in the order of an index, as a sender and as a recipient (not
   // from another treasury address, that row is the sender's), and the parts are merged up to the page asked for. The total stops
-  // at MOVES.
+  // at MOVES. Token transfers are read per listed token: a token anybody can make and send here is not a movement of the Treasury.
   const MOVES = 10_000;
   const kept = createCostCache({ ttlMs: 3000, max: 100 });
   let parts = { of: '', list: [] };
-  function partsOf(addrs) {
-    if (parts.of === addrs.join()) return parts.list;
+  function partsOf(addrs, listed) {
+    const of = [...addrs, '', ...listed].join();
+    if (parts.of === of) return parts.list;
     const others = `(sender IS NULL OR sender NOT IN (${addrs.map(() => '?').join(',')}))`;
     const tables = [
       ["'tx' AS kind, hash AS tx, block, ts, sender, recipient, value, NULL AS token", 'txs', "status = 1 AND value != '0'", 'block DESC, idx DESC'],
       ["'internal' AS kind, tx, block, ts, sender, recipient, value, NULL AS token", 'internal_txs', `value IS NOT NULL AND value != '0' AND (error IS NULL OR error = '') AND depth > 0
         AND EXISTS (SELECT 1 FROM txs p WHERE p.hash = internal_txs.tx AND p.status = 1)`, 'block DESC, tx, idx'],
-      ["'token' AS kind, tx, block, ts, sender, recipient, value, token", 'transfers', '1', 'block DESC, log_idx DESC'],
+      ...listed.map((t) => ["'token' AS kind, tx, block, ts, sender, recipient, value, token", 'transfers', 'token = ?', 'block DESC, log_idx DESC', t]),
     ];
     const list = [];
-    for (const [cols, table, which, order] of tables) for (const a of addrs) for (const [side, args] of [['sender = ?', [a]], [`recipient = ? AND ${others}`, [a, ...addrs]]]) {
+    for (const [cols, table, which, order, token] of tables) for (const a of addrs) for (const [side, args] of [['sender = ?', [a]], [`recipient = ? AND ${others}`, [a, ...addrs]]]) {
       list.push({
-        args, order, rows: db.prepare(`SELECT ${cols} FROM ${table} WHERE ${side} AND ${which} ORDER BY ${order}`),
+        args: token ? [...args, token] : args, rows: db.prepare(`SELECT ${cols} FROM ${table} WHERE ${side} AND ${which} ORDER BY ${order}`),
         count: db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${table} WHERE ${side} AND ${which} LIMIT ${MOVES})`),
       });
     }
-    parts = { of: addrs.join(), list };
+    parts = { of, list };
     return list;
   }
-  function movements(addrs, page, size) {
-    const list = partsOf(addrs);
+  function movements(addrs, listed, page, size) {
+    const list = partsOf(addrs, listed);
     let total = 0;
     for (const p of list) if (total < MOVES) total += p.count.get(...p.args).n;
     const open = list.map((p) => p.rows.iterate(...p.args));
@@ -425,7 +426,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     const size = 25;
     // a whole page number, no deeper than the other lists
     const page = Math.floor(Math.max(1, Math.min(MOVES / size, Number(params.get('page')) || 1)));
-    const { total, rows } = kept.keep(addrs.join() + '|' + page, () => movements(addrs, page, size));
+    const { total, rows } = kept.keep(addrs.join() + '|' + page, () => movements(addrs, [...cfg.listed].sort(), page, size));
     const tok = db.prepare('SELECT symbol, decimals FROM tokens WHERE address = ?');
     return {
       available: true, page, pageSize: size, total,
@@ -435,8 +436,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         const t = r.token ? tok.get(r.token) : null;
         return {
           kind: r.kind, tx: r.tx, block: r.block, timestamp: r.ts, from: r.sender, to: r.recipient, value: r.value, token: r.token,
-          // anyone can send a token called like another one to these addresses
-          unknown: r.token ? !cfg.listed.has(r.token) : undefined, symbol: r.token ? (t && t.symbol) || null : network.symbol, decimals: r.token ? (t ? t.decimals : null) : 18,
+          symbol: r.token ? (t && t.symbol) || null : network.symbol, decimals: r.token ? (t ? t.decimals : null) : 18,
           direction: out && inn ? 'internal' : out ? 'out' : 'in', fromLabel: nameOf(cfg, r.sender), toLabel: nameOf(cfg, r.recipient),
         };
       }),
