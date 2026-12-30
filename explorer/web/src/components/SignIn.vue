@@ -2,14 +2,14 @@
 // The sign-in panel of the explorer: which wallet, what it is asked for, how far it is, and what to do when the wallet says no.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import Icon from './Icon.vue';
-import { wallet, wallets, hasWallet, signIn, signPanel, walletError, walletTwins } from '../lib/wallet.js';
+import { wallet, wallets, hasWallet, signIn, signPanel, walletError } from '../lib/wallet.js';
+import { TWINS, walletTwins } from '../lib/wallet-twins.js';
 import { toast } from '../lib/store.js';
 
 const STORE = 'https://chromewebstore.google.com/detail/oysbio-wallet/ehlhmoebnkcbjifpooeaalihnacjoodc';
 const step = ref(''); // '', connect, again, sign
 const using = ref(null);
 const msg = ref('');
-const twins = ref(false);
 const box = ref(null);
 let run = 0, before = null;
 
@@ -22,7 +22,6 @@ async function go(w) {
   const me = ++run;
   using.value = w;
   msg.value = '';
-  twins.value = false;
   try {
     await signIn({ uuid: w.uuid, onStep: (s) => { if (me === run) step.value = s; } });
     if (me !== run) return;
@@ -32,7 +31,7 @@ async function go(w) {
     if (me !== run) return;
     step.value = '';
     msg.value = walletError(e);
-    if (e && e.code === 4100 && (await walletTwins()) && me === run) twins.value = true;
+    if (e && e.code === 4100 && (await walletTwins()) && me === run) msg.value = TWINS; // a copy that answered late
   }
 }
 function back() {
@@ -93,7 +92,6 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', onKey); document
           <div v-if="msg" class="si-msg" role="alert" data-test="sign-msg">
             <b>{{ name }} did not sign in.</b>
             <p>{{ msg }}</p>
-            <p v-if="twins">Two copies of OysBio Wallet are switched on in this browser and both answer. Open chrome://extensions, switch one off and reload this page.</p>
           </div>
           <div v-if="list.length" class="si-list">
             <button v-for="(w, i) in list" :key="w.uuid" type="button" class="si-w" :class="{ first: i === 0 }" data-test="sign-wallet" @click="go(w)">

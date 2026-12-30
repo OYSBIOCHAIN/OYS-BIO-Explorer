@@ -4,6 +4,7 @@ import { getAddress, numberToHex, stringToHex } from 'viem';
 import { createSiweMessage } from 'viem/siwe';
 import { api, post } from './api.js';
 import { store, loadStats } from './store.js';
+import { oneCopy } from './wallet-twins.js';
 
 export const wallet = reactive({
   session: null,
@@ -87,19 +88,6 @@ const plain = (x) => {
 };
 const ask = (args) => eth().request(plain(args));
 
-// Two copies of OysBio Wallet in one browser (the store's and one loaded by hand) both answer the page: one shares its address, the
-// other then refuses to sign for it. A harmless question shows it: more than one answer to the same id.
-export function walletTwins(ms = 500) {
-  if (!window.oysbio) return Promise.resolve(false);
-  return new Promise((done) => {
-    const id = crypto.randomUUID();
-    let n = 0;
-    const on = (e) => { if (e.source === window && e.data && e.data.target === 'oysbio-wallet:page' && e.data.kind === 'result' && e.data.id === id) n++; };
-    window.addEventListener('message', on);
-    window.postMessage({ target: 'oysbio-wallet:wallet', id, method: 'eth_chainId', params: [] }, window.location.origin);
-    setTimeout(() => { window.removeEventListener('message', on); done(n > 1); }, ms);
-  });
-}
 const NO_WALLET = 'No browser wallet found. Install OysBio Wallet or another EVM wallet, then try again.';
 
 export async function refreshSession() {
@@ -207,6 +195,7 @@ export async function connect() {
   await chooseIfNeeded();
   if (!eth()) throw new Error(NO_WALLET);
   const p = eth();
+  await oneCopy(p);
   const accounts = await p.request({ method: 'eth_requestAccounts' });
   raw = accounts[0] || null;
   wallet.account = raw ? raw.toLowerCase() : null;
@@ -239,6 +228,7 @@ export async function signIn({ uuid, onStep = () => {} } = {}) {
   if (uuid) pickWallet(uuid);
   wallet.busy = true;
   try {
+    await oneCopy(eth());
     onStep('connect');
     let account = await account0();
     onStep('sign');

@@ -46,7 +46,7 @@ Two OysBio methods answer prices straight from the gateway, without a node:
 
 | Method | Params | Returns |
 |---|---|---|
-| `oys_getPrices` | `[currency?]` | every coin: `{ currency, source, updatedAt, stale, prices: { oys, btc, eth, sol, bnb, usdc, usdt, dai, wbtc } }` |
+| `oys_getPrices` | `[currency?]` | every coin: `{ currency, source, updatedAt, stale, prices: { oys, btc, eth, sol, bnb, avax, cc, dai, doge, hype, link, usdc, usdt, wbtc, xrp } }` |
 | `oys_getPrice` | `[symbol, currency?]` | one coin: `{ symbol, currency, price, usd, change24h, change7d, source, updatedAt, stale }` |
 
 `currency` is `usd` (default), `eur`, `sgd`, `myr`, `jpy`, `gbp`, `aud`, `cny` or `krw`. The symbol is case-insensitive. Market prices come from CoinGecko, and from Coinbase and Binance when CoinGecko is unavailable. They are refreshed about once a minute. `stale: true` means no source answered for five minutes. On Mainnet, OYS shows the OysBio reference price with `"reference": true` until an OysBio DeFi pool with a listed stablecoin and real depth prices it. After that it shows the pool price with `"reference": false`.

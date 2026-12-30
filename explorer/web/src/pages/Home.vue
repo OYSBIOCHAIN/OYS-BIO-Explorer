@@ -298,7 +298,7 @@ html.night .hb .mkt-k { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); lett
 html.night .hb .mkt-src { font-family: var(--font); font-size: var(--fs-small); }
 html.night .hb .mkt-t { font-family: var(--font); font-size: var(--fs-small); }
 html.night .hb .mkt-p { font-size: var(--fs-h3); }
-html.night .hb .mkt-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.night .hb .mkt-row { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 /* add to wallet: a small pair of buttons next to the network line; the values open in a card under them */
 html.night .hb-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
 html.night .hb-h { position: relative; align-items: center; }
@@ -328,6 +328,7 @@ html.night .hb .atw-compact .atw-others button { color: var(--t1); font-weight: 
   html.night .hb .mkt-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* two prices a row: no second line along the box edge, and a line between the rows as on a phone */
   html.night .hb .mkt-c:nth-child(odd) { border-left: 0; }
+  html.night .hb .mkt-c:nth-child(even) { border-left: 1px solid var(--border); }
   html.night .hb .mkt-c:nth-child(n + 3) { border-top: 1px solid var(--border); }
   html.night .hb-sum { grid-template-columns: minmax(0, 1fr); }
   html.night .hb-sum dl > div:nth-child(3n) { border-right: 0; }

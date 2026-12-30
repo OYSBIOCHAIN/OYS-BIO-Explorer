@@ -1668,7 +1668,7 @@
       }
     ]
   },
-  "updated": "2026-12-27T15:09:42.889Z",
+  "updated": "2026-12-29T16:37:14.640Z",
   "mining": {
     "address": "0x4b1a41495784cad420cdb46ba377f140b7621c22",
     "deployBlock": 849645,
@@ -1763,7 +1763,9 @@
     ],
     "funded": "0",
     "paused": true,
-    "note": "Paused and not used by the release plan: holders stake on Mainnet in the release contract at 7% a year, from the Holder staking rewards allocation of 10,000,000 OYS."
+    "note": "Paused and not used by the release plan: holders stake on Mainnet in the release contract at 7% a year, from the Holder staking rewards allocation of 10,000,000 OYS.",
+    "retireEnd": "1806537600",
+    "retireNote": "OYS-128: rewards end 2027-04-01T00:00:00.000Z (setRewardsEnd through the Holder staking rewards timelock); after that no stake is possible and it cannot be reopened."
   },
   "miningPrevious": [
     {

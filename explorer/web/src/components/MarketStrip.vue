@@ -1,5 +1,5 @@
 <script setup>
-// Market prices on the explorer home: BTC, ETH, SOL and BNB in US dollars, from GET /api/prices (CoinGecko, with Coinbase and
+// Market prices on the explorer home: ten well-known coins in US dollars, from GET /api/prices (CoinGecko, with Coinbase and
 // Binance as backups; lib/prices.js on the server). The same prices are on the RPC (oys_getPrices). Display only: nothing here
 // signs or settles anything.
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -7,12 +7,28 @@ import { api } from '../lib/api.js';
 import { everySeen, clearSeen } from '../lib/seen.js';
 import { money, pct, fiatOf } from '../lib/portfolio-core.js';
 import { ago } from '../lib/format.js';
+import btc from '../assets/coins/btc.svg?no-inline';
+import eth from '../assets/coins/eth.svg?no-inline';
+import sol from '../assets/coins/sol.svg?no-inline';
+import bnb from '../assets/coins/bnb.svg?no-inline';
+import xrp from '../assets/coins/xrp.svg?no-inline';
+import hype from '../assets/coins/hype.svg?no-inline';
+import doge from '../assets/coins/doge.svg?no-inline';
+import avax from '../assets/coins/avax.svg?no-inline';
+import link from '../assets/coins/link.svg?no-inline';
+import cc from '../assets/coins/cc.png?no-inline';
 
 const COINS = [
-  { key: 'btc', name: 'Bitcoin' },
-  { key: 'eth', name: 'Ether' },
-  { key: 'sol', name: 'Solana' },
-  { key: 'bnb', name: 'BNB' },
+  { key: 'btc', name: 'Bitcoin', logo: btc },
+  { key: 'eth', name: 'Ether', logo: eth },
+  { key: 'sol', name: 'Solana', logo: sol },
+  { key: 'bnb', name: 'BNB', logo: bnb },
+  { key: 'xrp', name: 'XRP', logo: xrp },
+  { key: 'hype', name: 'Hyperliquid', logo: hype },
+  { key: 'doge', name: 'Dogecoin', logo: doge },
+  { key: 'avax', name: 'Avalanche', logo: avax },
+  { key: 'link', name: 'Chainlink', logo: link },
+  { key: 'cc', name: 'Canton', logo: cc },
 ];
 const data = ref(null);
 const failed = ref(false);
@@ -39,6 +55,8 @@ onBeforeUnmount(() => {
 });
 
 const fiat = computed(() => fiatOf(data.value, 'usd'));
+// a coin below one dollar needs four decimals ($0.0470, not $0.05)
+const price = (v) => money(v, v != null && v < 1 ? { ...fiat.value, decimals: 4 } : fiat.value);
 const dir = (p) => (p == null ? '' : p > 0 ? 'up' : p < 0 ? 'down' : '');
 
 const rows = computed(() => COINS.map((c) => {
@@ -60,8 +78,8 @@ const updated = computed(() => (data.value && data.value.updatedAt ? ago(data.va
     </div>
     <ul class="mkt-row">
       <li v-for="r in rows" :key="r.key" class="mkt-c" :data-test="`market-${r.key}`">
-        <span class="mkt-t">{{ r.key.toUpperCase() }} <em>{{ r.name }}</em></span>
-        <span class="mkt-p">{{ data ? money(r.price, fiat) : '…' }}</span>
+        <span class="mkt-t"><img class="mkt-l" :src="r.logo" alt="" width="24" height="24"><b>{{ r.key.toUpperCase() }}</b> <em v-if="r.name !== r.key.toUpperCase()">{{ r.name }}</em></span>
+        <span class="mkt-p">{{ data ? price(r.price) : '…' }}</span>
         <span class="mkt-s"><span :class="dir(r.change)">{{ pct(r.change) }}</span> 24h</span>
       </li>
     </ul>
@@ -76,11 +94,14 @@ const updated = computed(() => (data.value && data.value.updatedAt ? ago(data.va
 .mkt-k i { width: 6px; height: 6px; border-radius: 50%; background: var(--brand); }
 .mkt-src { color: var(--text-3); font-size: var(--fs-small); flex: 1; min-width: 0; }
 .mkt-stale { color: var(--warn); font-weight: 600; }
-.mkt-row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.mkt-row { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, 1fr); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .mkt-c { display: flex; flex-direction: column; gap: 4px; padding: 16px 18px; border-left: 1px solid var(--border); min-width: 0; }
-.mkt-c:first-child { border-left: 0; }
-.mkt-t { display: inline-flex; align-items: center; gap: 7px; font: 600 var(--fs-label) var(--mono); letter-spacing: 0; color: var(--text); }
-.mkt-t em { font: 400 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--text-3); }
+.mkt-c:nth-child(5n + 1) { border-left: 0; }
+.mkt-c:nth-child(n + 6) { border-top: 1px solid var(--border); }
+.mkt-l { flex: none; width: 24px; height: 24px; margin-right: 2px; border-radius: 50%; box-shadow: 0 0 0 1px rgba(232, 246, 236, .16); }
+.mkt-t b { font-weight: inherit; }
+.mkt-t { display: flex; align-items: center; gap: 7px; min-width: 0; font: 600 var(--fs-label) var(--mono); letter-spacing: 0; color: var(--text); }
+.mkt-t em { font: 400 var(--fs-small) var(--font); font-style: normal; letter-spacing: 0; color: var(--text-3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mkt-p { font: 500 var(--fs-h3)/var(--lh-h3) var(--display); letter-spacing: var(--ls-h3); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
 .mkt-s { font-size: var(--fs-small); color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mkt-s .up { color: var(--ok); font-weight: 600; font-variant-numeric: tabular-nums; }

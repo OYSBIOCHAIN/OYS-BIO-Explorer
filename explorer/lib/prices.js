@@ -8,7 +8,7 @@
 //
 // Backup sources: when CoinGecko refuses (rate limit, HTTP 429) or is down, the prices come from Coinbase's public exchange rates
 // (every coin and currency here, in US dollars) with the 24-hour change from Binance; if Coinbase fails too, from Binance alone
-// (BTC, ETH, SOL, BNB in USDT, taken as dollars). The 7-day change is known only from CoinGecko and is null meanwhile. After a
+// (the pairs of BINANCE_PAIRS in USDT, taken as dollars). The 7-day change is known only from CoinGecko and is null meanwhile. After a
 // 429 CoinGecko is left alone for geckoBackoffMs.
 // The answer says which source it came from ("source").
 const ASSETS = require('../web/src/lib/market-assets.json');
@@ -16,8 +16,11 @@ const ASSETS = require('../web/src/lib/market-assets.json');
 const API = 'https://api.coingecko.com/api/v3';
 const COINBASE = 'https://api.coinbase.com/v2/exchange-rates?currency=USD';
 const BINANCE = 'https://api.binance.com/api/v3/ticker/24hr';
-// the Binance pairs used for the 24-hour change, and as the last source of prices
-const BINANCE_PAIRS = { btc: 'BTCUSDT', eth: 'ETHUSDT', sol: 'SOLUSDT', bnb: 'BNBUSDT' };
+// the Binance pairs used for the 24-hour change, and as the last source of prices; one unknown pair makes
+// Binance refuse the whole question, so only pairs it lists belong here (Canton has none)
+const BINANCE_PAIRS = {
+  btc: 'BTCUSDT', eth: 'ETHUSDT', sol: 'SOLUSDT', bnb: 'BNBUSDT', xrp: 'XRPUSDT', hype: 'HYPEUSDT', doge: 'DOGEUSDT', avax: 'AVAXUSDT', link: 'LINKUSDT',
+};
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const numStr = (v) => (typeof v === 'string' && /^-?\d+(\.\d+)?(e-?\d+)?$/i.test(v) ? num(Number(v)) : num(v));
 // a price change in percent: a price cannot fall by 100% or more and stay listed, and the pages divide by (1 + change), so
@@ -28,7 +31,9 @@ const change = (v) => { const x = num(v); return x != null && x > -100 && x < 1e
 
 // Coins quoted here and on the RPC (oys_getPrices) that no wallet chain list holds: kept out of market-assets.json, which the
 // wallet carries a copy of.
-const QUOTE_ONLY = { btc: 'bitcoin', sol: 'solana' };
+const QUOTE_ONLY = {
+  btc: 'bitcoin', sol: 'solana', xrp: 'ripple', hype: 'hyperliquid', doge: 'dogecoin', avax: 'avalanche-2', link: 'chainlink', cc: 'canton-network',
+};
 
 function createPrices({ log = () => {}, oysUsd = () => null, oysReferenceUsd = null, fetchImpl = fetch, now = Date.now, ttlMs = 60000, fxTtlMs = 600000, retryMs = 60000, geckoBackoffMs = 300000 } = {}) {
   const coinIds = { ...QUOTE_ONLY, ...ASSETS.coins };

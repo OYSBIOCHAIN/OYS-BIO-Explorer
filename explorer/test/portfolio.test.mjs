@@ -56,7 +56,7 @@ test('prices: coins in dollars with their 24-hour and 7-day change, rates to the
   assert.equal(p.fiat.xyz, undefined, 'only the offered currencies');
   assert.equal(p.fiats.length, ASSETS.fiats.length);
   const ids = new URL(g.calls.find((u) => u.includes('markets'))).searchParams.get('ids').split(',');
-  assert.deepEqual(ids.sort(), [...Object.values(ASSETS.coins), 'bitcoin', 'solana'].sort(), 'the wallet coins plus BTC and SOL for the RPC (5 Dec 2026)');
+  assert.deepEqual(ids.sort(), [...Object.values(ASSETS.coins), 'bitcoin', 'solana', 'ripple', 'hyperliquid', 'dogecoin', 'avalanche-2', 'chainlink', 'canton-network'].sort(), 'the wallet coins plus the ones of the market box');
   assert.deepEqual(p.assets.btc, { usd: 98000, change24h: -0.5, change7d: 3 });
   assert.equal(p.assets.sol.usd, 210);
   assert.ok(g.calls.every((u) => !/0x[0-9a-f]{40}/i.test(u)), 'no address goes to CoinGecko');
@@ -133,7 +133,7 @@ test('prices: backup sources when CoinGecko rate-limits (429): Coinbase prices a
   assert.equal(p.fiat.myr, 4.4725, 'currency rates from Coinbase too');
   assert.equal(p.fiat.xyz, undefined);
   const bin = calls.find((u) => u.includes('api.binance.com'));
-  assert.deepEqual(JSON.parse(decodeURIComponent(new URL(bin).searchParams.get('symbols'))), ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT']);
+  assert.deepEqual(JSON.parse(decodeURIComponent(new URL(bin).searchParams.get('symbols'))), ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT', 'HYPEUSDT', 'DOGEUSDT', 'AVAXUSDT', 'LINKUSDT']);
   // CoinGecko said 429: it is not asked again for five minutes
   const gecko1 = calls.filter((u) => u.includes('coingecko')).length;
   t += 61_000;
@@ -206,6 +206,22 @@ test('prices: a CoinGecko rates answer without any offered currency does not rep
   assert.equal(p.fiat.myr, 4.4725, 'the rates from Coinbase');
   assert.equal(p.fiat.eur, 0.92);
   assert.equal(p.fiatStale, false);
+});
+
+test('market box: ten coins, each priced by the server and with a logo of its own', async () => {
+  const src = fs.readFileSync(new URL('../web/src/components/MarketStrip.vue', import.meta.url), 'utf8');
+  const shown = [...src.matchAll(/\{ key: '([a-z]+)', name: '[^']+', logo: ([a-z]+) \}/g)];
+  assert.equal(shown.length, 10);
+  const asked = [];
+  await createPrices({ fetchImpl: async (url) => { asked.push(String(url)); return json({}, 404); } }).apiPrices();
+  const ids = new URL(asked.find((u) => u.includes('/coins/markets'))).searchParams.get('ids').split(',');
+  const id = { btc: 'bitcoin', eth: 'ethereum', sol: 'solana', bnb: 'binancecoin', xrp: 'ripple', hype: 'hyperliquid', doge: 'dogecoin', avax: 'avalanche-2', link: 'chainlink', cc: 'canton-network' };
+  for (const [, key, logo] of shown) {
+    assert.equal(logo, key);
+    assert.ok(ids.includes(id[key]), key);
+    const file = src.match(new RegExp(`import ${key} from '\\.\\./(assets/coins/${key}\\.(?:svg|png))\\?no-inline'`))[1];
+    assert.ok(fs.statSync(new URL(`../web/src/${file}`, import.meta.url)).size > 200, file);
+  }
 });
 
 // a stand-in for the chains' RPCs: balances per chain and per token, and some nodes that refuse batches or are down
