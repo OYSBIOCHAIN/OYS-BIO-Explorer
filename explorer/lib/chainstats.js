@@ -142,16 +142,18 @@ function readStats(db, { key, t }) {
   };
 }
 
-function createChainStats({ db, rpc, labelFor, network, signers = async () => [], now = () => Date.now(), heavy = null }) {
+function createChainStats({ db, rpc, labelFor, network, signers = async () => [], now = () => Date.now(), heavy = null, genesisContracts = 0 }) {
   async function gasNow() {
     try {
       const h = await rpc('eth_feeHistory', ['0x14', 'latest', [10, 50, 90]]);
       const base = h && Array.isArray(h.baseFeePerGas) ? Number(BigInt(h.baseFeePerGas[h.baseFeePerGas.length - 1])) : 0;
       const tips = [0, 1, 2].map((k) => {
-        const vals = (h.reward || []).map((r) => Number(BigInt(r[k] || '0x0'))).filter((x) => Number.isFinite(x));
+        const vals = (h.reward || []).filter((r, i) => !Array.isArray(h.gasUsedRatio) || h.gasUsedRatio[i] > 0).map((r) => Number(BigInt(r[k] || '0x0'))).filter((x) => Number.isFinite(x));
         vals.sort((a, b) => a - b);
-        return vals.length ? vals[Math.floor(vals.length / 2)] : 0;
+        return vals.length ? vals[Math.floor(vals.length / 2)] : null;
       });
+      // no transaction in these blocks: the price the node suggests, the one wallets use
+      if (tips[0] == null) tips.fill(Math.max(0, Number(BigInt(await rpc('eth_gasPrice', []))) - base));
       const g = (w) => w / 1e9;
       return { base: g(base), slow: g(base + tips[0]), average: g(base + tips[1]), fast: g(base + tips[2]) };
     } catch {
@@ -168,7 +170,7 @@ function createChainStats({ db, rpc, labelFor, network, signers = async () => []
       network: { name: network.name, symbol: network.symbol, chainId: Number(network.chainId), testnet: !!network.testnet },
       ...rest,
       now: { ...raw.now, gas: await gasNow() },
-      totals: { ...raw.totals, validators: sg.length },
+      totals: { ...raw.totals, contracts: raw.totals.contracts + genesisContracts, validators: sg.length }, // the genesis block holds contracts too
       topSpenders: spenders.map((r) => ({ address: r.a, label: label(r), fees: r.fees, txs: r.n })),
       gasHeavy: guzzlers.map((r) => ({ address: r.a, label: label(r), gas: r.gas, fees: r.fees, txs: r.n, verified: r.verified })),
       busiest: busiest.map((r) => ({ address: r.a, label: label(r), txs: r.n, callers: r.callers, verified: r.verified })),

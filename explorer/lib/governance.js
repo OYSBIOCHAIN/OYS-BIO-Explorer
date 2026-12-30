@@ -10,6 +10,7 @@ const { createCostCache } = require('./ttlcache.js');
 const GOV_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'governance-core.js')).href;
 const MS_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
+const delayText = (s) => { const n = Number(s); return n % 3600 || !n ? `${n} seconds` : `${n / 3600} hour${n === 3600 ? '' : 's'}`; };
 const RESCAN = 64;
 const CHUNK = 2000;
 const SAFE_TX_TYPES = {
@@ -59,7 +60,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     for (const t of timelocks) if (RE_ADDR.test(t.proposer) && !safes.has(t.proposer)) safes.set(t.proposer, { address: t.proposer, role: 'governance', label: labels[t.proposer] || 'Governance Safe' });
     if (ok(g.guardian)) safes.set(lc(g.guardian.address), { address: lc(g.guardian.address), role: 'guardian', label: 'Guardian Safe' });
     return {
-      model: g.model || 'Company multisig + timelock',
+      model: String(g.model || 'Company multisig + timelock').replace(/\s*\([^)]*revision[^)]*\)/i, ''),
       delaySeconds: Number(g.delaySeconds) || null,
       timelocks, listed,
       safes: [...safes.values()],
@@ -334,7 +335,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         roles, block: t.block ?? null,
         history: evs.filter((e) => ['MinDelayChange', 'RoleGranted', 'RoleRevoked'].includes(e.name)).map((e) => {
           const a = JSON.parse(e.args);
-          const text = e.name === 'MinDelayChange' ? `Delay changed from ${a.oldDuration} s to ${a.newDuration} s`
+          const text = e.name === 'MinDelayChange' ? (Number(a.oldDuration) === 0 ? `Delay set to ${delayText(a.newDuration)}` : `Delay changed from ${delayText(a.oldDuration)} to ${delayText(a.newDuration)}`)
             : `${e.name === 'RoleGranted' ? 'Granted' : 'Revoked'} ${g.ROLE_NAME[a.role] || a.role} ${e.name === 'RoleGranted' ? 'to' : 'from'} ${nameOf(cfg, a.account) || a.account}`;
           return { block: e.block, tx: e.tx, timestamp: e.ts, text };
         }),

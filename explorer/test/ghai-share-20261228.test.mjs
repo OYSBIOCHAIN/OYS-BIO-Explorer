@@ -75,6 +75,11 @@ test('a contract with a GHAI pool: rates, rewards, totals and history in their p
   assert.equal(BigInt(r.rewardParts.reward), BigInt(r.rewardParts.toAccount) + BigInt(r.rewardParts.toGhai));
 });
 
+test('staking that the address book calls closed is shown like a pause, whatever the contract says', async () => {
+  const x = chain({}), b = base(x), at = async (closed) => (await createStaking({ ...b, systemContracts: () => ({ staking: { address: STAKING, ...(closed === null ? {} : { closed }) } }) }).apiInfo()).paused;
+  assert.deepEqual([await at(null), await at(false), await at(true)], [false, false, true]);
+});
+
 test('a booster raises both parts; a miner with one has no free limit', async () => {
   const x = chain({ boost: 30000n });
   const a = await createMining(base(x)).apiAccount(ME);
@@ -154,11 +159,11 @@ test('the pages never work out the part themselves, and link to GHAI', () => {
     const s = page(f).replace(/<template v-if="!ghai"> From the Network Launch, [^<]*<a [^>]*>GHAI<\/a>[^<]*<\/template>/, ''); // the plan, told only by a contract from before the split
     assert.doesNotMatch(s, /\b2500\b|\* ?0\.25|\* ?0\.75|\b25%/, `${f}: the share is read, not written`);
     assert.doesNotMatch(s, /charity|independent audit/i, f);
-    if (/^pages/.test(f)) { assert.match(s, /<RewardSplit/, f); assert.match(s, /const ghai = computed\(/, f); assert.match(s, /planned OysBio Foundation/, f); }
+    if (/^pages/.test(f)) { assert.match(s, /<RewardSplit/, f); assert.match(s, /const ghai = computed\(/, f); assert.match(s, /programme of the OysBio Foundation/, f); }
   }
   const st = page('pages/Staking.vue');
-  assert.equal(st.split('is planned to go to').length, 2);
-  assert.match(st, /<template v-if="!ghai"> From the Network Launch, .*?is planned to go to.*?<\/template><template v-else>\{\{ ` \$\{ghai\.shareBps \/ 100\}` \}\}% of every reward goes to/, 'the plan before, the fact after');
+  assert.doesNotMatch(st, /planned to go to/);
+  assert.match(st, /<template v-if="!ghai"> From the Network Launch, 25% of every reward goes to.*?<\/template><template v-else>\{\{ ` \$\{ghai\.shareBps \/ 100\}` \}\}% of every reward goes to/, 'the rule before, the share of the contract after');
   assert.match(page('components/RewardSplit.vue'), /:href="GHAI_PAGE" target="_blank" rel="noopener"/, 'a miner that runs in this tab keeps running');
 });
 

@@ -81,7 +81,9 @@ function createStaking({ NETWORK, network, rpc, systemContracts, envFor, httpErr
     const poolN = Number(formatEther(pool));
     const owedN = owedNow != null ? Number(formatEther(owedNow)) : list.reduce((t, x) => t + Number(x.pendingRewards), 0);
     const body = {
-      enabled: true, address: c.address, symbol: network.symbol, paused,
+      enabled: true, address: c.address, symbol: network.symbol,
+      // `closed` in the address book: not opened yet. The page shows it like a pause and takes no registration.
+      paused: paused || c.registry.closed === true,
       params: { terms, aprBps: Math.max(...terms.map((t) => t.aprBps)), minStake: formatEther(minStake), maxValidators: Number(maxValidators), unbondingDays: Number(unbonding) / 86400, registrar: registrar.toLowerCase(), rewardCap: formatEther(rewardCap), maxYearlyRewards: formatEther(maxYearly) },
       pool: { balance: formatEther(pool), owedNow: owedNow != null ? formatEther(owedNow) : String(owedN), perYear: perYear != null ? formatEther(perYear) : String(perYearN), coverageYears: perYearN > 0 ? Math.max(0, poolN - owedN) / perYearN : null },
       totals: { staked: formatEther(totalLocked), rewardsPaid: formatEther(paid), active: list.filter((x) => x.status === 'Active' || x.status === 'Jailed').length, pending: list.filter((x) => x.status === 'Pending').length },

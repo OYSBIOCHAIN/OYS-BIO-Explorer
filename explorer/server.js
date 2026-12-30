@@ -322,10 +322,14 @@ function createNetwork(NETWORK, prefix) {
   }
   let clique = { period: network.blockPeriodSeconds, fallbackDelay: 0 };
   let genesisSupplyWei = 0n;
+  let genesisContracts = 0;
   try {
     const g = JSON.parse(fs.readFileSync(path.join(CHAIN_DIR, 'genesis.json'), 'utf8').replace(/^﻿/, ''));
     clique = { ...clique, ...g.config.clique };
-    for (const acc of Object.values(g.alloc || {})) if (acc && acc.balance) genesisSupplyWei += BigInt(acc.balance);
+    for (const acc of Object.values(g.alloc || {})) {
+      if (acc && acc.balance) genesisSupplyWei += BigInt(acc.balance);
+      if (acc && acc.code && acc.code.length > 2) genesisContracts++;
+    }
   } catch {
   }
   const TOTAL_SUPPLY_WEI = genesisSupplyWei > 0n ? genesisSupplyWei : BigInt(network.totalSupply) * 10n ** 18n;
@@ -711,7 +715,7 @@ function createNetwork(NETWORK, prefix) {
   // the Stats page: the network now, totals, a row per day and top lists, from this explorer's index
   // ENS names of addresses (read on Ethereum) and ENS names in the search
   const ens = createEns({ log });
-  const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [], heavy });
+  const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [], genesisContracts, heavy });
   const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
   const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log });

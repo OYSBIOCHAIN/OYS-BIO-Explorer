@@ -56,7 +56,7 @@ Credit a deposit only when `finality.safe` is `true`.
 |---|---|
 | `GET /address/{address}?tab=txs&page=1` | Balance, share of supply, nonce, contract or not, verification, creator, token holdings, counts, and the page of the chosen tab: `txs`, `internal`, `transfers`, `holdings`, `code`. Token holdings list at most 500 tokens per address, the first it received |
 | `GET /accounts?page=1` | Top accounts by balance |
-| `GET /tokens` | ERC-20 and ERC-721 tokens seen on the chain, with transfers and holders |
+| `GET /tokens` | ERC-20, ERC-721 and ERC-1155 tokens seen on the chain, with transfers and holders |
 | `GET /token/{address}?tab=transfers&page=1` | Token metadata, supply, and `transfers` or `holders` |
 | `GET /search?q=` | `{ type, id }` for a block number, transaction hash, address or token symbol. `409` when two tokens share the symbol or name: search by the contract address then |
 

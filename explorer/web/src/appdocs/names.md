@@ -14,8 +14,8 @@
 
 The reservation hides the name until it is yours, so nobody who sees your request can take the name first.
 
-On Mainnet, OysBio Wallet releases before 0.10.15 do not sign Names requests. Chrome updates the wallet by itself; until it
-has, use another wallet (MetaMask, for example) for the free name. Buying a name works with the OysBio Wallet.
+OysBio Wallet from the Chrome Web Store does all of this. On Mainnet, OysBio Wallet releases before 0.10.15 do not sign Names requests: if yours is that old,
+let Chrome update it.
 
 ## Extra names
 

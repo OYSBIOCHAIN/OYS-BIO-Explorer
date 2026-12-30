@@ -349,7 +349,7 @@ const said = (at) => !!say.value && say.value.at === at;
           <li><b>Paid</b>The contract pays while the pool and the reserve have room for more {{ S }} outside. With room, the coins arrive in the same transaction.</li>
         </ol></div>
         <div><h3>Good to know</h3><ul>
-          <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Bought and staked coins are never cut.</li>
+          <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Bought and staked coins are never cut.</li>
           <li v-if="ghai && BigInt(ghai.waiting) > 0n" data-test="ghai-waits">{{ oys(ghai.waiting) }} {{ S }} for GHAI wait in the contract. They leave when nobody waits for payment, so they never take the place of a request.</li>
           <li>A request is for at least 10 {{ S }}. You can take it back at any time while it waits; the coins never leave your position until they are paid.</li>
           <li>How long a request waits depends on the market and on who asked before. Nobody can say it in advance.</li>

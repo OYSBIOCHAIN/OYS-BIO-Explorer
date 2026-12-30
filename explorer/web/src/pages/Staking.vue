@@ -243,7 +243,7 @@ watch(() => wallet.account, () => loadMine());
         </div>
 
         <div v-if="isTestnet()" class="notice warn"><b>Testnet.</b> Stakes and rewards are test coins with no value. The staking contract is audited internally; an external audit will be commissioned once funding is available.</div>
-        <div class="notice" data-test="ghai-note"><b>Your reward.</b><template v-if="!ghai"> From the Network Launch, 25% of every reward is planned to go to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and 75% to you; your bond is never cut.</template><template v-else>{{ ` ${ghai.shareBps / 100}` }}% of every reward goes to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and {{ 100 - ghai.shareBps / 100 }}% to you; your bond is never cut.</template></div>
+        <div class="notice" data-test="ghai-note"><b>Your reward.</b><template v-if="!ghai"> From the Network Launch, 25% of every reward goes to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and 75% to you; your bond is never cut.</template><template v-else>{{ ` ${ghai.shareBps / 100}` }}% of every reward goes to <a href="https://foundation.oys.bio/health">GHAI</a>, a health programme, and {{ 100 - ghai.shareBps / 100 }}% to you; your bond is never cut.</template></div>
 
         <div v-if="!isTestnet() && info.paused" class="notice warn"><b>Not open yet.</b> The staking contract is audited internally. Validator staking on Mainnet opens after an external audit, which will be commissioned once funding is available. Its rewards start in month 19 after the listing, when both sales are fully released (planned for December 2028). The rules are the same on the testnet, where you can <a :href="`${testnetPath}/staking`">try it now</a>.</div>
 
@@ -294,7 +294,7 @@ watch(() => wallet.account, () => loadMine());
               <li>A validator that is down is jailed and earns nothing until it is back.</li>
               <li>Misconduct, such as sealing two different blocks, can cost part of the stake (slashing). A slash goes through the public 48-hour timelock and the stake goes to the treasury.</li>
               <li v-if="rewardCap !== Infinity">Rewards count at most {{ group(rewardCap) }} {{ S }} of a stake, so the reward budget covers every slot; a larger bond earns no more.</li>
-              <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Your stake is never cut.</li>
+              <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Your stake is never cut.</li>
               <li>Rewards are paid from a reward pool funded from the Validator staking rewards allocation; the chain pays no block rewards. The rate is a target from the reward pool, not guaranteed: what the pool cannot pay stays owed until it is funded, and the rate can be changed for the future through the timelock. Stakes are never used to pay rewards.</li>
             </ul>
           </div>

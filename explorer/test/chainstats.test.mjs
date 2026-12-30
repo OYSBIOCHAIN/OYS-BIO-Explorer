@@ -89,6 +89,21 @@ test('chain stats: days, kinds of transactions, fees, gas, new addresses and con
   assert.ok(calls > before);
 });
 
+test('chain stats: the contracts of the genesis block count, and blocks without a transaction do not make gas look free', async () => {
+  const rpc = async (m) => {
+    if (m === 'eth_feeHistory') return { baseFeePerGas: ['0x7', '0x7', '0x7'], gasUsedRatio: [0, 0], reward: [['0x0', '0x0', '0x0'], ['0x0', '0x0', '0x0']] };
+    if (m === 'eth_gasPrice') return '0x3b9aca07';
+    throw new Error(m);
+  };
+  const opts = { rpc, labelFor: () => null, network: { name: 'X', symbol: 'X', chainId: 1 }, now: () => NOW * 1000 };
+  const s = await createChainStats({ db: makeDb(), ...opts, genesisContracts: 32 }).apiChainStats(new URLSearchParams('days=7'));
+  assert.equal(s.totals.contracts, 34, 'two created by transactions, 32 in the genesis block');
+  assert.deepEqual([s.now.gas.slow, s.now.gas.average, s.now.gas.fast], [1.000000007, 1.000000007, 1.000000007], 'the price the node suggests');
+  const busy = async (m) => (m === 'eth_feeHistory' ? { baseFeePerGas: ['0x7'], gasUsedRatio: [0, 0.1], reward: [['0x0', '0x0', '0x0'], ['0x3b9aca00', '0x77359400', '0xb2d05e00']] } : null);
+  const b = await createChainStats({ db: makeDb(), ...opts, rpc: busy }).apiChainStats(new URLSearchParams('days=7'));
+  assert.deepEqual([b.now.gas.slow, b.now.gas.average, b.now.gas.fast], [1.000000007, 2.000000007, 3.000000007], 'only the block with a transaction counts');
+});
+
 test('chain stats: an unknown window falls back to 30 days, and the window before is compared', async () => {
   const S = createChainStats({ db: makeDb(), rpc: async () => { throw new Error('down'); }, labelFor: () => null, network: { name: 'X', symbol: 'X', chainId: 1 }, now: () => NOW * 1000 });
   const s = await S.apiChainStats(new URLSearchParams('days=__proto__'));

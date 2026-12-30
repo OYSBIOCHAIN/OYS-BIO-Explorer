@@ -23,7 +23,7 @@ takes some of the first out, so each buy makes the next one a little dearer and 
 4. The first time you sell a token, the button says **Approve, then swap**: your wallet asks twice, once to let
    the router use that token, once for the swap. {{SYMBOL}} itself needs no approval.
 
-> When two tokens have no pool of their own, the swap goes through another token (for example tUSDC → tOYS → tETH),
+> When two tokens have no pool of their own, the swap goes through another token (for example from the first token to {{SYMBOL}}, and from {{SYMBOL}} to the second),
 > paying the pool fee in each pool on the way.
 
 > Anyone can create a token and a pool. Tokens that OysBio has not checked are marked **Not listed** and the

@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
             <div class="mn-when">
               <h3>Mining opens on {{ dateText(startAt / 1000) }}</h3>
               <p>The mining contract is deployed. Before block {{ group(info.startBlock) }} no solution is accepted and no {{ S }} is mined.</p>
-              <p v-if="!isTestnet()" data-test="ghai-plan"><template v-if="!ghai"> From the Network Launch, 25% of every reward is planned to go to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation, and 75% to you.</template></p>
+              <p v-if="!isTestnet()" data-test="ghai-plan"><template v-if="!ghai"> From the Network Launch, 25% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the OysBio Foundation, and 75% to you.</template></p>
             </div>
             <div class="mn-count" aria-label="Time until mining starts">
               <div><b>{{ group(countdown.days) }}</b><span>days</span></div>
@@ -479,7 +479,7 @@ onBeforeUnmount(() => {
           <div>
             <h3>Rules</h3>
             <ul>
-              <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it.</li>
+              <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it.</li>
               <li v-if="info.params.durationDays > 36500">Rewards come from the Mining rewards allocation: no new coins are created. All miners together get at most {{ group(Math.round(ghai ? ghai.perDay.toAccount : info.params.rewardPerDay)) }} {{ S }} a day, and mining runs until the pool is used up.</li>
               <li v-else>Rewards come from the Mining rewards allocation ({{ group(Math.round(Number(info.params.scheduledTotal))) }} {{ S }}): no new coins are created. The pool is spent evenly over {{ fmt(info.params.durationDays / 365, 1) }} years, then mining ends; anything left goes back to the treasury through the timelock.</li>
               <li v-if="freeCap > 0">Free mining pays an address at most {{ fmt(freeCapShown, ghai ? 2 : 1) }} {{ S }} per day (UTC), whatever its device. A booster removes this limit and multiplies the rewards.</li>

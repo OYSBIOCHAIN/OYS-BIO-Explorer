@@ -68,8 +68,9 @@ A node: yes, anyone can, without asking ([guide](https://docs.oys.bio/run-a-node
 testnet for 30 days and is then voted in: [how to apply](https://oys.bio/validator-application).
 
 **What is the OysBio Foundation?**
-A plan. It is not registered yet. Its site, [foundation.oys.bio](https://foundation.oys.bio/), says what is planned, among
-it a health programme that runs as a trial with test coins on the testnet only.
+It looks after GHAI, the health programme of OysBio: 25% of every reward goes to it. OysBio runs the Foundation; it is not a
+registered legal body. More is on [foundation.oys.bio](https://foundation.oys.bio/), the figures are on
+[oys.bio/ghai](https://oys.bio/ghai).
 
 **Can my wallet have an email address?**
 Yes, on mainnet, with one of its names. Open `email.oys.bio`, connect the wallet and pick the name: the

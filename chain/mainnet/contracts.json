@@ -120,36 +120,38 @@
       }
     },
     "OysBioMining": {
-      "address": "0x4b1a41495784cad420cdb46ba377f140b7621c22",
-      "version": "1.2.0",
-      "deployTx": "0xaf6aa4eafe64af6051a1daa2bf456995e9e00ddbd024a432749ba694782af635",
-      "block": 849645,
+      "address": "0xc876f67a61ac710fa58d4223c5f0af50073e1ffd",
+      "version": "1.3.0",
+      "ghaiPool": "0x81db2294e357c208f1aeb0aed51c92f4a8ec7e01",
+      "deployTx": "0xb9355cb0b5b24a072dec5a4b985270a734fd0ec0d60a7157f2cf5908c20b7f84",
+      "block": 987339,
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
-      "deployedAt": "2026-12-25T19:20:32.601Z",
-      "runtimeCodeKeccak": "0x869c8f877be90e14732b9e4489f870a1c930764c29f7889fa66eacda9d79c3af",
+      "deployedAt": "2026-12-30T14:05:40.139Z",
+      "runtimeCodeKeccak": "0x3ee3219c636069ba3b10ab57aae4687870dbd60f786eafe3a3e2e5a66b63349d",
       "source": "contracts/src/OysBioMining.sol",
       "verified": true,
-      "approval": "Approved by OysBio, 26 December 2026: mining redeployed with a round cap of 125, before the pool is funded",
-      "verifiedAt": "2026-12-25T19:20:40.598Z",
+      "approval": "Approved by OysBio, 30 December 2026: mining and validator staking with the GHAI share",
+      "verifiedAt": "2026-12-30T14:09:02.276Z",
       "verification": {
-        "explorer": "https://explorer.oys.bio/address/0x4b1a41495784cad420cdb46ba377f140b7621c22",
+        "explorer": "https://explorer.oys.bio/address/0xc876f67a61ac710fa58d4223c5f0af50073e1ffd",
         "match": "exact"
       }
     },
     "OysBioValidatorStaking": {
-      "address": "0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
-      "version": "1.2.0",
-      "deployTx": "0x0c05f08a209bc5a11ae1c7d1f5f40e5f9a12c89e5ff2a77f4982b382aa899b0a",
-      "block": 7315,
+      "address": "0x636ff74208bc884cd4a26a9f0e9ce962c9ac42e0",
+      "version": "1.5.0",
+      "ghaiPool": "0x81db2294e357c208f1aeb0aed51c92f4a8ec7e01",
+      "deployTx": "0xc4e8e63ea0a39bda0e602a78571b3003d53f57dcb70d3ea9994940cea2eb1ccc",
+      "block": 987342,
       "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
-      "deployedAt": "2026-11-26T13:21:56.323Z",
-      "runtimeCodeKeccak": "0xb8ae5ca6a64cf1537fda6b82f6a72daf3330341e93e97b4bc23702aba410e02f",
+      "deployedAt": "2026-12-30T14:05:48.119Z",
+      "runtimeCodeKeccak": "0xc3156ef965a6c04ef080fe10ce06b129528948cfb352248dfd4deae1932c9002",
       "source": "contracts/src/OysBioValidatorStaking.sol",
       "verified": true,
-      "approval": "Approved by OysBio, 26 November 2026: go on and activate everything on mainnet (staking, mining and the rest), audit first and only then once sure (audit 7.8: attack tests 20/20, mutation tests 27/27, dress rehearsal 7/7)",
-      "verifiedAt": "2026-11-26T13:27:21.190Z",
+      "approval": "Approved by OysBio, 30 December 2026: mining and validator staking with the GHAI share",
+      "verifiedAt": "2026-12-30T14:09:05.775Z",
       "verification": {
-        "explorer": "http://127.0.0.1:4000/address/0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
+        "explorer": "https://explorer.oys.bio/address/0x636ff74208bc884cd4a26a9f0e9ce962c9ac42e0",
         "match": "exact"
       }
     },
@@ -568,6 +570,30 @@
       "verifiedAt": "2026-12-27T15:10:08.453Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x187716bb743fbf184d88efe7f635ed627b45f24e",
+        "match": "exact"
+      }
+    },
+    "OysBioHealthPool": {
+      "address": "0x81db2294e357c208f1aeb0aed51c92f4a8ec7e01",
+      "version": "2.0.0",
+      "deployTx": "0xbfbc4c2a319d57e9567260fb06534088926bc6c8c7811e2eef272701761502e1",
+      "block": 987283,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-30T14:02:49.714Z",
+      "gasUsed": 1516483,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioHealthPool.sol",
+      "sourceSha256": "46da43c0218b1dbbdd1f9b58d8031530fb738285c4ea3fe4e9baac32d37e8bdc",
+      "runtimeCodeKeccak": "0xc54789237fddc3e47c1d9bb2f4f734907f061e60c8814840b4a640b1fce6dc17",
+      "verified": true,
+      "verifiedAt": "2026-12-30T14:09:08.121Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x81db2294e357c208f1aeb0aed51c92f4a8ec7e01",
         "match": "exact"
       }
     }
@@ -1065,7 +1091,7 @@
       "label": "Validator staking rewards (vesting)",
       "beneficiary": "0xb8b5e858227d4c682ec5dda031adad8f98d47516",
       "amount": "8000000",
-      "atLaunch": "160000",
+      "atLaunch": "0",
       "releases": [
         "2027-08-04T00:00:00.000Z",
         "2027-09-04T00:00:00.000Z",
@@ -1132,7 +1158,7 @@
       "label": "Public sale (vesting)",
       "beneficiary": "0xda533e20e927661cae17a343b665fc06faf92da6",
       "amount": "10000000",
-      "atLaunch": "1000000",
+      "atLaunch": "0",
       "releases": [
         "2027-09-10T00:00:00.000Z",
         "2027-10-10T00:00:00.000Z",
@@ -1364,7 +1390,7 @@
   ],
   "claims": [],
   "governance": {
-    "model": "Company multisig + 48-hour timelock (audit revision 7.1)",
+    "model": "Company multisig + 48-hour timelock",
     "delaySeconds": 172800,
     "guardian": {
       "address": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
@@ -1668,16 +1694,16 @@
       }
     ]
   },
-  "updated": "2026-12-29T16:37:14.640Z",
+  "updated": "2026-12-30T14:09:08.123Z",
   "mining": {
-    "address": "0x4b1a41495784cad420cdb46ba377f140b7621c22",
-    "deployBlock": 849645,
+    "address": "0xc876f67a61ac710fa58d4223c5f0af50073e1ffd",
+    "deployBlock": 987339,
     "admin": "0x565Ee969aBCcF5C1a08c662D84aBcE8cB3ea1316",
     "guardian": "0x1E24329526E48d0D580D5C477D4de40bA5b29Ac3",
-    "startBlock": "6240835",
+    "startBlock": "6240828",
     "startEstimate": "2027-07-01T00:00:00.000Z",
     "config": {
-      "startBlock": "6240835",
+      "startBlock": "6240828",
       "epochBlocks": "100",
       "targetPerEpoch": "125",
       "maxPerEpoch": "125",
@@ -1696,8 +1722,8 @@
     "note": "Mainnet, approved 26 November 2026. Starts at the block estimated for Network Launch. Free mining (no booster) pays an address at most 2 OYS per UTC day; a booster removes the limit. 0.1 OYS per solution, at most 3,600 OYS a day for all miners, until the pool is used up. Pool filled from the Mining rewards timelock (48-hour public queue, Mining rewards Safe 3 of 4). Booster shop not yet deployed: it needs a stablecoin on OysBio Mainnet; connect it with setBooster through the Mining timelock."
   },
   "staking": {
-    "address": "0xb2551d2d3c62031135be4d7215f78a1bfdd45b35",
-    "deployBlock": 7315,
+    "address": "0x636ff74208bc884cd4a26a9f0e9ce962c9ac42e0",
+    "deployBlock": 987342,
     "admin": "0xb8b5e858227d4c682EC5dDA031adAD8f98D47516",
     "registrar": "0xa3C9856368a49969A80fE323BB925d192Bd2f001",
     "guardian": "0x1E24329526E48d0D580D5C477D4de40bA5b29Ac3",
@@ -1724,7 +1750,8 @@
       }
     ],
     "pool": "0",
-    "note": "Mainnet, approved 26 November 2026. Registrar = Validator staking rewards Safe (3 of 4). Reward pool filled from the Validator staking rewards timelock (48-hour public queue)."
+    "note": "Mainnet, approved 26 November 2026. Registrar = Validator staking rewards Safe (3 of 4). Reward pool filled from the Validator staking rewards timelock (48-hour public queue).",
+    "closed": true
   },
   "holderStaking": {
     "address": "0x9eba5e45130d460a758cc836af70c44ddecb1a94",
@@ -1779,6 +1806,12 @@
       "version": "1.2.0",
       "replacedAt": "2026-12-25T19:20:25.070Z",
       "why": "AF-2: a round paid up to 250 solutions (7,200 OYS a day), the new one at most 125 (3,600 a day); the old contract was never funded and never started"
+    },
+    {
+      "address": "0x4b1a41495784cad420cdb46ba377f140b7621c22",
+      "version": "1.2.0",
+      "replacedAt": "2026-12-30T14:05:31.600Z",
+      "why": "1.3.0 pays a quarter of every reward to the GHAI contract; the old contract was never funded and never started"
     }
   ],
   "swap": {
@@ -2300,5 +2333,15 @@
         }
       ]
     }
-  ]
+  ],
+  "healthPool": {
+    "address": "0x81db2294e357c208f1aeb0aed51c92f4a8ec7e01",
+    "version": "2.0.0",
+    "deployBlock": 987283,
+    "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
+    "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
+    "shareBps": 2500,
+    "sources": [],
+    "note": "The GHAI contract: a quarter of every reward goes here when the rewards run. Nothing is collected before the Network Launch."
+  }
 }

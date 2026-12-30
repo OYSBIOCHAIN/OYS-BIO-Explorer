@@ -987,7 +987,7 @@
       ],
       "note": "Testnet demo: 1 signature for fast response. Mainnet: set in the launch plan (governance.guardian), at least 2 owners."
     },
-    "model": "Company multisig + 48-hour timelock (audit revision 7.1)",
+    "model": "Company multisig + 48-hour timelock",
     "delaySeconds": 172800,
     "governanceSafe": {
       "address": "0x21f0079aeec381499dec2120b40d6a6a0d3e6d44",

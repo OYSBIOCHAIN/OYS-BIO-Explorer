@@ -46,7 +46,9 @@ const rate = computed(() => rateOf(chosen.value));
 const typed = computed(() => typedNumber(amount.value));
 const perYear = computed(() => (typed.value * rate.value.you) / 100);
 const perYearGhai = computed(() => (typed.value * rate.value.ghai) / 100);
-const lowHigh = computed(() => { const v = open.value.map((p) => rateOf(p).you); return [Math.min(...v), Math.max(...v)]; });
+const lowHigh = computed(() => { const v = open.value.map((p) => rateOf(p).you); return v.length ? [Math.min(...v), Math.max(...v)] : [3.75, 9]; });
+// while the answer is on its way the page already names the rates after the part for GHAI
+const afterGhai = computed(() => !info.value || !!ghai.value);
 const room = computed(() => (info.value ? Number(info.value.cap) - Number(info.value.totalStaked) : 0));
 const valid = computed(() => info.value && typedUnits(amount.value) != null && typed.value >= Number(info.value.minStake) && typed.value <= room.value && chosen.value && chosen.value.open);
 const unlockOn = (days) => dateText(now.value + days * 86400);
@@ -163,7 +165,7 @@ watch(() => wallet.account, () => loadMine().catch(() => {}));
 
 <template>
 <div>
-    <PageHead art="earn" :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One target rate, 7% a year from the reward pool and not guaranteed, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : ghai && open.length ? `Target rates from the reward pool, not guaranteed: ${lowHigh[0]}% a year with unstake any time, up to ${lowHigh[1]}% for a long lock. This is what you get after the part for GHAI. The chain creates no new coins.` : `Target rates from the reward pool, not guaranteed: 5% a year with unstake any time, up to 12% for a 2-year lock. The chain creates no new coins.`" />
+    <PageHead art="earn" :crumbs="['Stake']" title="Stake & earn" quiet="second by second." :sub="notOpen ? 'One target rate, 7% a year from the reward pool and not guaranteed, on everything you keep in the release contract. It starts with the listing, planned for 1 July 2027.' : afterGhai ? `Target rates from the reward pool, not guaranteed: ${lowHigh[0]}% a year with unstake any time, up to ${lowHigh[1]}% for a long lock. This is what you get after the part for GHAI. The chain creates no new coins.` : `Target rates from the reward pool, not guaranteed: 5% a year with unstake any time, up to 12% for a 2-year lock. The chain creates no new coins.`" />
     <div class="wrap desk pg-wrap">
     <Loading v-if="!info && !error" />
     <ErrorState v-else-if="error" :message="error" />
@@ -264,7 +266,7 @@ watch(() => wallet.account, () => loadMine().catch(() => {}));
           <h3>Good to know</h3>
           <ul>
             <li>Rewards come from the staking rewards pool, which is kept apart from the stakes: a stake is never used to pay a reward. If the pool runs short, your reward stays owed to you and is paid once the pool is refilled.</li>
-            <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the planned OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Your stake is never cut.</li>
+            <li v-if="ghai">{{ ghai.shareBps / 100 }}% of every reward goes to <a :href="GHAI_PAGE" target="_blank" rel="noopener">GHAI</a>, the health programme of the OysBio Foundation. It is taken when the reward is paid, and the large figures here are what you get after it. Your stake is never cut.</li>
             <li>The rate is a target from the reward pool, not guaranteed. The program can end with at least 30 days of notice, and never before a lock ends.</li>
           </ul>
         </div>

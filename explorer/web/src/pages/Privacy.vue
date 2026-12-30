@@ -514,7 +514,7 @@ onBeforeUnmount(() => {
 <template>
   <div>
     <PageHead art="privacy" :crumbs="['Privacy pool']" title="Privacy pool." quiet="Pay in, take out anywhere."
-      sub="Put coins into the pool, then take them out to any address. On the chain, the address that paid in and the address that was paid cannot be connected." />
+      sub="Put coins into the pool, then take them out to any address. Nothing written on the chain links the address that paid in to the address that was paid. Amounts and times stay public and can give hints." />
     <div class="wrap desk pg-wrap">
       <ErrorState v-if="error" :message="error" />
       <Loading v-else-if="!info" />

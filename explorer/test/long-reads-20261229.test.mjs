@@ -113,7 +113,7 @@ test('the figures of the Stats page are read once for everybody, by the worker, 
   let kept = null, bad = true;
   const heavy = { ask: (key, name, args) => { asked.push([key, name]); if (bad) return Promise.reject(new Error('busy')); return (kept ||= real.ask(key, name, args, 60000)); } };
   let gas = 0;
-  const S = createChainStats({ db, heavy, rpc: async () => { gas++; return {}; }, labelFor: () => null, network: { name: 'X', symbol: 'X', chainId: 1 } });
+  const S = createChainStats({ db, heavy, rpc: async (m) => { if (m === 'eth_feeHistory') gas++; return {}; }, labelFor: () => null, network: { name: 'X', symbol: 'X', chainId: 1 } });
   const get = () => S.apiChainStats(new URLSearchParams('days=7'));
   await assert.rejects(get(), /busy/);
   bad = false;

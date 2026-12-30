@@ -31,6 +31,7 @@ const oldRates = computed(() => ratesOld(prices.value, code.value));
 const ratesAt = computed(() => (prices.value && prices.value.fiatUpdatedAt ? new Date(prices.value.fiatUpdatedAt * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''));
 
 const rows = computed(() => (data.value ? data.value.chains.flatMap((c) => c.assets.map((a) => ({ ...a, chain: c.name, chainKey: c.key, amount: toAmount(a.balance, a.decimals) }))) : []));
+const oysRef = computed(() => { const o = prices.value && prices.value.assets && prices.value.assets.oys; return o && !o.usd && o.referenceUsd ? `$${Number(o.referenceUsd).toFixed(2)}` : ''; });
 const sum = computed(() => summarize(rows.value, prices.value, code.value));
 const valued = computed(() => rows.value
   .map((r) => ({ ...r, v: valueOf(r.amount, r.price, prices.value, code.value) }))
@@ -182,7 +183,7 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
           <div>
             <h3>Good to know</h3>
             <ul>
-              <li>OYS has no market price yet: it gets one when an OysBio DeFi pool pairs it with a stablecoin.</li>
+              <li>OYS has no market price yet: it gets one when an OysBio DeFi pool pairs it with a stablecoin.<template v-if="oysRef"> The {{ oysRef }} on the explorer is a reference, not a market price, so the total leaves OYS out.</template></li>
               <li>Tokens outside the list, NFTs and positions inside apps (pools, stakes, loans) are not shown.</li>
               <li>Prices are for information only, not an offer to buy or sell.</li>
             </ul>

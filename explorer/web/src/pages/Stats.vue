@@ -181,7 +181,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
             <div><span><i class="slow"></i>Slow</span><b>{{ gw(s.now.gas && s.now.gas.slow) }}</b></div>
             <div><span><i class="avg"></i>Average</span><b>{{ gw(s.now.gas && s.now.gas.average) }}</b></div>
             <div><span><i class="fast"></i>Fast</span><b>{{ gw(s.now.gas && s.now.gas.fast) }}</b></div>
-            <small>Now, from the last 20 blocks. A transfer is 21,000 gas.</small>
+            <small>Now, from the transactions in the last 20 blocks; without any, the price the network suggests. A transfer is 21,000 gas.</small>
           </div>
           <div class="st-grid three st-gas-charts">
             <section class="card st-card">

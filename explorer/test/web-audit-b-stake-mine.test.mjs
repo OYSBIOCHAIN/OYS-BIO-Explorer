@@ -51,9 +51,9 @@ test('a solution sent before mining has started is answered with a reason, not w
   assert.ok(submit.indexOf('if (!info.work)') < submit.indexOf('info.work.epoch'));
 });
 
-test('the part for GHAI is on both pages: planned while the contract does not make it, else as the API gives it', () => {
+test('the part for GHAI is on both pages: from the Network Launch while the contract does not make it, else as the API gives it', () => {
   const mining = read('web/src/pages/Mining.vue'), staking = read('web/src/pages/Staking.vue');
-  const plan = /<template v-if="!ghai"> From the Network Launch, 25% of every reward is planned to go to <a [^>]*>GHAI<\/a>, [^<]*and 75% to you[^<]*<\/template>/;
+  const plan = /<template v-if="!ghai"> From the Network Launch, 25% of every reward goes to <a [^>]*>GHAI<\/a>, [^<]*and 75% to you[^<]*<\/template>/;
   assert.match(mining, new RegExp('<p v-if="!isTestnet\\(\\)" data-test="ghai-plan">' + plan.source));
   assert.match(staking, new RegExp('<div class="notice" data-test="ghai-note"><b>Your reward\\.</b>' + plan.source + '<template v-else>'), 'on both networks');
   for (const s of [mining, staking]) assert.match(s, /<li v-if="ghai">\{\{ ghai\.shareBps \/ 100 \}\}% of every reward goes to/);

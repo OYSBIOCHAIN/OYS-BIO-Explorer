@@ -21,7 +21,7 @@ reward.
   so at most 3,600 OYS a day goes to all miners together, boosters included (the Testnet allows up to 250
   a round). The difficulty adjusts every 5 minutes.
 - **Free mining** pays at most 2 {{SYMBOL}} a day per address. The page miner stops when you reach it.
-- **On the testnet** 25% of every reward goes to GHAI, the Global Health Access Initiative, and 75% to you. Example: of
+- **Of every reward, 25% goes to GHAI**, the Global Health Access Initiative, and 75% to you. Example: of
   a solution of 0.1 you get 0.075 and GHAI 0.025, and of the free 2 a day you get 1.5 and GHAI 0.5. The fee of the
   relayer is taken from your part.
 - A **booster** lifts the daily limit and multiplies each reward (1.1x to 2.5x). The page lists the boosters

@@ -7,6 +7,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router';
 import { marked } from 'marked';
 import { PageHead } from '../components/Ui.js';
+import NotFound from './NotFound.vue';
 import { net, explorerHref } from '../lib/net.js';
 import { store, copy, isTestnet } from '../lib/store.js';
 import { startTour } from '../lib/tour.js';
@@ -30,6 +31,7 @@ const source = (k) => (files[`../appdocs/${k === 'private' ? privateDoc() : k}.m
 const route = useRoute();
 const router = useRouter();
 const doc = computed(() => (DOCS.some(([k]) => k === route.params.doc) ? route.params.doc : 'start'));
+const unknown = computed(() => !!route.params.doc && doc.value !== route.params.doc);
 const index = computed(() => DOCS.findIndex(([k]) => k === doc.value));
 const meta = computed(() => DOCS[index.value]);
 const prev = computed(() => DOCS[index.value - 1] || null);
@@ -138,7 +140,8 @@ onBeforeUnmount(() => { window.removeEventListener('scroll', onSpy); cancelAnima
 </script>
 
 <template>
-<div>
+<NotFound v-if="unknown" />
+<div v-else>
     <PageHead :art="doc === 'start' ? 'docs' : ''" :crumbs="doc === 'start' ? ['Docs'] : [{ to: '/docs', label: 'Docs' }, meta[1]]" :title="title">
       <template #after><p v-if="leadHtml" class="ad-lead" @click="onClick" v-html="leadHtml"></p></template>
     </PageHead>

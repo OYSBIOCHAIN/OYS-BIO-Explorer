@@ -868,9 +868,9 @@ const waiting = computed(() => (isTestnet() ? !info.value && !loadError.value : 
 const xQuiet = computed(() => (waiting.value ? (isTestnet() ? 'to Sepolia and back.' : 'between chains.') : xChains.value.length > 1 ? `between ${WORDS[xChains.value.length] || xChains.value.length} chains.` : ''));
 const xSub = computed(() => {
   const c = xChains.value;
-  if (waiting.value) return isTestnet() ? 'ETH is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.' : 'Compare what arrives, the cost and the time, or send privately. Into and out of OysBio Chain opens soon.';
-  if (c.length < 2) return 'The bridge into and out of OysBio Chain opens soon.';
-  return `${standardOn.value ? 'Compare what arrives, the cost and the time, or send privately.' : 'Send privately from one to another.'} Into and out of OysBio Chain opens soon.`;
+  if (waiting.value) return isTestnet() ? 'ETH is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.' : 'Compare what arrives, the cost and the time, or send privately. Into and out of OysBio Chain it is not open yet.';
+  if (c.length < 2) return 'The bridge into and out of OysBio Chain is not open yet.';
+  return `${standardOn.value ? 'Compare what arrives, the cost and the time, or send privately.' : 'Send privately from one to another.'} Into and out of OysBio Chain it is not open yet.`;
 });
 const steps = computed(() => [
   ['Lock', open.value ? `Your ${route.value.remoteSymbol} goes into the bridge contract on ${R.value.name} and stays there as backing.` : 'You send ETH to the bridge contract on Base. It stays there as backing.'],
@@ -934,7 +934,7 @@ const idleLine = computed(() => (open.value || (isTestnet() && (waiting.value ||
       <div class="dq-bench" :class="{ tall }">
         <PageHead :crumbs="[{ to: '/trade', label: 'OysBio DeFi' }, 'Bridge']" title="Bridge" :quiet="open ? `to ${R.name} and back.` : xQuiet"
           :sub="open ? `${route.remoteSymbol} is bridged one to one, and on the way it can be swapped into or out of any OysBio DeFi token. Test funds only.` : !loadError && (info || waiting) ? xSub : ''">
-          <template #after><p v-if="open" class="dq-test" data-test="bridge-testnet"><b>Testnet bridge.</b> {{ R.name }} test ETH and {{ route.symbol }} have no value. Get {{ R.name }} ETH from a public faucet. The mainnet bridge is not open.</p></template>
+          <template #after><p v-if="open" class="dq-test" data-test="bridge-testnet"><b>Testnet bridge.</b> {{ R.name }} test ETH and {{ route.symbol }} have no value. Get {{ R.name }} ETH from a public faucet. On Mainnet the Bridge page moves coins between other chains; into and out of OysBio Chain it is not open yet.</p></template>
         </PageHead>
 
         <!-- the ticket -->
@@ -1081,7 +1081,7 @@ const idleLine = computed(() => (open.value || (isTestnet() && (waiting.value ||
         </section>
 
         <section v-else class="card iv pg-act dx-ticket br-shut" data-test="bridge-status">
-          <h2>Opening soon</h2>
+          <h2>Not open yet</h2>
           <p>The OysBio bridge to Base is being prepared. Until it opens no asset can be bridged into or out of OysBio Chain, and any token on OysBio Chain calling itself ETH is not backed by this bridge.</p>
           <div class="st-end"><RouterLink class="btn primary st-go" to="/private?tab=bridge" data-test="bridge-private">Open the private bridge</RouterLink></div>
         </section>

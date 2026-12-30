@@ -124,6 +124,7 @@ test('AW2: the pinned fund contracts equal the registry of each network', () => 
     const f = FUNDS[Number(r.chainId)];
     assert.ok(f, `${net} has no fund pins`);
     assert.equal(f.earn, r.holderStaking ? lc(r.holderStaking.address) : null, `${net} holder staking`);
+    assert.equal(f.healthPool, r.healthPool ? lc(r.healthPool.address) : null, `${net} GHAI contract`);
     assert.equal(f.staking, r.staking ? lc(r.staking.address) : null, `${net} validator staking`);
     assert.equal(f.dexRouter, r.swap ? lc(r.swap.router) : null, `${net} DEX router`);
     assert.equal(f.dexWoys, r.swap ? lc(r.swap.woys) : null, `${net} WOYS`);
