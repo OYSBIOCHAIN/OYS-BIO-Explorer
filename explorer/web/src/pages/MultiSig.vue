@@ -9,7 +9,7 @@ import CopyBtn from '../components/CopyBtn.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { wallet, connect, ensureChain, hasWallet, restoreAccount, sendTransaction, signTypedData, waitForReceipt, walletError, network } from '../lib/wallet.js';
-import { safeMismatch } from '../lib/pins.js';
+import { FUNDS, safeMismatch } from '../lib/pins.js';
 import { everySeen, clearSeen } from '../lib/seen.js';
 import { mustSucceed } from '../lib/tx-outcome.js';
 import { chainName, isTestnet, store, toast } from '../lib/store.js';
@@ -19,7 +19,7 @@ import {
   packSignatures, execCall, templates, describeTx, explainSafeError, safeTxHash, queueExport, queueImportList, replacements,
 } from '../lib/multisig-core.js';
 import { pqFromApi } from '../lib/pq-core.js';
-import { actions as govActions, scheduleTx, cancelTx, saltOf, decodeTimelockTx, describeAction, GOVERNANCE_DELAY_SECONDS } from '../lib/governance-core.js';
+import { VAULT_ABI, actions as govActions, scheduleTx, cancelTx, saltOf, decodeTimelockTx, describeAction, GOVERNANCE_DELAY_SECONDS } from '../lib/governance-core.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -230,6 +230,11 @@ async function loadGov() {
     gov.value = null;
   }
 }
+// the fee vault pays out only on the order of its owner, a timelock: the Safe that proposes in that timelock can queue it
+const vaultOwner = ref('');
+const feeVault = computed(() => { const x = info.value && FUNDS[Number(info.value.chainId)]; return x ? x.feeVault : null; });
+watch(feeVault, async (v) => { vaultOwner.value = v ? String(await read(v, VAULT_ABI, 'owner').catch(() => '')).toLowerCase() : ''; }, { immediate: true });
+const vaultLock = computed(() => (govRole.value && vaultOwner.value && govRole.value.proposerOf.find((t) => t.address === vaultOwner.value)) || null);
 const govRole = computed(() => {
   if (!gov.value || !gov.value.available || !safeAddr.value) return null;
   const me = safeAddr.value.toLowerCase();
@@ -311,13 +316,16 @@ const draft = computed(() => {
         if (!p) throw new Error('Pick the contract to pause.');
         tx = { to: p.address, value: 0n, data: govActions.pause({ contract: p.address }).data };
       } else {
-        const tl = r.proposerOf.find((t) => t.address === v.timelock) || r.proposerOf[0];
+        const tl = a === 'queue-vault' ? vaultLock.value : r.proposerOf.find((t) => t.address === v.timelock) || r.proposerOf[0];
         if (!tl) throw new Error('This Safe cannot queue in a timelock.');
         if (!v.note.trim()) throw new Error('Give the proposal a title (the note): it is shown on the Governance page.');
         let action;
         if (a === 'queue-send') {
           if (!(Number(v.amount) > 0)) throw new Error('Enter the amount.');
           action = govActions.sendNative({ to: v.to.trim(), amount: v.amount.trim() });
+        } else if (a === 'queue-vault') {
+          if (!(Number(v.amount) > 0)) throw new Error('Enter the amount.');
+          action = govActions.vaultWithdraw({ vault: feeVault.value, to: v.to.trim(), amount: v.amount.trim() });
         } else if (a === 'queue-token') {
           if (!v.tokenInfo || v.tokenInfo.error) throw new Error(v.tokenInfo ? v.tokenInfo.error : 'Enter the token contract.');
           if (!(Number(v.amount) > 0)) throw new Error('Enter the amount.');
@@ -381,6 +389,25 @@ async function propose() {
     busy.value = '';
   }
 }
+// ?pay=send|timelock|vault&to=…&amount=…&note=…: a payment prepared on another page fills the form; nothing is proposed or signed
+// before an owner has checked it and pressed the button
+const prepared = computed(() => {
+  const q = route.query;
+  const way = { send: 'send', timelock: 'queue-send', vault: 'queue-vault' }[q.pay];
+  const to = String(q.to || '');
+  const amount = String(q.amount || '');
+  if (!way || !isAddress(to) || !/^\d{1,12}(\.\d{1,18})?$/.test(amount) || !(Number(amount) > 0)) return null;
+  return { way, to: getAddress(to), amount, note: String(q.note || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 200) };
+});
+let filled = '';
+watch([prepared, isOwner, govRole, vaultLock], () => {
+  const p = prepared.value;
+  const key = JSON.stringify([safeAddr.value, p]);
+  if (!p || !isOwner.value || filled === key || (p.way !== 'send' && !govRole.value) || (p.way === 'queue-vault' && !vaultLock.value)) return;
+  filled = key;
+  kind.value = p.way === 'send' ? 'send' : 'governance';
+  f.value = { ...f.value, to: p.to, amount: p.amount, note: p.note, ...(p.way === 'send' ? {} : { govAction: p.way }) };
+}, { immediate: true });
 // ?replace=<old>-<new>,…: the owner changes of this link as transactions, at the next nonce of the Safe. One that already waits
 // (the same content, so the same hash) is not proposed again; other transactions in the queue stop it, because the order counts.
 const swapPlan = computed(() => {
@@ -663,6 +690,12 @@ onBeforeUnmount(() => clearSeen(timer));
               <section class="card iv pg-act mg-new" aria-label="New transaction">
                 <h2>New transaction</h2>
                 <p v-if="isOwner && hybrid" class="mg-hy" role="note" data-test="ms-hybrid">This wallet is a hybrid account (hybrid signatures, ECDSA + ML-DSA-44). The Safe cannot check its signatures, so this page approves on chain instead: proposing, approving and rejecting each send a small approveHash transaction from this account (gas applies).</p>
+                <p v-if="route.query.pay && !prepared" class="mg-warn" role="alert" data-test="ms-prepared-bad">The payment in this link cannot be read: its address or its amount has a typing error. Go back to the page that made it and check them.</p>
+                <div v-if="prepared" class="mg-preview" data-test="ms-prepared">
+                  <b>{{ prepared.way === 'queue-vault' ? 'Withdraw from the fee vault' : 'Pay' }} {{ fmt(parseUnits(prepared.amount, 18)) }} {{ symbol }} to {{ prepared.to }}</b>
+                  <span v-if="prepared.note">{{ prepared.note }}</span>
+                  <span class="mg-warn">These values come from the link you opened. Compare the address and the amount before you sign.</span>
+                </div>
                 <template v-if="!isOwner">
                   <p>Only an owner can propose and sign. {{ me ? 'The connected wallet is not an owner of this Safe.' : 'Connect an owner wallet.' }}</p>
                   <dl class="pg-rows">
@@ -687,6 +720,7 @@ onBeforeUnmount(() => clearSeen(timer));
                         <template v-if="govRole.proposerOf.length">
                           <option value="queue-send">Queue: pay {{ symbol }} from the timelock</option>
                           <option value="queue-token">Queue: pay a token from the timelock</option>
+                          <option v-if="vaultLock" value="queue-vault">Queue: withdraw from the fee vault</option>
                           <option value="queue-unpause" :disabled="!gov.pausable.length">Queue: unpause a contract</option>
                           <option value="queue-delay">Queue: change the timelock delay</option>
                           <option value="queue-call">Queue: other contract call</option>
@@ -694,9 +728,9 @@ onBeforeUnmount(() => clearSeen(timer));
                         <option v-if="govRole.cancellerOf.length" value="cancel">Cancel a queued operation</option>
                         <option v-if="govRole.guardianOf.length" value="pause">Pause a contract now (guardian)</option>
                       </select></label>
-                    <label v-if="f.govAction.startsWith('queue') && govRole.proposerOf.length > 1" class="field"><span>Timelock</span>
+                    <label v-if="f.govAction.startsWith('queue') && f.govAction !== 'queue-vault' && govRole.proposerOf.length > 1" class="field"><span>Timelock</span>
                       <select v-model="f.timelock"><option v-for="t in govRole.proposerOf" :key="t.address" :value="t.address">{{ t.label }}</option></select></label>
-                    <template v-if="f.govAction === 'queue-send' || f.govAction === 'queue-token' || f.govAction === 'queue-call'">
+                    <template v-if="['queue-send', 'queue-token', 'queue-vault', 'queue-call'].includes(f.govAction)">
                       <label v-if="f.govAction === 'queue-token'" class="field"><span>Token contract</span><input v-model="f.token" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off">
                         <small v-if="f.tokenInfo && f.tokenInfo.error" class="err-text">{{ f.tokenInfo.error }}</small><small v-else-if="f.tokenInfo" class="faint">{{ f.tokenInfo.symbol }}</small></label>
                       <label class="field"><span>{{ f.govAction === 'queue-call' ? 'Contract' : 'Recipient' }}</span><input v-model="f.to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>

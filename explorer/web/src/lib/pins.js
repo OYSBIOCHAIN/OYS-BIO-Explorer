@@ -117,6 +117,7 @@ export const PINS = {
 export const FUNDS = {
   69797: {
     earn: '0x9eba5e45130d460a758cc836af70c44ddecb1a94',
+    feeVault: '0x842f1b0b10b44e374d8a80dd9fac17542908794c',
     staking: '0xb2551d2d3c62031135be4d7215f78a1bfdd45b35',
     miningShop: null,
     dexRouter: '0xee7d7d1f9e854e1ac15b91ace9d2813668f58a97',
@@ -132,6 +133,7 @@ export const FUNDS = {
   },
   69798: {
     earn: '0x3337d5d4857232e01078b2b3a1e8920117803cc7',
+    feeVault: '0xe6063c83766d29dc35956c3389674b00a92c64ea',
     staking: '0x8614cc4cc6c01ad16ba2ec45b3f287a06a02f25f',
     // the booster shop, the token it takes and each tier's price in that token's smallest unit (tier id = index)
     miningShop: {
@@ -150,7 +152,7 @@ export const FUNDS = {
     safeHandler: '0x233c8aed015d5dc5d2e3df368e236fe26aa43a88',
   },
 };
-const FUNDS_LABEL = { earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send', safeFactory: 'Safe factory', safeSingleton: 'Safe', safeHandler: 'Safe handler' };
+const FUNDS_LABEL = { feeVault: 'fee vault', earn: 'Stake & earn', staking: 'validator staking', miningShop: 'booster shop', dexRouter: 'DEX router', dexWoys: 'wrapped OYS', nftMarket: 'NFT market', multiSender: 'Multi-Send', safeFactory: 'Safe factory', safeSingleton: 'Safe', safeHandler: 'Safe handler' };
 
 /**
  * null when `got` (an address) is the pinned contract `key` of `chainId`; otherwise a short reason. An unknown chain,

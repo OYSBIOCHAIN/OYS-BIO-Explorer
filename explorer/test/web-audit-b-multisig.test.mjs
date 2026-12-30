@@ -87,3 +87,20 @@ test('a node that does not answer for a moment does not take a Safe out of the l
   assert.deepEqual(await list(), []);
   assert.equal(ch.reads, n);
 });
+
+test('a withdrawal from the fee vault is named for the owners who sign it, and only for the real vault', async () => {
+  const { actions, describeAction, scheduleTx, decodeTimelockTx, saltOf } = await import('../web/src/lib/governance-core.js');
+  const to = '0x000000000000000000000000000000000000dEaD';
+  for (const [net, id] of [['mainnet', 69797], ['testnet', 69798]]) {
+    const vault = FUNDS[id].feeVault;
+    assert.equal(vault, lc(reg(net).contracts.OysBioFeeVault.address), net);
+    const a = actions.vaultWithdraw({ vault, to, amount: '10.5' });
+    assert.equal(a.value, 0n);
+    assert.equal(describeAction(a).text, `Withdraw 10.5 OYS from the fee vault to ${to}`);
+    const timelock = '0x20577897632DE626241F02151f685e9ff420F5Ee';
+    const q = scheduleTx({ timelock, action: a, salt: saltOf('fees') });
+    assert.equal(describeAction(decodeTimelockTx(q, timelock).action).text, `Withdraw 10.5 OYS from the fee vault to ${to}`);
+    assert.match(describeAction({ ...a, target: '0x' + '12'.repeat(20) }).text, /^Contract call to/);
+  }
+  assert.throws(() => actions.vaultWithdraw({ vault: FUNDS[69797].feeVault, to: '0x12', amount: '1' }), /address/);
+});

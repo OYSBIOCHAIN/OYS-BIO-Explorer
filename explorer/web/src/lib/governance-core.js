@@ -3,6 +3,7 @@ import {
   formatUnits, zeroHash, zeroAddress,
 } from 'viem';
 import { amountUnits, approvalSentence, withChain } from './multisig-core.js';
+import { FUNDS } from './pins.js';
 
 export const GOVERNANCE_DELAY_SECONDS = 172800;
 
@@ -59,6 +60,14 @@ export const PAUSABLE_ABI = parseAbi([
   'error NotAdmin(address caller)',
   'error NotGuardian(address caller)',
 ]);
+
+// the fee vault: only its owner, a timelock, can take the collected fees out
+export const VAULT_ABI = parseAbi([
+  'function owner() view returns (address)',
+  'function balance() view returns (uint256)',
+  'function withdraw(address to, uint256 amount)',
+]);
+const VAULTS = new Set(Object.values(FUNDS).map((x) => x.feeVault).filter(Boolean));
 
 const ERC20 = parseAbi([
   'function transfer(address to, uint256 amount) returns (bool)',
@@ -139,6 +148,7 @@ export const actions = {
   pause: ({ contract }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'pause' }) }),
   unpause: ({ contract }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'unpause' }) }),
   setGuardian: ({ contract, guardian }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'setGuardian', args: [typedAddress(guardian, 'guardian')] }) }),
+  vaultWithdraw: ({ vault, to, amount }) => ({ target: typedAddress(vault, 'fee vault'), value: 0n, data: encodeFunctionData({ abi: VAULT_ABI, functionName: 'withdraw', args: [typedAddress(to, 'recipient'), amountUnits(amount, 18)] }) }),
   updateDelay: ({ timelock, seconds }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'updateDelay', args: [BigInt(seconds)] }) }),
   grantRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'grantRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
   revokeRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'revokeRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
@@ -164,11 +174,17 @@ export function describeAction({ target, value = 0n, data = '0x' }, { symbol = '
   const sent = v > 0n ? `${formatUnits(v, 18)} ${symbol}` : null;
   const facts = { to: t, sent, fn: data && data.length >= 10 ? data.slice(0, 10).toLowerCase() : null, bytes: data ? (data.length - 2) / 2 : 0, warn: null };
   if (!data || data === '0x') return { ...facts, kind: 'send', text: `Send ${formatUnits(v, 18)} ${symbol} to ${name}` };
-  const d = sentenceOf({ t, name, data, tokens, names });
+  const d = sentenceOf({ t, name, data, tokens, names, symbol });
   // a call this page knows may carry coins too: they are part of what runs
   return { ...facts, kind: d.kind, text: sent ? `${d.text}, together with ${sent} sent to ${name}` : d.text, warn: d.warn || null };
 }
-function sentenceOf({ t, name, data, tokens, names }) {
+function sentenceOf({ t, name, data, tokens, names, symbol }) {
+  if (VAULTS.has(t.toLowerCase())) {
+    try {
+      const d = decodeFunctionData({ abi: VAULT_ABI, data });
+      if (d.functionName === 'withdraw') return { kind: 'send', text: `Withdraw ${formatUnits(d.args[1], 18)} ${symbol} from the fee vault to ${names[d.args[0].toLowerCase()] || d.args[0]}` };
+    } catch {}
+  }
   for (const abi of [PAUSABLE_ABI, TIMELOCK_ABI, ERC20]) {
     let d;
     try {
