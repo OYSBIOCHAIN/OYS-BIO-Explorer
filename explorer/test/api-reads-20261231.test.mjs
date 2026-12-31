@@ -192,7 +192,7 @@ test('names: one read that fails does not turn the contract into an old one unti
   assert.deepEqual([old.version, old.fee, old.feeVault], ['', '0', null]);
 });
 
-const MINING = JSON.parse(fs.readFileSync(new URL('../../contracts/artifacts/OysBioMining.json', import.meta.url), 'utf8')).abi;
+const { MINING_ABI: MINING } = await import('../web/src/lib/mining-core.js');
 function mining({ capDown = () => false, noCap = false, gas = 200_000 } = {}) {
   const key = generatePrivateKey(), acc = privateKeyToAccount(key), root = tmp(), dir = path.join(root, 'keys', 'mainnet', 'mining-relayer');
   fs.mkdirSync(dir, { recursive: true });

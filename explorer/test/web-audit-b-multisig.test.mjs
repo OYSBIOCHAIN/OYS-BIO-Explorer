@@ -105,7 +105,7 @@ test('a withdrawal from the fee vault is named for the owners who sign it, and o
   assert.throws(() => actions.vaultWithdraw({ vault: FUNDS[69797].feeVault, to: '0x12', amount: '1' }), /address/);
 });
 
-test('modules, a guard and a foreign fallback handler of a Safe are named, also when they came with its creation', async () => {
+test('modules, a guard and a foreign fallback handler of a Safe are named, also when they came with its creation', { skip: !fs.existsSync(new URL('../../contracts/vendor/safe-1.4.1/SafeProxy.json', import.meta.url)) }, async () => {
   const { keccak256, toHex } = require('viem');
   const pad = (a) => '0x' + '0'.repeat(24) + a.slice(2), A = (x) => '0x' + x.repeat(20), ONE = '0x' + '0'.repeat(39) + '1', NIL = '0x' + '0'.repeat(40);
   const slot = (m) => keccak256('0x' + m.slice(2).padStart(64, '0') + '1'.padStart(64, '0'));
