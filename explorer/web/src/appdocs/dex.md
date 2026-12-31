@@ -45,6 +45,14 @@ Orders fill at once against the pool; there are no limit orders.
 If no pool exists yet for the two tokens, your deposit creates it and **sets its starting price**. Choose amounts
 that match the price elsewhere, or others can buy from you at your price.
 
+The page compares the price of the pool, or of your two amounts, with the known price of {{SYMBOL}} where it has one. When they
+are more than 5% apart, or when almost nothing stands behind the pool's price, it asks you to check the price and tick a box first.
+
+> When everybody has taken their tokens out, a few smallest units stay in the pool, and the price they show can be far
+> off. The page then says that the pool is almost empty and sends no deposit that would follow a wrong price.
+
+A token that is not on the OysBio list is marked in the tables and beside your deposit. Check its address before you add it to a pool.
+
 > The tokens in a pool move with the price: when one rises against the other, the pool holds less of it than you
 > put in. Your share of the pool and of its fees stays the same.
 

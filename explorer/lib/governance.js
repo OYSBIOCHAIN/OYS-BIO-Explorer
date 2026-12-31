@@ -23,7 +23,8 @@ const SAFE_TX_TYPES = {
 const json = (v) => JSON.stringify(v, (k, x) => (typeof x === 'bigint' ? x.toString() : x));
 const lc = (a) => String(a || '').toLowerCase();
 
-function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
+// pqAccount(address): whether an owner is a hybrid account, whose signature the Safe refuses (lib/multisig.js)
+function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAccount = async () => null }) {
   db.exec(`CREATE TABLE IF NOT EXISTS gov_events (
              contract TEXT NOT NULL, block INTEGER NOT NULL, tx TEXT NOT NULL, log_idx INTEGER NOT NULL, ts INTEGER,
              name TEXT NOT NULL, op_id TEXT, args TEXT NOT NULL, PRIMARY KEY (tx, log_idx));
@@ -35,11 +36,12 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     ins: db.prepare('INSERT OR REPLACE INTO gov_events (contract, block, tx, log_idx, ts, name, op_id, args) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     byNames: db.prepare('SELECT * FROM gov_events WHERE contract = ? ORDER BY block, log_idx'),
     inTx: db.prepare('SELECT * FROM gov_events WHERE tx = ? ORDER BY log_idx'),
-    proposals: db.prepare('SELECT safe_tx_hash, safe, nonce, tx, proposer, note, created_at FROM multisig_proposals WHERE safe = ? ORDER BY nonce DESC LIMIT 200'),
+    waiting: db.prepare('SELECT safe_tx_hash, safe, nonce, tx, proposer, note, created_at FROM multisig_proposals WHERE safe = ? AND nonce >= ? ORDER BY nonce DESC LIMIT 200'),
+    note: db.prepare('SELECT note FROM multisig_proposals WHERE safe_tx_hash = ?'),
     sigs: db.prepare('SELECT owner, created_at FROM multisig_signatures WHERE safe_tx_hash = ? ORDER BY created_at'),
     meta: db.prepare('SELECT v FROM meta WHERE k = ?'),
     setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
-    tokens: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.bal != '0' AND t.kind = 'ERC-20' ORDER BY t.symbol LIMIT 500"),
+    token: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.token = ? AND b.bal != '0' AND t.kind = 'ERC-20'"),
   };
   let gov = null;
   let ms = null;
@@ -207,10 +209,10 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     })() };
   }
 
-  // Holdings of the Treasury and the timelocks: listed tokens only, chosen before the cap of 20, so a token anybody can make and
+  // Holdings of the Treasury and the timelocks: listed tokens only, each asked by its address, so a token anybody can make and
   // send ("USDT", 1,000,000) is never shown as held and cannot push real ones out
   function heldListed(cfg, address) {
-    return Q.tokens.all(address).filter((x) => cfg.listed.has(lc(x.token))).slice(0, 20).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal }));
+    return [...cfg.listed].map((t) => Q.token.get(address, t)).filter(Boolean).sort((a, b) => String(a.symbol).localeCompare(String(b.symbol))).slice(0, 20).map((x) => ({ token: x.token, symbol: x.symbol, decimals: x.decimals, balance: x.bal }));
   }
 
   let cache = null;
@@ -232,6 +234,11 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
     const tokenInfo = {};
     for (const t of db.prepare("SELECT address, symbol, decimals FROM tokens WHERE kind = 'ERC-20'").all()) tokenInfo[t.address] = { symbol: t.symbol, decimals: t.decimals, listed: cfg.listed.has(t.address) };
     const describe = (c) => g.describeAction(c, { symbol: network.symbol, tokens: tokenInfo, names }).text;
+    // a queued operation that queues others: each of them in words, with the days it waits after this one
+    const inside = (c) => {
+      const tl = cfg.timelocks.find((t) => t.address === lc(c.target)), d = tl ? g.decodeTimelockTx({ to: c.target, data: c.data }, tl.address) : null;
+      return d && d.kind === 'schedule' ? `Queue: ${describe(d.action)}, ${Math.round(Number(d.delay) / 86400)} days after this runs` : describe(c);
+    };
     const batchText = (d, where) => `Queue ${d.calls.length} calls in ${where || 'timelock'}: ${d.calls.slice(0, 20).map((c, i) => `${i + 1}. ${describe(c)}`).join('; ')}${d.calls.length > 20 ? '; and more' : ''}`;
 
     const safes = [];
@@ -249,7 +256,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         const info = signersOf(s.address, a);
         const signers = await info.signersAsync;
         const inTx = Q.inTx.all(e.tx);
-        const ok = inTx.some((x) => x.contract === s.address && x.name === 'ExecutionSuccess');
+        const ok = inTx.some((x) => x.contract === s.address && x.name === 'ExecutionSuccess' && lc(JSON.parse(x.args).txHash) === lc(info.safeTxHash));
         const tl = cfg.timelocks.find((t) => t.address === lc(a.to));
         const d = tl ? g.decodeTimelockTx({ to: a.to, data: a.data }, tl.address) : null;
         let text;
@@ -260,30 +267,36 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         votes.push({
           safe: s.address, safeLabel: s.label, role: s.role, tx: e.tx, block: e.block, timestamp: e.ts, nonce: info.nonce, safeTxHash: info.safeTxHash,
           threshold: info.threshold, signers: signers.map((x) => ({ ...x, label: labels[x.owner] || null })), result: ok ? 'executed' : 'failed', text,
-          operationId: d && d.id ? lc(d.id) : null,
+          operationId: d && d.id ? lc(d.id) : null, operationKind: d ? d.kind : null,
         });
       }
     }
     votes.sort((x, y) => y.block - x.block);
     const collecting = [];
-    const titles = new Map();
     for (const s of safes) {
-      for (const p of Q.proposals.all(s.address)) {
+      if (s.nonce == null) continue;
+      const rows = Q.waiting.all(s.address, s.nonce);
+      const approved = new Map(); // safeTxHash -> owner -> time of the approval on chain
+      if (rows.length) for (const e of Q.byNames.all(s.address)) if (e.name === 'ApproveHash') { const a = JSON.parse(e.args), h = lc(a.approvedHash); approved.set(h, (approved.get(h) || new Map()).set(lc(a.owner), e.ts)); }
+      const hybrid = new Map();
+      for (const p of rows) {
         const tx = JSON.parse(p.tx);
-        for (const tl of cfg.timelocks) {
-          const d = g.decodeTimelockTx(tx, tl.address);
-          // the title of an operation is the note of the proposal that queued it, not of one that cancels it
-          if (d && (d.kind === 'schedule' || d.kind === 'scheduleBatch') && p.note) titles.set(lc(d.id), p.note);
+        // only what the Safe will count: signatures of its owners of today, and their approvals on chain
+        const chain = approved.get(p.safe_tx_hash) || new Map(), mine = (o) => !s.owners.length || s.owners.includes(o), signed = [];
+        for (const x of Q.sigs.all(p.safe_tx_hash)) {
+          if (!mine(x.owner) || chain.has(x.owner)) continue;
+          if (!hybrid.has(x.owner)) hybrid.set(x.owner, await safeCall(pqAccount(x.owner)));
+          const h = hybrid.get(x.owner);
+          if (!h || !h.enrolled) signed.push({ owner: x.owner, label: labels[x.owner] || null, at: x.created_at });
         }
-        if (s.nonce != null && p.nonce >= s.nonce) {
-          const tl = cfg.timelocks.find((t) => t.address === lc(tx.to));
-          const d = tl ? g.decodeTimelockTx(tx, tl.address) : null;
-          collecting.push({
-            safe: s.address, safeLabel: s.label, safeTxHash: p.safe_tx_hash, nonce: p.nonce, note: p.note || '', createdAt: p.created_at,
-            signers: Q.sigs.all(p.safe_tx_hash).map((x) => ({ owner: x.owner, label: labels[x.owner] || null, at: x.created_at })), threshold: s.threshold,
-            text: d && d.kind === 'schedule' ? `Queue in ${names[tl.address] || 'timelock'}: ${describe(d.action)}` : d && d.kind === 'scheduleBatch' ? batchText(d, names[tl.address]) : d && d.kind === 'cancel' ? `Cancel queued operation ${d.id.slice(0, 10)}…` : describe({ target: tx.to, value: tx.value, data: tx.data }),
-          });
-        }
+        for (const [owner, at] of chain) if (mine(owner)) signed.push({ owner, label: labels[owner] || null, at });
+        const tl = cfg.timelocks.find((t) => t.address === lc(tx.to));
+        const d = tl ? g.decodeTimelockTx(tx, tl.address) : null;
+        collecting.push({
+          safe: s.address, safeLabel: s.label, safeTxHash: p.safe_tx_hash, nonce: p.nonce, note: p.note || '', createdAt: p.created_at,
+          signers: signed, threshold: s.threshold,
+          text: d && d.kind === 'schedule' ? `Queue in ${names[tl.address] || 'timelock'}: ${describe(d.action)}` : d && d.kind === 'scheduleBatch' ? batchText(d, names[tl.address]) : d && d.kind === 'cancel' ? `Cancel queued operation ${d.id.slice(0, 10)}…` : describe({ target: tx.to, value: tx.value, data: tx.data }),
+        });
       }
     }
 
@@ -306,6 +319,8 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         if (!ops.has(e.op_id)) ops.set(e.op_id, { id: e.op_id, timelock: t.address, calls: [], salt: null, predecessor: null, delay: null, scheduled: null, executed: null, cancelled: null });
         const o = ops.get(e.op_id);
         if (e.name === 'CallScheduled') {
+          // a cancelled operation may be queued again under the same id: it begins anew
+          if (o.cancelled) Object.assign(o, { calls: [], scheduled: null, cancelled: null });
           o.calls[Number(a.index)] = { target: lc(a.target), value: a.value, data: a.data };
           o.predecessor = a.predecessor;
           o.delay = Number(a.delay);
@@ -320,12 +335,15 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log }) {
         o.status = o.executed ? 'executed' : o.cancelled ? 'cancelled' : now >= o.readyAt ? 'ready' : 'queued';
         o.secondsLeft = o.status === 'queued' ? o.readyAt - now : 0;
         o.salt = o.salt || '0x' + '0'.repeat(64);
-        o.calls = o.calls.filter(Boolean).map((c) => ({ ...c, text: describe(c) }));
-        o.title = titles.get(o.id) || null;
+        o.calls = o.calls.filter(Boolean).map((c) => ({ ...c, text: inside(c) }));
         o.timelockLabel = names[t.address];
-        const v = votes.find((x) => x.tx === o.scheduled.tx);
+        // one transaction can run several Safe transactions: the one that queued this operation, else the only one there is
+        const inTx = votes.filter((x) => x.tx === o.scheduled.tx), exact = inTx.find((x) => x.operationId === lc(o.id) && /^schedule/.test(x.operationKind));
+        const v = exact || (inTx.length === 1 ? inTx[0] : null);
+        // the title is the note of the proposal that queued it; a note is not signed, so no other proposal can name it
+        o.title = (exact && (Q.note.get(lc(exact.safeTxHash)) || {}).note) || null;
         o.queuedBy = v ? { safe: v.safe, safeLabel: v.safeLabel, signers: v.signers, threshold: v.threshold } : null;
-        const vc = o.cancelled ? votes.find((x) => x.tx === o.cancelled.tx) : null;
+        const vc = o.cancelled ? votes.find((x) => x.tx === o.cancelled.tx && x.operationId === lc(o.id) && x.operationKind === 'cancel') || votes.find((x) => x.tx === o.cancelled.tx) : null;
         o.cancelledBy = o.cancelled ? (vc ? { safe: vc.safe, safeLabel: vc.safeLabel, signers: vc.signers } : null) : null;
         operations.push(o);
       }

@@ -8,7 +8,11 @@ const { createTtlCache } = require('./ttlcache.js');
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RE_HASH = /^0x[0-9a-fA-F]{64}$/;
+// waiting transactions: one owner alone (a stolen key too) never fills the list, and an owner change or a rejection has room of its own
 const MAX_PENDING_PER_SAFE = 100;
+const MAX_PENDING_PER_OWNER = 25;
+const MAX_CHANGES_PER_OWNER = 40;
+const MAX_ROWS_PER_SAFE = 200; // everything together, former owners included
 const NONCE_AHEAD = 50;
 const MAX_UINT256 = 2n ** 256n - 1n;
 // the code of every Safe 1.4.1 (SafeProxy), the same on every chain: a contract with other code is not one, whatever it says
@@ -47,12 +51,15 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     unread: db.prepare('SELECT address FROM multisig_safes s WHERE NOT EXISTS (SELECT 1 FROM multisig_read r WHERE r.safe = s.address) ORDER BY block DESC LIMIT 200'),
     setRead: db.prepare('INSERT OR IGNORE INTO multisig_read (safe) VALUES (?)'),
     proposal: db.prepare('SELECT * FROM multisig_proposals WHERE safe_tx_hash = ?'),
-    proposals: db.prepare('SELECT * FROM multisig_proposals WHERE safe = ? ORDER BY nonce DESC, created_at DESC LIMIT 200'),
-    pendingCount: db.prepare('SELECT COUNT(*) AS n FROM multisig_proposals WHERE safe = ? AND nonce >= ?'),
+    waiting: db.prepare(`SELECT * FROM multisig_proposals WHERE safe = ? AND nonce >= ? ORDER BY nonce DESC, created_at DESC LIMIT ${MAX_ROWS_PER_SAFE}`),
+    past: db.prepare('SELECT * FROM multisig_proposals WHERE safe = ? AND nonce < ? ORDER BY nonce DESC, created_at DESC LIMIT 200'),
+    // an owner change and a rejection are short; the content of a long call is not read for the count
+    pending: db.prepare('SELECT proposer, CASE WHEN length(tx) < 1000 THEN tx END AS tx FROM multisig_proposals WHERE safe = ? AND nonce >= ?'),
     addProposal: db.prepare('INSERT OR IGNORE INTO multisig_proposals (safe_tx_hash, safe, nonce, tx, proposer, note, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
     sigs: db.prepare('SELECT owner, signature, created_at FROM multisig_signatures WHERE safe_tx_hash = ? ORDER BY created_at'),
     addSig: db.prepare('INSERT OR REPLACE INTO multisig_signatures (safe_tx_hash, owner, signature, created_at) VALUES (?, ?, ?, ?)'),
     tokens: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.bal != '0' AND t.kind = 'ERC-20' ORDER BY t.symbol LIMIT 50"),
+    token: db.prepare("SELECT b.token, b.bal, t.symbol, t.decimals FROM token_balances b JOIN tokens t ON t.address = b.token WHERE b.holder = ? AND b.token = ? AND b.bal != '0' AND t.kind = 'ERC-20'"),
   };
   let core = null;
   const C = async () => core || (core = await import(CORE));
@@ -232,12 +239,14 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const recent = new Map();
     const approvals = new Map([...c.approvals].map(([h, m]) => [h, new Map(m)]));
     if (head > c.to) addLogs(SAFE_ABI, recent, await logsOf(address, Math.max(start, c.to + 1), head), approvals);
-    return { list: [...c.byTx.values(), ...recent.values()].filter((h) => h.safeTxHash).sort((a, b) => b.block - a.block), approvals };
+    return { list: [...c.byTx.values(), ...recent.values()].filter((h) => h.safeTxHash).sort((a, b) => b.block - a.block || (b.nonce ?? 0) - (a.nonce ?? 0)), approvals };
   }
 
   // approvals: safeTxHash -> Map(owner -> block). At most 1,000 hashes per Safe are kept (anyone who once was an owner
   // could otherwise grow it without end); the oldest go first.
+  // One chain transaction may run several Safe transactions: each result belongs to the last one begun there and not ended yet.
   function addLogs(SAFE_ABI, byTx, logs, approvals) {
+    const begun = new Map(); // chain transaction -> [what it runs]
     for (const l of logs || []) {
       let d;
       let info = [];
@@ -258,15 +267,18 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
         while (approvals.size > 1000) approvals.delete(approvals.keys().next().value);
         continue;
       }
-      const h = byTx.get(l.transactionHash) || { txHash: l.transactionHash, block: Number(BigInt(l.blockNumber)) };
+      const open = begun.get(l.transactionHash) || [];
+      begun.set(l.transactionHash, open);
+      const at = { txHash: l.transactionHash, block: Number(BigInt(l.blockNumber)) };
       if (d.eventName === 'SafeMultiSigTransaction') {
         const [nonce, sender] = info;
-        Object.assign(h, { to: d.args.to.toLowerCase(), value: d.args.value.toString(), data: d.args.data, nonce: Number(nonce), executor: sender.toLowerCase() });
+        open.push({ ...at, to: d.args.to.toLowerCase(), value: d.args.value.toString(), data: d.args.data, nonce: Number(nonce), executor: sender.toLowerCase() });
       } else {
+        const h = open.pop() || at;
         h.safeTxHash = d.args.txHash;
         h.success = d.eventName === 'ExecutionSuccess';
+        byTx.set(`${h.txHash} ${h.safeTxHash}`, h);
       }
-      byTx.set(l.transactionHash, h);
     }
   }
 
@@ -309,6 +321,26 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     return p;
   }
 
+  // what the Safe holds: the listed tokens first, each asked by its address; anybody can send others, under any name
+  function heldTokens(address) {
+    const listed = new Set(listedTokens(systemContracts()));
+    const first = [...listed].map((t) => Q.token.get(address, t)).filter(Boolean).sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)));
+    return [...first, ...Q.tokens.all(address).filter((t) => !listed.has(t.token))].slice(0, Math.max(50, first.length))
+      .map((t) => ({ address: t.token, symbol: t.symbol, decimals: t.decimals, balance: t.bal, listed: listed.has(t.token) }));
+  }
+
+  // null, or why this owner cannot add another waiting transaction
+  function noRoom(k, safe, state, signer, t) {
+    const free = (tx) => k.isRejection(tx, safe) || k.isOwnerChange(tx, safe);
+    const rows = Q.pending.all(safe, state.nonce);
+    if (rows.length >= MAX_ROWS_PER_SAFE) return `This Safe already has ${MAX_ROWS_PER_SAFE} transactions waiting. Execute or replace some first.`;
+    const change = free(t);
+    const same = rows.filter((r) => state.owners.includes(r.proposer) && (!!r.tx && free(JSON.parse(r.tx))) === change);
+    const own = same.filter((r) => r.proposer === signer).length;
+    if (own >= (change ? MAX_CHANGES_PER_OWNER : MAX_PENDING_PER_OWNER)) return `You already have ${own} transactions waiting in this Safe. Execute or reject some first.`;
+    return !change && same.length >= MAX_PENDING_PER_SAFE ? `This Safe already has ${MAX_PENDING_PER_SAFE} transactions waiting. Execute or replace some first.` : null;
+  }
+
   async function readSafe(address) {
     const state = await safeState(address);
     if (!state.isSafe) return state;
@@ -317,7 +349,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const { e } = contracts();
     const { list: hist, approvals } = await historyFull(address, row ? row.block : e.SafeProxyFactory.block || 0);
     const done = new Map(hist.map((h) => [h.safeTxHash, h]));
-    const rows = Q.proposals.all(address);
+    const rows = [...Q.waiting.all(address, state.nonce), ...Q.past.all(address, state.nonce)];
     // the hybrid state of the owners who signed a waiting proposal (at most the Safe's owners, kept 15 s each)
     const signers = new Set();
     for (const p of rows) if (p.nonce >= state.nonce) for (const s of Q.sigs.all(p.safe_tx_hash)) if (state.owners.includes(s.owner)) signers.add(s.owner);
@@ -325,7 +357,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const proposals = rows.map((p) => proposalView(p, state, done, approvals, pq));
     return {
       ...state, created: row ? { block: row.block, tx: row.tx } : null,
-      tokens: Q.tokens.all(address).map((t) => ({ address: t.token, symbol: t.symbol, decimals: t.decimals, balance: t.bal })),
+      tokens: heldTokens(address),
       queue: proposals.filter((p) => p.status === 'pending' || p.status === 'ready').sort((a, b) => a.nonce - b.nonce || a.createdAt - b.createdAt),
       history: hist.map((h) => ({ ...h, proposal: proposals.find((p) => p.safeTxHash === h.safeTxHash) || null })),
       replaced: proposals.filter((p) => p.status === 'replaced').slice(0, 20),
@@ -406,7 +438,8 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const byApproval = b.approvedBy != null && b.signature == null;
     const { t, state, hash, signer, signature } = byApproval ? await checkedApproval(safe, b.tx || {}, b.approvedBy) : await checked(safe, b.tx || {}, b.signature);
     if (!Q.proposal.get(hash)) {
-      if (Q.pendingCount.get(safe, state.nonce).n >= MAX_PENDING_PER_SAFE) throw httpError(429, 'This Safe already has 100 transactions waiting. Execute or replace some first.');
+      const full = noRoom(await C(), safe, state, signer, t);
+      if (full) throw httpError(429, full);
       Q.addProposal.run(hash, safe, Number(t.nonce), txJson(t), signer, note, Math.floor(Date.now() / 1000));
       log(`Multisig: transaction ${hash.slice(0, 10)} proposed for Safe ${safe} (nonce ${t.nonce}) by ${signer}`);
     }
@@ -454,7 +487,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     return { safes: await safesOf(owner) };
   }
 
-  return { apiInfo, apiSafes, apiSafe, apiPropose, apiSign, history };
+  return { apiInfo, apiSafes, apiSafe, apiPropose, apiSign, history, pqAccount: pqQuiet };
 }
 
 module.exports = { createMultisig };

@@ -41,8 +41,16 @@ export function pickPool(pools, q, { label, tokenOf, woys, quoteSymbol }) {
     const byLabel = trusted.find((p) => label(p).toLowerCase().replace('/', '-') === want);
     if (byLabel) return byLabel;
   }
-  return trusted.find((p) => lc(p.base) === lc(woys) && /USD/i.test(quoteSymbol(p))) || trusted[0] || null;
+  return trusted.find((p) => lc(p.base) === lc(woys) && /USD|^OYSD$/i.test(quoteSymbol(p))) || trusted[0] || null;
 }
+/** ?pair= for a pool: its label when pickPool finds the same pool by it, otherwise its address. */
+export function marketQuery(p, pools, { label, tokenOf, woys }) {
+  const name = label(p);
+  return trustedPool(p, tokenOf, woys) && (pools || []).filter((x) => label(x) === name).length === 1 ? name.replace('/', '-') : p.address;
+}
+/** The pool the Liquidity page opens: the one ?pool= names by address, else the first trusted one, else null (nothing chosen). */
+export const pickDeposit = (pools, q, tokenOf, woys) =>
+  (pools || []).find((p) => lc(p.address) === lc(q)) || (pools || []).find((p) => trustedPool(p, tokenOf, woys)) || null;
 
 /** A trusted token by symbol (?token=, ?to=): a symbol alone never selects a token the OysBio list does not name. */
 export const trustedBySymbol = (tokens, symbol, woys) =>
@@ -98,6 +106,32 @@ export const safeBps = (bps) => {
 // the native coin a transaction takes
 /** True when the wallet cannot pay `spend` of the native coin and still keep the fee reserve. */
 export const nativeShort = (spend, balance, reserve = NATIVE_RESERVE) => BigInt(spend) + reserve > BigInt(balance);
+
+// add liquidity
+// A price more than this away from the known one needs a tick.
+export const FAR_PRICE = 0.05;
+// A deposit that would be more than this part of the pool needs a tick: almost nothing stands behind the pool's price.
+export const TINY_POOL_SHARE = 0.9;
+// Fewer smallest units than this on one side cannot hold a price (one unit of a 6-decimal token is 1% of 100).
+const MIN_PRICE_UNITS = 100n;
+/**
+ * May a deposit follow this pool? rA, rB: reserves in smallest units (0 and 0: no pool yet); empty: the API found next to nothing in
+ * it; price and known: dollars for one OYS, by the pool (or by the typed amounts of a new pool) and as known elsewhere, null when
+ * unknown; share: the part of the pool the deposit would be.
+ * Returns { state, why }: 'new' | 'ok', 'ask' (a tick first) or 'blocked' (nothing is sent).
+ */
+export function depositCheck({ rA, rB, empty = false, price = null, known = null, share = 0 }) {
+  const far = price > 0 && known > 0 ? Math.abs(price / known - 1) > FAR_PRICE : null;
+  if (rA === 0n && rB === 0n) return far ? { state: 'ask', why: 'far' } : { state: 'new', why: '' };
+  // the router divides by both reserves and refuses every deposit
+  if (rA === 0n || rB === 0n) return { state: 'blocked', why: 'one-sided' };
+  if (empty) {
+    if (far || rA < MIN_PRICE_UNITS || rB < MIN_PRICE_UNITS) return { state: 'blocked', why: 'emptied' };
+    return far === null ? { state: 'ask', why: 'leftover' } : { state: 'ok', why: '' };
+  }
+  if (far) return { state: 'ask', why: 'far' };
+  return share > TINY_POOL_SHARE ? { state: 'ask', why: 'tiny' } : { state: 'ok', why: '' };
+}
 
 // remove liquidity
 /** What `lp` pool tokens are worth now, from the pool's own reserves and supply read just before signing. */

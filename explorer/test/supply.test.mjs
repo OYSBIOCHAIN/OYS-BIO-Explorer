@@ -60,6 +60,34 @@ test('a fixed daily share: 0.15% a day is 4.5% a month, everything in month 18',
   assert.ok(net.allocations.every((a) => Number.isInteger(a.percent)), 'whole percentages');
 });
 
+// 1,000 coins: 940 in the genesis contract, 10 in the Safe, 50 outside; then the release contract and the price reserve take over
+test('the release contract and the price reserve count as locked as soon as the address book names them', async () => {
+  const network = { symbol: 'OYS', totalSupply: 1000, allocations: [{ key: 'private', label: 'Private', percent: 100, address: A(1), safe: A(2), vesting: { address: A(1), months: [1, 4] } }] };
+  const bal = { [A(1)]: parseEther('940'), [A(2)]: parseEther('10') };
+  let asked = 0;
+  const rpcBatch = async (calls) => { asked = calls.length; return calls.map(([m, p]) => (m !== 'eth_getBalance' ? encodeAbiParameters([{ type: 'uint256[]' }], [[9999999999n]]) : p[0] in bal ? (bal[p[0]] === null ? null : '0x' + bal[p[0]].toString(16)) : '0x0')); };
+  const ask = async (contracts) => { const r = await createSupply({ rpcBatch, network, totalSupplyWei: parseEther('1000'), burnedWei: () => 0, contracts }).apiSupply(); return { r, b: ['locked', 'company', 'circulating'].map((k) => Number(BigInt(r.buckets[k]) / 10n ** 18n)) }; };
+  const today = await ask({ WOYS: { address: A(9) } });
+  assert.deepEqual([today.b, asked, 'lockContracts' in today.r], [[940, 10, 50], 3, false], 'without entries nothing more is asked or shown');
+  Object.assign(bal, { [A(1)]: 0n, [A(7)]: parseEther('840'), [A(8)]: parseEther('100') });
+  const book = { OysBioRelease: { address: A(7).toUpperCase().replace('0X', '0x') }, OysBioPriceReserve: { address: A(8) } };
+  const then = await ask(book);
+  assert.deepEqual(then.b, [940, 10, 50], 'nothing becomes circulating because the coins moved');
+  assert.deepEqual(then.r.lockContracts.map((x) => x.name), ['OysBioRelease', 'OysBioPriceReserve']);
+  assert.deepEqual((await ask({ ...book, OysBioRelease: { address: A(7), retired: true } })).b, [100, 10, 890], 'a retired contract is no lock');
+  assert.deepEqual((await ask({ OysBioRelease: { address: A(1) } })).b, [0, 10, 990], 'a contract that is an allocation already is counted once');
+  bal[A(8)] = null;
+  await assert.rejects(ask(book), (e) => e.status === 503, 'a balance that cannot be read is no 0');
+  await assert.rejects(ask({ OysBioRelease: { address: '' } }), /no address/);
+});
+
+test('an address book that names one of the two gives its address', () => {
+  for (const n of ['mainnet', 'testnet']) for (const k of ['OysBioRelease', 'OysBioPriceReserve']) {
+    const c = require(`../../chain/${n}/contracts.json`).contracts[k];
+    assert.ok(!c || /^0x[0-9a-f]{40}$/.test(c.address), `${n} ${k}`);
+  }
+});
+
 test('live buckets: vesting and claim balances are locked, Safes and timelocks are company-held, the rest circulates', async () => {
   const now = Math.floor(Date.now() / 1000);
   const times = [now - 2 * 86400, now - 86400, now + 86400, now + 2 * 86400];

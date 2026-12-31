@@ -277,6 +277,9 @@ export function replacements({ safe, owners, query, nonce }) {
   });
 }
 
+/** The warning for a call no page can put into words. */
+export const UNREAD_CALL = 'This page cannot read this call. Sign only if you know exactly what it does.';
+
 // Calls of a Safe to itself that hand over control of it. Signers must not meet them as "a contract call".
 const SELF_CALLS = {
   '0x610b5925': ['enableModule', 'It lets another contract take everything out of this Safe without any signature.'],
@@ -323,7 +326,46 @@ function sentenceOf({ t, self, tokens }) {
   } catch {
   }
   const own = self && SELF_CALLS[t.data.slice(0, 10)];
-  return { kind: 'call', text: `${own ? `Call ${own[0]} of the Safe itself` : `Contract call to ${t.to}`} (${(t.data.length - 2) / 2} bytes of data)` };
+  return { kind: 'call', text: `${own ? `Call ${own[0]} of the Safe itself` : `Contract call to ${t.to}`} (${(t.data.length - 2) / 2} bytes of data)`, warn: UNREAD_CALL };
+}
+
+/** The empty transaction that takes the place of another one with the same nonce. */
+export const isRejection = (tx, safe) => !!tx && String(tx.to).toLowerCase() === String(safe).toLowerCase() && (!tx.data || tx.data === '0x') && /^0*$/.test(String(tx.value || 0));
+
+/** A call of the Safe to itself that changes its owners or its threshold, and nothing else in it. */
+export function isOwnerChange(tx, safe) {
+  if (String(tx.to).toLowerCase() !== String(safe).toLowerCase() || BigInt(tx.value || 0) !== 0n) return false;
+  try {
+    const d = decodeFunctionData({ abi: SAFE_ABI, data: tx.data });
+    return ['addOwnerWithThreshold', 'removeOwner', 'swapOwner', 'changeThreshold'].includes(d.functionName)
+      && encodeFunctionData({ abi: SAFE_ABI, functionName: d.functionName, args: d.args }).toLowerCase() === String(tx.data).toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
+/** null when a waiting transaction is what its hash and its nonce say, computed here; otherwise the sentence to show instead. */
+export function rowMismatch({ chainId, safe, p }) {
+  try {
+    if (safeTxHash({ chainId, safe, tx: p.tx }).toLowerCase() === String(p.safeTxHash).toLowerCase() && BigInt(p.tx.nonce) === BigInt(p.nonce)) return null;
+  } catch {
+  }
+  return 'The server named a hash that does not belong to this transaction. It cannot be signed or executed here.';
+}
+
+/**
+ * The waiting transactions that can run one after the other from `nonce` on: { list, choose }. A signed rejection goes before what
+ * it rejects. choose: the nonce where two others are signed, or one that cannot be trusted waits; an owner decides there.
+ */
+export function readyInOrder({ queue, nonce, safe, sound = () => true }) {
+  const list = [];
+  for (let n = nonce; ; n++) {
+    const ready = (queue || []).filter((x) => x.nonce === n && x.confirmations >= x.threshold);
+    if (!ready.length) return { list, choose: null };
+    const p = ready.find((x) => sound(x) && isRejection(x.tx, safe)) || (ready.length === 1 && sound(ready[0]) ? ready[0] : null);
+    if (!p) return { list, choose: n };
+    list.push(p);
+  }
 }
 
 const GS = {

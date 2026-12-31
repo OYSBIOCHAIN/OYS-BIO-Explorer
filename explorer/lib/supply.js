@@ -1,4 +1,6 @@
 'use strict';
+const fs = require('fs');
+const path = require('path');
 const { encodeFunctionData, decodeFunctionResult, parseAbi } = require('viem');
 
 const ABI = parseAbi(['function releaseTimes() view returns (uint256[])']);
@@ -26,7 +28,33 @@ const planOf = (a, supply) => {
   return { months: p.months || null, atLaunchPercent: (p.atLaunchPercent || 0) + (paidOut * 10000) / (supply * a.percent), offsetDays: 0, daily: !!p.daily, dailyPercent: p.dailyPercent || null, rule: p.rule || null, ...(paidOut ? { paidOut } : {}) };
 };
 
-function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
+// The contracts that hold the coins of the buyers until their day and the coins bound to a price. They take over from the vesting
+// contracts, whose balances are 0 then, and count as locked as soon as the address book names them.
+const LOCKS = ['OysBioRelease', 'OysBioPriceReserve'];
+const bookOf = (network) => path.join(__dirname, '..', '..', 'chain', network.testnet ? 'testnet' : 'mainnet', 'contracts.json');
+function locksIn(book) {
+  const list = (book && book.contracts) || {};
+  return LOCKS.filter((name) => list[name] && !list[name].retired).map((name) => {
+    if (!/^0x[0-9a-f]{40}$/i.test(String(list[name].address))) throw new Error(`${name} has no address in the address book`);
+    return { name, address: list[name].address.toLowerCase() };
+  });
+}
+
+function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei, contracts }) {
+  let seen = null;
+  // read again when the file changed; a file that cannot be read keeps the last answer, and without one nothing is shown. A copy of
+  // the explorer without an address book has none of these contracts
+  function locks() {
+    if (contracts) return locksIn({ contracts });
+    try {
+      const file = bookOf(network), at = fs.statSync(file).mtimeMs;
+      if (!seen || seen.at !== at) seen = { at, list: locksIn(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))) };
+    } catch (e) {
+      if (!seen && e.code === 'ENOENT') return [];
+      if (!seen) throw Object.assign(new Error('The address book could not be read just now. Try again in a minute.'), { status: 503 });
+    }
+    return seen.list;
+  }
   const allocations = network.allocations || [];
   const plannedWei = BigInt(network.totalSupply) * 10n ** 18n;
 
@@ -55,6 +83,11 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
           calls.push(['eth_call', [{ to: h.address, data: RELEASE_TIMES }, 'latest']]);
         }
       }
+    }
+    const extra = locks().filter((x) => !rows.some((r) => r.holders.some((h) => h.address === x.address)));
+    for (const x of extra) {
+      x.i = calls.length;
+      calls.push(['eth_getBalance', [x.address, 'latest']]);
     }
     const res = calls.length ? await rpcBatch(calls, true) : [];
     const now = Math.floor(Date.now() / 1000);
@@ -98,6 +131,12 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
         holders: hs, locked: lockedHere.toString(), company: companyHere.toString(), releases, schedule,
       };
     });
+    const later = extra.map((x) => {
+      if (!/^0x[0-9a-f]+$/i.test(String(res[x.i]))) throw Object.assign(new Error('The balances could not be read just now. Try again in a minute.'), { status: 503 });
+      const balance = BigInt(res[x.i]);
+      locked += balance;
+      return { name: x.name, address: x.address, balance: balance.toString() };
+    });
     const burned = BigInt(Math.floor(Number(burnedWei() || 0)));
     const circulating = totalSupplyWei - burned - locked - company;
     const scheduled = list.some((x) => x.schedule);
@@ -112,6 +151,7 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei }) {
       totalSupply: totalSupplyWei.toString(),
       plannedSupply: plannedWei.toString(),
       buckets: { circulating: circulating.toString(), locked: locked.toString(), company: company.toString(), burned: burned.toString() },
+      ...(later.length ? { lockContracts: later } : {}),
       allocations: list,
       schedule: curve ? { source: onChain && !planned ? 'chain' : 'plan', notice: planned ? network.allocationsNotice || null : null, launchDate, monthsSinceLaunch, curve } : null,
     };

@@ -29,6 +29,9 @@ const CALL_GAS = '0x30d40';
 // Rows read for one chart or one day of a pool; beyond this the newest are used.
 const MAX_ROWS = 20000;
 const CANDLE_TTL = 5000;
+// The facts of a token that could not be read completely are asked again after this time.
+const TOKEN_RETRY = 5 * 60_000;
+const RE_DOLLAR = /^(T?(USDC|USDT|USD|DAI)|OYSD)$/i;
 
 function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpError, log }) {
   db.exec(`CREATE TABLE IF NOT EXISTS swap_events (
@@ -51,7 +54,24 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
   };
   let K = null;
-  const core = async () => K || (K = await import(CORE));
+  // swap-core reads the two sides of a pool by symbol. A symbol counts here only for a token OysBio listed by address: any other
+  // token may carry a famous name and is neither a dollar nor the native coin.
+  const isDollar = (c, a, symbol) => c.listed.has(a) && RE_DOLLAR.test(String(symbol || ''));
+  function sided(p) {
+    const c = config();
+    const name = (a, s) => (!c || !c.listed.has(a) ? '' : a === c.woys ? 'WOYS' : /^OYSD$/i.test(s) ? 'USD' : s);
+    return {
+      token0: p.token0, token1: p.token1, reserve0: p.reserve0, reserve1: p.reserve1, token0Decimals: p.token0Decimals, token1Decimals: p.token1Decimals,
+      token0Symbol: name(p.token0, p.token0Symbol), token1Symbol: name(p.token1, p.token1Symbol),
+    };
+  }
+  async function core() {
+    if (!K) {
+      const m = await import(CORE);
+      K = { ...m, orient: (p) => m.orient(sided(p)), poolPrice: (p) => m.poolPrice(sided(p)), tradeOf: (p, e) => m.tradeOf(sided(p), e) };
+    }
+    return K;
+  }
 
   function config() {
     const r = systemContracts();
@@ -67,19 +87,23 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     return decodeFunctionResult({ abi, functionName, data: await rpc('eth_call', [{ to, data, gas: CALL_GAS }, 'latest']) });
   }
 
-  // token facts, cached for the life of the process (symbol and decimals of a deployed token never change)
+  // token facts, cached for the life of the process once all were read (symbol and decimals of a deployed token never change)
   const tokenCache = new Map();
   async function token(address) {
     const a = lc(address);
-    if (tokenCache.has(a)) return tokenCache.get(a);
+    const hit = tokenCache.get(a);
+    if (hit && (!hit.until || Date.now() < hit.until)) return hit.t;
     const c = config();
     const [name, symbol, decimals] = await many([[a, SEL.name], [a, SEL.symbol], [a, SEL.decimals]]);
+    const whole = [name, symbol, decimals].every((x) => x != null);
+    // a wrong number of decimals makes every amount of the token wrong: for a listed token no answer is better
+    if (!whole && c && c.listed.has(a)) throw new Error(`the listed token ${a} could not be read`);
     const dec = decodeDecimals(decimals);
     const t = {
       address: a, name: decodeAbiString(name, 64) || 'Unknown token', symbol: decodeAbiString(symbol, 16) || '???',
       decimals: dec == null || dec > 36 ? 18 : dec, wrapped: !!c && a === c.woys, test: !!c && c.test.has(a), listed: !!c && c.listed.has(a),
     };
-    tokenCache.set(a, t);
+    tokenCache.set(a, { t, until: whole ? 0 : Date.now() + TOKEN_RETRY });
     return t;
   }
 
@@ -305,10 +329,10 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     // values in US dollars where a stable coin prices them: stable-quoted pools directly, OYS-quoted pools through the deepest
     // OYS/stable pool; anything else stays without a dollar value.
     // A stable coin must be a token OysBio checked (c.listed: swap.listed of the registry, testnet stand-ins), not just a symbol:
-    // anyone can deploy a token called "USDC" and pair it with WOYS at any price. The OYS price also needs MIN_OYS_PRICE_DEPTH
+    // anyone can deploy a token called "USDC" or "OYSD" and pair it with WOYS at any price. The OYS price also needs MIN_OYS_PRICE_DEPTH
     // dollars of depth on Mainnet, so a dust pool cannot set it. The RPC (oys_getPrice), the wallet and the Portfolio page all
     // read this one price.
-    const stable = (sym, a) => /^T?(USDC|USDT|USD|DAI)$/i.test(String(sym || '')) && c.listed.has(a);
+    const stable = (sym, a) => isDollar(c, a, sym);
     const symOf = (p, a) => (a === p.token0 ? p.token0Symbol : p.token1Symbol);
     const depthEnv = Number(process.env.OYS_PRICE_MIN_DEPTH_USD);
     const MIN_OYS_PRICE_DEPTH = network.testnet ? 0 : process.env.OYS_PRICE_MIN_DEPTH_USD && Number.isFinite(depthEnv) && depthEnv >= 0 ? depthEnv : 1000;
@@ -342,7 +366,7 @@ function createSwap({ db, rpc, rpcBatch, systemContracts, network, logos, httpEr
     tokens.set(K2.NATIVE, { address: K2.NATIVE, name: network.name.replace(/ (Chain )?(Testnet|Mainnet)$/i, '') + ' coin', symbol: network.symbol, decimals: 18, native: true, listed: true, logo: '/brand/oys-coin.svg' });
     const add = async (a) => {
       const t = await token(a);
-      if (!tokens.has(t.address)) tokens.set(t.address, { ...t, logo: (logos && (await logos.get(t.address).catch(() => null))) || null });
+      if (!tokens.has(t.address)) tokens.set(t.address, { ...t, dollar: isDollar(c, t.address, t.symbol), logo: (logos && (await logos.get(t.address).catch(() => null))) || null });
     };
     // always in the list, with or without a pool: the wrapped coin and the tokens OysBio has checked
     for (const a of c.listed) await add(a);

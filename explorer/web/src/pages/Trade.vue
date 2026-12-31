@@ -14,7 +14,7 @@ import PoolTake from '../components/PoolTake.vue';
 import '../styles/dexdesk.css';
 import { PageHead } from '../components/Ui.js';
 import { dex, loadDex, loadAccount, showToken, symbolOf, pairLabel, num, money, percent, fromUnits, lpFee, tokenOf, isTrustedPool } from '../lib/dex.js';
-import { pickPool } from '../lib/dex-guard.js';
+import { pickPool, marketQuery } from '../lib/dex-guard.js';
 import { api } from '../lib/api.js';
 import { wallet, restoreAccount } from '../lib/wallet.js';
 import { isTestnet } from '../lib/store.js';
@@ -51,9 +51,8 @@ function choose(p) {
   pairAddr.value = p.address;
   allTrades.value = false;
   listOpen.value = false;
-  // a name only where no other market has the same one
-  const name = pairLabel(p);
-  router.replace({ query: { pair: pools.value.filter((x) => pairLabel(x) === name).length === 1 ? name.replace('/', '-') : p.address } });
+  // a name only where it opens this market again
+  router.replace({ query: { pair: marketQuery(p, pools.value, { label: pairLabel, tokenOf, woys: dex.info.woys }) } });
 }
 async function loadMarket() {
   if (!pool.value) return;

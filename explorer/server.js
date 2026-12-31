@@ -721,7 +721,7 @@ function createNetwork(NETWORK, prefix) {
   const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [], genesisContracts, heavy });
   const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
-  const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log });
+  const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log, pqAccount: msig.pqAccount });
   if (FEE_VAULT) {
     // Rows indexed from the fee vault block on by an explorer that did not know the rule yet: nothing was burned there.
     const fixed = db.prepare("UPDATE txs SET burned = '0' WHERE block >= ? AND burned IS NOT NULL AND burned <> '0'").run(FEE_VAULT.block).changes;

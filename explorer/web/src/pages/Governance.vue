@@ -14,6 +14,8 @@ import { NOT_SEEN, txOutcome } from '../lib/tx-outcome.js';
 import { TIMELOCK_ABI, PAUSABLE_ABI, timeLeft, explainGovernanceError } from '../lib/governance-core.js';
 
 const route = useRoute();
+const FEW = 5; // calls of an operation that are shown before the button
+const all = ref(new Set());
 const g = ref(null);
 const error = ref(null);
 const updated = ref(null);
@@ -61,6 +63,8 @@ const statusBadge = {
 const shortAddrs = (t) => String(t || '').replace(/0x[0-9a-fA-F]{40}/g, (a) => short(a, 8, 6));
 const ownerList = (s) => (s && s.owners ? s.owners : []);
 const signerSet = (o) => new Set(((o.queuedBy && o.queuedBy.signers) || []).map((x) => x.owner));
+
+const hasBefore = (o) => !!o.predecessor && !/^0x0+$/.test(o.predecessor);
 
 const busy = ref('');
 async function execute(o) {
@@ -154,11 +158,13 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
             <article v-for="o in g.operations" :key="o.id" class="gv-op" :class="o.status">
               <div class="gv-op-h">
                 <span :class="['badge', statusBadge[o.status][0]]"><Icon :name="statusBadge[o.status][1]" />{{ statusBadge[o.status][2] }}</span>
-                <b>{{ o.title || (o.calls.length > 1 ? `${o.calls.length} contract calls` : 'Contract call') }}</b>
+                <b>{{ o.title || (o.calls.length > 1 ? `${o.calls.length} contract calls` : o.calls[0]?.text) }}</b>
               </div>
-              <ul class="gv-calls">
-                <li v-for="(c, i) in o.calls" :key="i"><span v-if="o.calls.length > 1" class="mono faint gv-no">{{ i + 1 }}.</span><span>{{ c.text }}</span></li>
+              <ul v-if="o.title || o.calls.length > 1" class="gv-calls">
+                <li v-for="(c, i) in all.has(o.id) || o.calls.length <= FEW + 2 ? o.calls : o.calls.slice(0, FEW)" :key="i"><span v-if="o.calls.length > 1" class="mono faint gv-no">{{ i + 1 }}.</span><span>{{ c.text }}</span></li>
               </ul>
+              <button v-if="o.calls.length > FEW + 2 && !all.has(o.id)" class="btn sm" type="button" data-test="gv-all" @click="all = new Set([...all, o.id])">Show all {{ o.calls.length }} calls</button>
+              <p v-if="hasBefore(o)" class="faint">Runs only after operation <span class="mono">{{ short(o.predecessor, 12, 10) }}</span> has run.</p>
               <div class="gv-meta">
                 <div><span>Queued</span><b>{{ when(o.scheduled.timestamp) }}</b><TxLink :hash="o.scheduled.tx" /></div>
                 <div v-if="o.status === 'queued'"><span>Ready in</span><b class="t-warn">{{ timeLeft(left(o)) }}</b><small class="faint">{{ when(o.readyAt) }}</small></div>

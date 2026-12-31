@@ -15,9 +15,10 @@ import '../styles/dexdesk.css';
 import { PageHead, Loading } from '../components/Ui.js';
 import {
   dex, NATIVE, loadDex, loadAccount, showToken, symbolOf, decimalsOf, balanceOf, pairLabel, toUnits, fromUnits, num, money, percent,
-  poolFor, reservesFrom, addLiquidity, removeLiquidity, prefs, lpFee, feeText,
+  poolFor, reservesFrom, addLiquidity, removeLiquidity, prefs, lpFee, feeText, tokenOf, isListed, isTrustedPool,
 } from '../lib/dex.js';
-import { nativeShort } from '../lib/dex-guard.js';
+import { nativeShort, pickDeposit, depositCheck } from '../lib/dex-guard.js';
+import { api } from '../lib/api.js';
 import { quote as poolQuote } from '../lib/swap-core.js';
 import { wallet, hasWallet, connect, restoreAccount, walletError } from '../lib/wallet.js';
 import { once } from '../lib/once.js';
@@ -48,12 +49,42 @@ const pools = computed(() => (dex.info && dex.info.enabled ? dex.info.pairs.filt
 // A pool somebody created and left empty (anyone can) has no price yet: the first deposit sets it, as in a pool that does not exist.
 const found = computed(() => (a.value && b.value ? poolFor(a.value, b.value) : null));
 const pool = computed(() => (found.value && reservesFrom(found.value, a.value).every((r) => r > 0n) ? found.value : null));
-const isNew = computed(() => !!(a.value && b.value && !pool.value));
+const reserves = computed(() => (found.value ? reservesFrom(found.value, a.value) : [0n, 0n]));
+const isNew = computed(() => !!(a.value && b.value) && reserves.value.every((r) => r === 0n));
 const weiA = computed(() => toUnits(amtA.value, decimalsOf(a.value)));
 const weiB = computed(() => toUnits(amtB.value, decimalsOf(b.value)));
+// The price of this pool (or of the typed amounts of a new one) against the known price of OYS, where the other token is a dollar
+// coin of the OysBio list. The known price is the exchange's own average, else the reference price.
+const refUsd = ref(null);
+const knownUsd = computed(() => (dex.info && (dex.info.oysUsd || refUsd.value)) || null);
+const rateBA = computed(() => (pool.value ? held(b.value) / held(a.value) : Number(amtB.value) / Number(amtA.value)));
+const oysPrice = computed(() => {
+  const oys = (x) => x === NATIVE || x === dex.info.woys;
+  const dollar = (x) => !!(tokenOf(x) || {}).dollar;
+  const v = !a.value || !b.value ? 0 : oys(a.value) && dollar(b.value) ? rateBA.value : oys(b.value) && dollar(a.value) ? 1 / rateBA.value : 0;
+  return Number.isFinite(v) && v > 0 ? v : null;
+});
+const check = computed(() => (a.value && b.value ? depositCheck({ rA: reserves.value[0], rB: reserves.value[1], empty: !!(found.value && found.value.empty), price: oysPrice.value, known: knownUsd.value, share: share.value }) : { state: 'ok', why: '' }));
+const blocked = computed(() => check.value.state === 'blocked');
+// the tick holds for this pair and this price; when the price moves by more than 1% it is asked again
+const agreed = ref(null);
+const askKey = computed(() => [a.value, b.value, check.value.why].join());
+const ticked = computed({
+  get: () => !!agreed.value && agreed.value.key === askKey.value && Math.abs(rateBA.value / agreed.value.rate - 1) <= 0.01,
+  set: (v) => { agreed.value = v ? { key: askKey.value, rate: rateBA.value } : null; },
+});
+const mayGo = computed(() => !blocked.value && (check.value.state !== 'ask' || ticked.value));
+// the second amount follows a pool only when its price may be followed
+const follows = computed(() => !!pool.value && (mayGo.value || check.value.why === 'tiny'));
+const rateText = computed(() => (found.value && pool.value ? `1 ${symbolOf(found.value.base)} = ${num(found.value.price)} ${symbolOf(found.value.quote)}` : ''));
+const usd = (v) => (v >= 0.01 ? `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 })}` : `$${num(v)}`);
+const sideOf = (x) => (x === NATIVE ? dex.info.woys : x);
+const contractSymbol = (x) => (tokenOf(sideOf(x)) || { symbol: '???' }).symbol;
+const onlySide = computed(() => contractSymbol(reserves.value[0] > 0n ? a.value : b.value));
+const unlisted = computed(() => [a.value, b.value].filter((x) => x && !isListed(x)).map((x) => ({ address: x, symbol: T(x).symbol })));
 // in an existing pool the second amount follows the pool's ratio
-watch([amtA, amtB, pool], () => {
-  if (!pool.value) return;
+watch([amtA, amtB, pool, follows], () => {
+  if (!follows.value) return;
   const [rA, rB] = reservesFrom(pool.value, a.value);
   if (last.value === 'a') {
     const v = weiA.value > 0n ? poolQuote(weiA.value, rA, rB) : 0n;
@@ -84,6 +115,8 @@ const startPrice = computed(() => {
 const action = computed(() => {
   if (!wallet.account) return { label: 'Connect wallet', ok: hasWallet() };
   if (!a.value || !b.value) return { label: 'Choose two tokens', ok: false };
+  if (blocked.value) return { label: 'This pool cannot take a deposit yet', ok: false };
+  if (!mayGo.value) return { label: 'Check the price and tick the box', ok: false };
   if (weiA.value === 0n || weiB.value === 0n) return { label: 'Enter the amounts', ok: false };
   // the native coin keeps 0.05 for the network fee
   const lacks = (t, w) => (t === NATIVE ? nativeShort(w, balanceOf(t)) : w > balanceOf(t));
@@ -180,13 +213,13 @@ async function read() {
   await loadDex();
   if (placed || !dex.info) return;
   placed = true;
-  const q = String(route.query.pool || '').toLowerCase();
-  const hit = pools.value.find((p) => p.address === q) || pools.value[0];
+  const hit = pickDeposit(pools.value, String(route.query.pool || ''), tokenOf, dex.info.woys);
   if (hit) { a.value = side(hit.base); b.value = side(hit.quote); }
   await loadAccount().catch(() => {});
 }
 onMounted(async () => {
   await restoreAccount().catch(() => {});
+  api('/prices').then((p) => { refUsd.value = Number(p.assets && p.assets.oys && p.assets.oys.referenceUsd) || null; }).catch(() => {});
   await read();
   t = everySeen(read, 15000);
 });
@@ -225,12 +258,24 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
             </div>
           </div>
           <p v-if="isNew" class="lq-new"><b>New pool.</b> No pool exists for {{ T(a).symbol }} and {{ T(b).symbol }}. Your two amounts set its starting price<template v-if="startPrice"> ({{ startPrice }})</template>; if that is far from the price elsewhere, others can buy from you at that price.</p>
-          <dl v-else-if="pool" class="st-facts">
+          <dl v-else-if="pool && !blocked" class="st-facts">
             <div><dt>Pool price</dt><dd>1 {{ symbolOf(pool.base) }} = {{ num(pool.price) }} {{ symbolOf(pool.quote) }}</dd></div>
             <div class="st-min"><dt>Share of this deposit</dt><dd>{{ weiA > 0n ? percent(share) : '—' }}</dd></div>
             <div><dt>Fee you earn</dt><dd>{{ lpFee() }} of every swap, by share</dd></div>
             <div><dt>Taking it out</dt><dd>any time, both tokens</dd></div>
           </dl>
+          <div v-if="blocked" class="st-warn" data-test="lq-blocked">
+            <p v-if="check.why === 'one-sided'"><b>This pool cannot take a deposit yet.</b> It holds only {{ onlySide }}, so its contract refuses every deposit.</p>
+            <p v-else><b>This pool is almost empty.</b> The little that is left gives a wrong price ({{ rateText }}), and a deposit would have to follow it. Nothing is sent from here.</p>
+            <p>To open it, somebody sends about one dollar's worth of {{ contractSymbol(a) }} and of {{ contractSymbol(b) }}, in the right proportion, to the <a :href="explorerHref(`/address/${found.address}`)" target="_blank" rel="noopener">pool contract</a> and then calls sync() on it. Those tokens stay in the pool.</p>
+          </div>
+          <div v-else-if="check.state === 'ask'" class="st-warn" data-test="lq-ask">
+            <p v-if="check.why === 'far'"><b>Check the price.</b> {{ pool ? 'This pool says' : 'Your two amounts say' }} 1 {{ T(NATIVE).symbol }} = {{ usd(oysPrice) }}. The known price is {{ usd(knownUsd) }}{{ dex.info.oysUsd ? '' : ' (a reference, not a market price)' }}. At a wrong price others can take a part of your deposit.</p>
+            <p v-else-if="check.why === 'leftover'"><b>Almost nothing is left in this pool.</b> Its price is what earlier deposits left behind: {{ rateText }}. Your deposit has to follow it.</p>
+            <p v-else><b>This pool is very small.</b> Your deposit would be {{ percent(share) }} of it, so almost nothing stands behind its price: {{ rateText }}. At a wrong price others can take a part of your deposit.</p>
+            <label class="lq-ack"><input v-model="ticked" type="checkbox" data-test="lq-tick"> I checked this price and it is right.</label>
+          </div>
+          <p v-for="t in unlisted" :key="t.address" class="st-warn" data-test="unlisted"><b>{{ t.symbol }} is not on the OysBio list.</b> Anyone can create a token with any name and picture. Check its address <a :href="explorerHref(`/token/${t.address}`)" target="_blank" rel="noopener">{{ t.address.slice(0, 10) }}…</a> before you deposit.</p>
           <div class="st-end">
             <p class="st-note lq-risk">The two tokens you deposit move with the price: when one rises against the other, the pool holds less of it than you put in. Your share of the pool, and of its fees, stays the same.</p>
             <ol v-if="(action.ok && wallet.account) || adding" class="st-steps">
@@ -246,7 +291,8 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
         <section class="card pg-win dq-pic lq-pic" aria-label="What the pool holds">
           <PoolPiles :a="pile" :b="pile" :mine-a="drawn.mine" :mine-b="drawn.mine" :label="drawn.label" />
           <div class="lq-say">
-            <p v-if="!pools.length" data-test="no-pools"><b>No pools yet</b>Choose two tokens in the form: your deposit creates the first pool and sets its starting price.</p>
+            <p v-if="blocked || (pool && pool.empty)" data-test="lq-shut"><b>Not open yet</b>The pool contract of these two tokens exists, but it holds next to nothing.</p>
+            <p v-else-if="!pools.length" data-test="no-pools"><b>No pools yet</b>Choose two tokens in the form: your deposit creates the first pool and sets its starting price.</p>
             <template v-else-if="pool">
               <dl>
                 <div><dt><i class="lq-a"></i>{{ T(a).symbol }} in the pool</dt><dd>{{ num(held(a), 2) }}</dd></div>
@@ -274,7 +320,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
           <ul v-else class="lq-mine" data-test="positions">
             <li v-for="x in positions" :key="x.pair" :class="{ open: removing === x.pair }">
               <div class="lq-p">
-                <span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(x.p.base)" :size="34" /><TokenIcon :token="showToken(x.p.quote)" :size="34" /></span><b>{{ pairLabel(x.p) }}</b></span>
+                <span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(x.p.base)" :size="34" /><TokenIcon :token="showToken(x.p.quote)" :size="34" /></span><b>{{ pairLabel(x.p) }}</b><small v-if="!isTrustedPool(x.p)" class="dq-unl">not listed</small></span>
                 <dl>
                   <div><dt>You hold</dt><dd>{{ num(posAmount(x, 'base')) }} {{ symbolOf(x.p.base) }}<br>{{ num(posAmount(x, 'quote')) }} {{ symbolOf(x.p.quote) }}</dd></div>
                   <div><dt>Value</dt><dd>{{ money(posValue(x), valueUnit) }}</dd></div>
@@ -297,7 +343,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
             <thead><tr><th>Pool</th><th class="r hide-s">In the pool</th><th class="r hide-s">Liquidity</th><th class="r hide-s hide-m">24h volume</th><th class="r hide-s">24h fees to LPs</th><th class="r"></th></tr></thead>
             <tbody>
               <tr v-for="p in pools" :key="p.address" :data-pool="pairLabel(p)" :class="{ on: pool && p.address === pool.address }">
-                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><span class="dq-nm"><b>{{ pairLabel(p) }}</b><small class="only-s">{{ money(p.liquidityUsd, valueUnit) }}<i> in the pool</i></small></span></span></td>
+                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><span class="dq-nm"><b>{{ pairLabel(p) }}</b><small v-if="!isTrustedPool(p)" class="dq-unl" data-test="pool-unlisted">not listed</small><small class="only-s">{{ money(p.liquidityUsd, valueUnit) }}<i> in the pool</i></small></span></span></td>
                 <td class="r hide-s"><span class="dq-in">{{ reserveOf(p, p.base) }} {{ symbolOf(p.base) }}</span><span class="dq-in">{{ reserveOf(p, p.quote) }} {{ symbolOf(p.quote) }}</span></td>
                 <td class="r mono hide-s">{{ money(p.liquidityUsd, valueUnit) }}</td>
                 <td class="r mono hide-s hide-m">{{ money(p.volume24hUsd, valueUnit) }}</td>
@@ -316,6 +362,10 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 
 <style scoped>
 .lq-h { scroll-margin-top: 130px; }
+.st-warn p { margin: 0; } .st-warn p + p { margin-top: 8px; }
+.lq-ack { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: 6px; color: var(--t1); cursor: pointer; }
+.lq-ack input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: #0c5f5a; }
+.dq-unl { display: block; font-size: var(--fs-label); color: var(--warn); }
 html.night .dq .dx-ticket .lq-risk { margin: 0 6px 18px; }
 /* the piles, and beside them what they are */
 html.night .dq .lq-pic { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); align-items: center; gap: 10px 30px; padding: 22px 30px 24px 24px; }

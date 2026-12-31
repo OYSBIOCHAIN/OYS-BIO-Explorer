@@ -251,7 +251,8 @@ test('Governance: signature blocks behind the needed ones say nothing, and broke
   // signersOf is private to the module: its two rules are checked on the code, the page itself in contracts/test/governance-e2e.mjs
   assert.match(src, /slice\(2, 2 \+ 130 \* Math\.min\(Number\(threshold\), 100\)\)/);
   assert.match(src, /catch \{\s*continue; \/\/ not a signature/);
-  assert.match(src, /d\.kind === 'schedule' \|\| d\.kind === 'scheduleBatch'\) && p\.note/);
+  // only the transaction that queued an operation gives it its title (the behaviour: signing-pages.test.mjs)
+  assert.match(src, /x\.operationId === lc\(o\.id\) && \/\^schedule\/\.test\(x\.operationKind\)/);
 });
 
 test('governance: an address with a typing error is refused, not written down as if it were right (E13)', async () => {

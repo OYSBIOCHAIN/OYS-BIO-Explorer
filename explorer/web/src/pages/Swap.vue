@@ -118,7 +118,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
             <thead><tr><th>Pool</th><th class="r">Price</th><th class="r">24h</th><th class="r hide-s">In the pool</th><th class="r">Liquidity</th></tr></thead>
             <tbody>
               <tr v-for="p in all ? markets : markets.slice(0, 10)" :key="p.address" class="dx-row" :class="{ on: isOn(p) }" tabindex="0" :data-pool="pairLabel(p)" @click="openMarket(p)" @keydown.enter="openMarket(p)">
-                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><span class="dq-nm"><b>{{ pairLabel(p) }}</b><small class="only-s">{{ money(p.liquidityUsd, valueUnit) }}<i> in the pool</i></small></span></span></td>
+                <td><span class="dx-pair"><span class="dx-icons"><TokenIcon :token="showToken(p.base)" :size="30" /><TokenIcon :token="showToken(p.quote)" :size="30" /></span><span class="dq-nm"><b>{{ pairLabel(p) }}</b><small v-if="!isTrustedPool(p)" class="dq-unl" data-test="pool-unlisted">not listed</small><small class="only-s">{{ money(p.liquidityUsd, valueUnit) }}<i> in the pool</i></small></span></span></td>
                 <td class="r mono">{{ num(p.price) }}</td>
                 <td class="r mono" :class="!p.trades24h ? 'faint' : p.change24h > 0 ? 'up' : p.change24h < 0 ? 'down' : 'faint'">{{ p.change24h == null || !p.trades24h ? '—' : (p.change24h > 0 ? '+' : '') + percent(p.change24h) }}</td>
                 <td class="r hide-s"><span class="dq-in">{{ reserveOf(p, p.base) }} {{ symbolOf(p.base) }}</span><span class="dq-in">{{ reserveOf(p, p.quote) }} {{ symbolOf(p.quote) }}</span></td>
@@ -144,6 +144,7 @@ watch(() => wallet.account, () => loadAccount().catch(() => {}));
 </template>
 
 <style scoped>
+.dq-unl { display: block; font-size: var(--fs-label); color: var(--warn); }
 .sw-none { margin: 0; padding: 22px 28px 4px; font-size: var(--fs-body); line-height: var(--lh-body); color: var(--t2); text-wrap: pretty; }
 .sw-none b { font-weight: 600; color: var(--t1); }
 .sw-none a { border-bottom: 1px solid var(--link); color: var(--t1); }

@@ -17,9 +17,10 @@ import { short } from '../lib/format.js';
 import {
   SAFE_ABI, FACTORY_ABI, ERC20_ABI, checkOwners, createSafeCall, predictSafeAddress, safeTxTypedData, typedDataJson, normalizeTx,
   packSignatures, execCall, templates, describeTx, explainSafeError, safeTxHash, queueExport, queueImportList, replacements,
+  isRejection, readyInOrder, rowMismatch,
 } from '../lib/multisig-core.js';
 import { pqFromApi } from '../lib/pq-core.js';
-import { VAULT_ABI, actions as govActions, scheduleTx, cancelTx, saltOf, decodeTimelockTx, describeAction, GOVERNANCE_DELAY_SECONDS } from '../lib/governance-core.js';
+import { VAULT_ABI, actions as govActions, scheduleTx, cancelTx, saltOf, decodeTimelockTx, describeAction, describeOperation, describeTimelock, GOVERNANCE_DELAY_SECONDS } from '../lib/governance-core.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -125,8 +126,15 @@ async function approveOnChain(hash) {
 }
 
 const tokenMeta = ref({});
+const onList = (token) => ((info.value && info.value.listed) || []).includes(String(token).toLowerCase());
+// the calls a timelock is asked to queue: their tokens are named too
+function inner(tx) {
+  const d = decodeTimelockTx(tx, tx.to);
+  return d ? (d.kind === 'schedule' ? [d.action] : d.calls || []).slice(0, 20).map((x) => ({ to: x.target, data: x.data })) : [];
+}
 async function loadTokenMeta() {
-  const txs = [...(safe.value.queue || []).map((p) => p.tx), ...(safe.value.history || []).filter((h) => h.data)];
+  const outer = [...(safe.value.queue || []).map((p) => p.tx), ...(safe.value.history || []).filter((h) => h.data)];
+  const txs = [...outer, ...outer.flatMap(inner)];
   for (const t of txs) {
     const to = String(t.to || '').toLowerCase();
     if (!t.data || t.data === '0x' || tokenMeta.value[to] !== undefined || to === safeAddr.value) continue;
@@ -134,7 +142,7 @@ async function loadTokenMeta() {
       decodeFunctionData({ abi: ERC20_ABI, data: t.data });
       tokenMeta.value[to] = null;
       const [sym, dec] = await Promise.all([read(to, ERC20_ABI, 'symbol'), read(to, ERC20_ABI, 'decimals')]);
-      tokenMeta.value = { ...tokenMeta.value, [to]: { symbol: sym, decimals: Number(dec), listed: ((info.value && info.value.listed) || []).includes(to) } };
+      tokenMeta.value = { ...tokenMeta.value, [to]: { symbol: sym, decimals: Number(dec), listed: onList(to) } };
     } catch {
       tokenMeta.value[to] = null;
     }
@@ -143,19 +151,21 @@ async function loadTokenMeta() {
 // what a transaction does: { text, warn, to, sent, fn, bytes } (lib/multisig-core.js). Signers read it here before their wallet
 // shows it as plain numbers, so nothing that is signed may be missing: where it goes, the coins with it, the call.
 const explain = (tx) => {
-  const base = describeTx({ safe: safeAddr.value, tx: { ...tx, nonce: tx.nonce ?? 0 }, symbol: symbol.value, tokens: Object.fromEntries(Object.entries(tokenMeta.value).filter(([, v]) => v)) });
+  const tokens = Object.fromEntries(Object.entries(tokenMeta.value).filter(([, v]) => v));
+  const base = describeTx({ safe: safeAddr.value, tx: { ...tx, nonce: tx.nonce ?? 0 }, symbol: symbol.value, tokens });
   const also = base.sent && base.kind !== 'send' ? `, together with ${base.sent}` : '';
   try {
     if (gov.value && gov.value.available) {
+      const words = { symbol: symbol.value, names: govNames.value, tokens };
       for (const t of gov.value.timelocks) {
-        const d = decodeTimelockTx(tx, t.address);
-        const say = (action) => describeAction(action, { symbol: symbol.value, names: govNames.value }).text;
-        if (d && d.kind === 'schedule') return { ...base, text: `Queue in ${t.label} (${Number(d.delay) / 3600} h): ${say(d.action)}${also}` };
-        if (d && d.kind === 'scheduleBatch') return { ...base, text: `Queue ${d.calls.length} calls in ${t.label} (${Number(d.delay) / 3600} h): ${d.calls.map((x, i) => `${i + 1}. ${say(x)}`).join('; ')}${also}` };
-        if (d && d.kind === 'cancel') return { ...base, text: `Cancel queued operation ${d.id.slice(0, 10)}… in ${t.label}${also}` };
+        const say = describeTimelock(decodeTimelockTx(tx, t.address), { label: t.label, operations: gov.value.operations, ...words });
+        if (say) return { ...base, text: say.text + also, warn: say.warn };
       }
       const p = gov.value.pausable.find((x) => x.address === String(tx.to).toLowerCase());
-      if (p && tx.data && tx.data !== '0x') return { ...base, text: describeAction({ target: tx.to, value: tx.value, data: tx.data }, { symbol: symbol.value, names: govNames.value }).text };
+      if (p && tx.data && tx.data !== '0x') {
+        const say = describeAction({ target: tx.to, value: tx.value, data: tx.data }, words);
+        return { ...base, text: say.text, warn: say.warn };
+      }
     }
   } catch {
   }
@@ -169,8 +179,22 @@ const facts = (tx) => {
   }
 };
 const describe = (tx) => facts(tx).text;
-// the Safe's queue with what each transaction does
-const queue = computed(() => ((safe.value && safe.value.queue) || []).map((p) => ({ ...p, says: facts(p.tx) })));
+// null, or why a waiting transaction is refused: its hash is computed here, never taken from the server
+const refused = (p) => rowMismatch({ chainId: info.value.chainId, safe: safeAddr.value, p });
+// the Safe's queue with what each transaction does, and what else waits with the same nonce
+const queue = computed(() => {
+  const list = (safe.value && safe.value.queue) || [];
+  return list.map((p) => {
+    const twins = list.filter((x) => x.nonce === p.nonce && x.safeTxHash !== p.safeTxHash);
+    const rejected = !isRejection(p.tx, safeAddr.value) && twins.some((x) => isRejection(x.tx, safeAddr.value) && x.confirmations >= x.threshold && !refused(x));
+    return { ...p, says: facts(p.tx), bad: refused(p), shares: twins.length > 0, rejected };
+  });
+});
+// what ran, and what lost its nonce to another transaction and can never run
+const past = computed(() => (!safe.value || !safe.value.isSafe ? [] : [
+  ...(safe.value.history || []).map((h) => ({ ...h, key: h.txHash + h.safeTxHash, result: h.success ? 'Executed' : 'Failed' })),
+  ...(safe.value.replaced || []).map((p) => ({ ...p.tx, nonce: p.nonce, key: p.safeTxHash, result: 'Replaced' })),
+].sort((a, b) => (b.nonce ?? 0) - (a.nonce ?? 0))));
 
 const ownersText = ref('');
 const threshold = ref(1);
@@ -251,6 +275,10 @@ const govNames = computed(() => {
   for (const x of gov.value.safes) n[x.address] = x.label;
   return n;
 });
+const opText = (o) => {
+  const t = describeOperation(o, { symbol: symbol.value, names: govNames.value }) || 'This page cannot check what it does';
+  return t.length > 160 ? `${t.slice(0, 160)}…` : t;
+};
 const kind = ref('send');
 const f = ref({ to: '', amount: '', token: '', tokenInfo: null, data: '0x', ownerAction: 'add', owner: '', newOwner: '', newThreshold: 1, note: '', govAction: 'queue-send', timelock: '', target: '', opId: '', delayHours: '' });
 const nonce = ref('');
@@ -266,7 +294,8 @@ watch(() => f.value.token, async (t) => {
   try {
     const [sym, dec, bal] = await Promise.all([read(t.trim(), ERC20_ABI, 'symbol'), read(t.trim(), ERC20_ABI, 'decimals'), read(t.trim(), ERC20_ABI, 'balanceOf', [safeAddr.value])]);
     // a late answer for an earlier address is dropped
-    if (f.value.token === t) f.value.tokenInfo = { symbol: sym, decimals: Number(dec), balance: bal };
+    if (f.value.token === t) f.value.tokenInfo = { symbol: sym, decimals: Number(dec), balance: bal, listed: onList(t.trim()) };
+    tokenMeta.value = { ...tokenMeta.value, [t.trim().toLowerCase()]: { symbol: sym, decimals: Number(dec), listed: onList(t.trim()) } };
   } catch {
     if (f.value.token === t) f.value.tokenInfo = { error: 'Not an ERC-20 token.' };
   }
@@ -441,15 +470,9 @@ async function proposeSwaps() {
   }
 }
 // every waiting transaction from the next nonce on that has its signatures: executed one after the other
-const readyRow = computed(() => {
-  if (!safe.value || !safe.value.isSafe) return [];
-  const out = [];
-  for (let n = safe.value.nonce; ; n++) {
-    const p = (safe.value.queue || []).find((x) => x.nonce === n && x.confirmations >= x.threshold);
-    if (!p) return out;
-    out.push(p);
-  }
-});
+const ready = computed(() => (!safe.value || !safe.value.isSafe || !info.value ? { list: [], choose: null }
+  : readyInOrder({ queue: safe.value.queue, nonce: safe.value.nonce, safe: safeAddr.value, sound: (p) => !refused(p) })));
+const readyRow = computed(() => ready.value.list);
 async function executeRow() {
   for (let left = readyRow.value.length; left > 0 && readyRow.value.length; left--) {
     const p = readyRow.value[0];
@@ -465,8 +488,10 @@ async function executeRow() {
 async function signProposal(p) {
   busy.value = p.safeTxHash;
   try {
+    const bad = refused(p);
+    if (bad) throw new Error(bad);
     if (hybrid.value) {
-      await approveOnChain(p.safeTxHash);
+      await approveOnChain(safeTxHash({ chainId: info.value.chainId, safe: safeAddr.value, tx: p.tx }));
       await post('/multisig/sign', { safeTxHash: p.safeTxHash, approvedBy: me.value });
       toast('Approved on chain.');
     } else {
@@ -520,13 +545,15 @@ async function importQueue(ev) {
   try {
     if (file.size > 2_000_000) throw new Error('That file is too large for a Safe queue.');
     const list = queueImportList(JSON.parse(await file.text()), { chainId: info.value.chainId, safe: safeAddr.value, hashOf: safeTxHash });
-    let kept = 0, refused = 0;
+    let kept = 0, lost = 0;
+    const load = (p, s) => post('/multisig/propose', { safe: safeAddr.value, tx: p.tx, signature: s, note: p.note }).then(() => true, () => false);
     for (const p of list) {
-      for (const s of p.signatures) {
-        try { await post('/multisig/propose', { safe: safeAddr.value, tx: p.tx, signature: s, note: p.note }); kept++; } catch { refused++; }
-      }
+      const left = [];
+      for (const s of p.signatures) { if (await load(p, s)) kept++; else left.push(s); }
+      // an owner with no room for a new transaction can still sign it once another owner's signature has brought it in
+      for (const s of left) { if (left.length < p.signatures.length && await load(p, s)) kept++; else lost++; }
     }
-    toast(`${kept} signature${kept === 1 ? '' : 's'} loaded${refused ? `, ${refused} refused (already executed, replaced or not from an owner)` : ''}.`);
+    toast(`${kept} signature${kept === 1 ? '' : 's'} loaded${lost ? `, ${lost} refused (already executed, replaced or not from an owner)` : ''}.`);
     await loadSafe(true);
   } catch (e) {
     toast(e.message || 'That file could not be read.');
@@ -538,6 +565,8 @@ const canExecute = (p) => safe.value && p.nonce === safe.value.nonce && (p.confi
 async function execute(p) {
   busy.value = p.safeTxHash;
   try {
+    const bad = refused(p);
+    if (bad) throw new Error(bad);
     const who = wallet.account || (await connect());
     await ensureChain();
     const tx = normalizeTx(p.tx);
@@ -656,7 +685,7 @@ onBeforeUnmount(() => clearSeen(timer));
                     <div class="mg-addr mono">{{ safe.address }} <CopyBtn :text="safe.address" label="Copy Safe address" /></div>
                   </div>
                   <ul v-if="safe.tokens && safe.tokens.length" class="mg-tokens">
-                    <li v-for="t in safe.tokens" :key="t.address"><RouterLink :to="`/token/${t.address}`">{{ t.symbol || short(t.address, 6, 4) }}</RouterLink><b>{{ fmt(t.balance, t.decimals ?? 18) }}</b></li>
+                    <li v-for="t in safe.tokens" :key="t.address"><span><RouterLink :to="`/token/${t.address}`">{{ t.symbol || short(t.address, 6, 4) }}</RouterLink><small v-if="t.listed === false" class="t-warn" data-test="ms-unlisted"> not on the OysBio list</small></span><b>{{ fmt(t.balance, t.decimals ?? 18) }}</b></li>
                   </ul>
                   <div class="mg-facts">
                     <div><span>Signatures needed</span><b>{{ safe.threshold }} of {{ safe.owners.length }}</b></div>
@@ -732,7 +761,7 @@ onBeforeUnmount(() => clearSeen(timer));
                       <select v-model="f.timelock"><option v-for="t in govRole.proposerOf" :key="t.address" :value="t.address">{{ t.label }}</option></select></label>
                     <template v-if="['queue-send', 'queue-token', 'queue-vault', 'queue-call'].includes(f.govAction)">
                       <label v-if="f.govAction === 'queue-token'" class="field"><span>Token contract</span><input v-model="f.token" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off">
-                        <small v-if="f.tokenInfo && f.tokenInfo.error" class="err-text">{{ f.tokenInfo.error }}</small><small v-else-if="f.tokenInfo" class="faint">{{ f.tokenInfo.symbol }}</small></label>
+                        <small v-if="f.tokenInfo && f.tokenInfo.error" class="err-text">{{ f.tokenInfo.error }}</small><small v-else-if="f.tokenInfo" class="faint">{{ f.tokenInfo.symbol }}<span v-if="!f.tokenInfo.listed" class="t-warn"> · not on the OysBio list</span></small></label>
                       <label class="field"><span>{{ f.govAction === 'queue-call' ? 'Contract' : 'Recipient' }}</span><input v-model="f.to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
                       <label class="field"><span>Amount <i v-if="f.govAction === 'queue-call'" class="sy">({{ symbol }}, optional)</i></span><input v-model="f.amount" inputmode="decimal" placeholder="e.g. 10" autocomplete="off"></label>
                       <label v-if="f.govAction === 'queue-call'" class="field"><span>Call data (hex)</span><textarea v-model="f.data" rows="3" class="mono" spellcheck="false" /></label>
@@ -741,12 +770,12 @@ onBeforeUnmount(() => clearSeen(timer));
                       <select v-model="f.target"><option value="" disabled>Pick a contract</option><option v-for="p in (f.govAction === 'pause' ? govRole.guardianOf : gov.pausable)" :key="p.address" :value="p.address">{{ p.name }} ({{ p.paused ? 'paused' : 'active' }})</option></select></label>
                     <label v-if="f.govAction === 'queue-delay'" class="field"><span>New delay (hours)</span><input v-model="f.delayHours" inputmode="numeric" placeholder="48" autocomplete="off"></label>
                     <label v-if="f.govAction === 'cancel'" class="field"><span>Queued operation</span>
-                      <select v-model="f.opId"><option value="" disabled>Pick an operation</option><option v-for="o in gov.operations.filter((x) => x.status === 'queued' || x.status === 'ready')" :key="o.id" :value="o.id">{{ o.title || o.calls[0].text }} ({{ o.status }})</option></select></label>
+                      <select v-model="f.opId"><option value="" disabled>Pick an operation</option><option v-for="o in gov.operations.filter((x) => x.status === 'queued' || x.status === 'ready')" :key="o.id" :value="o.id">{{ o.title ? `${o.title}: ` : '' }}{{ opText(o) }} ({{ o.status }})</option></select></label>
                     <p class="pg-small">{{ f.govAction === 'pause' ? 'Pausing takes effect as soon as this Safe transaction runs. Unpausing later needs a queued proposal (48 hours).' : f.govAction === 'cancel' ? 'A cancelled operation can never run. Queue it again if it was a mistake.' : 'After the owners sign and execute this, the action waits in the timelock in public view; then anyone can run it from the Governance page.' }}</p>
                   </template>
                   <label v-if="kind === 'token'" class="field"><span>Token contract</span><input v-model="f.token" class="mono" list="mg-tokens" placeholder="0x… or pick a token the Safe holds" spellcheck="false" autocomplete="off">
-                    <datalist id="mg-tokens"><option v-for="t in safe.tokens || []" :key="t.address" :value="t.address">{{ t.symbol }}</option></datalist>
-                    <small v-if="f.tokenInfo && !f.tokenInfo.error" class="faint">{{ f.tokenInfo.symbol }} · Safe balance {{ fmt(f.tokenInfo.balance, f.tokenInfo.decimals) }}</small>
+                    <datalist id="mg-tokens"><option v-for="t in safe.tokens || []" :key="t.address" :value="t.address">{{ t.symbol }}{{ t.listed === false ? ' (not on the OysBio list)' : '' }}</option></datalist>
+                    <small v-if="f.tokenInfo && !f.tokenInfo.error" class="faint">{{ f.tokenInfo.symbol }} · Safe balance {{ fmt(f.tokenInfo.balance, f.tokenInfo.decimals) }}<span v-if="!f.tokenInfo.listed" class="t-warn"> · not on the OysBio list</span></small>
                     <small v-else-if="f.tokenInfo" class="err-text">{{ f.tokenInfo.error }}</small></label>
                   <template v-if="kind !== 'owners' && kind !== 'governance'">
                     <label class="field"><span>{{ kind === 'custom' ? 'Contract' : 'Recipient' }}</span><input v-model="f.to" class="mono" placeholder="0x…" spellcheck="false" autocomplete="off"></label>
@@ -783,6 +812,7 @@ onBeforeUnmount(() => clearSeen(timer));
               <div class="card-h"><h2>Waiting for signatures or execution</h2><span class="tag-r">{{ safe.queue.length }}</span></div>
               <div class="mg-row" style="padding: 14px 24px" data-test="ms-backup">
                 <button v-if="me && readyRow.length > 1" class="btn primary sm" type="button" data-test="ms-execute-all" :disabled="!!busy" @click="executeRow">Execute all {{ readyRow.length }} in order</button>
+                <span v-if="ready.choose !== null" class="pg-small t-warn" data-test="ms-choose">More than one transaction with nonce {{ ready.choose }} is signed. Choose one of them below.</span>
                 <button v-if="safe.queue.length" class="btn sm" type="button" @click="exportQueue">Save the queue as a file</button>
                 <label class="btn sm" :class="{ disabled: !!busy }">Load a saved queue<input type="file" accept="application/json,.json" hidden :disabled="!!busy" @change="importQueue"></label>
               </div>
@@ -798,6 +828,9 @@ onBeforeUnmount(() => clearSeen(timer));
                       </div>
                       <span class="mg-conf" :class="p.confirmations >= p.threshold ? 't-ok' : ''"><b>{{ p.confirmations }}</b> of {{ p.threshold }} signed</span>
                     </div>
+                    <p v-if="p.bad" class="mg-warn" role="alert" data-test="ms-bad">{{ p.bad }}</p>
+                    <p v-if="p.rejected" class="mg-warn" role="alert" data-test="ms-rejected">The owners have signed a rejection of this transaction. Execute the rejection, not this one.</p>
+                    <p v-else-if="p.shares" class="pg-small t-warn" data-test="ms-shares">Another transaction waits with nonce {{ p.nonce }}: only one of them can ever run.</p>
                     <p v-if="p.says.warn" class="mg-warn" role="alert" data-test="ms-warn">{{ p.says.warn }}</p>
                     <dl class="mg-raw" data-test="ms-raw">
                       <div><dt>Goes to</dt><dd><RouterLink class="mono" :to="`/address/${p.tx.to}`">{{ p.tx.to }}</RouterLink></dd></div>
@@ -809,9 +842,9 @@ onBeforeUnmount(() => clearSeen(timer));
                         :title="p.signatures.some((s) => s.owner === o && s.kind === 'approved') ? 'Approved on chain (approveHash)' : p.signatures.some((s) => s.owner === o && s.usable === false) ? 'Hybrid account: this signature would fail on chain and does not count. Approve on chain instead.' : undefined">
                         <Icon :name="usableSigs(p).some((s) => s.owner === o) ? 'check' : 'clock'" />{{ short(o, 6, 4) }}{{ o === me ? ' (you)' : '' }}{{ p.signatures.some((s) => s.owner === o && s.kind === 'approved') ? ' · on chain' : '' }}</span>
                     </div>
-                    <div class="mg-row">
+                    <div v-if="!p.bad" class="mg-row">
                       <button v-if="isOwner && !hasMine(p)" class="btn sm" type="button" :disabled="!!busy" @click="signProposal(p)">{{ hybrid ? 'Approve on chain' : 'Sign' }}</button>
-                      <button v-if="canExecute(p)" class="btn primary sm" type="button" :disabled="!!busy" @click="execute(p)">{{ busy === p.safeTxHash ? 'Working…' : p.confirmations >= p.threshold ? 'Execute' : 'Approve and execute' }}</button>
+                      <button v-if="canExecute(p)" class="btn sm" :class="{ primary: !p.rejected }" type="button" :disabled="!!busy" @click="execute(p)">{{ busy === p.safeTxHash ? 'Working…' : p.confirmations >= p.threshold ? 'Execute' : 'Approve and execute' }}</button>
                       <span v-else-if="p.nonce > safe.nonce" class="faint">Waits for nonce {{ safe.nonce }} first</span>
                       <button v-if="isOwner && !(String(p.tx.to).toLowerCase() === safe.address.toLowerCase() && p.tx.data === '0x' && p.tx.value === '0')" class="btn sm" type="button" :disabled="!!busy" @click="reject(p)">Reject</button>
                     </div>
@@ -821,15 +854,15 @@ onBeforeUnmount(() => clearSeen(timer));
 
             <section class="card">
               <div class="card-h"><h2>History</h2></div>
-              <p v-if="!safe.history.length" class="pg-empty"><b>No transactions executed yet</b>Every executed transaction shows here with its result.</p>
+              <p v-if="!past.length" class="pg-empty"><b>No transactions executed yet</b>Every executed transaction shows here with its result.</p>
                 <div v-else class="table-wrap rows mg-past"><table>
                   <thead><tr><th>Nonce</th><th>Transaction</th><th>Result</th><th>Tx</th></tr></thead>
                   <tbody>
-                    <tr v-for="h in safe.history" :key="h.txHash">
+                    <tr v-for="h in past" :key="h.key">
                       <td class="c-l" data-l="Nonce">{{ h.nonce }}</td>
                       <td class="c-w">{{ h.to ? describe({ to: h.to, value: h.value, data: h.data, nonce: h.nonce }) : '' }}</td>
-                      <td class="c-r"><span :class="h.success ? 't-ok' : 't-bad'">{{ h.success ? 'Executed' : 'Failed' }}</span></td>
-                      <td class="c-w"><RouterLink class="mono" :to="`/tx/${h.txHash}`">{{ short(h.txHash, 10, 6) }}</RouterLink></td>
+                      <td class="c-r"><span :class="{ Executed: 't-ok', Failed: 't-bad', Replaced: 'faint' }[h.result]">{{ h.result }}</span></td>
+                      <td class="c-w"><RouterLink v-if="h.txHash" class="mono" :to="`/tx/${h.txHash}`">{{ short(h.txHash, 10, 6) }}</RouterLink><span v-else class="faint">It never ran</span></td>
                     </tr>
                   </tbody>
                 </table></div>
