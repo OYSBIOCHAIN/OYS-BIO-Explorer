@@ -49,7 +49,7 @@ test('EB6/EB8/EB10/EB-info: the relay counts before it waits, a timeout is no re
   assert.ok(rel.indexOf('hour.n++') < rel.indexOf('await relayBalance()'), 'counted before the await');
   assert.match(rel, /undo\(\)/);
   assert.match(chat, /e\.code !== -32002/);
-  assert.match(src('server.js'), /Q\.tokenBySymbol\.all\(q, q\)[\s\S]{0,200}ts\.length > 1\) throw httpError\(409/);
+  assert.match(src('server.js'), /Q\.tokenBySymbol\.all\(q, q, JSON\.stringify\(\[\.\.\.replaced\(\)\]\)\)[\s\S]{0,200}ts\.length > 1\) throw httpError\(409/);
   assert.match(src('lib/multisig.js'), /ORDER BY s\.block LIMIT 400/);
 });
 

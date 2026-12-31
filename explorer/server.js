@@ -578,8 +578,8 @@ function createNetwork(NETWORK, prefix) {
       (address, name, file, compiler, optimizer, runs, evm_version, via_ir, match, abi, sources, settings,
        constructor_args, constructor_decoded, license, verified_by, verified_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
-    verifiedList: db.prepare('SELECT address, name, compiler, match, license, verified_by, verified_at FROM contracts ORDER BY verified_at DESC LIMIT ? OFFSET ?'),
-    verifiedCount: db.prepare('SELECT COUNT(*) AS n FROM contracts'),
+    verifiedList: db.prepare('SELECT address, name, compiler, match, license, verified_by, verified_at FROM contracts WHERE address NOT IN (SELECT value FROM json_each(?)) ORDER BY verified_at DESC LIMIT ? OFFSET ?'),
+    verifiedCount: db.prepare('SELECT COUNT(*) AS n FROM contracts WHERE address NOT IN (SELECT value FROM json_each(?))'),
     setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
     insTx: db.prepare(`INSERT OR REPLACE INTO txs
       (hash, block, idx, ts, sender, recipient, value, status, contract, gas_used, fee, burned, method)
@@ -601,7 +601,7 @@ function createNetwork(NETWORK, prefix) {
       WHERE vote_addr IS NOT NULL ORDER BY number DESC LIMIT ?`),
     hasToken: db.prepare('SELECT 1 AS x FROM tokens WHERE address = ?'),
     token: db.prepare('SELECT * FROM tokens WHERE address = ?'),
-    tokenBySymbol: db.prepare('SELECT address FROM tokens WHERE lower(symbol) = lower(?) OR lower(name) = lower(?) LIMIT 2'),
+    tokenBySymbol: db.prepare('SELECT address FROM tokens WHERE (lower(symbol) = lower(?) OR lower(name) = lower(?)) AND address NOT IN (SELECT value FROM json_each(?)) LIMIT 2'),
     tokenCount: db.prepare('SELECT COUNT(*) AS n FROM tokens'),
     tokenTransfers: db.prepare('SELECT * FROM transfers WHERE token = ? ORDER BY block DESC, log_idx DESC LIMIT ? OFFSET ?'),
     tokenTransferCount: db.prepare('SELECT COUNT(*) AS n FROM transfers WHERE token = ?'),
@@ -1780,7 +1780,7 @@ function createNetwork(NETWORK, prefix) {
     return { count: out.length, txs: out.slice(0, 200) };
   }
 
-  // OysBio contracts that a newer one has replaced: left out of the token list, their own pages stay
+  // OysBio contracts that a newer one has replaced: left out of the lists and of the search by name, their own pages stay
   function replaced() {
     const { contracts: c = {}, swap } = systemContracts() || {};
     return new Set([...(swap && Array.isArray(swap.retired) ? swap.retired : []).filter(isAddr).map((x) => x.toLowerCase()), ...Object.values(c).flatMap((x) => (x && Array.isArray(x.previous) ? x.previous : [])).filter((p) => p && p.retiredAt && isAddr(p.replacedBy) && isAddr(p.address)).map((p) => p.address.toLowerCase())]);
@@ -2011,9 +2011,16 @@ function createNetwork(NETWORK, prefix) {
       if (await rpc('eth_getBlockByHash', [q, false])) return { type: 'block', id: q };
     }
     // two tokens with one symbol: none is opened for the other; the address finds the right one
-    const ts = q ? Q.tokenBySymbol.all(q, q) : [];
+    const ts = q ? Q.tokenBySymbol.all(q, q, JSON.stringify([...replaced()])) : [];
     if (ts.length > 1) throw httpError(409, 'More than one token uses that name or symbol. Search by its contract address.');
     if (ts.length === 1) return { type: 'token', id: ts[0].address };
+    // a listed coin that nobody has moved yet is not in the index
+    const listed = q ? ((systemContracts() || {}).swap || {}).listed || [] : [];
+    if (listed.length) rateLimit(req, 'search-listed', 60, 60);
+    for (const a of listed) {
+      const t = await fetchTokenMeta(a).catch(() => null);
+      if (t && [t.symbol, t.name].some((x) => String(x || '').toLowerCase() === q.toLowerCase())) return { type: 'token', id: a };
+    }
     // an ENS name (vitalik.eth): the address it points to on Ethereum, only to open its page. A key-held address is the same key
     // here; a contract on Ethereum (a Safe, a smart account) may not be, so the answer says so. ENS is never used to choose where
     // funds go. an OysBio name (yourname): the address that holds it on this chain
@@ -2168,10 +2175,10 @@ function createNetwork(NETWORK, prefix) {
     }
     if (p === '/solc/versions') return { versions: await verifier.versions(), evmVersions: ['default', 'paris', 'shanghai', 'cancun', 'london', 'berlin', 'istanbul', 'petersburg', 'constantinople', 'byzantium', 'spuriousDragon', 'tangerineWhistle', 'homestead'] };
     if (p === '/contracts') {
-      const page = clampPage(params.get('page'));
+      const page = clampPage(params.get('page')), old = JSON.stringify([...replaced()]);
       return {
-        total: Q.verifiedCount.get().n, page, pageSize: PAGE,
-        contracts: Q.verifiedList.all(PAGE, (page - 1) * PAGE).map((r) => ({
+        total: Q.verifiedCount.get(old).n, page, pageSize: PAGE,
+        contracts: Q.verifiedList.all(old, PAGE, (page - 1) * PAGE).map((r) => ({
           address: r.address, name: r.name, compiler: r.compiler, match: r.match, license: r.license,
           verifiedBy: r.verified_by, verifiedAt: r.verified_at,
         })),
