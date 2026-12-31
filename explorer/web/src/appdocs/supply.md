@@ -6,7 +6,7 @@ read live from the chain.
 - **Circulating**: in wallets and contracts outside the allocations.
 - **Locked**: in vesting and claim contracts, released on fixed dates.
 - **Held by the company**: in the allocation Safes and timelocks, which can only move through a public
-  48-hour queue.
+  48-hour queue, and in the reward contracts until it is earned.
 
 The chart shows the planned share of the supply released month by month after the listing. Every balance
 links to the contract that holds it on the explorer.

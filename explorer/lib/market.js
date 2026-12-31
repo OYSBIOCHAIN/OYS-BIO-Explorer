@@ -294,13 +294,13 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
       const { seller, price, expires } = x;
       if (seller === a && price > 0n && (!expires || expires > Math.floor(Date.now() / 1000))) n.waiting = { price: formatEther(price), priceWei: price.toString() };
     });
-    const credit = await call(c.address, ABI, 'credits', [a]).catch(() => 0n);
+    const credit = await call(c.address, ABI, 'credits', [a]).catch(() => null); // null: could not be read, which is not 0
     // what this address left on an earlier market contract: prices of NFTs not for sale on this one, and payments waiting
     const CREDITS = encodeFunctionData({ abi: ABI, functionName: 'credits', args: [a] });
     const [prices, waitingRaw] = await Promise.all([earlierPrices(c, a, mine), many(c.previous.map((p) => [p.address, CREDITS]))]);
     const credits = c.previous.map((p, i) => ({ market: p.address, version: p.version, wei: /^0x[0-9a-fA-F]{64}$/.test(waitingRaw[i] || '') ? BigInt(waitingRaw[i]) : 0n }))
       .filter((x) => x.wei > 0n).map(({ wei, ...x }) => ({ ...x, credit: formatEther(wei) }));
-    return { enabled: true, address: a, nfts, credit: formatEther(credit), earlier: { prices, credits } };
+    return { enabled: true, address: a, nfts, credit: credit == null ? null : formatEther(credit), earlier: { prices, credits } };
   }
 
   // the NFT market site (nft.oys.bio): collections, items, traits, one item, accounts, activity. Everything here is read from the

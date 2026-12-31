@@ -552,7 +552,13 @@ function maskedEqual(compiled, chain, regions) {
   return compiled.slice(at * 2) === chain.slice(at * 2);
 }
 
-// opts.cbor === false: the build has no metadata block (appendCBOR false), so only an exact match counts.
+// true when the last thing in the code is a solc metadata block with a hash of the metadata
+function endsWithHash(hex) {
+  const start = stripMetadata(hex).length / 2;
+  return start < hex.length / 2 && !!envelopeAt(toBytes(hex.slice(start * 2)), 0);
+}
+
+// opts.cbor === false: the build has no metadata block (appendCBOR false), so the whole code must be equal (a partial match).
 // opts.metadataHashes: byte ranges to ignore, from metadataHashRegions (or hashRegions, for the pre-check only).
 function compareRuntime(deployed, onchainHex, opts = {}) {
   const cbor = opts.cbor !== false;
@@ -572,7 +578,9 @@ function compareRuntime(deployed, onchainHex, opts = {}) {
   for (const refs of Object.values(deployed.immutableReferences || {})) {
     for (const r of refs) chain = splice(chain, r.start, r.length, '00'.repeat(r.length));
   }
-  if (compiled === chain) return 'exact';
+  // Without the hash of its metadata at the end of the code, equal bytes say nothing about comments, names inside the contract or
+  // the parameter names of the ABI: such a build is a partial match at most.
+  if (compiled === chain) return cbor && endsWithHash(compiled) ? 'exact' : 'partial';
   if (!cbor) return null;
   const a = stripMetadata(compiled);
   const b = stripMetadata(chain);

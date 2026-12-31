@@ -197,6 +197,7 @@ const past = computed(() => (!safe.value || !safe.value.isSafe ? [] : [
 ].sort((a, b) => (b.nonce ?? 0) - (a.nonce ?? 0))));
 
 const ownersText = ref('');
+const EXTRA = { module: 'Module: can move everything without a signature', guard: 'Guard: can block every transaction', handler: 'Fallback handler: not the OysBio one' };
 const threshold = ref(1);
 const creating = ref(false);
 const created = ref(null);
@@ -692,6 +693,13 @@ onBeforeUnmount(() => clearSeen(timer));
                     <div><span>Executed so far</span><b>{{ safe.nonce }}</b></div>
                     <div v-if="safe.created"><span>Created</span><b><RouterLink :to="safe.created.tx ? `/tx/${safe.created.tx}` : `/block/${safe.created.block}`">block {{ safe.created.block }}</RouterLink></b></div>
                   </div>
+                </section>
+                <section v-if="safe.extras && safe.extras.length" class="card" role="alert" aria-label="Added contracts" data-test="ms-extras">
+                  <div class="card-h"><h2>This Safe has added contracts</h2></div>
+                  <ul class="mg-owners">
+                    <li v-for="x in safe.extras" :key="x.kind + x.address"><Addr :address="x.address" /><span class="t-bad">{{ EXTRA[x.kind] }}</span></li>
+                  </ul>
+                  <p class="mg-warn">A Safe made on this page has none of these. Do not put money in this Safe and do not sign unless you know who added them and why.</p>
                 </section>
                 <section class="card" aria-label="Owners">
                   <div class="card-h"><h2>Owners</h2><span class="tag-r">{{ safe.owners.length }}</span></div>

@@ -114,7 +114,8 @@ function readStats(db, { key, t }) {
   }
   const cur = window(from, to);
   const prev = key === 'all' ? null : window(before, from);
-  const change = prev ? Object.fromEntries(Object.keys(cur).map((k) => [k, pct(cur[k], prev[k])])) : null;
+  const whole = before >= firstDay * DAY; // no percentages against days before the chain began
+  const change = prev ? Object.fromEntries(Object.keys(cur).map((k) => [k, whole ? pct(cur[k], prev[k]) : null])) : null;
   const lb = q.lastBlocks.all();
   const recent = n0(q.recentTxs.get(t - 300).n);
   const tot = q.totals.get();

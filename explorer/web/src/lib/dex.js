@@ -5,6 +5,7 @@ import { reactive } from 'vue';
 import { encodeFunctionData, decodeFunctionResult, parseUnits, formatUnits } from 'viem';
 import { api, post } from './api.js';
 import { wallet, sendTransaction, waitForReceipt, network } from './wallet.js';
+import { mustSucceed } from './tx-outcome.js';
 import { fundsMismatch } from './pins.js';
 import { ROUTER_ABI, ERC20_ABI, PAIR_ABI, WOYS_ABI, NATIVE, bestExactIn, bestExactOut, priceImpact, withSlippage as rawSlippage, swapCall } from './swap-core.js';
 import { trustedPool, routePairs, untrustedHops, storedSlippage, safeBps, removeOutputs, exactOutAllowed, importedTokenFacts } from './dex-guard.js';
@@ -141,8 +142,7 @@ export async function allowance(token, spender, owner = wallet.account) {
 // me: the account that reviewed it. The wallet may have been switched since; then nothing is sent.
 async function send(me, to, data, value, gas) {
   const h = await sendTransaction({ to, data, value, gas, expect: me });
-  const r = await waitForReceipt(h);
-  if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending. Check it on the explorer.');
+  mustSucceed(await waitForReceipt(h), 'The transaction failed on the chain. Only the network fee was paid.');
   return h;
 }
 // Approve `spender` for exactly `amount` of `token` when the current allowance is short (never an unlimited

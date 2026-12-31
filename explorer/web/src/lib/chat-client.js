@@ -412,7 +412,8 @@ export async function readNew(me, keys, sinceBlock) {
   return p.messages.filter((m) => m.block > sinceBlock);
 }
 
-// Conversations: one per other address, newest first.
+// Conversations: one per other address, newest first. Anyone can seal a message that names another sender, so `last` is the newest
+// message whose signature fits; one that does not fit stands there only when the conversation has no other.
 export function conversations(messages, me) {
   const by = new Map();
   for (const m of messages) {
@@ -420,7 +421,9 @@ export function conversations(messages, me) {
     const c = by.get(other) || { address: other, last: null, count: 0, sealed: 0 };
     c.count++;
     if (m.sealed) c.sealed++;
-    if (!c.last || m.block > c.last.block || (m.block === c.last.block && (m.log || 0) > (c.last.log || 0))) c.last = m;
+    const ok = m.check === 'ok';
+    const newer = !c.last || m.block > c.last.block || (m.block === c.last.block && (m.log || 0) > (c.last.log || 0));
+    if (!c.last || (ok === (c.last.check === 'ok') ? newer : ok)) c.last = m;
     by.set(other, c);
   }
   return [...by.values()].sort((a, b) => b.last.block - a.last.block || (b.last.log || 0) - (a.last.log || 0));

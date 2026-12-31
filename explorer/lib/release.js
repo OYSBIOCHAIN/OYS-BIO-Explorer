@@ -21,6 +21,7 @@ const QUEUE_TTL = 15000;
 const QUEUE_MAX = 5000; // waiting requests looked at to tell somebody's place
 const MAX_POSITIONS = 50;
 const MAX_WAITING = 100;
+const MAX_ASKED = 2000; // requests of one account looked at, the newest first
 const MAX_DONE = 25;
 const hexn = (n) => '0x' + Number(n).toString(16);
 const lc = (a) => String(a).toLowerCase();
@@ -176,7 +177,8 @@ function createRelease({ db, rpc, rpcBatch, network, httpError, log = () => {}, 
   async function requestsOf(c, tag, ids) {
     const { RELEASE_ABI: A, requestState } = await K();
     await fresh(c);
-    const rows = ids.flatMap((id) => Q.asked.all(c.address, id)).sort((a, b) => b.request - a.request);
+    const every = ids.flatMap((id) => Q.asked.all(c.address, id)).sort((a, b) => b.request - a.request);
+    const rows = every.slice(0, MAX_ASKED);
     if (!rows.length) return { requests: [], more: 0 };
     const now = await many(tag, rows.map((r) => [c.address, A, 'requestAt', [BigInt(r.request)]]));
     const all = rows.map((r, i) => ({ row: r, left: now[i].amount, ask: now[i].ask }));
@@ -185,7 +187,7 @@ function createRelease({ db, rpc, rpcBatch, network, httpError, log = () => {}, 
     const shown = [...open.slice(0, MAX_WAITING), ...over.slice(0, MAX_DONE)];
     const place = open.length ? (await queue(c)).ahead : new Map();
     return {
-      more: all.length - shown.length,
+      more: every.length - shown.length,
       requests: shown.map(({ row, left, ask }) => {
         const r = { id: row.request, position: row.position, at: row.ts, tx: row.tx, asked: row.amount, left: left.toString(), ask: ask.toString(), paid: '0', kept: '0', sold: '0', soldUsd: '0', cancelled: '0', last: null, ahead: left > 0n ? place.get(row.request) ?? null : null };
         for (const e of Q.of.all(c.address, row.request)) {

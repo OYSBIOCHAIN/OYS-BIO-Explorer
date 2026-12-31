@@ -23,6 +23,7 @@ import Icon from '../components/Icon.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, signTypedData, sendTransaction, rpcCall, waitForReceipt, walletError, walletKind } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { chainName, sym } from '../lib/store.js';
 import { startPow } from '../lib/names-pow-pool.js';
 import { short } from '../lib/format.js';
@@ -263,8 +264,7 @@ async function signCommit(owner, commitment) {
 }
 async function finish(owner, txHash, text) {
   busy.value = 'confirming';
-  const r = await waitForReceipt(txHash);
-  if (r && r.status && r.status !== '0x1') throw new Error('The chain refused this transaction. Nothing changed.');
+  mustSucceed(await waitForReceipt(txHash), 'The chain refused this transaction. Nothing changed.');
   forgetName(owner);
   done.value = { text, txHash };
   await loadMine();

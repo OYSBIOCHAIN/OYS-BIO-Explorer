@@ -6,6 +6,7 @@ const {
 const { decodeParams, decodeLog } = require('./abi-safe.js');
 const { listedTokens } = require('./addresses.js');
 const { createCostCache } = require('./ttlcache.js');
+const { ifRefused } = require('./contract-answer.js');
 
 const GOV_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'governance-core.js')).href;
 const MS_CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'multisig-core.js')).href;
@@ -13,6 +14,14 @@ const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const delayText = (s) => { const n = Number(s); return n % 3600 || !n ? `${n} seconds` : `${n / 3600} hour${n === 3600 ? '' : 's'}`; };
 const RESCAN = 64;
 const CHUNK = 2000;
+const MAX_BEHIND = 20; // blocks the events may be behind the node before the answer is refused
+// The events the page is made of. No others are read or kept: a Safe also logs every payment to it (SafeReceived), and anybody can
+// send it any number of payments of 0.
+const USED = ['CallScheduled', 'CallSalt', 'CallExecuted', 'Cancelled', 'MinDelayChange', 'RoleGranted', 'RoleRevoked',
+  'Paused', 'Unpaused', 'AdminChanged', 'GuardianChanged', 'SafeMultiSigTransaction', 'ExecutionSuccess', 'ApproveHash'];
+const IN_USED = `name IN (${USED.map((n) => `'${n}'`).join(', ')})`;
+const CLEAN_ROWS = 5000; // rows of other events (kept by earlier versions) taken out in one scan
+const unread = () => Object.assign(new Error('The governance contracts could not be read just now. Try again in a minute.'), { status: 503 });
 const SAFE_TX_TYPES = {
   SafeTx: [
     { type: 'address', name: 'to' }, { type: 'uint256', name: 'value' }, { type: 'bytes', name: 'data' }, { type: 'uint8', name: 'operation' },
@@ -34,7 +43,9 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
   const Q = {
     del: db.prepare('DELETE FROM gov_events WHERE block >= ?'),
     ins: db.prepare('INSERT OR REPLACE INTO gov_events (contract, block, tx, log_idx, ts, name, op_id, args) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
-    byNames: db.prepare('SELECT * FROM gov_events WHERE contract = ? ORDER BY block, log_idx'),
+    clean: db.prepare(`DELETE FROM gov_events WHERE rowid IN (SELECT rowid FROM gov_events WHERE NOT ${IN_USED} LIMIT ${CLEAN_ROWS})`),
+    back: db.prepare("UPDATE meta SET v = ? WHERE k LIKE 'gov_scanned:%' AND CAST(v AS INTEGER) > ?"),
+    byNames: db.prepare(`SELECT * FROM gov_events WHERE contract = ? AND ${IN_USED} ORDER BY block, log_idx`),
     inTx: db.prepare('SELECT * FROM gov_events WHERE tx = ? ORDER BY log_idx'),
     waiting: db.prepare('SELECT safe_tx_hash, safe, nonce, tx, proposer, note, created_at FROM multisig_proposals WHERE safe = ? AND nonce >= ? ORDER BY nonce DESC LIMIT 200'),
     note: db.prepare('SELECT note FROM multisig_proposals WHERE safe_tx_hash = ?'),
@@ -94,15 +105,18 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
   let scanning = null;
   let lastScan = 0;
   let scannedHead = -1;
+  let rewinds = 0; // counts the reorgs, so a scan that was under way writes nothing
+  let cleaned = false;
   async function abi() {
     if (eventAbi) return eventAbi;
     const { gov: g, ms: m } = await core();
-    eventAbi = [...g.TIMELOCK_ABI, ...g.PAUSABLE_ABI, ...m.SAFE_ABI].filter((x) => x.type === 'event');
+    eventAbi = [...g.TIMELOCK_ABI, ...g.PAUSABLE_ABI, ...m.SAFE_ABI].filter((x) => x.type === 'event' && USED.includes(x.name));
     return eventAbi;
   }
   async function scan() {
     const cfg = config();
     if (!cfg) return;
+    const rewound = rewinds;
     const addresses = [...new Set([...cfg.timelocks.map((t) => t.address), ...cfg.pausable.map((p) => p.address), ...cfg.safes.map((s) => s.address)])];
     const key = 'gov_scanned:' + addresses.sort().join(',');
     const events = await abi();
@@ -129,8 +143,10 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
       const blk = await rpc('eth_getBlockByNumber', [n, false]);
       ts.set(n, blk ? Number(BigInt(blk.timestamp)) : null);
     }
+    if (rewound !== rewinds) return; // the index went back meanwhile: read again
     db.exec('BEGIN');
     try {
+      if (!cleaned && Q.clean.run().changes < CLEAN_ROWS) cleaned = true;
       Q.del.run(from);
       for (const { l, d } of found) {
         const opId = d.args && d.args.id ? lc(d.args.id) : null;
@@ -145,7 +161,18 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
     }
     lastScan = Date.now();
   }
+  // The events after block `last` belong to a branch that is gone (called when the index goes back; the scan itself reads only the
+  // last RESCAN blocks again).
+  function onRewind(last) {
+    rewinds++;
+    Q.del.run(last + 1);
+    Q.back.run(String(last), last);
+    scannedHead = Math.min(scannedHead, last);
+    cache = null;
+  }
+  // Rejects when the events cannot be read up to `target`: a list without the last operations looks like "nothing is queued".
   async function ensureScanned(target = null) {
+    let failed = null;
     for (let pass = 0; pass < 2; pass++) {
       let head = target;
       if (head == null) {
@@ -156,11 +183,12 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
         }
       }
       if (scannedHead >= head) return;
-      if (scanning) await scanning;
+      if (scanning) failed = await scanning;
       if (scannedHead >= head) return;
-      scanning = scan().catch((e) => log(`Governance: scan failed: ${e.message}`)).finally(() => (scanning = null));
-      await scanning;
+      scanning = scan().then(() => null, (e) => { log(`Governance: scan failed: ${e.message}`); return e; }).finally(() => (scanning = null));
+      failed = await scanning;
     }
+    if (target != null && (failed || scannedHead < target - MAX_BEHIND)) throw unread();
   }
   function start() {
     setInterval(() => ensureScanned().catch(() => {}), 15000).unref();
@@ -172,6 +200,9 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
     return decodeFunctionResult({ abi: abiDef, functionName, data: out });
   }
   const safeCall = (p) => p.catch(() => null);
+  // null only when the contract has no such function. A node that does not answer is an error: without it a role would look empty,
+  // or a signature of a former owner would count.
+  const readCall = (...a) => call(...a).catch(ifRefused(null)).catch((e) => { log(`Governance: ${a[2]} of ${a[0]} could not be read: ${e.message}`); throw unread(); });
 
   function signersOf(safe, a) {
     const [nonce, , threshold] = decodeParams([{ type: 'uint256' }, { type: 'address' }, { type: 'uint256' }], a.additionalInfo);
@@ -243,7 +274,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
 
     const safes = [];
     for (const s of cfg.safes) {
-      const [owners, threshold, nonce] = await Promise.all([safeCall(call(s.address, m.SAFE_ABI, 'getOwners')), safeCall(call(s.address, m.SAFE_ABI, 'getThreshold')), safeCall(call(s.address, m.SAFE_ABI, 'nonce'))]);
+      const [owners, threshold, nonce] = await Promise.all([readCall(s.address, m.SAFE_ABI, 'getOwners'), readCall(s.address, m.SAFE_ABI, 'getThreshold'), readCall(s.address, m.SAFE_ABI, 'nonce')]);
       safes.push({ ...s, owners: (owners || []).map(lc), threshold: threshold == null ? null : Number(threshold), nonce: nonce == null ? null : Number(nonce) });
     }
     const safeOf = (a) => safes.find((s) => s.address === lc(a));
@@ -303,14 +334,14 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
     const timelocks = [];
     const operations = [];
     for (const t of cfg.timelocks) {
-      const [minDelay, balance] = await Promise.all([safeCall(call(t.address, g.TIMELOCK_ABI, 'getMinDelay')), rpc('eth_getBalance', [t.address, 'latest'])]);
+      const [minDelay, balance] = await Promise.all([readCall(t.address, g.TIMELOCK_ABI, 'getMinDelay'), rpc('eth_getBalance', [t.address, 'latest'])]);
       const evs = Q.byNames.all(t.address);
       const who = [...new Set([t.proposer, ...t.cancellers, ...cfg.safes.map((s) => s.address), t.address, '0x0000000000000000000000000000000000000000',
         ...evs.filter((e) => e.name === 'RoleGranted' || e.name === 'RoleRevoked').map((e) => lc(JSON.parse(e.args).account))].filter((a) => RE_ADDR.test(a)))];
       const roles = {};
       for (const [rk, rv] of Object.entries(g.ROLES)) {
         roles[rk] = [];
-        for (const a of who) if (await safeCall(call(t.address, g.TIMELOCK_ABI, 'hasRole', [rv, a]))) roles[rk].push({ address: a, label: a === '0x0000000000000000000000000000000000000000' ? 'Anyone' : a === t.address ? 'The timelock itself' : nameOf(cfg, a) });
+        for (const a of who) if (await readCall(t.address, g.TIMELOCK_ABI, 'hasRole', [rv, a])) roles[rk].push({ address: a, label: a === '0x0000000000000000000000000000000000000000' ? 'Anyone' : a === t.address ? 'The timelock itself' : nameOf(cfg, a) });
       }
       const ops = new Map();
       for (const e of evs) {
@@ -363,7 +394,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
 
     const pausable = [];
     for (const p of cfg.pausable) {
-      const [paused, admin, guardian] = await Promise.all([safeCall(call(p.address, g.PAUSABLE_ABI, 'paused')), safeCall(call(p.address, g.PAUSABLE_ABI, 'admin')), safeCall(call(p.address, g.PAUSABLE_ABI, 'guardian'))]);
+      const [paused, admin, guardian] = await Promise.all([readCall(p.address, g.PAUSABLE_ABI, 'paused'), readCall(p.address, g.PAUSABLE_ABI, 'admin'), readCall(p.address, g.PAUSABLE_ABI, 'guardian')]);
       pausable.push({
         address: p.address, name: p.name, paused: paused == null ? null : !!paused, admin: admin && lc(admin), adminLabel: admin && nameOf(cfg, admin), guardian: guardian && lc(guardian), guardianLabel: guardian && nameOf(cfg, guardian),
         history: Q.byNames.all(p.address).filter((e) => ['Paused', 'Unpaused', 'AdminChanged', 'GuardianChanged'].includes(e.name)).map((e) => {
@@ -391,10 +422,11 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
 
   // The movements of the treasury addresses, newest first. Anybody can send them any number of token transfers for next to nothing,
   // so nothing here reads or sorts all of them: each address is read in the order of an index, as a sender and as a recipient (not
-  // from another treasury address, that row is the sender's), and the parts are merged up to the page asked for. The total stops
-  // at MOVES. Token transfers are read per listed token: a token anybody can make and send here is not a movement of the Treasury.
+  // from another treasury address, that row is the sender's), and the parts are merged into one list of at most MOVES rows, which all
+  // pages share: rows that do not count (value 0) are walked once, not once for every page. Token transfers are read per listed
+  // token: a token anybody can make and send here is not a movement of the Treasury.
   const MOVES = 10_000;
-  const kept = createCostCache({ ttlMs: 3000, max: 100 });
+  const kept = createCostCache({ ttlMs: 3000, max: 1 });
   let parts = { of: '', list: [] };
   function partsOf(addrs, listed) {
     const of = [...addrs, '', ...listed].join();
@@ -408,30 +440,25 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
     ];
     const list = [];
     for (const [cols, table, which, order, token] of tables) for (const a of addrs) for (const [side, args] of [['sender = ?', [a]], [`recipient = ? AND ${others}`, [a, ...addrs]]]) {
-      list.push({
-        args: token ? [...args, token] : args, rows: db.prepare(`SELECT ${cols} FROM ${table} WHERE ${side} AND ${which} ORDER BY ${order}`),
-        count: db.prepare(`SELECT COUNT(*) AS n FROM (SELECT 1 FROM ${table} WHERE ${side} AND ${which} LIMIT ${MOVES})`),
-      });
+      list.push({ args: token ? [...args, token] : args, rows: db.prepare(`SELECT ${cols} FROM ${table} WHERE ${side} AND ${which} ORDER BY ${order}`) });
     }
     parts = { of, list };
     return list;
   }
-  function movements(addrs, listed, page, size) {
+  function movements(addrs, listed) {
     const list = partsOf(addrs, listed);
-    let total = 0;
-    for (const p of list) if (total < MOVES) total += p.count.get(...p.args).n;
     const open = list.map((p) => p.rows.iterate(...p.args));
     try {
       const heads = open.map((it) => it.next());
-      const rows = [], skip = (page - 1) * size;
-      for (let n = 0; n < skip + size; n++) {
+      const rows = [];
+      while (rows.length < MOVES) {
         let best = -1;
         for (let i = 0; i < heads.length; i++) if (!heads[i].done && (best < 0 || heads[i].value.block > heads[best].value.block)) best = i;
         if (best < 0) break;
-        if (n >= skip) rows.push(heads[best].value);
+        rows.push(heads[best].value);
         heads[best] = open[best].next();
       }
-      return { total: Math.min(total, MOVES), rows };
+      return rows;
     } finally {
       for (const it of open) it.return();
     }
@@ -444,7 +471,9 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
     const size = 25;
     // a whole page number, no deeper than the other lists
     const page = Math.floor(Math.max(1, Math.min(MOVES / size, Number(params.get('page')) || 1)));
-    const { total, rows } = kept.keep(addrs.join() + '|' + page, () => movements(addrs, [...cfg.listed].sort(), page, size));
+    const listed = [...cfg.listed].sort();
+    const all = kept.keep([...addrs, '', ...listed].join(), () => movements(addrs, listed)), total = all.length;
+    const rows = all.slice((page - 1) * size, page * size);
     const tok = db.prepare('SELECT symbol, decimals FROM tokens WHERE address = ?');
     return {
       available: true, page, pageSize: size, total,
@@ -461,7 +490,7 @@ function createGovernance({ db, rpc, systemContracts, network, labels, log, pqAc
     };
   }
 
-  return { apiGovernance, apiTreasury, labelOf, start, scan, config, heldListed };
+  return { apiGovernance, apiTreasury, labelOf, start, scan, onRewind, config, heldListed };
 }
 
 module.exports = { createGovernance };

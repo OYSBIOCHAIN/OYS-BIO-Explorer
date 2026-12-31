@@ -145,7 +145,7 @@ test('appendCBOR false: the build has no metadata, so a metadata-looking end is 
   const chain = CODE1 + 'a1' + 'dd'.repeat(9) + '000a';
   assert.equal(compareRuntime(runtime(compiled), chain), 'partial', 'the end is cut off when the build has metadata');
   assert.equal(compareRuntime(runtime(compiled), chain, { cbor: false }), null);
-  assert.equal(compareRuntime(runtime(compiled), compiled, { cbor: false }), 'exact');
+  assert.equal(compareRuntime(runtime(compiled), compiled, { cbor: false }), 'partial');
 });
 
 // The whole verifier with the real compiler (solc from node_modules, pinned by its own SHA-256)
@@ -262,7 +262,16 @@ contract Tail {
 ` } };
   const d = await deploy(src, 'Tail.sol', 'Tail', settings);
   assert.ok(d.code.endsWith(tail), 'the literal ends the code');
-  assert.equal((await ask(d, src, 'Tail', settings)).match, 'exact');
+  assert.equal((await ask(d, src, 'Tail', settings)).match, 'partial');
   const forged = { ...d, code: d.code.slice(0, -22) + 'dd'.repeat(9) + '000a' };
   await assert.rejects(ask(forged, src, 'Tail', settings), /does not match/);
+});
+
+test('a build without the hash of its metadata is a partial match at most: its comments and inner names are not proved', () => {
+  const plain = { object: '6080604052600a80fd', linkReferences: {}, immutableReferences: {} };
+  assert.equal(compareRuntime(plain, plain.object, { cbor: false }), 'partial', 'appendCBOR false');
+  assert.equal(compareRuntime(plain, plain.object), 'partial', 'no block at the end');
+  const none = { ...plain, object: plain.object + 'a164736f6c634300081c000a' }; // bytecodeHash none: only the compiler version
+  assert.equal(compareRuntime(none, none.object), 'partial');
+  assert.equal(compareRuntime(plain, plain.object.replace('0a', '0b'), { cbor: false }), null, 'other code is still no match');
 });

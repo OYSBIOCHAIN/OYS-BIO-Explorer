@@ -7,6 +7,7 @@ import DexClosed from '../components/DexClosed.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { isTestnet, sym } from '../lib/store.js';
 import { everySeen, clearSeen } from '../lib/seen.js';
 import { ago, short } from '../lib/format.js';
@@ -105,8 +106,7 @@ const mine = (l) => wallet.account && l.seller === wallet.account;
 let acting = null; // the account that pressed the button; another one in the wallet is refused
 async function send(to, data, value, gas) {
   const h = await sendTransaction({ to, data, value, gas, expect: acting });
-  const r = await waitForReceipt(h);
-  if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending. Check it on the explorer.');
+  mustSucceed(await waitForReceipt(h), 'The transaction failed on the chain. Only the network fee was paid.');
   txHash.value = h;
   return h;
 }

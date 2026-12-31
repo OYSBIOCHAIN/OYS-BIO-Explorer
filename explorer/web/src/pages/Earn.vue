@@ -10,6 +10,7 @@ import RewardSplit from '../components/RewardSplit.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError, network } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { fundsMismatch } from '../lib/pins.js';
 import { isTestnet, sym } from '../lib/store.js';
 import { dateText, lockText, short } from '../lib/format.js';
@@ -131,14 +132,14 @@ async function tx(label, data, value = 0n) {
     if (bad) throw new Error(bad);
     const h = await sendTransaction({ to: info.value.address, data, value, gas: gasFor(label), expect: me });
     msg.value = 'Waiting for the transaction…';
-    const r = await waitForReceipt(h);
-    if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending.');
+    const r = mustSucceed(await waitForReceipt(h), 'The transaction failed on the chain. Only the network fee was paid.');
     if (label === 'Stake') amount.value = '';
     const got = splitOf(r, info.value.address);
     await load();
     msg.value = `${label}: done.${got ? (label === 'Unstake' ? ` Your stake and ${coins(got.toAccount)} ${S.value} of rewards arrived in your wallet.` : ` ${coins(got.toAccount)} ${S.value} arrived in your wallet.`) : ''}`;
     paid.value = got;
   } catch (e) {
+    if (e.unsure && label === 'Stake') amount.value = ''; // it may be on its way: not one press away from a second stake
     msg.value = walletError(e);
   } finally {
     busy.value = '';

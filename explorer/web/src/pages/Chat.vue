@@ -366,6 +366,8 @@ async function copyLink() {
   } catch { /* the link is on the page to copy by hand */ }
 }
 const senderOf = (m) => (m.from === me.value ? 'You' : whoOf(m.from) || short(m.from, 6, 4));
+// the same where the words stand without their warning: a quote, a reply, copied text
+const saidBy = (m) => senderOf(m) + (m.check === 'ok' ? '' : ' (sender not proved)');
 const gPreview = (G) => (G.conflict ? 'The members were changed twice at once' : G.unfinished ? 'The last change of members did not finish' : G.last ? `${senderOf(G.last)}: ${G.last.text.length > 60 ? G.last.text.slice(0, 60) + '…' : G.last.text}` : G.out ? 'You are no longer a member' : 'No messages yet');
 const threadEl = ref(null);
 const symbol = computed(() => (isTestnet() ? 'tOYS' : 'OYS'));
@@ -413,7 +415,7 @@ const timeText = (s) => {
   return today ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 };
 const fullTime = (s) => new Date(s * 1000).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-const preview = (m) => (m.from === me.value ? 'You: ' : '') + (m.text.length > 70 ? m.text.slice(0, 70) + '…' : m.text);
+const preview = (m) => (m.check !== 'ok' ? 'Message with an unproved sender' : (m.from === me.value ? 'You: ' : '') + (m.text.length > 70 ? m.text.slice(0, 70) + '…' : m.text));
 const paid = (m) => (m.value && m.value !== '0' ? formatEther(BigInt(m.value)) : null);
 // the amount a private-transfer note names (the sender's word only), or null when it is missing or not a plain amount
 const noted = (m) => {
@@ -471,7 +473,7 @@ const byPeer = computed(() => {
 const chatRows = computed(() => convs.value.map((c) => {
   const id = cv.dmId(c.address);
   const all = byPeer.value.get(c.address) || [];
-  return { id, address: c.address, last: c.last, unread: cv.unreadCount(view.value, id, all, me.value), priv: all.some((m) => !m.public), pub: all.some((m) => m.public), hay: `${whoOf(c.address)} ${c.address} ${all.map((m) => m.text || '').join(' ')}` };
+  return { id, address: c.address, last: c.last, unread: cv.unreadCount(view.value, id, all.filter((m) => m.check === 'ok'), me.value), priv: all.some((m) => !m.public), pub: all.some((m) => m.public), hay: `${whoOf(c.address)} ${c.address} ${all.map((m) => m.text || '').join(' ')}` };
 }));
 const groupTop = (G) => {
   const b = Number.isFinite(G.lastBlock) ? G.lastBlock : G.last && Number.isFinite(G.last.block) ? G.last.block : 0;
@@ -614,7 +616,7 @@ function togglePick(m) {
   picked.value = picked.value.includes(m.id) ? picked.value.filter((x) => x !== m.id) : [...picked.value, m.id];
 }
 function copyPicked() {
-  copyText(cv.selectionText(pickedMsgs.value, senderOf), `${pickedMsgs.value.length} message${pickedMsgs.value.length === 1 ? '' : 's'} copied.`);
+  copyText(cv.selectionText(pickedMsgs.value, saidBy), `${pickedMsgs.value.length} message${pickedMsgs.value.length === 1 ? '' : 's'} copied.`);
   endSelect();
 }
 function hideMsgs(ids) {
@@ -1409,7 +1411,7 @@ watch(() => wallet.account, () => {
                       <article class="ct-msg" :class="{ mine: m.from === me, warn: m.check !== 'ok' || m.stranger, gpub: group.pub }" tabindex="0" :aria-label="senderOf(m) + ', ' + clock(m.at)" data-test="group-msg"
                         @contextmenu="onMsgCtx($event, (e) => msgMenu(e, m, 'group'))" @pointerdown="press($event, (e) => msgMenu(e, m, 'group'))" @pointerup="unpress" @pointercancel="unpress" @pointermove="unpress" @keydown.enter="onMsgKey($event, m, 'group')">
                         <p v-if="m.from !== me && !cv.sameRun(d.items, i)" class="ct-from" :class="[nameTone(m.from), { mono: !whoOf(m.from) }]">{{ senderOf(m) }}</p>
-                        <button v-if="m.re && gById.get(m.re)" type="button" class="ct-quote" @click.stop="jumpTo(m.re)"><b :class="nameTone(gById.get(m.re).from)">{{ senderOf(gById.get(m.re)) }}</b><span>{{ gById.get(m.re).text.slice(0, 120) }}</span></button>
+                        <button v-if="m.re && gById.get(m.re)" type="button" class="ct-quote" @click.stop="jumpTo(m.re)"><b :class="nameTone(gById.get(m.re).from)">{{ saidBy(gById.get(m.re)) }}</b><span>{{ gById.get(m.re).text.slice(0, 120) }}</span></button>
                         <p class="ct-text">{{ m.text }}</p>
                         <p v-if="m.check !== 'ok'" class="ct-warn" role="note">{{ WARN[m.check] || WARN.unsigned }}</p>
                         <p v-else-if="m.stranger" class="ct-warn" role="note">Not on the member list.</p>
@@ -1428,7 +1430,7 @@ watch(() => wallet.account, () => {
                   </section>
                   <div v-for="j in pendingGroup" :key="'p' + j.lid" class="ct-line mine" data-test="chat-pending">
                     <article class="ct-msg mine" :class="{ failed: j.state === 'failed', going: j.state === 'sending' }">
-                      <p v-if="j.re && gById.get(j.re)" class="ct-quote"><b>{{ senderOf(gById.get(j.re)) }}</b><span>{{ gById.get(j.re).text.slice(0, 120) }}</span></p>
+                      <p v-if="j.re && gById.get(j.re)" class="ct-quote"><b>{{ saidBy(gById.get(j.re)) }}</b><span>{{ gById.get(j.re).text.slice(0, 120) }}</span></p>
                       <p class="ct-text">{{ j.text }}</p>
                       <footer>
                         <template v-if="j.state === 'sending'"><Icon name="clock" class="ct-going" /><span>{{ gBusy || 'Sending…' }}</span></template>
@@ -1448,7 +1450,7 @@ watch(() => wallet.account, () => {
               </div>
               <form v-if="group.canWrite" class="ct-compose" @submit.prevent="sendGroup">
                 <div class="ct-box-in">
-                  <div v-if="gReplyTo" class="ct-replying"><span>Replying to <b :class="nameTone(gReplyTo.from)">{{ senderOf(gReplyTo) }}</b> <q>{{ gReplyTo.text.slice(0, 60) }}</q></span> <button type="button" aria-label="Cancel reply" @click="gReplyTo = null"><Icon name="x" /></button></div>
+                  <div v-if="gReplyTo" class="ct-replying"><span>Replying to <b :class="nameTone(gReplyTo.from)">{{ saidBy(gReplyTo) }}</b> <q>{{ gReplyTo.text.slice(0, 60) }}</q></span> <button type="button" aria-label="Cancel reply" @click="gReplyTo = null"><Icon name="x" /></button></div>
                   <textarea v-model="gText" rows="2" :placeholder="group.pub ? 'Write to the group (anyone with the link can read it)' : 'Write to the group (only members can read it)'" aria-label="Group message" data-test="group-text" @keydown.enter.ctrl.prevent="sendGroup" @keydown.enter.meta.prevent="sendGroup"></textarea>
                   <div class="ct-bar">
                     <span class="ct-chip" :class="group.pub ? 'pub' : 'priv'"><Icon :name="group.pub ? 'globe' : 'lock'" /> {{ group.pub ? 'Public group' : 'Group key' }}</span>
@@ -1584,7 +1586,7 @@ watch(() => wallet.account, () => {
                       <span v-if="selecting" class="ct-pickbox" aria-hidden="true"><Icon v-if="picked.includes(m.id)" name="check" /></span>
                       <article class="ct-msg" :class="['k-' + cv.kindOf(m), { mine: m.from === me, warn: m.check !== 'ok', open: m.public }]" tabindex="0" :aria-label="senderOf(m) + ', ' + clock(m.at) + ', ' + KIND[cv.kindOf(m)].tag" data-test="chat-msg"
                         @contextmenu="onMsgCtx($event, (e) => msgMenu(e, m, 'dm'))" @pointerdown="press($event, (e) => msgMenu(e, m, 'dm'))" @pointerup="unpress" @pointercancel="unpress" @pointermove="unpress" @keydown.enter="onMsgKey($event, m, 'dm')">
-                        <button v-if="m.re && byId.get(m.re)" type="button" class="ct-quote" @click.stop="jumpTo(m.re)"><b>{{ senderOf(byId.get(m.re)) }}</b><span>{{ byId.get(m.re).text.slice(0, 120) }}</span></button>
+                        <button v-if="m.re && byId.get(m.re)" type="button" class="ct-quote" @click.stop="jumpTo(m.re)"><b>{{ saidBy(byId.get(m.re)) }}</b><span>{{ byId.get(m.re).text.slice(0, 120) }}</span></button>
                         <p v-if="paid(m)" class="ct-paid"><Icon name="coins" /> {{ paid(m) }} {{ symbol }} sent with it</p>
                         <p v-if="noted(m)" class="ct-paid note" title="The amount is the sender's own note: a private transfer cannot be looked up on the explorer."><Icon name="shield" /> {{ noted(m) }}, by the sender's note</p>
                         <p class="ct-text">{{ m.text }}</p>
@@ -1605,7 +1607,7 @@ watch(() => wallet.account, () => {
                   </section>
                   <div v-for="j in pendingDm" :key="'p' + j.lid" class="ct-line mine" data-test="chat-pending">
                     <article class="ct-msg mine" :class="['k-' + jobKind(j), { failed: j.state === 'failed', going: j.state === 'sending', open: j.mode === 'public' }]">
-                      <p v-if="j.re && byId.get(j.re)" class="ct-quote"><b>{{ senderOf(byId.get(j.re)) }}</b><span>{{ byId.get(j.re).text.slice(0, 120) }}</span></p>
+                      <p v-if="j.re && byId.get(j.re)" class="ct-quote"><b>{{ saidBy(byId.get(j.re)) }}</b><span>{{ byId.get(j.re).text.slice(0, 120) }}</span></p>
                       <p v-if="j.wei" class="ct-paid"><Icon name="coins" /> {{ formatEther(j.wei) }} {{ symbol }} with it</p>
                       <p class="ct-text">{{ j.text }}</p>
                       <footer>
@@ -1631,7 +1633,7 @@ watch(() => wallet.account, () => {
                   ? 'This address has not opened OysBio Chat yet. A public message reaches it now, as plain text that anyone can read on the chain, for good.'
                   : 'This address has not opened OysBio Chat yet. A private message is locked for you now and handed to them through the relay, free, the first time you open your messages after they have opened Chat. Only you and they can read it.' }}</p>
                 <div class="ct-box-in" :class="{ pub: asPublic }">
-                  <div v-if="replyTo" class="ct-replying"><span>Replying to <b>{{ senderOf(replyTo) }}</b> <q>{{ replyTo.text.slice(0, 60) }}</q></span> <button type="button" aria-label="Cancel reply" @click="replyTo = null"><Icon name="x" /></button></div>
+                  <div v-if="replyTo" class="ct-replying"><span>Replying to <b>{{ saidBy(replyTo) }}</b> <q>{{ replyTo.text.slice(0, 60) }}</q></span> <button type="button" aria-label="Cancel reply" @click="replyTo = null"><Icon name="x" /></button></div>
                   <textarea v-model="text" rows="2" :placeholder="asPublic ? 'Write a public message (anyone can read it)' : 'Write a private message (only you and they can read it)'" aria-label="Message" data-test="chat-text" @keydown.enter.ctrl.prevent="send" @keydown.enter.meta.prevent="send"></textarea>
                   <div class="ct-bar">
                     <div class="ct-seg" role="radiogroup" aria-label="How to send">

@@ -16,7 +16,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { getAddress } from 'viem';
 import { PageHead, Loading } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
-import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransaction, signTypedData, rpcCall, waitForReceipt, walletError } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransaction, signTypedData, rpcCall, waitForReceipt, walletError, network } from '../lib/wallet.js';
 import { store, loadStats, isTestnet, sym, copy } from '../lib/store.js';
 import { short } from '../lib/format.js';
 import { net, explorerHref } from '../lib/net.js';
@@ -175,7 +175,11 @@ async function more() {
 async function refreshWallet() {
   const account = me.value ? me.value.owner : wallet.account;
   if (!account) return;
-  try { walletBal.value = BigInt(await rpcCall('eth_getBalance', [account, 'latest'])); } catch { walletBal.value = null; }
+  // read through the wallet: on another network it would be the balance there
+  try {
+    const [on, own, wei] = await Promise.all([rpcCall('eth_chainId'), network(), rpcCall('eth_getBalance', [account, 'latest'])]);
+    walletBal.value = Number(on) === Number(own.chainId) ? BigInt(wei) : null;
+  } catch { walletBal.value = null; }
 }
 watch(() => wallet.account, (a) => {
   if (reader ? a !== reader.owner : adding.value ? a !== adding.value.from : unfit.value) close();

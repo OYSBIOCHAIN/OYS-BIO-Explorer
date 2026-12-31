@@ -11,6 +11,7 @@ const { privateKeyToAccount } = require('viem/accounts');
 const { createGhai, parts } = require('./ghai.js');
 const { decryptKeystore, ipKey } = require('./faucet.js');
 const { remoteAccount } = require('./signer-client.js');
+const { contractSaidNo, ifRefused } = require('./contract-answer.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'mining-core.js')).href;
 const GHAI = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'ghai-core.js')).href;
@@ -65,6 +66,9 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   const DAILY = num('MINING_RELAY_DAILY', 20000, 1);
   // above this price of gas (gwei) the relayer signs nothing, and the fee it offers never goes above it
   const MAX_FEE = BigInt(Math.round(num('MINING_RELAY_MAX_GWEI', 50, 1) * 1e9));
+  // the most gas one submission may use: the contract pays the beneficiary with all the gas there is, so an address that is a contract
+  // could burn any amount of it for one small relay fee
+  const MAX_GAS = BigInt(Math.floor(num('MINING_RELAY_MAX_GAS', 700_000, 100_000)));
   const keyBase = envFor('MINING_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
   // MINING_RELAY_<NETWORK>=off: this server runs no relayer and does not look for its key.
   const relayOff = String(envFor('MINING_RELAY', NETWORK) || '').toLowerCase() === 'off';
@@ -104,7 +108,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const names = ['startBlock', 'epochBlocks', 'targetPerEpoch', 'maxPerEpoch', 'durationEpochs', 'endBlock', 'baseReward', 'maxRelayFeeBps', 'maxBoostBps', 'scheduledTotal'];
     const vals = await Promise.all(names.map((n) => call(c.address, abi, n)));
     // freeDailyCap exists from contract version 1.2.0 on; an older contract has no free limit.
-    const cap = await call(c.address, abi, 'freeDailyCap').catch(() => 0n);
+    const cap = await call(c.address, abi, 'freeDailyCap').catch(ifRefused(0n));
     return { ...Object.fromEntries(names.map((n, i) => [n, vals[i]])), freeDailyCap: cap };
   }
 
@@ -492,6 +496,8 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const pays = (await G.share(c.address)) ? await call(c.address, MINING_ABI, 'rewardFor', [getAddress(beneficiary)]) : null;
     const refuse = (e) => {
       const name = revertOf(MINING_ABI, e);
+      // the node did not answer: the solution may still be good, the page and the miner send it again
+      if (!name && !contractSaidNo(e)) return httpError(503, 'The network could not be read just now. Try again in a minute.');
       counters.refused++;
       const known = name && REVERTS[name];
       return known ? httpError(known[0], known[1]) : httpError(400, name ? `The mining contract refused the solution (${name}).` : 'The mining contract refused the solution.');
@@ -501,6 +507,11 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       gas = BigInt(await rpc('eth_estimateGas', [{ from: relayer.address, to: c.address, data }]));
     } catch (e) {
       throw refuse(e);
+    }
+    gas = (gas * 13n) / 10n; // the same margin as the key signer
+    if (gas > MAX_GAS) {
+      counters.refused++;
+      throw httpError(400, 'Paying your address uses more gas than the relayer pays for. Mine to a normal wallet address, or submit from your own address.');
     }
     return serial(async () => {
       const [pendingNonce, gasPrice, bal] = await Promise.all([
@@ -532,7 +543,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
         } else {
           const raw = await relayer.signTransaction({
             type: 'eip1559', chainId: network.chainId, nonce: n, to: c.address, value: 0n, data,
-            gas: (gas * 13n) / 10n, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
+            gas, maxFeePerGas: most < ceil ? most : ceil, maxPriorityFeePerGas: tip,
           });
           hash = await rpc('eth_sendRawTransaction', [raw]);
         }

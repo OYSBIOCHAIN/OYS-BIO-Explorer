@@ -42,6 +42,8 @@ function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log, readOnly = 
   const norm = (list) => [...new Set((list || []).map((a) => a.toLowerCase()))].sort();
 
   let syncing = false;
+  let missing = { block: -1, tries: 0 }; // a vote whose list the node did not give
+  const MAX_TRIES = 200;
   async function syncSignerSets(indexed) {
     if (syncing || indexed < 0) return;
     syncing = true;
@@ -55,9 +57,20 @@ function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log, readOnly = 
           break;
         }
         const sets = await rpcBatch(nums.map((n) => ['clique_getSigners', [hex(n)]]), true);
+        // A list that is missing is asked for again in the next rounds, not passed over: the change after that vote would be lost. Only
+        // a node that never gives it is not waited for.
+        let ok = sets.findIndex((s) => !s);
+        if (ok < 0) ok = nums.length;
+        else {
+          missing = { block: nums[ok], tries: missing.block === nums[ok] ? missing.tries + 1 : 1 };
+          if (missing.tries >= MAX_TRIES) {
+            log(`The validator list after block ${nums[ok]} cannot be read from the node; left out.`);
+            ok++;
+          }
+        }
         db.exec('BEGIN');
         try {
-          nums.forEach((n, i) => {
+          nums.slice(0, ok).forEach((n, i) => {
             if (!sets[i]) return;
             const now = JSON.stringify(norm(sets[i]));
             const before = Q.setAt.get(n)?.signers;
@@ -70,6 +83,10 @@ function createValidatorStats({ db, rpc, rpcBatch, hex, clique, log, readOnly = 
         } catch (e) {
           db.exec('ROLLBACK');
           throw e;
+        }
+        if (ok < nums.length) {
+          checked = nums[ok] - 1;
+          break;
         }
         checked = nums[nums.length - 1];
         if (nums.length < 500) checked = indexed;

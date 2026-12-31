@@ -3,8 +3,9 @@ const fs = require('fs');
 const path = require('path');
 const { encodeFunctionData, decodeFunctionResult, parseAbi } = require('viem');
 
-const ABI = parseAbi(['function releaseTimes() view returns (uint256[])']);
+const ABI = parseAbi(['function releaseTimes() view returns (uint256[])', 'function rewardPool() view returns (uint256)']);
 const RELEASE_TIMES = encodeFunctionData({ abi: ABI, functionName: 'releaseTimes' });
+const REWARD_POOL = encodeFunctionData({ abi: ABI, functionName: 'rewardPool' });
 const MONTHS = 48;
 
 function unlockedShare(schedule, m) {
@@ -31,10 +32,12 @@ const planOf = (a, supply) => {
 // The contracts that hold the coins of the buyers until their day and the coins bound to a price. They take over from the vesting
 // contracts, whose balances are 0 then, and count as locked as soon as the address book names them.
 const LOCKS = ['OysBioRelease', 'OysBioPriceReserve'];
+// The contracts that pay rewards: what they hold for rewards is nobody's until it is earned. Stakes in them stay with their owners.
+const POOLS = ['OysBioMining', 'OysBioValidatorStaking', 'OysBioHolderStaking'];
 const bookOf = (network) => path.join(__dirname, '..', '..', 'chain', network.testnet ? 'testnet' : 'mainnet', 'contracts.json');
-function locksIn(book) {
+function contractsIn(book, names) {
   const list = (book && book.contracts) || {};
-  return LOCKS.filter((name) => list[name] && !list[name].retired).map((name) => {
+  return names.filter((name) => list[name] && !list[name].retired).map((name) => {
     if (!/^0x[0-9a-f]{40}$/i.test(String(list[name].address))) throw new Error(`${name} has no address in the address book`);
     return { name, address: list[name].address.toLowerCase() };
   });
@@ -44,16 +47,17 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei, contracts 
   let seen = null;
   // read again when the file changed; a file that cannot be read keeps the last answer, and without one nothing is shown. A copy of
   // the explorer without an address book has none of these contracts
-  function locks() {
-    if (contracts) return locksIn({ contracts });
+  const read = (book) => ({ locks: contractsIn(book, LOCKS), pools: contractsIn(book, POOLS) });
+  function book() {
+    if (contracts) return read({ contracts });
     try {
       const file = bookOf(network), at = fs.statSync(file).mtimeMs;
-      if (!seen || seen.at !== at) seen = { at, list: locksIn(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))) };
+      if (!seen || seen.at !== at) seen = { at, ...read(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''))) };
     } catch (e) {
-      if (!seen && e.code === 'ENOENT') return [];
+      if (!seen && e.code === 'ENOENT') return { locks: [], pools: [] };
       if (!seen) throw Object.assign(new Error('The address book could not be read just now. Try again in a minute.'), { status: 503 });
     }
-    return seen.list;
+    return seen;
   }
   const allocations = network.allocations || [];
   const plannedWei = BigInt(network.totalSupply) * 10n ** 18n;
@@ -84,10 +88,17 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei, contracts 
         }
       }
     }
-    const extra = locks().filter((x) => !rows.some((r) => r.holders.some((h) => h.address === x.address)));
+    const known = book();
+    const other = (x) => !rows.some((r) => r.holders.some((h) => h.address === x.address));
+    const extra = known.locks.filter(other);
+    const rewards = known.pools.filter(other);
     for (const x of extra) {
       x.i = calls.length;
       calls.push(['eth_getBalance', [x.address, 'latest']]);
+    }
+    for (const x of rewards) {
+      x.i = calls.length;
+      calls.push(['eth_call', [{ to: x.address, data: REWARD_POOL }, 'latest']]);
     }
     const res = calls.length ? await rpcBatch(calls, true) : [];
     const now = Math.floor(Date.now() / 1000);
@@ -137,6 +148,13 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei, contracts 
       locked += balance;
       return { name: x.name, address: x.address, balance: balance.toString() };
     });
+    const rewardPools = rewards.map((x) => {
+      // '0x': no contract there yet
+      if (!/^0x[0-9a-f]*$/i.test(String(res[x.i]))) throw Object.assign(new Error('The balances could not be read just now. Try again in a minute.'), { status: 503 });
+      const balance = res[x.i] === '0x' ? 0n : BigInt(res[x.i]);
+      company += balance;
+      return { name: x.name, address: x.address, balance: balance.toString() };
+    });
     const burned = BigInt(Math.floor(Number(burnedWei() || 0)));
     const circulating = totalSupplyWei - burned - locked - company;
     const scheduled = list.some((x) => x.schedule);
@@ -152,6 +170,7 @@ function createSupply({ rpcBatch, network, totalSupplyWei, burnedWei, contracts 
       plannedSupply: plannedWei.toString(),
       buckets: { circulating: circulating.toString(), locked: locked.toString(), company: company.toString(), burned: burned.toString() },
       ...(later.length ? { lockContracts: later } : {}),
+      ...(rewardPools.length ? { rewardPools } : {}),
       allocations: list,
       schedule: curve ? { source: onChain && !planned ? 'chain' : 'plan', notice: planned ? network.allocationsNotice || null : null, launchDate, monthsSinceLaunch, curve } : null,
     };

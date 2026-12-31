@@ -41,6 +41,7 @@ const { createTokenLogos } = require('./lib/tokenlogo.js');
 const OWN_LOGOS = require('./lib/own-logos.js');
 const { createStaking } = require('./lib/staking.js');
 const { feeVaultOf, paysVault, burnedWei } = require('./lib/feevault.js');
+const { listedTokens } = require('./lib/addresses.js');
 const { createEarn } = require('./lib/earn.js');
 const { createRelease } = require('./lib/release.js');
 const { createSwap } = require('./lib/swap.js');
@@ -108,6 +109,7 @@ const PORT = Number(process.env.PORT || (readNetwork(NETWORKS[0]).ports || {}).e
 const HOST = process.env.HOST || '127.0.0.1';
 const BATCH = 50;
 const PAGE = 25;
+const HELD_MAX = 500; // tokens of one address that are read
 // how long the validator statistics of a window are kept before they are worked out again (in the background)
 const PERFORMANCE_TTL = { '24h': 30_000, '7d': 5 * 60_000, '30d': 15 * 60_000 };
 const SCHEMA = '5';
@@ -617,8 +619,8 @@ function createNetwork(NETWORK, prefix) {
       ORDER BY rank_key DESC LIMIT ? OFFSET ?`),
     tbCount: db.prepare('SELECT COUNT(*) AS n FROM token_balances WHERE token = ? AND rank_key IS NOT NULL'),
     tbAll: db.prepare('SELECT bal FROM token_balances WHERE token = ? AND rank_key IS NOT NULL'),
-    // At most 500 tokens per address, the first it received.
-    tbHolder: db.prepare('SELECT token, bal FROM token_balances WHERE holder = ? AND rank_key IS NOT NULL ORDER BY rowid LIMIT 500'),
+    // read through heldTokens()
+    tbHolder: db.prepare(`SELECT token, bal FROM token_balances WHERE holder = ? AND rank_key IS NOT NULL ORDER BY rowid LIMIT ${HELD_MAX}`),
     accTouch: db.prepare(`INSERT INTO accounts (addr, txs, dirty) VALUES (?, ?, 1)
       ON CONFLICT(addr) DO UPDATE SET txs = max(0, txs + excluded.txs), dirty = 1`),
     accDirty: db.prepare('SELECT addr FROM accounts WHERE dirty = 1 LIMIT ?'),
@@ -697,6 +699,15 @@ function createNetwork(NETWORK, prefix) {
   }
   // the private bridge between other chains (Intents 1Click): quotes and their state, no funds held here
   const xchain = createXchain({ NETWORK, network, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), log });
+  // The tokens of an address: at most HELD_MAX, the first it received. Anybody can send it that many worthless ones, so the listed
+  // tokens it holds are always among them, and cut says that there may be more.
+  function heldTokens(a) {
+    const rows = Q.tbHolder.all(a);
+    if (rows.length < HELD_MAX) return { rows, cut: false };
+    const have = new Set(rows.map((r) => r.token));
+    const more = listedTokens(systemContracts()).filter((t) => !have.has(t)).map((t) => ({ token: t, bal: (Q.tbGet.get(t, a) || {}).bal })).filter((r) => r.bal && BigInt(r.bal) > 0n);
+    return { rows: [...more, ...rows], cut: true };
+  }
   // market prices (CoinGecko, cached) for OysBio Wallet and the Portfolio page; OYS from this network's own pools on Mainnet only
   // (Testnet coins have no value), and what one address holds across chains for the Portfolio page OYS_REFERENCE_USD_<NETWORK>:
   // the OYS reference price shown while no pool prices OYS
@@ -708,11 +719,12 @@ function createNetwork(NETWORK, prefix) {
       const [balance] = await rpcBatch([['eth_getBalance', [a, 'latest']]]);
       const sc = systemContracts() || {};
       const woys = String((sc.swap && sc.swap.woys) || '').toLowerCase();
-      const holdings = Q.tbHolder.all(a).map((r) => {
+      const held = heldTokens(a);
+      const holdings = held.rows.map((r) => {
         const m = Q.token.get(r.token) || {};
         return { token: r.token, name: m.name, symbol: m.symbol, decimals: m.decimals, kind: m.kind, balance: r.bal, wrapped: !!woys && r.token === woys };
       });
-      return { balance: balance ? BigInt(balance).toString() : '0', holdings };
+      return { balance: balance ? BigInt(balance).toString() : '0', holdings, partial: held.cut };
     },
   });
   // the Stats page: the network now, totals, a row per day and top lists, from this explorer's index
@@ -959,6 +971,7 @@ function createNetwork(NETWORK, prefix) {
     }
     indexed = back;
     vstats.onRewind(back);
+    govern.onRewind(back);
     heavy.forget();
     broadcast('reorg', { from: back + 1 });
   }
@@ -1657,7 +1670,7 @@ function createNetwork(NETWORK, prefix) {
 
     const perToken = new Map();
     const holdings = [];
-    for (const r of Q.tbHolder.all(a)) {
+    for (const r of heldTokens(a).rows) {
       const m = Q.token.get(r.token) || {};
       holdings.push({ token: r.token, name: m.name, symbol: m.symbol, decimals: m.decimals, kind: m.kind, balance: r.bal, logo: m.kind === 'ERC-20' ? logos.peek(r.token) : null });
     }
@@ -2209,7 +2222,10 @@ function createNetwork(NETWORK, prefix) {
       return govern.apiGovernance();
     }
     if (p === '/supply') return supply.apiSupply();
-    if (p === '/governance/treasury') return govern.apiTreasury(params);
+    if (p === '/governance/treasury') {
+      rateLimit(req, 'governance-treasury', 60, 60);
+      return govern.apiTreasury(params);
+    }
     if (p === '/charts') return apiCharts();
     if (p === '/blocks') return apiBlocks(params);
     if (p === '/txs') return apiTxs(params);

@@ -149,6 +149,7 @@ async function addNow() {
     await loadDex();
     await loadAccount();
   } catch (e) {
+    if (e.unsure) amtA.value = amtB.value = '';
     msg.value = walletError(e);
   } finally {
     busy.value = '';
@@ -190,6 +191,7 @@ async function removeNow(x) {
     await loadDex();
     await loadAccount();
   } catch (e) {
+    if (e.unsure) removing.value = '';
     msg.value = walletError(e);
   } finally {
     busy.value = '';

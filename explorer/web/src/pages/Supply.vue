@@ -43,7 +43,7 @@ const buckets = computed(() => {
   return [
     { key: 'circulating', name: 'Circulating', note: 'Free in wallets and contracts outside the allocations', wei: b.circulating },
     { key: 'locked', name: 'Locked', note: 'In vesting and claim contracts, not yet released or claimed', wei: b.locked },
-    { key: 'company', name: 'Held by the company', note: 'In the allocation Safes and timelocks', wei: b.company },
+    { key: 'company', name: 'Held by the company', note: 'In the allocation Safes and timelocks, and in the reward contracts until it is earned', wei: b.company },
     { key: 'burned', name: 'Burned', note: 'Base fees burned before the fee vault started', wei: b.burned },
   ].map((x) => ({ ...x, pct: share(x.wei) }));
 });

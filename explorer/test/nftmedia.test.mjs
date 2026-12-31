@@ -69,6 +69,7 @@ function fakeChain({ tokenUri, uri } = {}) {
       if (uri == null) throw new Error('execution reverted');
       return str(uri);
     }
+    if (call.data === '0xe8a3d485') throw new Error('execution reverted');
     throw new Error('unexpected call');
   };
 }

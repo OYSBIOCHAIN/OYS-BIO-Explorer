@@ -178,7 +178,8 @@ const waitText = computed(() => {
 });
 
 const dep = reactive({ amount: '', busy: false, error: '', tx: '', done: false });
-let usedIndex = -1;
+let usedIndex = -1; // the last number used with the keys that are open; other keys count from their own deposits
+watch(keys, () => { usedIndex = -1; }, { flush: 'sync' });
 async function isUsed(pre) {
   const data = encodeFunctionData({ abi: P.ENTRYPOINT_ABI, functionName: 'usedPrecommitments', args: [pre] });
   const r = await post('/call', { to: info.value.entrypoint, data });
@@ -216,7 +217,7 @@ async function deposit() {
       pre = P.precommitmentOf(s.nullifier, s.secret);
       if (!(await isUsed(pre))) break;
     }
-    const hash = await sendTransaction({ to: info.value.entrypoint, data: encodeFunctionData({ abi: P.ENTRYPOINT_ABI, functionName: 'deposit', args: [pre] }), value });
+    const hash = await sendTransaction({ to: info.value.entrypoint, data: encodeFunctionData({ abi: P.ENTRYPOINT_ABI, functionName: 'deposit', args: [pre] }), value, expect: from });
     usedIndex = i;
     dep.tx = hash;
     const r = await waitForReceipt(hash);

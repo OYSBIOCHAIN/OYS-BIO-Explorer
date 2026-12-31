@@ -81,6 +81,12 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
                         delivered_block = (SELECT block FROM bridge_done d WHERE d.id = bridge_msgs.id),
                         delivered_ts = (SELECT ts FROM bridge_done d WHERE d.id = bridge_msgs.id)
                       WHERE delivered_tx IS NULL AND id IN (SELECT id FROM bridge_done)`),
+    // what the index holds of a range that is read again, and how a row goes whose block a reorg took away
+    sentIn: db.prepare('SELECT id, tx, block FROM bridge_msgs WHERE direction = ? AND block BETWEEN ? AND ?'),
+    doneIn: db.prepare('SELECT d.id, d.tx, d.block FROM bridge_done d JOIN bridge_msgs m ON m.id = d.id WHERE m.direction = ? AND d.block BETWEEN ? AND ?'),
+    dropSent: db.prepare('DELETE FROM bridge_msgs WHERE id = ?'),
+    dropDone: db.prepare('DELETE FROM bridge_done WHERE id = ?'),
+    undeliver: db.prepare('UPDATE bridge_msgs SET delivered_tx = NULL, delivered_block = NULL, delivered_ts = NULL WHERE id = ?'),
     recent: db.prepare('SELECT * FROM bridge_msgs ORDER BY ts DESC LIMIT ?'),
     mine: db.prepare('SELECT * FROM bridge_msgs WHERE recipient = ? OR sender = ? ORDER BY ts DESC LIMIT 50'),
     one: db.prepare('SELECT * FROM bridge_msgs WHERE id = ?'),
@@ -204,6 +210,10 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     const routers = c.routes.map((r) => (side === 'remote' ? r.remote : r.local));
     const mailbox = side === 'remote' ? c.remote.mailbox : c.local.mailbox;
     const [sent, ids, processed] = await Promise.all([get(routers, T.sent), get(mailbox, T.dispatchId), get(mailbox, T.processId)]);
+    // a transfer or a delivery that is not in its block any more is gone with that block: it may come again in another one
+    const has = (list, r, idOf) => list.some((l) => lc(l.transactionHash) === r.tx && Number(l.blockNumber) === r.block && (!idOf || lc(l.topics[1]) === r.id));
+    for (const r of Q.sentIn.all(side === 'remote' ? 'in' : 'out', from, to)) if (!has(sent, r)) { Q.dropSent.run(r.id); fresh = true; }
+    for (const r of Q.doneIn.all(side === 'remote' ? 'out' : 'in', from, to)) if (!has(processed, r, true)) { Q.dropDone.run(r.id); Q.undeliver.run(r.id); fresh = true; }
     // a transfer is the SentTransferRemote of a router and the DispatchId that follows it in the same transaction
     for (const l of sent) {
       const route = c.routes.find((r) => (side === 'remote' ? r.remote : r.local) === lc(l.address));
@@ -318,6 +328,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
       const pending = Object.fromEntries(Q.pending.all().map((p) => [p.direction, p]));
       const backed = routes.every((r) => r.backed !== false);
       const unreadable = routes.some((r) => r.backed === false && r.backing === 'unknown');
+      const unsure = routes.some((r) => r.backed == null); // the coins behind a route could not be read this time
       const now = Math.floor(Date.now() / 1000);
       // "in" arrives here (the relayer pays on this chain), "out" arrives on the remote chain
       const health = (dir) => {
@@ -332,6 +343,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
         }
         const h = { state: 'ok', deliveriesLeft: left, pending: p.n || 0, oldestPendingSec, note: '' };
         if (!backed) return { ...h, state: 'down', note: unreadable ? 'Paused: the backing of a route cannot be read by this server.' : 'Paused: the bridge reads more issued here than locked on the other chain.' };
+        if (unsure) return { ...h, state: 'unknown', note: 'What is locked on the other chain cannot be read right now.' };
         if (!c.relayer) return { ...h, state: 'unknown', note: 'No relayer is listed for this bridge.' };
         if (left == null) return { ...h, state: 'unknown', note: `The relayer gas on ${where} cannot be read right now.` };
         if (left < 1) return { ...h, state: 'down', note: `Deliveries to ${where} are paused: the relayer is out of gas there. A transfer sent now waits until it is refilled; nothing is lost.` };
@@ -368,12 +380,13 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     }
     if (row && row.delivered_tx) return { found: true, ...shape(row, c) };
     // not indexed yet (or the scan is behind): ask both mailboxes directly
-    let deliveredHere = false;
-    let deliveredThere = false;
+    let deliveredHere = null; // null: that chain did not answer
+    let deliveredThere = null;
     try { deliveredHere = (await call('local', c.local.mailbox, MAILBOX, 'delivered', [id])) === true; } catch {}
     try { deliveredThere = (await call('remote', c.remote.mailbox, MAILBOX, 'delivered', [id])) === true; } catch {}
-    if (row) return { found: true, ...shape(row, c), delivered: deliveredHere || deliveredThere };
-    return { found: false, id, delivered: deliveredHere || deliveredThere };
+    const delivered = deliveredHere || deliveredThere ? true : deliveredHere == null || deliveredThere == null ? null : false;
+    if (row) return { found: true, ...shape(row, c), delivered };
+    return { found: false, id, delivered };
   }
 
   async function apiAccount(address) {
@@ -420,7 +433,7 @@ function createBridge({ db, rpc, systemContracts, network, httpError, log }) {
     const num = (v) => (v == null ? null : Number(v));
     return {
       age: Math.round((Date.now() - cache.at) / 1000), in: STATE[b.health.in.state] ?? 3, out: STATE[b.health.out.state] ?? 3,
-      backed: b.routes.every((r) => r.backed !== false) ? 1 : 0, gasLocal: b.relayer ? num(b.relayer.gasLocal) : null, gasRemote: b.relayer ? num(b.relayer.gasRemote) : null,
+      backed: b.routes.some((r) => r.backed === false) ? 0 : b.routes.some((r) => r.backed == null) ? null : 1, gasLocal: b.relayer ? num(b.relayer.gasLocal) : null, gasRemote: b.relayer ? num(b.relayer.gasRemote) : null,
       pending: (b.health.in.pending || 0) + (b.health.out.pending || 0),
       agents,
     };

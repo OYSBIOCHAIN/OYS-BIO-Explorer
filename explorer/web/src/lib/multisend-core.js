@@ -20,7 +20,7 @@ export function parseList(text) {
     if (i === 0 || !rows.length) {
       if (/^(address|recipient|wallet|to)$/i.test(parts[0] || '')) return;
     }
-    rows.push({ line: i + 1, address: parts[0] || '', amount: parts[1] || '', extra: parts.length > 2, extraNumeric: parts.slice(2).some((p) => /^[\d.]+$/.test(p)) });
+    rows.push({ line: i + 1, address: parts[0] || '', amount: parts[1] || '', extra: parts.length > 2, extraNumeric: parts.slice(2).some((p) => /^[+-]?[\d.]+[a-z$€]{0,10}$/i.test(p)) });
   });
   return rows;
 }

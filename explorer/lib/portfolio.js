@@ -65,7 +65,7 @@ function createPortfolio({ network, own, prices, httpError, rateLimit, log = () 
   }
 
   async function ownBalances(a) {
-    const { balance, holdings } = await own(a);
+    const { balance, holdings, partial } = await own(a);
     const assets = [];
     if (BigInt(balance || '0') > 0n) assets.push({ symbol: network.symbol, name: network.symbol, kind: 'native', address: null, decimals: 18, balance: String(balance), price: 'oys' });
     for (const h of holdings || []) {
@@ -73,7 +73,7 @@ function createPortfolio({ network, own, prices, httpError, rateLimit, log = () 
       const woys = h.wrapped === true;
       assets.push({ symbol: String(h.symbol || '?').slice(0, 16), name: String(h.name || h.symbol || 'Token').slice(0, 48), kind: 'token', address: h.token, decimals: Number.isInteger(h.decimals) ? h.decimals : 18, balance: String(h.balance), price: woys ? 'oys' : null });
     }
-    return { assets, partial: false };
+    return { assets, partial: !!partial };
   }
 
   async function read(a) {

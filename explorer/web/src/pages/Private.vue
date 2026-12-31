@@ -22,7 +22,7 @@ import { PageHead, Loading } from '../components/Ui.js';
 import TokenIcon from '../components/TokenIcon.vue';
 import Icon from '../components/Icon.vue';
 import { api, post } from '../lib/api.js';
-import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransaction, sendOnChain, estimateWithMargin, signTypedData, waitForReceipt, walletError, walletKind } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, ensureChain, sendTransaction, sendOnChain, estimateWithMargin, signTypedData, waitForReceipt, walletError, walletKind, network } from '../lib/wallet.js';
 import { mustSucceed, txOutcome } from '../lib/tx-outcome.js';
 import { RELAY_FAILED, RELAY_UNKNOWN, relayReceipt, relayUnknown } from '../lib/relay-outcome.js';
 import { once } from '../lib/once.js';
@@ -35,7 +35,7 @@ import { bestExactIn } from '../lib/swap-core.js';
 import * as P from '../lib/privacy-core.js';
 import * as prover from '../lib/privacy-prover.js';
 import { loadIntents, requestQuote, quoteStatus, reportDeposit, checkQuote, checkRemoteQuote, verifyIntentsQuote, paysDeposit, knownDestinations, isDepositAddressOf, termsArgs, firstFreeIndex, intentsPinMismatch, TERMINAL } from '../lib/intents-client.js';
-import { pinMismatch } from '../lib/pins.js';
+import { bridgeMismatch, pinMismatch, pinnedBridge } from '../lib/pins.js';
 import { pqFromApi } from '../lib/pq-core.js';
 
 const ERC20 = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
@@ -156,7 +156,12 @@ async function refreshSide() {
   // into this page (lib/pins.js) switch the feature off here; checkQuote refuses them again before anything is sent.
   const bad = i && i.enabled ? intentsPinMismatch(i) : null;
   if (i) iinfo.value = { ...i, tokens: Array.isArray(i.tokens) ? i.tokens : [], ...(bad ? { enabled: false, reason: `This page does not use these contracts: ${bad}.` } : {}) };
-  if (b) binfo.value = b;
+  if (b) {
+    // the bridge contract, its fee limit and the other chain are the ones built into this page, as on the Bridge page
+    const id = b.enabled ? await network().then((x) => x.chainId, () => 0) : 0;
+    const pin = b.enabled && !bridgeMismatch(id, b) ? pinnedBridge(id, b) : null;
+    binfo.value = pin ? { ...b, routes: [pin.route], remote: pin.remote } : { ...b, enabled: false };
+  }
   await loadDex().catch(() => {});
   if (!f.out && iinfo.value) f.out = (iinfo.value.tokens.find((t) => t.address !== 'native' && !t.bridged) || {}).address || '';
   await refreshWallet();
@@ -414,13 +419,14 @@ watch([tab, () => f.amount, () => f.to, () => f.out, () => f.source, () => f.tok
 // ---- payments in progress, kept in this browser under this balance's fingerprint ----
 const jobs = ref([]);
 const jobsKey = () => (keys.value && pinfo.value ? `oys_private_jobs:${pinfo.value.chainId}:${keys.value.fingerprint}` : '');
+const CUT = { proving: null, relaying: RELAY_UNKNOWN, sending: 'The page was closed while your wallet was asking. Look in your wallet before you try again.' };
 function loadJobs() {
   let list = [];
   try { list = JSON.parse(localStorage.getItem(jobsKey()) || '[]'); } catch {}
   jobs.value = (Array.isArray(list) ? list : [])
     .filter((j) => j && typeof j.key === 'string' && KINDS.includes(j.kind))
-    // a proof or a wallet request cut off by a reload: what happened next is read from the server or the balance
-    .map((j) => (!j.dep && !j.final && ['proving', 'relaying', 'sending'].includes(j.phase) ? { ...j, phase: 'stopped' } : j));
+    // a proof or a request cut off by a reload. Before the relayer or the wallet was asked nothing was sent; after it, it may have been
+    .map((j) => (!j.dep && !j.final && CUT[j.phase] !== undefined ? { ...j, phase: 'stopped', error: CUT[j.phase] } : j));
   follow();
 }
 function saveJobs() {
@@ -675,7 +681,7 @@ async function runPrivate(kind) {
     const out = await prover.prove('withdraw', inputs, (p) => {
       busy.value = p === 'download' ? 'Downloading the proving key (first time only)…' : 'Making the proof on this device…';
     });
-    update(job.key, { phase: 'relaying', proved: true });
+    update(job.key, { phase: 'relaying', proved: true, nf: String(P.nullifierHash(note.n.current.nullifier)) });
     busy.value = 'Sending through the relayer…';
     const res = await post('/privacy/relay', { withdrawal, proof: P.proofToJson(P.packProof(out.proof, out.publicSignals)), scope: scope.toString() });
     update(job.key, { phase: 'sent', txs: { relay: res.txHash } });
@@ -791,7 +797,7 @@ async function runAddQuoted(manual) {
     }
     update(job.key, { phase: 'sent', txs: { deposit: hash }, remote: r.from === 'sepolia' });
     busy.value = 'Waiting for the transaction…';
-    const rc = await waitForReceipt(hash, { timeoutMs: 240000 });
+    const rc = await waitForReceipt(hash, { timeoutMs: 240000, ...(r.from === 'sepolia' && { viaWallet: true, rpcUrl: R.value.walletRpc }) });
     if (rc && rc.status !== '0x1') throw new Error('The transaction failed. Nothing was sent except the gas fee.');
     refreshWallet();
   } catch (e) {
@@ -881,7 +887,9 @@ watch(rows, () => {
   for (const j of jobs.value) {
     if (j.kind === 'add' && !j.dep && !j.final && j.txs && j.txs.deposit && noteOf(j)) update(j.key, { final: 'SUCCESS', phase: 'sent', error: null });
     // a payment the relayer sent and this page did not see in a block: done once the pool lists its withdrawal
-    if (j.kind === 'send' && !j.final && j.txs && j.txs.relay && events.value && events.value.withdrawals.some((w) => w.tx === j.txs.relay)) update(j.key, { final: 'SUCCESS', error: null });
+    // or one whose answer was lost: the number of the spent coin tells
+    const w = j.kind === 'send' && !j.final && events.value && events.value.withdrawals.find((x) => (j.txs && j.txs.relay ? x.tx === j.txs.relay : j.nf && BigInt(x.spentNullifier) === BigInt(j.nf)));
+    if (w) update(j.key, { final: 'SUCCESS', phase: 'sent', txs: { relay: w.tx }, error: null });
   }
 });
 function readyStep(j) {

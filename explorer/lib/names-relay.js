@@ -49,6 +49,7 @@ const { decryptKeystore, ipKey } = require('./faucet.js');
 const { remoteAccount } = require('./signer-client.js');
 const { createTtlCache } = require('./ttlcache.js');
 const { createGate } = require('./callguard.js');
+const { ifRefused } = require('./contract-answer.js');
 const { nameOfKey, lookalikesOf } = require('./names-lookalike.js');
 
 const ABI = parseAbi([
@@ -332,8 +333,9 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
   async function config(c) {
     if (settings && settings.contract === c) return settings;
     const [difficulty, period, grace] = await Promise.all([call(c, 'difficulty'), call(c, 'period'), call(c, 'grace')]);
-    // 1.3.0: a fee for further names and paid renewals (an older contract has none)
-    const [fee, feeVault, version] = await Promise.all([call(c, 'fee').catch(() => 0n), call(c, 'feeVault').catch(() => null), call(c, 'VERSION').catch(() => '')]);
+    // 1.3.0: a fee for further names and paid renewals (an older contract has none; a node that does not
+    // answer is an error, as these settings are kept)
+    const [fee, feeVault, version] = await Promise.all([call(c, 'fee').catch(ifRefused(0n)), call(c, 'feeVault').catch(ifRefused(null)), call(c, 'VERSION').catch(ifRefused(''))]);
     settings = { contract: c, difficulty: Number(difficulty), period: Number(period), grace: Number(grace), fee, feeVault: feeVault ? feeVault.toLowerCase() : null, version };
     return settings;
   }

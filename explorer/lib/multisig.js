@@ -1,6 +1,6 @@
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { encodeFunctionData, decodeFunctionResult, toEventSelector, getAddress, keccak256 } = require('viem');
+const { encodeFunctionData, decodeFunctionResult, toEventSelector, getAddress, keccak256, toHex } = require('viem');
 const { decodeParams, decodeLog } = require('./abi-safe.js');
 const { listedTokens } = require('./addresses.js');
 const { createTtlCache } = require('./ttlcache.js');
@@ -100,6 +100,29 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     return decodeFunctionResult({ abi, functionName, data: out });
   }
 
+  // What a Safe holds besides its owners: a module can move everything without a signature, a guard can block every transaction, and
+  // a foreign fallback handler answers in the name of the Safe. setup() can put them there at the creation, so no queued transaction shows it.
+  const word = (v) => '0x' + String(v).slice(-40).toLowerCase();
+  const ONE = '0x' + '0'.repeat(39) + '1', ZERO = '0x' + '0'.repeat(40);
+  const GUARD_SLOT = keccak256(toHex('guard_manager.guard.address')), HANDLER_SLOT = keccak256(toHex('fallback_manager.handler.address'));
+  async function extrasOf(address, handler) {
+    const at = async (slot) => {
+      const v = await rpc('eth_getStorageAt', [address, slot, 'latest']);
+      if (!/^0x[0-9a-f]{40,64}$/i.test(String(v))) throw new Error('the node did not answer for a storage slot');
+      return word(v);
+    };
+    const next = (m) => at(keccak256('0x' + m.slice(2).padStart(64, '0') + '1'.padStart(64, '0'))); // mapping(address => address) modules, slot 1
+    const [guard, fallback, first] = await Promise.all([at(GUARD_SLOT), at(HANDLER_SLOT), next(ONE)]);
+    const extras = [];
+    for (let m = first; m !== ONE && m !== ZERO && extras.length < 10; m = await next(m)) {
+      if (extras.some((x) => x.address === m)) break;
+      extras.push({ kind: 'module', address: m });
+    }
+    if (guard !== ZERO) extras.push({ kind: 'guard', address: guard });
+    if (fallback !== ZERO && fallback !== String(handler).toLowerCase()) extras.push({ kind: 'handler', address: fallback });
+    return extras;
+  }
+
   async function safeState(address) {
     const { SAFE_ABI } = await C();
     const { e, ok } = contracts();
@@ -110,12 +133,12 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     const slot0 = await rpc('eth_getStorageAt', [address, '0x0', 'latest']);
     const singleton = '0x' + String(slot0).slice(-40);
     if (singleton.toLowerCase() !== e.SafeL2.address.toLowerCase()) return { address, isSafe: false, reason: 'This contract is not a Safe created from the OysBio Safe contracts.' };
-    const [owners, threshold, nonce, version, balance] = await Promise.all([
+    const [owners, threshold, nonce, version, balance, extras] = await Promise.all([
       call(address, SAFE_ABI, 'getOwners'), call(address, SAFE_ABI, 'getThreshold'), call(address, SAFE_ABI, 'nonce'),
-      call(address, SAFE_ABI, 'VERSION'), rpc('eth_getBalance', [address, 'latest']),
+      call(address, SAFE_ABI, 'VERSION'), rpc('eth_getBalance', [address, 'latest']), extrasOf(address, e.CompatibilityFallbackHandler.address),
     ]);
     if (Q.safe.get(address.toLowerCase())) for (const o of owners) Q.addOwner.run(o.toLowerCase(), address.toLowerCase());
-    return { address, isSafe: true, singleton, owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold), nonce: Number(nonce), version, balance: BigInt(balance).toString() };
+    return { address, isSafe: true, singleton, owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold), nonce: Number(nonce), version, balance: BigInt(balance).toString(), extras };
   }
 
   let scanned = null;

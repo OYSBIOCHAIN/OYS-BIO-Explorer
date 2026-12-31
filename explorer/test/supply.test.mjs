@@ -104,7 +104,7 @@ test('live buckets: vesting and claim balances are locked, Safes and timelocks a
     if (m === 'eth_getBalance') return '0x' + (bal[p[0]] || 0n).toString(16);
     return encodeAbiParameters([{ type: 'uint256[]' }], [times.map(BigInt)]);
   });
-  const s = createSupply({ rpcBatch, network, totalSupplyWei: parseEther('1000'), burnedWei: () => Number(parseEther('5')) });
+  const s = createSupply({ rpcBatch, network, totalSupplyWei: parseEther('1000'), burnedWei: () => Number(parseEther('5')), contracts: {} });
   const r = await s.apiSupply();
   assert.equal(r.schedule.source, 'chain');
   assert.equal(BigInt(r.buckets.locked), parseEther('650'), 'vesting 400 + claim 250');

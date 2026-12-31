@@ -104,3 +104,32 @@ test('a withdrawal from the fee vault is named for the owners who sign it, and o
   }
   assert.throws(() => actions.vaultWithdraw({ vault: FUNDS[69797].feeVault, to: '0x12', amount: '1' }), /address/);
 });
+
+test('modules, a guard and a foreign fallback handler of a Safe are named, also when they came with its creation', async () => {
+  const { keccak256, toHex } = require('viem');
+  const pad = (a) => '0x' + '0'.repeat(24) + a.slice(2), A = (x) => '0x' + x.repeat(20), ONE = '0x' + '0'.repeat(39) + '1', NIL = '0x' + '0'.repeat(40);
+  const slot = (m) => keccak256('0x' + m.slice(2).padStart(64, '0') + '1'.padStart(64, '0'));
+  const GUARD = keccak256(toHex('guard_manager.guard.address')), HANDLER = keccak256(toHex('fallback_manager.handler.address'));
+  const code = require('../../contracts/vendor/safe-1.4.1/SafeProxy.json').deployedBytecode, proxy = code.object || code;
+  const state = async (storage) => {
+    const db = new DatabaseSync(':memory:');
+    db.exec(`CREATE TABLE tokens (address TEXT PRIMARY KEY, name TEXT, symbol TEXT, decimals INTEGER, kind TEXT, first_block INTEGER);
+             CREATE TABLE token_balances (token TEXT, holder TEXT, bal TEXT NOT NULL, rank_key TEXT, PRIMARY KEY (token, holder));`);
+    const rpc = async (m, [a, b] = []) => {
+      if (m === 'eth_getCode') return proxy;
+      if (m === 'eth_getBalance') return '0x0';
+      if (m === 'eth_blockNumber') return '0x10';
+      if (m === 'eth_getLogs') return [];
+      if (m === 'eth_getStorageAt') return pad(b === '0x0' ? SINGLETON : storage[b] || NIL);
+      const { functionName } = decodeFunctionData({ abi: SAFE_ABI, data: a.data });
+      return encodeFunctionResult({ abi: SAFE_ABI, functionName, result: { getOwners: [OWNER], getThreshold: 1n, nonce: 0n, VERSION: '1.4.1' }[functionName] });
+    };
+    const M = createMultisig({ db, rpc, network: { name: 'T', chainId: 1, symbol: 'OYS' }, httpError: (status, message) => Object.assign(new Error(message), { status }), rateLimit: () => {}, readJson: async (r) => r.body, log: () => {},
+      systemContracts: () => ({ contracts: { SafeL2: { address: SINGLETON }, SafeProxyFactory: { address: FACTORY, block: 0 }, CompatibilityFallbackHandler: { address: A('33') } }, genesisSafes: [] }) });
+    return (await M.apiSafe(SAFE)).extras;
+  };
+  assert.deepEqual(await state({ [slot(ONE)]: ONE, [HANDLER]: A('33') }), [], 'a Safe made on our page');
+  assert.deepEqual(await state({ [slot(ONE)]: A('aa'), [slot(A('aa'))]: A('bb'), [slot(A('bb'))]: ONE, [GUARD]: A('cc'), [HANDLER]: A('dd') }),
+    [{ kind: 'module', address: A('aa') }, { kind: 'module', address: A('bb') }, { kind: 'guard', address: A('cc') }, { kind: 'handler', address: A('dd') }]);
+  assert.equal((await state({ [slot(ONE)]: A('aa'), [slot(A('aa'))]: A('aa') })).length, 1, 'a ring does not run for ever');
+});

@@ -201,3 +201,10 @@ test('EB3: sealed posts are read from an indexed table, one page is not limited 
   assert.ok(rangeCalls <= 2, 'a filled table is not read again from the start');
   assert.match(fs.readFileSync(path.join(ROOT, 'lib/chat.js'), 'utf8'), /PRIMARY KEY \(scope, block, log\)/);
 });
+
+test('Multi-Send: a decimal comma with a unit behind it is an error, a note is not', async () => {
+  const { parseList } = await import('../web/src/lib/multisend-core.js');
+  const to = '0x' + '12'.repeat(20), extra = (line) => { const r = parseList(line); return (Array.isArray(r) ? r : r.rows)[0].extraNumeric; };
+  for (const x of ['2,5', '2,5OYS', '1,500', '2,5€']) assert.equal(extra(`${to},${x}`), true, x);
+  for (const x of ['2,rent', '2,2026-12-31', '2']) assert.equal(extra(`${to},${x}`), false, x);
+});

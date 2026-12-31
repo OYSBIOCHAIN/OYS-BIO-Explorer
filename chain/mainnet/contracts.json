@@ -549,7 +549,7 @@
       "docs": "docs/oysbio-pay.md",
       "verified": true,
       "review": "Internal review only (Foundry tests incl. fuzz, reentrancy and token-rescue tests, mutation test contracts/results/foundry-mutation-pay.json); audited internally, external audit commissioned once funding is available.",
-      "approval": "Approved by OysBio on 25 December 2026: a dedicated contract for oysbio.com payments, withdrawals only to 0x34f8b465f2008adf9e691336f681d872de18aa95, installed on Testnet and then Mainnet",
+      "approval": "Approved by OysBio on 25 December 2026: a dedicated contract for oysbio.com payments, withdrawals only by 0x34f8b465f2008adf9e691336f681d872de18aa95, installed on Testnet and then Mainnet",
       "verifiedAt": "2026-12-25T11:42:56.680Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x33127a76f6f5f213e0366599fff35e394e618af7",

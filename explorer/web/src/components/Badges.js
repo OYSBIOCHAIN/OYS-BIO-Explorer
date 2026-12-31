@@ -27,5 +27,5 @@ FinalityBadge.props = ['f'];
 export const MatchBadge = (props) =>
   props.match === 'exact'
     ? h('span', { class: 'badge b-ok', title: 'Bytecode and metadata are identical to the compiled source.' }, [h(Icon, { name: 'badgeCheck' }), 'Verified · exact match'])
-    : h('span', { class: 'badge b-brand', title: 'Bytecode is identical; the metadata hash differs (comments, file names or settings that do not change the code).' }, [h(Icon, { name: 'badgeCheck' }), 'Verified · partial match']);
+    : h('span', { class: 'badge b-brand', title: 'Bytecode is identical; the metadata hash differs or the contract has none (comments, file names or settings that do not change the code).' }, [h(Icon, { name: 'badgeCheck' }), 'Verified · partial match']);
 MatchBadge.props = ['match'];

@@ -8,6 +8,7 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
 import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, ensureChain, restoreAccount, sendTransaction, rpcCall, waitForReceipt, walletError } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { shopMismatch } from '../lib/pins.js';
 import { SHOP_ABI, ERC20_ABI } from '../lib/mining-core.js';
 import { GHAI_PAGE, coins } from '../lib/ghai-core.js';
@@ -113,7 +114,9 @@ function submit(s) {
   if (found.length > 8) found.pop();
   return send(s, entry);
 }
-async function send(s, entry) {
+// The line or the explorer was busy: the solution is good until the end of the next round, so it is sent again.
+const busy = (e) => (!e.status || [429, 502, 503, 504].includes(e.status)) && !/this hour|daily limit/i.test(e.message);
+async function send(s, entry, tries = 0) {
   if (s.epoch === fullEpoch) {
     entry.status = 'held';
     entry.note = 'Round full: sent when the next round starts';
@@ -145,6 +148,20 @@ async function send(s, entry) {
       entry.status = 'held';
       entry.note = 'Round full: sent when the next round starts';
       if (held.length < 200) held.push({ s, entry });
+      return;
+    }
+    if (tries && e.status === 409 && /already/i.test(e.message)) {
+      entry.status = 'paid';
+      entry.note = '(taken at the first try)';
+      session.solutions++;
+      loadAccount();
+      return;
+    }
+    const now = info.value?.work?.epoch ?? s.epoch;
+    if (busy(e) && tries < 8 && now - s.epoch <= 1) {
+      entry.status = 'held';
+      entry.note = 'Not sent yet: trying again';
+      setTimeout(() => send(s, entry, tries + 1), Math.min(5000 * 2 ** tries, 60_000));
       return;
     }
     entry.status = 'refused';
@@ -216,13 +233,11 @@ async function buy(t) {
     if (allowance < price) {
       buyMsg.value = `Step 1 of 2: allow the booster shop to take ${t.price.toLocaleString('en-US')} ${shop.paymentSymbol}…`;
       const h = await sendTransaction({ to: shop.paymentToken, data: encodeFunctionData({ abi: ERC20_ABI, functionName: 'approve', args: [shop.address, price] }), expect: me });
-      const r = await waitForReceipt(h);
-      if (!r || r.status !== '0x1') throw new Error('The approval failed or is still pending.');
+      mustSucceed(await waitForReceipt(h), 'The approval failed on the chain. Nothing was bought.');
     }
     buyMsg.value = 'Step 2 of 2: buy the booster…';
     const h = await sendTransaction({ to: shop.address, data: encodeFunctionData({ abi: SHOP_ABI, functionName: 'buy', args: [BigInt(t.id), target] }), expect: me });
-    const r = await waitForReceipt(h);
-    if (!r || r.status !== '0x1') throw new Error('The purchase failed or is still pending. A weaker booster cannot be bought while a stronger one is running.');
+    mustSucceed(await waitForReceipt(h), 'The purchase failed on the chain. Nothing was bought. A weaker booster cannot be bought while a stronger one is running.');
     buyMsg.value = `Booster ${t.boostBps / 10000}x is active on ${short(target, 8, 6)} for ${t.days} days.`;
     await loadAccount();
   } catch (e) {

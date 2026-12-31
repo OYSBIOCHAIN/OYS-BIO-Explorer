@@ -179,6 +179,7 @@ async function goNow() {
     await loadAccount();
     emit('done', h);
   } catch (e) {
+    if (e.unsure) amountIn.value = amountOut.value = ''; // it may be on its way: not one press away from a second swap
     msg.value = /INSUFFICIENT_OUTPUT_AMOUNT|EXCESSIVE_INPUT_AMOUNT/.test(String(e.message)) ? 'The price moved beyond your slippage tolerance. Nothing was swapped; try again.' : walletError(e);
   } finally {
     busy.value = '';

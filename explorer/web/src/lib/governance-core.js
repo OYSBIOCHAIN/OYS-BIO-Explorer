@@ -115,10 +115,18 @@ function typedAddress(v, what) {
   return getAddress(a);
 }
 
+// a delay in whole seconds: an empty field is no delay of zero
+function delayOf(v) {
+  const s = String(v ?? '').trim();
+  if (!/^[1-9]\d{0,9}$/.test(s)) throw new Error('The delay must be a whole number of seconds above 0.');
+  return BigInt(s);
+}
+
 function checkAction(a) {
   const target = typedAddress(a.target, 'target');
   const data = a.data && a.data !== '' ? String(a.data) : '0x';
   if (!/^0x([0-9a-fA-F]{2})*$/.test(data)) throw new Error('The call data must be hex (0x...).');
+  if (typeof a.value === 'string' && !a.value.trim()) throw new Error('Enter the amount.'); // BigInt('') is 0
   const value = BigInt(a.value ?? 0);
   if (value < 0n) throw new Error('The amount cannot be negative.');
   return { target, value, data: data.toLowerCase() };
@@ -129,9 +137,9 @@ export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, del
   const a = checkAction(action);
   if (!salt) throw new Error('A salt is required (use saltOf("<proposal title and date>")).');
   return withChain({
-    to: getAddress(timelock),
+    to: typedAddress(timelock, 'timelock'),
     value: 0n,
-    data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'schedule', args: [a.target, a.value, a.data, predecessor, salt, BigInt(delay)] }),
+    data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'schedule', args: [a.target, a.value, a.data, predecessor, salt, delayOf(delay)] }),
     id: operationId({ ...a, predecessor, salt }),
   }, chainId);
 }
@@ -139,11 +147,11 @@ export function scheduleTx({ timelock, action, predecessor = zeroHash, salt, del
 // instead, for a timelock that holds none.
 export function executeTx({ timelock, action, predecessor = zeroHash, salt, attachValue = false, chainId }) {
   const a = checkAction(action);
-  return withChain({ to: getAddress(timelock), value: attachValue ? a.value : 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'execute', args: [a.target, a.value, a.data, predecessor, salt] }) }, chainId);
+  return withChain({ to: typedAddress(timelock, 'timelock'), value: attachValue ? a.value : 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'execute', args: [a.target, a.value, a.data, predecessor, salt] }) }, chainId);
 }
 export function cancelTx({ timelock, id, chainId }) {
   if (!/^0x[0-9a-fA-F]{64}$/.test(String(id))) throw new Error('The operation id is 0x followed by 64 hex characters.');
-  return withChain({ to: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'cancel', args: [id] }) }, chainId);
+  return withChain({ to: typedAddress(timelock, 'timelock'), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'cancel', args: [id] }) }, chainId);
 }
 
 export const actions = {
@@ -153,9 +161,9 @@ export const actions = {
   unpause: ({ contract }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'unpause' }) }),
   setGuardian: ({ contract, guardian }) => ({ target: typedAddress(contract, 'contract'), value: 0n, data: encodeFunctionData({ abi: PAUSABLE_ABI, functionName: 'setGuardian', args: [typedAddress(guardian, 'guardian')] }) }),
   vaultWithdraw: ({ vault, to, amount }) => ({ target: typedAddress(vault, 'fee vault'), value: 0n, data: encodeFunctionData({ abi: VAULT_ABI, functionName: 'withdraw', args: [typedAddress(to, 'recipient'), amountUnits(amount, 18)] }) }),
-  updateDelay: ({ timelock, seconds }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'updateDelay', args: [BigInt(seconds)] }) }),
-  grantRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'grantRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
-  revokeRole: ({ timelock, role, account }) => ({ target: getAddress(timelock), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'revokeRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
+  updateDelay: ({ timelock, seconds }) => ({ target: typedAddress(timelock, 'timelock'), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'updateDelay', args: [delayOf(seconds)] }) }),
+  grantRole: ({ timelock, role, account }) => ({ target: typedAddress(timelock, 'timelock'), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'grantRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
+  revokeRole: ({ timelock, role, account }) => ({ target: typedAddress(timelock, 'timelock'), value: 0n, data: encodeFunctionData({ abi: TIMELOCK_ABI, functionName: 'revokeRole', args: [ROLES[role] || role, typedAddress(account, 'account')] }) }),
   call: ({ target, value = 0n, data }) => checkAction({ target, value, data }),
 };
 
@@ -211,9 +219,9 @@ function sentenceOf({ t, name, data, tokens, names, symbol }) {
       case 'unpause': return { kind: 'pause', text: `Unpause ${name}` };
       case 'setGuardian': return { kind: 'pause', text: `Set the guardian of ${name} to ${names[a[0].toLowerCase()] || a[0]}` };
       case 'transferAdmin': return { kind: 'pause', text: `Hand the admin role of ${name} to ${names[a[0].toLowerCase()] || a[0]}` };
-      case 'updateDelay': return { kind: 'timelock', text: `Change the timelock delay to ${fmtDelay(a[0])}` };
-      case 'grantRole': return { kind: 'timelock', text: `Grant ${ROLE_NAME[a[0]] || a[0]} to ${names[a[1].toLowerCase()] || a[1]}` };
-      case 'revokeRole': return { kind: 'timelock', text: `Revoke ${ROLE_NAME[a[0]] || a[0]} from ${names[a[1].toLowerCase()] || a[1]}` };
+      case 'updateDelay': return { kind: 'timelock', text: `Change the timelock delay to ${fmtDelay(a[0])}, on ${name}`, warn: a[0] < BigInt(GOVERNANCE_DELAY_SECONDS) ? `With a delay under ${fmtDelay(GOVERNANCE_DELAY_SECONDS)} there is less time to notice and cancel a wrong operation.` : null };
+      case 'grantRole': return { kind: 'timelock', text: `Grant ${ROLE_NAME[a[0]] || a[0]} on ${name} to ${names[a[1].toLowerCase()] || a[1]}`, warn: a[1].toLowerCase() === t.toLowerCase() ? null : `${names[a[1].toLowerCase()] || a[1]} keeps this right until it is revoked.` };
+      case 'revokeRole': return { kind: 'timelock', text: `Revoke ${ROLE_NAME[a[0]] || a[0]} on ${name} from ${names[a[1].toLowerCase()] || a[1]}` };
       case 'cancel': return { kind: 'timelock', text: `Cancel operation ${a[0]}` };
       case 'transfer': {
         const tok = tokens[t.toLowerCase()];
@@ -255,9 +263,10 @@ export function describeTimelock(d, { label = 'the timelock', operations = [], .
     const what = op ? describeOperation(op, opts) : null;
     return { text: `Cancel queued operation ${d.id} in ${label}${what ? `: ${what}` : ''}`, warn: what ? null : 'This page does not find this operation among the queued ones. Compare its whole number before you sign.' };
   }
-  if (d.kind !== 'schedule' && d.kind !== 'scheduleBatch') return null;
-  const says = (d.kind === 'schedule' ? [d.action] : d.calls).map((c) => describeAction(c, opts));
+  if (!d.action && !d.calls) return null;
+  const says = (d.action ? [d.action] : d.calls).map((c) => describeAction(c, opts));
   const after = d.predecessor && d.predecessor !== zeroHash ? `It can run only after operation ${d.predecessor} has run.` : null;
+  if (d.delay === undefined) return { text: `Run ${d.action ? '' : `${says.length} queued calls `}in ${label}: ${callsText(says)}`, warn: warnings([...says.map((x) => x.warn), after]) };
   return {
     text: `Queue ${d.kind === 'schedule' ? '' : `${says.length} calls `}in ${label} (${Number(d.delay) / 3600} h): ${callsText(says)}`,
     warn: warnings([...says.map((x) => x.warn), after]),
@@ -285,6 +294,10 @@ export function decodeTimelockTx({ to, data }, timelock) {
   if (d.functionName === 'execute') {
     const action = { target: a[0], value: a[1], data: a[2] };
     return { kind: 'execute', action, id: operationId({ ...action, predecessor: a[3], salt: a[4] }) };
+  }
+  if (d.functionName === 'executeBatch') {
+    const calls = a[0].map((target, i) => ({ target, value: a[1][i], data: a[2][i] }));
+    return { kind: 'executeBatch', calls, id: batchOperationId({ targets: a[0], values: a[1], payloads: a[2], predecessor: a[3], salt: a[4] }) };
   }
   return { kind: d.functionName };
 }

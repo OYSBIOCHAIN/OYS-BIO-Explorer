@@ -88,10 +88,10 @@ function rewinder() {
     hex: (n) => '0x' + n.toString(16), num: (h) => Number(BigInt(h)), applyFlows: () => {},
     broadcast: (type, body) => chain.broadcasts.push([type, body]),
     status: { recordReorg: (r) => chain.reorgs.push(r) },
-    vstats: { onRewind: () => {} }, heavy: { forget: () => {} },
+    vstats: { onRewind: () => {} }, govern: { onRewind: () => {} }, heavy: { forget: () => {} },
     indexed: Number(meta('last_block')),
   };
-  const make = new Function('deps', `let { db, Q, rpc, hex, num, meta, setMeta, commonAncestor, log, lastSafeHead, safeReorgs, broadcast, status, applyFlows, ZERO, vstats, heavy } = deps;
+  const make = new Function('deps', `let { db, Q, rpc, hex, num, meta, setMeta, commonAncestor, log, lastSafeHead, safeReorgs, broadcast, status, applyFlows, ZERO, vstats, govern, heavy } = deps;
 let indexed = deps.indexed;
 ${REWIND}
 return { run: rewindIfReorg, indexed: () => indexed };`);

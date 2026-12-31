@@ -794,7 +794,7 @@ onMounted(async () => {
             <h3>Good to know</h3>
             <ul>
               <li>Tokens that take a fee on every transfer deliver less than the listed amounts.</li>
-              <li>The contract has no owner and no withdraw function. <RouterLink :to="`/address/${contract}`">View its verified source</RouterLink>.</li>
+              <li>The contract has no withdraw function and keeps nothing; OysBio can only pause it. <RouterLink :to="`/address/${contract}`">View its verified source</RouterLink>.</li>
               <li v-if="isTestnet()">Testnet: coins and test tokens have no value.</li>
             </ul>
           </div>

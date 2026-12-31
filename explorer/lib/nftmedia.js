@@ -18,6 +18,7 @@ const https = require('node:https');
 const { getAddress } = require('viem');
 const { decodeParams } = require('./abi-safe.js');
 const { HIDDEN } = require('./tokenmeta.js');
+const { contractSaidNo } = require('./contract-answer.js');
 
 const SEL_TOKEN_URI = '0xc87b56dd';
 const SEL_URI = '0x0e89341c';
@@ -32,6 +33,9 @@ const CACHE_BYTES = 48 * 1024 * 1024;
 const MAX_ACTIVE = 4;
 const MAX_WAITING = 40;
 const META_ENTRIES = 20000;
+const META_BYTES = 32 * 1024 * 1024;
+// the node did not answer: nothing is known about the contract, and nothing is kept
+const nodeFailed = () => Object.assign(new Error('The contract could not be read just now. Try again in a minute.'), { status: 503 });
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RE_ID = /^\d{1,78}$/;
 
@@ -257,7 +261,8 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
       let hex;
       try {
         hex = await rpc('eth_call', [{ to: token, data: sel + arg, gas: READ_GAS }, 'latest']);
-      } catch {
+      } catch (e) {
+        if (!contractSaidNo(e)) throw nodeFailed();
         continue;
       }
       if (!hex || hex === '0x' || hex.length > MAX_URI_BYTES * 2 + 300) continue;
@@ -365,6 +370,16 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
   // metadata cache: key -> { at, ttl, value: { out, raw } }; raw is kept only when it is a short address, so the cache
   // stays small (a picture stored on the chain is read again with the picture)
   const metaCache = new Map();
+  let metaBytes = 0;
+  // limited by what the entries hold too: 40 traits, a description and two links are up to 10 KB, and anybody can make NFTs with them
+  function keepMeta(key, value, ttl) {
+    const drop = (k) => { metaBytes -= metaCache.get(k).size; metaCache.delete(k); };
+    if (metaCache.has(key)) drop(key);
+    const size = 200 + JSON.stringify(value).length;
+    metaCache.set(key, { at: now(), ttl, size, value });
+    metaBytes += size;
+    while (metaCache.size > META_ENTRIES || metaBytes > META_BYTES) drop(metaCache.keys().next().value);
+  }
   const metaPending = new Map();
   async function meta(token, id, keepRaw = false) {
     const key = `${token}:${id}`;
@@ -375,8 +390,7 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
       metaPending.set(key, readMeta(token, id).then((v) => {
         if (fresh) return v;
         const small = v.raw == null || (typeof v.raw === 'string' && v.raw.length <= 2048);
-        if (metaCache.size >= META_ENTRIES) metaCache.delete(metaCache.keys().next().value);
-        metaCache.set(key, { at: now(), ttl: v.out.error ? BAD_TTL_MS : OK_TTL_MS, value: small ? v : { out: v.out, raw: undefined } });
+        keepMeta(key, small ? v : { out: v.out, raw: undefined }, v.out.error ? BAD_TTL_MS : OK_TTL_MS);
         return v;
       }).finally(() => metaPending.delete(key)));
     }
@@ -418,12 +432,13 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
   const colPending = new Map();
   async function readContractMeta(token) {
     const out = { token, name: null, description: null, image: null, imageType: null, error: null };
-    let uri;
+    let uri, hex;
     try {
-      const hex = await rpc('eth_call', [{ to: token, data: SEL_CONTRACT_URI, gas: READ_GAS }, 'latest']);
+      hex = await rpc('eth_call', [{ to: token, data: SEL_CONTRACT_URI, gas: READ_GAS }, 'latest']);
       if (!hex || hex === '0x' || hex.length > MAX_URI_BYTES * 2 + 300) return { ...out, error: 'no contractURI' };
       [uri] = decodeParams([{ type: 'string' }], hex);
-    } catch {
+    } catch (e) {
+      if (hex === undefined && !contractSaidNo(e)) throw nodeFailed();
       return { ...out, error: 'no contractURI' };
     }
     if (typeof uri !== 'string' || !uri.trim()) return { ...out, error: 'no contractURI' };
@@ -496,7 +511,7 @@ function createNftMedia({ rpc, gateway = 'https://ipfs.io', log = () => {}, get 
   }
 
   function metrics() {
-    return { ...stats, cacheEntries: cache.size, cacheBytes, metaEntries: metaCache.size, active, waiting: waiting.length };
+    return { ...stats, cacheEntries: cache.size, cacheBytes, metaEntries: metaCache.size, metaBytes, active, waiting: waiting.length };
   }
   // room in the fetch queue (the market reads a collection's metadata only while the queue has room for pages)
   const idle = () => waiting.length < MAX_WAITING / 2;

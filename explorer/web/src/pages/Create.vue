@@ -26,6 +26,7 @@ const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523
 // One mintBatch stays well under the 30M block gas limit: about 24 KB of metadata and at most 100 NFTs.
 const BATCH_BYTES = 24000;
 const BATCH_COUNT = 100;
+const bytesOf = (s) => new TextEncoder().encode(s).length; // the chain stores UTF-8: up to three bytes for one character
 
 const KINDS = [
   { key: 'token', icon: 'coins', title: 'Token', std: 'ERC-20', text: 'Your own coin: a name, a symbol and a supply. Fixed, or mint more later up to a cap.' },
@@ -63,8 +64,8 @@ const mt = reactive({
 });
 const lk = reactive({ asset: 'coin', token: '', tokenInfo: null, amount: '', beneficiary: '', mode: 'date', unlock: plusDays(365), start: today(), end: plusDays(730), cliff: '' });
 
-const reservedName = (n) => /oys\s*bio/i.test(n) || /^(t|w)?oys$/i.test(n.trim());
-const reservedSymbol = (s) => /^(t|w)?oys$/i.test(s.trim());
+const reservedName = (n) => /oys\s*(bio|dollar)|\bghai\b/i.test(n) || reservedSymbol(n);
+const reservedSymbol = (s) => /^(t|w)?(oys|oysd|ghai)$/i.test(s.trim());
 // Well-known coins and stablecoins: on mainnet a Studio token with these names would be an unbacked copy
 // that could fool people. Test networks may use them.
 const KNOWN = /^(w|t)?(usdc|usdt|usde|dai|fdusd|tusd|pyusd|busd|eth|steth|btc|wbtc|bnb|sol|xrp|ada|doge|trx|ton|avax|matic|pol|dot|link|shib|uni|arb|op|ltc|bch|xlm|near|apt|sui)(\.e)?$/i;
@@ -213,7 +214,7 @@ const estBatches = computed(() => {
   let bytes = 0;
   let count = 0;
   for (const it of mt.items) {
-    const size = JSON.stringify(it).length + (itemPicture(it) === 'upload' ? 12000 : 0);
+    const size = bytesOf(JSON.stringify(it)) + (itemPicture(it) === 'upload' ? 12000 : 0);
     if (count && (bytes + size > BATCH_BYTES || count >= BATCH_COUNT)) {
       n++;
       bytes = 0;
@@ -261,7 +262,7 @@ const problems = computed(() => {
   const nameSymbol = (o, what) => {
     if (!o.name.trim() || o.name.trim().length > 40) p.push(`Give the ${what} a name of up to 40 characters.`);
     if (!/^[A-Za-z0-9]{1,11}$/.test(o.symbol.trim())) p.push('The symbol is 1 to 11 letters or digits.');
-    if (reservedName(o.name) || reservedSymbol(o.symbol)) p.push(`The name and symbol of the ${chainName()} coin are reserved.`);
+    if (reservedName(o.name) || reservedSymbol(o.symbol)) p.push(`The names and symbols of the ${chainName()} coins are reserved.`);
     else if (!isTestnet() && (KNOWN.test(o.symbol.trim()) || KNOWN_NAMES.test(o.name))) p.push('This is the name or symbol of a well-known coin. On mainnet a token here would not be backed by it, so the Studio does not make one.');
   };
   if (kind.value === 'token') {
@@ -372,7 +373,8 @@ async function runMint(me) {
     return;
   }
   if (mt.mode === 'folder') {
-    let left = Number(mt.count);
+    const asked = mt.count;
+    let left = Number(asked);
     let round = 0;
     const rounds = Math.ceil(left / 500);
     while (left > 0) {
@@ -381,7 +383,9 @@ async function runMint(me) {
       const rc = await send(me, { to: address, data: encodeFunctionData({ abi: NFT, functionName: 'mintMany', args: [to, BigInt(n)] }) }, rounds > 1 ? `Minting ${n} (${round} of ${rounds})` : `Minting ${n} NFTs`);
       ids.push(...mintedIds(rc, address));
       left -= n;
+      mt.count = String(left); // only what is still to mint, so a stopped run can continue
     }
+    mt.count = asked;
     result.value = { kind: 'mint', address: address.toLowerCase(), ids: ids.map(String), count: ids.length };
     return;
   }
@@ -399,13 +403,14 @@ async function runMint(me) {
   let cur = [];
   let bytes = 0;
   for (const u of uris) {
-    if (cur.length && (bytes + u.length > BATCH_BYTES || cur.length >= BATCH_COUNT)) {
+    const size = bytesOf(u);
+    if (cur.length && (bytes + size > BATCH_BYTES || cur.length >= BATCH_COUNT)) {
       batches.push(cur);
       cur = [];
       bytes = 0;
     }
     cur.push(u);
-    bytes += u.length;
+    bytes += size;
   }
   if (cur.length) batches.push(cur);
   for (let b = 0; b < batches.length; b++) {
@@ -425,8 +430,7 @@ async function run() {
   try {
     const me = acct.value;
     if (kind.value === 'mint') {
-      await runMint(me);
-      mt.info = await readCollection(mt.collection).catch(() => mt.info);
+      try { await runMint(me); } finally { mt.info = await readCollection(mt.collection).catch(() => mt.info); }
       return;
     }
     let data;

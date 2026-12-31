@@ -9,6 +9,7 @@ import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, restoreAccount, sendTransaction, waitForReceipt, walletError, network } from '../lib/wallet.js';
+import { mustSucceed } from '../lib/tx-outcome.js';
 import { fundsMismatch } from '../lib/pins.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
 import { group, short, utc, dateText, validatorName } from '../lib/format.js';
@@ -101,8 +102,7 @@ async function tx(label, to, data, value = 0n) {
     // a claim also pays the GHAI pool, for which the contract wants a reserve of gas: a fixed limit with room (only the gas used is paid)
     const h = await sendTransaction({ to, data, value, expect: me, ...(ghai.value && label === 'Claim' && { gas: 500000n }) });
     msg.value = 'Waiting for the transaction…';
-    const r = await waitForReceipt(h);
-    if (!r || r.status !== '0x1') throw new Error('The transaction failed or is still pending.');
+    const r = mustSucceed(await waitForReceipt(h), 'The transaction failed on the chain. Only the network fee was paid.');
     paid.value = splitOf(r, to);
     msg.value = `${label}: done.${paid.value ? ` ${coins(paid.value.toAccount)} ${S.value} arrived in your wallet.` : ''}`;
     await load();

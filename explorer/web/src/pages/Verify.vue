@@ -203,7 +203,7 @@ const goToContract = () => router.push({ path: `/address/${done.value.address}`,
           <ul>
             <li>Use the <b>same compiler version</b> and the same optimizer setting and runs you deployed with.</li>
             <li>Choose the EVM version the contract was compiled with. {{ chainName() }} runs the London EVM plus PUSH0, MCOPY, TLOAD and TSTORE, so <b>paris</b> (the default here), <b>shanghai</b> and <b>cancun</b> builds run. Blob opcodes are not available, and SELFDESTRUCT keeps its pre-Cancun behaviour.</li>
-            <li><b>Exact match</b> needs the same file names and settings too. A <b>partial match</b> means the code is identical but the metadata differs (comments, file paths); you can upgrade it later with an exact one.</li>
+            <li><b>Exact match</b> needs the same file names and settings too. A <b>partial match</b> means the code is identical but the metadata differs (comments, file paths); you can upgrade it later with an exact one. A contract built without a metadata hash can only get a partial match.</li>
             <li>Constructor arguments are read from the creation transaction automatically.</li>
             <li>Imports must be included: flatten into one file, or use standard JSON input.</li>
           </ul>

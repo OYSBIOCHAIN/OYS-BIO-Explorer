@@ -3,10 +3,13 @@
 // as OysBio Studio tokens do) shows its picture. Only small on-chain data: images are used: nothing is
 // fetched from other hosts, so a picture can never track visitors or slow the explorer.
 // The coins of OysBio itself may have a newer picture than the one fixed in their contract (own-logos.js).
+const { contractSaidNo } = require('./contract-answer.js');
+
 const SELECTOR = '0xe8a3d485'; // contractURI()
 const MAX_URI = 40000;
 const MAX_IMAGE = 16000;
 const TTL = 10 * 60 * 1000;
+const RETRY = 15 * 1000; // after a node that did not answer
 
 function decodeString(h) {
   const d = String(h || '').slice(2);
@@ -64,8 +67,13 @@ function createTokenLogos({ rpc, own = {} }) {
     let logo = null;
     try {
       logo = pictureOf(decodeString(await rpc('eth_call', [{ to: a, data: SELECTOR, gas: READ_GAS }, 'latest'])));
-    } catch {
-      logo = null;
+    } catch (e) {
+      if (!contractSaidNo(e)) {
+        const old = cache.get(a);
+        logo = old ? old.logo : null;
+        put(a, { logo, at: Date.now() - TTL + RETRY });
+        return logo;
+      }
     }
     put(a, { logo, at: Date.now() });
     return logo;
