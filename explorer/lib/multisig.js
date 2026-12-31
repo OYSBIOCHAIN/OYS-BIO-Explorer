@@ -141,6 +141,8 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
     return { address, isSafe: true, singleton, owners: owners.map((o) => o.toLowerCase()), threshold: Number(threshold), nonce: Number(nonce), version, balance: BigInt(balance).toString(), extras };
   }
 
+  // the last blocks may still be replaced by others, with another Safe in them: they are read again with every new block
+  const REREAD = 64;
   let scanned = null;
   let scanning = null;
   async function scanSafes() {
@@ -155,6 +157,7 @@ function createMultisig({ db, rpc, rpcBatch = null, systemContracts, network, ht
       scanned = Math.max((e.SafeProxyFactory.block || 0) - 1, last ? last.block : 0);
     }
     const topic = toEventSelector('ProxyCreation(address,address)');
+    if (scanned < head) scanned = Math.max((e.SafeProxyFactory.block || 0) - 1, scanned - REREAD, 0);
     while (scanned < head) {
       const to = Math.min(head, scanned + 20000);
       const logs = await rpc('eth_getLogs', [{ address: e.SafeProxyFactory.address, topics: [topic], fromBlock: '0x' + (scanned + 1).toString(16), toBlock: '0x' + to.toString(16) }]);

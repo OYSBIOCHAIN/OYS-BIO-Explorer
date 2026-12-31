@@ -69,11 +69,11 @@ These prices are for display only. They are not an on-chain oracle: a contract c
 | Requests | 50 credits per second per IP, bursts of 200 | per key: standard 200, partner 1,000, internal 5,000 credits per second |
 | Cost | 1 credit; `eth_call`, `eth_estimateGas`, `eth_sendRawTransaction` 5; `eth_getLogs`, `eth_getBlockReceipts`, `eth_getProof` 10 | same |
 | Batch | 50 calls | 100 / 500 / 1,000 |
-| Request size | 256 KB at the gateway, 512 KB at the proxy | up to 8 MB |
+| Request size | 256 KB | 512 KB |
 | `eth_getLogs` | 5,000 blocks per call | same |
 | Response | 10 MB | same |
 | WebSocket | 10 connections per IP, 25 subscriptions each, 256 KB messages, closed after 10 idle minutes | more connections per tier |
-| `eth_call` gas cap | 50,000,000 | same |
+| `eth_call` gas cap | 30,000,000 | 50,000,000 |
 
 API keys are issued by the OysBio team to partners who need more.
 

@@ -358,17 +358,27 @@ async function revoke() {
 const job = ref(null);
 const running = ref(false);
 const stopAsked = ref(false);
+let unsaved = false; // the stored job is older than the one on the page
 function saveJob() {
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(job.value, (k, v) => (typeof v === 'bigint' ? v.toString() : v)));
+    unsaved = false;
   } catch {
+    unsaved = true;
   }
 }
 const recipientsDone = computed(() => (job.value ? job.value.batches.filter((b) => b.status === 'confirmed').reduce((s, b) => s + b.count, 0) : 0));
 const jobTotal = computed(() => (job.value ? job.value.batches.reduce((s, b) => s + b.count, 0) : 0));
 const jobFinished = computed(() => job.value && job.value.batches.every((b) => b.status === 'confirmed'));
 
-async function start() {
+// One run at a time over all tabs of this browser: two tabs with the same job would both pay its remaining batches
+async function alone(fn) {
+  if (!navigator.locks) return fn();
+  return navigator.locks.request(STORE_KEY, { ifAvailable: true }, (lock) => (lock ? fn() : toast('A Multi-Send is already running, here or in another tab. Nothing was sent.')));
+}
+const start = () => alone(startNow);
+const retry = () => alone(retryNow);
+async function startNow() {
   if (!plan.value || !plan.value.batches.length || !confirmed.value || running.value) return;
   running.value = true;
   const rowsNow = checked.value.rows;
@@ -399,7 +409,8 @@ async function start() {
   saveJob();
   await runFrom(0);
 }
-async function runFrom(first) {
+// again: a job that is continued. Another tab may have paid any batch since, so the chain is asked about each one
+async function runFrom(first, again = false) {
   running.value = true;
   stopAsked.value = false;
   try {
@@ -409,7 +420,7 @@ async function runFrom(first) {
         b.status = 'stopped';
         continue;
       }
-      if (b.hash || b.asked) {
+      if (b.hash || b.asked || again) {
         // undefined: no answer. A batch is sent again only when the chain has said that it was not paid.
         const none = () => undefined;
         const receipt = b.hash ? await rpcCall('eth_getTransactionReceipt', [b.hash]).catch(none) : null;
@@ -418,7 +429,7 @@ async function runFrom(first) {
         // a stored job without a start block: its hash decides alone
         const log = mined || pending || job.value.fromBlock == null ? null
           : await findPaid(rpcCall, { contract: job.value.contract, batchId: b.batchId, sender: job.value.sender, fromBlock: job.value.fromBlock }).catch(none);
-        const next = beforeSending({ hash: b.hash, receipt, pending, log, asked: b.asked, sure: b.sure });
+        const next = log === undefined && !b.hash ? 'unsure' : beforeSending({ hash: b.hash, receipt, pending, log, asked: b.asked, sure: b.sure });
         if (next === 'unsure') {
           b.status = 'unknown';
           b.error = 'The chain did not answer, so this batch was not sent again. Try again in a minute.';
@@ -498,8 +509,13 @@ function settle(b, r) {
   b.status = ok.ok ? 'confirmed' : 'failed';
   b.error = ok.ok ? '' : ok.reason;
 }
-async function retry() {
+async function retryNow() {
   if (running.value) return;
+  try { // another tab may have gone on with this job
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (!unsaved && saved && saved.id === job.value.id) job.value = saved;
+  } catch {
+  }
   const i = job.value.batches.findIndex((b) => b.status !== 'confirmed');
   if (i < 0) return;
   try {
@@ -514,7 +530,7 @@ async function retry() {
     return;
   }
   for (const b of job.value.batches.slice(i)) if (b.status !== 'confirmed' && !b.hash) b.status = 'queued';
-  await runFrom(i);
+  await runFrom(i, true);
 }
 function clearJob() {
   job.value = null;

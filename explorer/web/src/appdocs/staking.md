@@ -14,7 +14,9 @@ pool and not guaranteed.
 
 - **Of every reward, 25% goes to GHAI**, the Global Health Access Initiative, and 75% to the validator:
   of 15%, 17% and 20% the validator receives 11.25%, 12.75% and 15%. Example: 1,000,000 {{SYMBOL}} bonded for 3 years
-  earn 200,000 in a year at the target rate, 150,000 for the validator and 50,000 for GHAI. The bond is never cut.
+  earn 200,000 in a year at the target rate, 150,000 for the validator and 50,000 for GHAI. GHAI takes nothing
+  from the bond.
+- Misconduct, such as sealing two different blocks, can cost part of the bond, only through the public 48-hour timelock.
 - Minimum bond: 1,000,000 {{SYMBOL}}. Rewards are paid on the first 1,000,000 of it.
 - A limited number of validator slots.
 - After the lock ends, unbonding takes 21 days before the bond can be withdrawn.

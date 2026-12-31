@@ -224,3 +224,16 @@ test('the browser worker of the faucet gives what scrypt of Node.js gives, and f
   const copy = new URL('../../website/devsite/assets/faucet-pow-worker.js', import.meta.url);
   if (fs.existsSync(copy)) assert.equal(fs.readFileSync(copy, 'utf8').replaceAll('\r\n', '\n'), fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n'));
 });
+
+test('which connection a drip came from is cleared once the wait is over; the address and the transaction stay', async () => {
+  const { faucet, db } = setup({ FAUCET_WAIT_HOURS: '168' });
+  const at = Math.floor(Date.now() / 1000);
+  const add = db.prepare('INSERT INTO faucet_drips (address, ip, net, at, tx) VALUES (?, ?, ?, ?, ?)');
+  add.run('0x01', 'aa', 'bb', at - 170 * 3600, '0x1');
+  add.run('0x02', 'aa', 'bb', at - 167 * 3600, '0x2');
+  const real = Date.now;
+  Date.now = () => real() + 3601_000;
+  try { faucet.metrics(); } finally { Date.now = real; }
+  assert.deepEqual(db.prepare('SELECT address, ip, net, tx FROM faucet_drips ORDER BY id').all().map((r) => ({ ...r })), [
+    { address: '0x01', ip: '', net: null, tx: '0x1' }, { address: '0x02', ip: 'aa', net: 'bb', tx: '0x2' }]);
+});

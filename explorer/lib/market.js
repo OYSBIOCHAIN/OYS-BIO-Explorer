@@ -4,6 +4,7 @@
 const { encodeFunctionData, decodeFunctionResult, decodeEventLog, toEventSelector, parseAbi, formatEther, parseEther } = require('viem');
 const { decodeAbiString } = require('./tokenmeta.js');
 const { createHeavy } = require('./heavy.js');
+const { createCostCache } = require('./ttlcache.js');
 
 const RE_ADDR = /^0x[0-9a-fA-F]{40}$/;
 const RESCAN = 64;
@@ -16,6 +17,7 @@ const MAX_SCAN = 2000;
 // Collections in the list (with sales first, then verified source, then new ones), tokens of one collection read for its pages.
 const MAX_COLLECTIONS = 500;
 const MAX_ITEMS = 10_000;
+const MAX_RECEIVED = 20_000; // NFT transfers to one address that are looked at
 const lc = (a) => String(a || '').toLowerCase();
 // Gas cap for every read: collections are anyone's code (isLive calls into them), and a read that burns gas on
 // purpose must not cost the node more than this (normal reads use well under 50,000).
@@ -61,7 +63,10 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
              collection TEXT NOT NULL, token_id TEXT NOT NULL, seller TEXT, buyer TEXT, price TEXT, expires INTEGER,
              fee TEXT, royalty TEXT, royalty_to TEXT, market TEXT, PRIMARY KEY (tx, log_idx));
            CREATE INDEX IF NOT EXISTS market_events_item ON market_events (collection, token_id, block, log_idx);
-           CREATE INDEX IF NOT EXISTS market_events_kind ON market_events (kind, block DESC);`);
+           CREATE INDEX IF NOT EXISTS market_events_kind ON market_events (kind, block DESC);
+           -- one NFT, and what an address received: anybody's contract writes these events for next to nothing
+           CREATE INDEX IF NOT EXISTS transfers_item ON transfers (token, token_id, block DESC, log_idx DESC) WHERE value IS NULL;
+           CREATE INDEX IF NOT EXISTS transfers_nft_in ON transfers (recipient, block DESC, log_idx DESC) WHERE value IS NULL;`);
   // rows without a market contract: everything is read again. The note of how far they were read ("market_scanned") is also there
   // after a step back to an earlier explorer
   const hasMarket = db.prepare('PRAGMA table_info(market_events)').all().some((c) => c.name === 'market');
@@ -94,11 +99,16 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     setMeta: db.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'),
     delMeta: db.prepare('DELETE FROM meta WHERE k = ?'),
     scans: db.prepare("SELECT k FROM meta WHERE k LIKE 'market_log:%'"),
-    // ERC-721 tokens whose last transfer went to this address (candidates; ownerOf confirms)
-    held: db.prepare(`SELECT x.token, x.token_id FROM transfers x WHERE x.recipient = ? AND x.value IS NULL AND x.token_id IS NOT NULL
-                      AND NOT EXISTS (SELECT 1 FROM transfers y WHERE y.token = x.token AND y.token_id = x.token_id AND y.value IS NULL
-                                      AND (y.block > x.block OR (y.block = x.block AND y.log_idx > x.log_idx)))
-                      ORDER BY x.block DESC LIMIT 200`),
+    // ERC-721 tokens whose last transfer went to this address (candidates; ownerOf confirms), out of the newest MAX_RECEIVED it got.
+    // Chosen as the listings above, so made-up transfers of one collection, or of many new ones, cannot push out what it really holds
+    held: db.prepare(`WITH got AS (SELECT token, token_id, block, log_idx FROM transfers WHERE recipient = ? AND value IS NULL AND token_id IS NOT NULL
+                                  ORDER BY block DESC, log_idx DESC LIMIT ${MAX_RECEIVED})
+                      SELECT x.token, x.token_id, x.block, x.log_idx, EXISTS (SELECT 1 FROM contracts c WHERE c.address = x.token) AS verified,
+                        ROW_NUMBER() OVER (PARTITION BY x.token ORDER BY x.block DESC, x.log_idx DESC) AS nth,
+                        (SELECT t.first_block FROM tokens t WHERE t.address = x.token) AS since
+                      FROM got x WHERE NOT EXISTS (SELECT 1 FROM transfers y WHERE y.token = x.token AND y.token_id = x.token_id AND y.value IS NULL
+                                                   AND (y.block, y.log_idx) > (x.block, x.log_idx))
+                      ORDER BY verified DESC, nth, since ASC, x.block DESC LIMIT 120`),
   };
 
   function config() {
@@ -267,6 +277,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
   }
 
   // the NFTs an address holds (from the explorer's transfer index, confirmed with ownerOf) and their market state
+  const received = createCostCache({ ttlMs: 0, max: 500 });
   async function apiHeld(addr) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'Bad address.');
     const a = lc(addr);
@@ -274,7 +285,7 @@ function createMarket({ db, rpc, rpcBatch, systemContracts, network, httpError, 
     if (!c) return { enabled: false, nfts: [] };
     const info = await apiInfo();
     const listed = new Map(info.listings.map((l) => [`${l.collection}:${l.tokenId}`, l]));
-    const cands = Q.held.all(a).slice(0, 120);
+    const cands = received.keep(a, () => Q.held.all(a).sort((x, y) => y.block - x.block || y.log_idx - x.log_idx));
     const ownersRaw = await many(cands.map((r) => [r.token, OWNER_OF + u256(r.token_id)]));
     const nfts = [];
     for (let i = 0; i < cands.length; i++) {

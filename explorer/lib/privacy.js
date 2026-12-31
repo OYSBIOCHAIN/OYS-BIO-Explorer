@@ -11,6 +11,7 @@ const { encodeFunctionData, decodeFunctionResult, decodeErrorResult, formatEther
 const { privateKeyToAccount } = require('viem/accounts');
 const { decryptKeystore, ipKey } = require('./faucet.js');
 const { createNonceKeeper } = require('./nonce.js');
+const { contractSaidNo } = require('./contract-answer.js');
 const { remoteAccount } = require('./signer-client.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'privacy-core.js')).href;
@@ -529,6 +530,7 @@ function createPrivacy({ NETWORK, network, ROOT, DATA_DIR, rpc, systemContracts,
     const data = encodeFunctionData({ abi: K.ENTRYPOINT_ABI, functionName: 'relay', args: [{ processooor: getAddress(w.processooor), data: w.data }, proof, scope] });
     const refuse = (e) => {
       const name = revertOf(K, e);
+      if (!name && !contractSaidNo(e)) return httpError(503, 'The network could not be read just now, so nothing was sent. Try again in a minute.');
       counters.refused++;
       const known = name && REVERTS[name];
       if (known) return httpError(known[0], known[1]);

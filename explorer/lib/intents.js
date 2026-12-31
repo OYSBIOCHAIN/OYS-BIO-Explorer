@@ -152,6 +152,9 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
     prune: db.prepare("DELETE FROM intents_quotes WHERE status = 'EXPIRED' AND updated < CASE WHEN deposit_tx IS NULL THEN ? ELSE ? END"),
     // ended quotes in the order of their making, for the look at what arrived after the deadline
     ended: db.prepare("SELECT * FROM intents_quotes WHERE status = 'EXPIRED' AND rowid > ? ORDER BY rowid LIMIT ?"),
+    // settled quotes of the last 30 days without a note: somebody may have paid the same address a second time
+    settled: db.prepare("SELECT * FROM intents_quotes WHERE status = 'SUCCESS' AND reason IS NULL AND updated BETWEEN ? AND ? AND rowid > ? ORDER BY rowid LIMIT ?"),
+    note: db.prepare('UPDATE intents_quotes SET reason = ? WHERE id = ?'),
     remote: db.prepare('UPDATE intents_quotes SET remote_chain = ?, remote_deposit = ?, remote_terms = ?, remote_info = ? WHERE id = ?'),
     relaying: db.prepare("UPDATE intents_quotes SET status = 'RELAYING', remote_tx = ?, received = ?, reason = NULL, updated = ? WHERE id = ?"),
     received: db.prepare('UPDATE intents_quotes SET received = ? WHERE id = ?'),
@@ -1125,6 +1128,25 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
       Q.set.run('PROCESSING', 'It arrived after the deadline; it goes back to the refund address.', q.updated, q.id);
     }
   }
+  // A second payment to the address of a settled quote can only go back: the address executes once. The quote stays settled, the
+  // refund is written in its reason; once per quote, and not for dust, so nobody can spend the solver's gas with it.
+  let paidFrom = 0;
+  async function lookAtSettled(c, now) {
+    const rows = Q.settled.all(now - 30 * 86400, now - 120, paidFrom, latePerTick);
+    paidFrom = rows.length < latePerTick ? 0 : rowOf(rows.at(-1).id);
+    for (const q of rows) {
+      const terms = parse(q.terms);
+      const held = await heldAt(q.deposit, keyOf(terms.tokenIn));
+      if (held === 0n || held * 100n < BigInt(terms.minAmountIn)) continue;
+      const factory = await factoryOf(c, q, terms);
+      if (!factory) continue;
+      const say = (r) => Q.note.run(r.ok ? `A second payment to this address went back to the refund address (${r.hash}).`
+        : `A second payment arrived at this address. Call refund(terms) on ${factory} to send it to the refund address.`, q.id);
+      let r = { ok: false };
+      try { r = await sendTx(factory, encodeFunctionData({ abi: DEPOSITS, functionName: 'refund', args: [terms] })); } catch (e) { log(`Intents: ${q.deposit}: second payment not sent back: ${reasonOf(e)}`); }
+      say(r.ok === null ? { ...r, ok: true } : r);
+    }
+  }
   const Q_ROW = db.prepare('SELECT rowid AS n FROM intents_quotes WHERE id = ?');
   const rowOf = (id) => Q_ROW.get(id).n;
 
@@ -1177,6 +1199,7 @@ function createIntents({ NETWORK, network, ROOT, db, rpc, systemContracts, envFo
         }
       }
       if (Date.now() - t0 <= tickBudgetMs) await lookAtEnded();
+      if (Date.now() - t0 <= tickBudgetMs) await lookAtSettled(c, now);
       if (logged.size > 2000) logged.clear();
       Q.prune.run(now - 7 * 86400, now - 180 * 86400);
       QS.prune.run(Date.now() - 180 * 86400_000);

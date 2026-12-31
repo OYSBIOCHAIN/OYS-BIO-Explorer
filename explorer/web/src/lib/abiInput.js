@@ -1,5 +1,8 @@
 import { getAddress, isAddress, isHex } from 'viem';
 
+// JSON.parse rounds whole numbers above 2^53: they are read as text, so every digit reaches the transaction
+const parse = (text) => JSON.parse(text.replace(/"(?:[^"\\]|\\.)*"|-?\d{16,}(?![\d.eE])/g, (m) => (m[0] === '"' ? m : `"${m}"`)));
+
 export function coerce(p, raw) {
   const t = p.type;
   const label = p.name || t;
@@ -7,7 +10,7 @@ export function coerce(p, raw) {
     let arr = raw;
     if (typeof raw === 'string') {
       try {
-        arr = JSON.parse(raw || '[]');
+        arr = parse(raw || '[]');
       } catch {
         throw new Error(`${label}: enter a JSON array, for example [1, 2, 3]`);
       }
@@ -20,7 +23,7 @@ export function coerce(p, raw) {
     let obj = raw;
     if (typeof raw === 'string') {
       try {
-        obj = JSON.parse(raw);
+        obj = parse(raw);
       } catch {
         throw new Error(`${label}: enter the tuple as JSON, for example ["0x…", 1]`);
       }
@@ -31,6 +34,7 @@ export function coerce(p, raw) {
   const s = typeof raw === 'string' ? raw.trim() : raw;
   if (/^u?int\d*$/.test(t)) {
     if (s === '' || s == null) throw new Error(`${label}: enter a number`);
+    if (typeof s !== 'string' && !Number.isSafeInteger(s)) throw new Error(`${label}: "${s}" is not a whole number; write a large one with all its digits`);
     try {
       return BigInt(s);
     } catch {
@@ -51,6 +55,7 @@ export function coerce(p, raw) {
   }
   if (t.startsWith('bytes')) {
     if (!isHex(s || '')) throw new Error(`${label}: enter hex data starting with 0x`);
+    if (s.length % 2) throw new Error(`${label}: a hex digit is missing (${s.length - 2} digits, two for each byte)`);
     return s;
   }
   return s == null ? '' : String(s);

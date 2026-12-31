@@ -1,6 +1,5 @@
 'use strict';
 const http = require('node:http');
-const net = require('node:net');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -11,7 +10,7 @@ const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
 const { createFaucet, ipKey, netKey } = require('./lib/faucet.js');
 const { createLiveSlots } = require('./lib/live-slots.js');
-const { createRateLimiter } = require('./lib/ratelimit.js');
+const { createByteBudget, createRateLimiter } = require('./lib/ratelimit.js');
 const { crossOriginFor, ownHostFor, parseFaucetOrigin, walletPostFor, fromWalletFor } = require('./lib/cross-origin.js');
 const { byteRange } = require('./lib/byte-range.js');
 const { createStatus, commonAncestor } = require('./lib/status.js');
@@ -19,7 +18,7 @@ const { createGovernance } = require('./lib/governance.js');
 const { createSupply } = require('./lib/supply.js');
 const { openIndexDb, restoreUserData, startBackups, isCorruption, clearChainData } = require('./lib/dbsafety.js');
 const { decodeAbiString, decodeDecimals } = require('./lib/tokenmeta.js');
-const { scanApprovals } = require('./lib/approvals.js');
+const { createApprovalAnswers, scanApprovals } = require('./lib/approvals.js');
 const { createPrivacy } = require('./lib/privacy.js');
 const { createChat } = require('./lib/chat.js');
 const { createNames } = require('./lib/names-relay.js');
@@ -48,6 +47,7 @@ const { createSwap } = require('./lib/swap.js');
 const { createMarket } = require('./lib/market.js');
 const { createHeavy } = require('./lib/heavy.js');
 const { num, big, topicAddr, word, tokenTransfers, flattenCalls } = require('./lib/decode.js');
+const { createTraces } = require('./lib/traces.js');
 const { rpcOrigins } = require('./lib/csp-origins.js');
 const { createBridge } = require('./lib/bridge.js');
 const { createCallGuard } = require('./lib/callguard.js');
@@ -266,6 +266,8 @@ const limiter = createRateLimiter({ httpError, maxKeys: Number(process.env.RATE_
 function rateLimit(req, bucket, max, windowSec) {
   limiter.hit(bucket + '|' + ipKey(clientIp(req)), max, windowSec);
 }
+// sources of verified contracts are kept for good and copied with every backup, and signing in is free
+const storedSources = createByteBudget({ httpError, maxBytes: 24 * 1024 * 1024, message: 'The contracts verified from this connection today hold more than 24 MB of source code. Try again tomorrow (UTC).' });
 // only windows that are over are dropped: an hourly limit is never reset in the middle of its hour
 setInterval(() => limiter.sweep(), 600e3).unref();
 
@@ -393,103 +395,9 @@ function createNetwork(NETWORK, prefix) {
     return out;
   }
 
-  let ipc = null;
-  function ipcConnect() {
-    return new Promise((resolve, reject) => {
-      const sock = net.connect(IPC_PATH);
-      const state = { sock, pending: new Map(), buf: '' };
-      const failAll = (e) => {
-        for (const p of state.pending.values()) p.reject(e);
-        state.pending.clear();
-        if (ipc === state) ipc = null;
-      };
-      sock.setEncoding('utf8');
-      sock.once('connect', () => resolve(state));
-      sock.on('error', (e) => {
-        reject(e);
-        failAll(e);
-      });
-      sock.on('close', () => failAll(new Error('IPC closed')));
-      sock.on('data', (chunk) => {
-        state.buf += chunk;
-        let i;
-        while ((i = state.buf.indexOf('\n')) >= 0) {
-          const line = state.buf.slice(0, i).trim();
-          state.buf = state.buf.slice(i + 1);
-          if (!line) continue;
-          let msg;
-          try {
-            msg = JSON.parse(line);
-          } catch {
-            continue;
-          }
-          const p = state.pending.get(msg.id);
-          if (!p) continue;
-          state.pending.delete(msg.id);
-          if (msg.error) p.reject(new Error(msg.error.message));
-          else p.resolve(msg.result);
-        }
-      });
-    });
-  }
-  async function ipcCall(method, params) {
-    if (!ipc) ipc = await ipcConnect();
-    const conn = ipc;
-    const id = ++rpcId;
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        conn.pending.delete(id);
-        reject(new Error('IPC timeout'));
-      }, 20000);
-      conn.pending.set(id, {
-        resolve: (v) => (clearTimeout(timer), resolve(v)),
-        reject: (e) => (clearTimeout(timer), reject(e)),
-      });
-      conn.sock.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n');
-    });
-  }
+  // the calls inside transactions (lib/traces.js)
   let tracing = false;
-  async function traceTx(hash) {
-    return ipcCall('debug_traceTransaction', [hash, { tracer: 'callTracer' }]);
-  }
-  // A trace that fails because the trace door is busy or the connection was lost is
-  // tried again, and if it stays so, the whole batch is indexed again on the next round, never stored without its internal
-  // transfers. Any other error (the node cannot trace this transaction) is logged and the transaction stored without them.
-  const TRANSIENT = /busy|IPC closed|IPC timeout|ECONNREFUSED|ECONNRESET|EPIPE|ENOENT/i;
-  async function traceForIndex(hash) {
-    for (let i = 0; ; i++) {
-      try {
-        return await traceTx(hash);
-      } catch (e) {
-        if (!TRANSIENT.test(e.message)) {
-          log(`Trace failed for ${hash}: ${e.message}`);
-          return null;
-        }
-        if (i >= 3) throw new Error(`the trace of ${hash} cannot be read now (${e.message}); this batch is indexed again`);
-        await sleep(1000 * (i + 1));
-      }
-    }
-  }
-  // Traces for a transaction page that the indexer has none of: at most 4 at a time, the rest of the page comes without
-  // them, and the last 300 are kept (a page view must not crowd out the indexer's traces).
-  const viewTraces = { busy: 0, kept: new Map() };
-  async function traceForView(hash, blockHash) {
-    const key = `${hash}:${blockHash}`;
-    const hit = viewTraces.kept.get(key);
-    if (hit) return hit;
-    if (viewTraces.busy >= 4) return [];
-    viewTraces.busy++;
-    try {
-      const calls = flattenCalls(await traceTx(hash));
-      viewTraces.kept.set(key, calls);
-      if (viewTraces.kept.size > 300) viewTraces.kept.delete(viewTraces.kept.keys().next().value);
-      return calls;
-    } catch {
-      return [];
-    } finally {
-      viewTraces.busy--;
-    }
-  }
+  const traces = createTraces({ path: IPC_PATH, meta: (k) => meta(k), setMeta: (k, v) => setMeta(k, v), log });
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const { db, recovery: dbRecovery } = openIndexDb({ DatabaseSync, dir: DATA_DIR, log });
   db.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);');
@@ -575,6 +483,7 @@ function createNetwork(NETWORK, prefix) {
     ...addressQueries(db),
     meta: db.prepare('SELECT v FROM meta WHERE k = ?'),
     contract: db.prepare('SELECT * FROM contracts WHERE address = ?'),
+    sourceSize: db.prepare('SELECT length(sources) AS n FROM contracts WHERE address = ?'),
     contractBrief: db.prepare('SELECT name, match, verified_at FROM contracts WHERE address = ?'),
     saveContract: db.prepare(`INSERT OR REPLACE INTO contracts
       (address, name, file, compiler, optimizer, runs, evm_version, via_ir, match, abi, sources, settings,
@@ -755,9 +664,11 @@ function createNetwork(NETWORK, prefix) {
   const sourcify = createSourcifyApi({
     chainId: network.chainId, rpc, verify: (a, w, t) => verifier.verify(a, w, t), refusal: (w) => verifier.refusal(w), reserve: (w) => verifier.reserve(w), callerKey: (r) => ipKey(clientIp(r)), getContract: (a) => Q.contract.get(a), readJson: (r) => readJson(r), rateLimit, log,
     getCreatorTx: (a) => { const c = Q.creator.get(a); if (c) return c.hash; const i = Q.internalCreator.get(a); return i ? i.tx : null; },
-    save: (r) => {
+    save: (r, who) => {
+      const sources = JSON.stringify(r.sources);
+      storedSources.take(who.caller, Buffer.byteLength(sources));
       Q.saveContract.run(r.address, r.name, r.file, r.compiler, r.optimizer ? 1 : 0, r.runs, r.evmVersion, r.viaIR ? 1 : 0,
-        r.match, JSON.stringify(r.abi), JSON.stringify(r.sources), JSON.stringify(r.settings),
+        r.match, JSON.stringify(r.abi), sources, JSON.stringify(r.settings),
         r.constructorArgs, r.constructorDecoded ? JSON.stringify(r.constructorDecoded) : null, r.license, 'sourcify-api', Math.floor(Date.now() / 1000));
       abiCache.delete(r.address);
       backups.touch();
@@ -1003,7 +914,7 @@ function createNetwork(NETWORK, prefix) {
       const receiptsList = await rpcBatch(withTx.map((b) => ['eth_getBlockReceipts', [b.hash]]));
 
       const newTokens = new Map();
-      const traces = new Map();
+      const traced = new Map();
       for (let i = 0; i < withTx.length; i++) {
         const b = withTx[i];
         for (const r of receiptsList[i] || []) {
@@ -1019,8 +930,8 @@ function createNetwork(NETWORK, prefix) {
         if (tracing) {
           for (const tx of b.transactions) {
             if (!tx.input || tx.input === '0x') continue;
-            const trace = await traceForIndex(tx.hash);
-            if (trace) traces.set(tx.hash, flattenCalls(trace));
+            const trace = await traces.forIndex(tx.hash);
+            if (trace) traced.set(tx.hash, flattenCalls(trace));
           }
         }
       }
@@ -1067,7 +978,7 @@ function createNetwork(NETWORK, prefix) {
                 flow.value, tr.tokenId);
               }
             }
-            (traces.get(tx.hash) || []).forEach((c, k) => {
+            (traced.get(tx.hash) || []).forEach((c, k) => {
               Q.insInternal.run(tx.hash, k, row.block, ts, c.type, c.depth, c.from, c.to, c.value, c.error);
               touch(c.from, 0);
               touch(c.to, 0);
@@ -1551,7 +1462,7 @@ function createNetwork(NETWORK, prefix) {
 
     let internals = Q.txInternals.all(hash).map(rowToInternal);
     if (!internals.length && tracing && tx.blockHash && tx.input && tx.input !== '0x') {
-      internals = (await traceForView(hash, tx.blockHash)).map((c, i) => ({ ...c, index: i, tx: hash }));
+      internals = (await traces.forView(hash, tx.blockHash)).map((c, i) => ({ ...c, index: i, tx: hash }));
     }
 
     const gasUsed = r ? big(r.gasUsed) : null;
@@ -1595,7 +1506,7 @@ function createNetwork(NETWORK, prefix) {
     };
   }
 
-  const approvalsCache = new Map();
+  const approvalAnswers = createApprovalAnswers();
   const UINT_HALF = 1n << 255n;
   const addrWord = (a) => a.slice(2).toLowerCase().padStart(64, '0');
   // What an address lets contracts spend (Approval and ApprovalForAll events since block 0), each with what is allowed now
@@ -1606,11 +1517,11 @@ function createNetwork(NETWORK, prefix) {
     if (!RE_ADDR.test(addr)) throw httpError(400, 'That is not an address (0x followed by 40 hex characters).');
     const owner = addr.toLowerCase();
     const fresh = params && params.get('fresh') === '1';
-    const hit = approvalsCache.get(owner);
-    if (!fresh && hit && Date.now() - hit.at < 30000) return hit.body;
-    rateLimit(req, 'approvals', 20, 60);
+    return approvalAnswers.ask(owner, { fresh, before: () => rateLimit(req, 'approvals', 20, 60), read: () => readApprovals(owner) });
+  }
+  async function readApprovals(owner) {
     const head = num(await rpc('eth_blockNumber'));
-    const scan = await scanApprovals({ rpc, owner, head, known: (t) => !!Q.token.get(t) });
+    const { read, ...scan } = await scanApprovals({ rpc, owner, head, known: (t) => !!Q.token.get(t) });
     const now = await rpcBatch(scan.approvals.map((a) => ['eth_call', [{ to: a.token, data: (a.kind === 'token' ? '0xdd62ed3e' : '0xe985e9c5') + addrWord(owner) + addrWord(a.spender), gas: READ_GAS }, 'latest']]), true);
     const approvals = scan.approvals.map((a, i) => {
       const r = typeof now[i] === 'string' && /^0x[0-9a-fA-F]{64}$/.test(now[i]) ? BigInt(now[i]) : null;
@@ -1626,10 +1537,7 @@ function createNetwork(NETWORK, prefix) {
         spenderName: labelFor(a.spender, null) || null, spenderContract: c && c.name ? String(c.name).slice(0, 60) : null, spenderVerified: !!(c && c.match),
       };
     });
-    const body = { owner, head, ...scan, approvals };
-    if (approvalsCache.size > 2000) approvalsCache.clear();
-    approvalsCache.set(owner, { at: Date.now(), body });
-    return body;
+    return { body: { owner, head, ...scan, approvals }, read };
   }
 
   // the counts and first/last seen of an address read its whole history: kept 30 s, and longer when they took long
@@ -1661,7 +1569,7 @@ function createNetwork(NETWORK, prefix) {
     let creator = null;
     if (isContract) {
       const c = Q.creator.get(a);
-      const ic = c ? null : Q.internalCreator.get(a);
+      const ic = c ? null : addrStats.keep(a + '|c', () => Q.internalCreator.get(a) || null); // walks every inner call of the contract
       if (c) creator = { tx: c.hash, address: c.sender };
       else if (ic) creator = { tx: ic.tx, address: ic.sender };
     }
@@ -2075,6 +1983,12 @@ function createNetwork(NETWORK, prefix) {
     chain: { id: network.chainId, name: network.name, symbol: network.symbol },
   });
 
+  // sources may be 8 MB and anybody can have them verified: such an answer takes a tenth of a second of the thread
+  const LARGE_SOURCES = 512 * 1024;
+  function limitSources(req, a) {
+    const r = Q.sourceSize.get(a);
+    if (r && r.n > LARGE_SOURCES) rateLimit(req, 'sources-large', 20, 60);
+  }
   function contractView(row) {
     return {
       address: row.address, name: row.name, file: row.file, compiler: row.compiler,
@@ -2110,8 +2024,10 @@ function createNetwork(NETWORK, prefix) {
     if (now && now.match === 'partial' && r.match === 'partial') {
       throw httpError(409, 'This contract already has a partial match. Only an exact match can replace it.');
     }
+    const sources = JSON.stringify(r.sources);
+    storedSources.take('ip:' + ipKey(clientIp(req)), Buffer.byteLength(sources));
     Q.saveContract.run(address, r.name, r.file, r.compiler, r.optimizer ? 1 : 0, r.runs, r.evmVersion, r.viaIR ? 1 : 0,
-      r.match, JSON.stringify(r.abi), JSON.stringify(r.sources), JSON.stringify(r.settings),
+      r.match, JSON.stringify(r.abi), sources, JSON.stringify(r.settings),
       r.constructorArgs, r.constructorDecoded ? JSON.stringify(r.constructorDecoded) : null, r.license,
       session.address, Math.floor(Date.now() / 1000));
     abiCache.delete(address);
@@ -2199,6 +2115,7 @@ function createNetwork(NETWORK, prefix) {
       };
     }
     if ((m = p.match(/^\/contract\/(0x[0-9a-fA-F]{40})$/))) {
+      limitSources(req, m[1].toLowerCase());
       const row = Q.contract.get(m[1].toLowerCase());
       if (!row) throw httpError(404, 'This contract is not verified yet.');
       return contractView(row);
@@ -2410,7 +2327,7 @@ function createNetwork(NETWORK, prefix) {
     seedAccounts(await getSigners());
     if (process.env.TRACE !== 'off') {
       try {
-        await ipcCall('web3_clientVersion', []);
+        await traces.version();
         tracing = true;
         log(`Internal transaction traces on through IPC ${IPC_PATH}`);
       } catch (e) {
@@ -2451,7 +2368,11 @@ function createNetwork(NETWORK, prefix) {
   return {
     key: NETWORK, prefix, network, publicRpcUrl: PUBLIC_RPC_URLS[0] || PUBLIC_RPC_URL, publicRpcUrls: PUBLIC_RPC_URLS, log, api, apiPost, live, start, close, metrics, picture, shielded,
     csv: apiAddressCsv,
-    sourcify: (req, sub, params) => sourcify.handle(req, sub, params),
+    sourcify: (req, sub, params) => {
+      const m = /^\/v2\/contract\/\d{1,12}\/(0x[0-9a-fA-F]{40})$/.exec(sub);
+      if (m) limitSources(req, m[1].toLowerCase());
+      return sourcify.handle(req, sub, params);
+    },
     get ready() {
       return ready;
     },

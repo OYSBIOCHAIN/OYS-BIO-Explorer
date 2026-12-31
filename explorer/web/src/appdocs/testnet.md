@@ -91,5 +91,5 @@ The [Bridge](/bridge) of the testnet moves test ETH between Sepolia and this net
 
 GHAI, the Global Health Access Initiative, is the health programme of the OysBio Foundation. Of every reward that mining,
 validator staking, Stake & earn, the airdrop and the release trial pay here, 25% goes to a public contract for GHAI and 75%
-to you. Coins you stake, bond or hold are never cut. Here it is test coins; the GHAI contract with real $OYS stands on
+to you. The part of GHAI never comes out of coins you stake, bond or hold. Here it is test coins; the GHAI contract with real $OYS stands on
 mainnet. The figures and the rules are on [oys.bio/ghai](https://oys.bio/ghai).

@@ -106,6 +106,7 @@ test('/api/tx: the first logs and transfers, with the real number of each', () =
 
 // ---- a real server, and a node that answers with such a transaction ----
 const TO = '0x' + '42'.repeat(20), H = '0x' + 'a1'.repeat(32), OK = '0x' + 'b2'.repeat(32), BLOCK = '0x' + 'c3'.repeat(32);
+const LARGE = '0x' + '43'.repeat(20);
 const good = encodeFunctionData({ abi: [FN], args: [['0x01', '0x0203']] });
 const box = fs.mkdtempSync(path.join(os.tmpdir(), 'oys-abi-'));
 let child, node, port, out = '';
@@ -149,6 +150,7 @@ before(async () => {
   db.exec(`CREATE TABLE contracts (address TEXT PRIMARY KEY, name TEXT, file TEXT, compiler TEXT, optimizer INTEGER, runs INTEGER,
     evm_version TEXT, via_ir INTEGER, match TEXT, abi TEXT, sources TEXT, settings TEXT, constructor_args TEXT, constructor_decoded TEXT, license TEXT, verified_by TEXT, verified_at INTEGER)`);
   db.prepare('INSERT INTO contracts (address, name, match, abi, sources) VALUES (?, ?, ?, ?, ?)').run(TO, 'T', 'exact', JSON.stringify([FN, EV]), '{}');
+  db.prepare('INSERT INTO contracts (address, name, match, abi, sources) VALUES (?, ?, ?, ?, ?)').run(LARGE, 'L', 'exact', '[]', JSON.stringify({ 'L.sol': { content: 'x'.repeat(600 * 1024) } }));
   db.close();
   port = await free();
   const env = { PATH: process.env.PATH, HOME: process.env.HOME || '', SystemRoot: process.env.SystemRoot || '', NETWORKS: 'mainnet', HOST: '127.0.0.1', PORT: String(port), RPC_URL: `http://127.0.0.1:${rpcPort}`, EXPLORER_URL: 'https://explorer.oys.bio', TRACE: 'off', EXPLORER_METRICS_LISTEN: 'off' };
@@ -183,4 +185,12 @@ test('server.js: the page of such a transaction answers at once with the raw dat
   const again = JSON.parse((await get('/api/tx/' + OK)).body);
   assert.deepEqual(again.decodedInput.params, [{ name: 'x', type: 'bytes[]', value: ['0x01', '0x0203'] }]);
   assert.equal(again.logsTotal, 0);
+});
+
+test('server.js: a contract with very long sources has a limit per visitor, the others have none', async () => {
+  const id = JSON.parse(fs.readFileSync(path.join(EXPLORER, '../chain/mainnet/network.json'), 'utf8').replace(/^\uFEFF/, '')).chainId;
+  const seen = [];
+  for (let i = 0; i < 22; i++) seen.push((await get(i % 2 ? `/api/sourcify/v2/contract/${id}/${LARGE}?fields=all` : '/api/contract/' + LARGE)).status);
+  assert.deepEqual(seen, [...Array(20).fill(200), 429, 429]);
+  for (let i = 0; i < 22; i++) assert.equal((await get('/api/contract/' + TO)).status, 200);
 });

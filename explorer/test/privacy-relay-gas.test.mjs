@@ -46,7 +46,7 @@ function world() {
     if (m === 'eth_call') {
       const abi = p[0].to.toLowerCase() === ENTRY ? ENTRYPOINT_ABI : POOL_ABI;
       const { functionName } = decodeFunctionData({ abi, data: p[0].data });
-      if (functionName === 'relay') return '0x';
+      if (functionName === 'relay') { if (w.fail) throw w.fail; return '0x'; }
       const result = { SCOPE: 5n, dead: false, assetConfig: [POOL, 10n ** 18n, 500n, 0n] }[functionName];
       if (result !== undefined) return encodeFunctionResult({ abi, functionName, result });
     }
@@ -78,6 +78,17 @@ test('a withdrawal to a receiver that burns gas is refused before anything is si
     assert.equal((await w.relay(1_538_461n)).ok, true);
     assert.deepEqual(w.sent.map((t) => t.gas), [1_170_000n, 1_999_999n]);
     assert.ok(w.sent.every((t) => t.gas <= CAP));
+  } finally { w.done(); }
+});
+
+test('a node that does not answer is not called a refusal of the pool', async () => {
+  const w = world();
+  try {
+    w.fail = new Error('the node did not answer');
+    await assert.rejects(w.relay(900_000n), (e) => e.status === 503 && /nothing was sent/.test(e.message));
+    w.fail = Object.assign(new Error('execution reverted'), { code: 3, data: '0x' });
+    await assert.rejects(w.relay(900_000n), (e) => e.status === 400 && /The pool refused/.test(e.message));
+    assert.equal(w.sent.length, 0);
   } finally { w.done(); }
 });
 

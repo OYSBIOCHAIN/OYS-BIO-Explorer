@@ -79,7 +79,7 @@ function createSourcifyApi({ chainId, rpc, verify, refusal = () => null, reserve
       const prev = getContract(address);
       if (prev && prev.match === 'exact') throw fail(409, 'already_verified', 'The contract is already verified with an exact match.');
       if (prev && prev.match === 'partial' && r.match === 'partial') throw fail(409, 'already_verified', 'The contract already has a partial match. Only an exact match can replace it.');
-      save(r);
+      save(r, who);
       job.contract = lookup(address, getContract(address));
       log(`Contract ${address} verified (${r.match}) as ${r.name} through the Sourcify API`);
     } catch (e) {

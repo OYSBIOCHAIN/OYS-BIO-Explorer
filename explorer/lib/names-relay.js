@@ -49,7 +49,7 @@ const { decryptKeystore, ipKey } = require('./faucet.js');
 const { remoteAccount } = require('./signer-client.js');
 const { createTtlCache } = require('./ttlcache.js');
 const { createGate } = require('./callguard.js');
-const { ifRefused } = require('./contract-answer.js');
+const { contractSaidNo, ifRefused } = require('./contract-answer.js');
 const { nameOfKey, lookalikesOf } = require('./names-lookalike.js');
 
 const ABI = parseAbi([
@@ -1008,6 +1008,7 @@ function createNames({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContract
           const pe = plainError(e);
           // a BadSignature of an owner who enrolled meanwhile: say what to do instead of "try again"
           if (pe && pe.message === PLAIN.BadSignature && signed && await isHybrid(owner)) throw hybridError(action === 'commit' ? 'register' : action);
+          if (!pe && !contractSaidNo(e)) throw httpError(503, SLOW);
           throw pe || httpError(400, 'The chain refused this request. Check the name and try again.');
         }
         if (gas > MAX_GAS) throw httpError(400, 'This request needs more gas than the relay pays.');

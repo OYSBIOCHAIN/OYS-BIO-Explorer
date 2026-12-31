@@ -155,8 +155,17 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     add: db.prepare('INSERT INTO faucet_drips (address, ip, net, at, tx, token_tx) VALUES (?, ?, ?, ?, ?, ?)'),
     done: db.prepare('UPDATE faucet_drips SET tx = ?, token_tx = ? WHERE id = ?'),
     release: db.prepare('DELETE FROM faucet_drips WHERE id = ?'),
+    forget: db.prepare("UPDATE faucet_drips SET ip = '', net = NULL WHERE at < ? AND ip <> ''"),
   };
   const now = () => Math.floor(Date.now() / 1000);
+  // which connection a drip came from is kept only while the limits need it (the wait, and the oldest proof of work)
+  let forgotAt = 0;
+  function forget() {
+    if (now() - forgotAt < 3600) return;
+    forgotAt = now();
+    try { Q.forget.run(now() - WAIT - 3600); } catch (e) { log(`Faucet: old connections could not be cleared: ${e.message}`); }
+  }
+  forget();
   log(`Faucet on: ${account.address}, ${formatEther(AMOUNT)} ${network.symbol} per address per ${LAST}`);
 
   // The test tokens the faucet hands out: tUSD (FAUCET_TOKEN_AMOUNT) and every test coin stand-in (tUSDC,
@@ -319,6 +328,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
     const has = BigInt(await rpc('eth_getBalance', [addr, 'latest']));
     if (has >= MAX_BALANCE) throw httpError(400, `This address already holds ${formatEther(has)} ${network.symbol}, which is enough for testing.`);
     return serial(async () => {
+      forget();
       if (Q.byAddr.get(addr, now() - WAIT)) throw httpError(429, `This address already received ${network.symbol} in the last ${LAST}.`);
       checkIp(ip);
       checkNet(net);
@@ -358,6 +368,7 @@ function createFaucet({ NETWORK, network, ROOT, DATA_DIR, db, rpc, systemContrac
 
   // for the alerts (OysbioFaucetLow); the balance is read again in the background when it is older than a minute
   function metrics() {
+    forget();
     if (Date.now() - lastBalAt > 60_000) rpc('eth_getBalance', [account.address, 'latest']).then((v) => seen(BigInt(v)), () => {});
     let drips = null;
     try { drips = Q.day.get(now() - DAY).n; } catch { /* the next scrape */ }

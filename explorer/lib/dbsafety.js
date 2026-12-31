@@ -185,7 +185,7 @@ function snapshotIndex(db, dir, log) {
   return { at: Math.floor(Date.now() / 1000), bytes: fs.statSync(final).size, ms: Date.now() - t0 };
 }
 
-function startBackups({ db, dir, log, minutes = Number(process.env.EXPLORER_BACKUP_MINUTES) || 10, snapshotHours = process.env.EXPLORER_SNAPSHOT_HOURS != null ? Number(process.env.EXPLORER_SNAPSHOT_HOURS) : 6, canSnapshot = () => true }) {
+function startBackups({ db, dir, log, minutes = Number(process.env.EXPLORER_BACKUP_MINUTES) || 10, snapshotHours = process.env.EXPLORER_SNAPSHOT_HOURS != null ? Number(process.env.EXPLORER_SNAPSHOT_HOURS) : 6, canSnapshot = () => true, now = Date.now }) {
   const state = { last: null, error: null, snapshot: null, snapshotError: null };
   const snap = () => {
     if (!snapshotHours || !canSnapshot()) return;
@@ -202,7 +202,11 @@ function startBackups({ db, dir, log, minutes = Number(process.env.EXPLORER_BACK
     setInterval(snap, snapshotHours * 3600000).unref();
   }
   let pending = null;
+  // the copy is made on the thread that serves visitors: one that takes long is made less often (at most a sixtieth of the time)
+  let notBefore = 0;
+  const due = () => { if (now() >= notBefore) run(); };
   const run = () => {
+    const began = now();
     try {
       state.last = backupUserData(db, dir, log);
       state.error = null;
@@ -210,15 +214,17 @@ function startBackups({ db, dir, log, minutes = Number(process.env.EXPLORER_BACK
       state.error = e.message;
       log(`User data backup failed: ${e.message}`);
     }
+    const took = now() - began;
+    notBefore = took > 1000 ? now() + 60 * took : 0;
   };
-  setTimeout(run, 15000).unref();
-  setInterval(run, minutes * 60000).unref();
+  setTimeout(due, 15000).unref();
+  setInterval(due, minutes * 60000).unref();
   return {
     touch() {
       if (pending) return;
       pending = setTimeout(() => {
         pending = null;
-        run();
+        due();
       }, 30000);
       pending.unref();
     },

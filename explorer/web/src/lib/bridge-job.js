@@ -9,6 +9,26 @@
 const HASH = /^0x[0-9a-f]{64}$/i;
 export const UNCONFIRMED_GIVE_UP_MS = 30 * 60 * 1000;
 
+/**
+ * The list of transfers to store. Every tab holds its own list, so what another tab stored meanwhile is kept: open transfers this
+ * tab does not know, and the fields named in `keep` where this tab has none. Finished ones go first when it is longer than max.
+ */
+export function mergeJobs(stored, mine, { id, open, max, keep = [] }) {
+  let list = null;
+  try { list = JSON.parse(stored || '[]'); } catch {}
+  list = (Array.isArray(list) ? list : []).filter((j) => j && typeof j === 'object');
+  const other = new Map(list.map((j) => [j[id], j]));
+  const out = mine.map((j) => {
+    const o = other.get(j[id]) || {};
+    return { ...j, ...Object.fromEntries(keep.filter((k) => j[k] == null && o[k] != null).map((k) => [k, o[k]])) };
+  });
+  const known = new Set(mine.map((j) => j[id]));
+  out.push(...list.filter((j) => !known.has(j[id]) && open(j)));
+  out.sort((a, b) => (b.created || 0) - (a.created || 0));
+  for (let i = out.length - 1; out.length > max && i >= 0; i--) if (!open(out[i])) out.splice(i, 1);
+  return out.slice(0, max * 2);
+}
+
 // The state after the origin transaction was signed. rc: the receipt, or null when none was seen in the waiting time.
 export function afterReceipt(rc, dispatchTopic) {
   if (!rc) return { unconfirmed: true };

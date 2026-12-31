@@ -168,7 +168,7 @@ Open on the Testnet. The Mainnet contract is deployed and closed (`paused: true`
 
 `OysBioValidatorStaking`: a validator bonds at least 1,000,000 OYS with a lock term (`register(signer, name, term, minAprBps)` with the stake as value; the call reverts when the rate of the term is below `minAprBps`; `terms()` lists the lengths and rates: 6 months 15%, 1 year 17%, 3 years 20%; targets from the reward pool, not guaranteed), is checked by the company (registrar) and voted into the signer set, then earns its term's rate on its stake while active (`claim()`). After the lock ends, `requestExit()` stops rewards and `withdraw()` returns the stake after the unbonding period; `relock(term)` moves to a longer term and its rate.
 
-On the Testnet `claim()` pays 75% of the reward to the validator and 25% to the GHAI pool; the bond is never cut. `rewardsOf(operator)` returns the unpaid reward: the whole amount, the part of the validator and the part of GHAI. The rates and `totalRewardsPaid` count the whole reward.
+On the Testnet `claim()` pays 75% of the reward to the validator and 25% to the GHAI pool; GHAI takes nothing from the bond; misconduct can cost part of it, only through the public 48-hour timelock (`slash`, at most half of the stake in 7 days). `rewardsOf(operator)` returns the unpaid reward: the whole amount, the part of the validator and the part of GHAI. The rates and `totalRewardsPaid` count the whole reward.
 
 | Endpoint | Returns |
 |---|---|

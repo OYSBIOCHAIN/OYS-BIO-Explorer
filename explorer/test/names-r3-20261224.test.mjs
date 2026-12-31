@@ -64,7 +64,7 @@ function node(over = {}) {
       else v = { difficulty: 8, period: 86400n * 365n, grace: 86400n * 30n, fee: 10n ** 21n, feeVault: '0x' + '11'.repeat(20), VERSION: '1.5.0', expiryOf: 0n, commits: [0n, 0n] }[functionName];
       return encodeFunctionResult({ abi: ABI, functionName, result: v });
     }
-    if (method === 'eth_estimateGas') return toHex(st.gas);
+    if (method === 'eth_estimateGas') { if (st.gasFails) throw new Error(st.gasFails); return toHex(st.gas); }
     if (method === 'eth_getTransactionCount') return toHex(st.sent.length);
     if (method === 'eth_gasPrice') return toHex(st.price);
     if (method === 'eth_getBalance') return toHex(10n ** 18n);
@@ -298,4 +298,16 @@ test('NR3-01/04/06/07: the Names page notes Mainnet wallets, asks before paying 
   const md = fs.readFileSync(path.join(HERE, '..', 'web', 'src', 'appdocs', 'names.md'), 'utf8');
   assert.match(md, /On Mainnet, OysBio Wallet releases before 0\.10\.15 do not sign Names requests/);
   assert.match(md, /1,000 \{\{SYMBOL\}\} once\*\* to make it permanent/);
+});
+
+test('a node that fails is not called a refusal of the chain', async () => {
+  const r = relay(), { st } = r;
+  const go = async () => r.n.apiCommit(await commitReq(r, '203.0.113.40'));
+  st.gasFails = 'fetch failed';
+  await refused(go(), 503, /node is slow/);
+  st.gasFails = 'execution reverted';
+  await refused(go(), 400, /chain refused/);
+  st.gasFails = null;
+  await go();
+  assert.equal(st.sent.length, 1);
 });

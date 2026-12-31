@@ -88,7 +88,7 @@ test('governance: a scan that fails is an error, never "nothing is queued"', asy
   await assert.rejects(x.g.apiGovernance(), is503);
   x.st.down = () => false;
   const b = await x.g.apiGovernance();
-  // what linux/stock-keeper.mjs asks of an answer
+  // what the monthly supply keeper asks of an answer
   assert.ok(b.available === true && Array.isArray(b.operations) && b.block === 1000);
   assert.equal(b.operations[0].status, 'queued');
   x.st.head = 1001;

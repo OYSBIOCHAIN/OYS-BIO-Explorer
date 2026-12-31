@@ -40,4 +40,19 @@ function createRateLimiter({ httpError, maxKeys = 50000, now = () => Date.now() 
   return { hit, sweep, size: () => hits.size, cap };
 }
 
-module.exports = { createRateLimiter };
+// How many bytes one client may have stored in a day (a fixed window). take() counts them or refuses with 429.
+function createByteBudget({ httpError, maxBytes, message, maxKeys = 20000, now = () => Date.now() }) {
+  const used = new Map();
+  return {
+    take(key, bytes) {
+      const day = Math.floor(now() / 86400e3), h = used.get(key);
+      const n = (h && h.day === day ? h.n : 0) + bytes;
+      if (n > maxBytes) throw httpError(429, message);
+      used.delete(key);
+      used.set(key, { day, n });
+      if (used.size > maxKeys) used.delete(used.keys().next().value);
+    },
+  };
+}
+
+module.exports = { createRateLimiter, createByteBudget };

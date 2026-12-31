@@ -22,12 +22,13 @@ import { decodeErrorResult, encodeFunctionData, formatEther, parseEther } from '
 import Icon from '../components/Icon.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
 import { api, post } from '../lib/api.js';
-import { wallet, hasWallet, connect, restoreAccount, signTypedData, sendTransaction, rpcCall, waitForReceipt, walletError, walletKind } from '../lib/wallet.js';
+import { wallet, hasWallet, connect, restoreAccount, signTypedData, sendTransaction, rpcCall, waitForReceipt, walletError, walletKind, network } from '../lib/wallet.js';
 import { mustSucceed } from '../lib/tx-outcome.js';
 import { chainName, sym } from '../lib/store.js';
 import { startPow } from '../lib/names-pow-pool.js';
 import { short } from '../lib/format.js';
 import { freeRule } from '../nft/name-shown.js';
+import { NAMES_PINS } from '../nft/name-guard.js';
 import { forgetName } from '../lib/oys-names.js';
 import { pqFromApi } from '../lib/pq-core.js';
 import { NAMES_ABI, nameTokenId, normalizeName, isValidName, isReservedName, nameDifficulty, nameCommitment, newSecret, namesTypedData, suggestAlternatives, suggestionCandidates, isPermanentExpiry, NAME_MIN, NAME_MAX } from '../lib/names.js';
@@ -232,7 +233,13 @@ const statusText = computed(() => {
   return 'Not a valid name.';
 });
 
+// the fee and every signature go only to the Names contract built into this page for its network
+async function sureContract() {
+  const id = Number((await network()).chainId);
+  if (Number(info.value.chainId) !== id || !NAMES_PINS[id] || String(info.value.contract).toLowerCase() !== NAMES_PINS[id]) throw new Error('The server names another OysBio Names contract than this page knows. Nothing was signed or sent.');
+}
 async function signed(kind, fields) {
+  await sureContract();
   const owner = await connect();
   const { nonce } = await api(`/names/nonce?owner=${owner}`);
   const deadline = nowSec() + 3600;
@@ -245,6 +252,7 @@ async function signed(kind, fields) {
 // the reservation's off-chain signature (no nonce, no gas): the relay counts the reservation against this wallet only with it;
 // without it the request counts against the connection alone
 async function signCommit(owner, commitment) {
+  await sureContract();
   const w = info.value.relay && info.value.relay.commitWork;
   if (w && Number(w.bits) > MAX_WORK_BITS) throw new Error(`The relay asks for more reservation work (${w.bits} bits) than this page does (at most ${MAX_WORK_BITS}). Nothing was signed. Try again later.`);
   const deadline = nowSec() + 3600;
@@ -298,6 +306,7 @@ async function waitTwoBlocks(rc) {
 }
 // a transaction of the wallet itself (it pays the gas, and the fee where there is one)
 async function own(owner, functionName, args, value = 0n) {
+  await sureContract();
   const data = encodeFunctionData({ abi: NAMES_ABI, functionName, args });
   return sendTransaction({ to: info.value.contract, data, value, gas: 'estimate', expect: owner });
 }

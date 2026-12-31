@@ -29,7 +29,7 @@ import { everySeen, clearSeen } from '../lib/seen.js';
 import { planRoutes, assess, MAX_IMPACT, WARN_IMPACT } from '../lib/route-core.js';
 import { loadXchain, estimateX, requestXQuote, xStatus, xchainPinMismatch, verifyXQuote, XTERMINAL } from '../lib/xchain-client.js';
 import { PINS, bridgeMismatch, pinnedBridge } from '../lib/pins.js';
-import { afterReceipt, reviveLegacy, resolveFromIndex, firstStepText, unconfirmedNote, nativeFeeOf, feeToSend } from '../lib/bridge-job.js';
+import { afterReceipt, mergeJobs, reviveLegacy, resolveFromIndex, firstStepText, unconfirmedNote, nativeFeeOf, feeToSend } from '../lib/bridge-job.js';
 import qrcode from 'qrcode-generator';
 import '../styles/dexdesk.css';
 import { copy } from '../lib/store.js';
@@ -232,7 +232,7 @@ const KINDS = ['bridge', 'bridge-swap', 'swap-bridge'];
 const needsAttention = (j) => !j.failed && (!j.delivered || (j.kind === 'bridge-swap' && j.swap && ['waiting', 'ready', 'busy'].includes(j.swap.state)));
 function saveJobs() {
   if (!wallet.account || !info.value) return;
-  try { localStorage.setItem(jobsKey(), JSON.stringify(jobs.value.slice(0, 6))); } catch {}
+  try { localStorage.setItem(jobsKey(), JSON.stringify(mergeJobs(localStorage.getItem(jobsKey()), jobs.value, { id: 'key', open: needsAttention, max: 6 }))); } catch {}
 }
 function loadJobs() {
   let list = [];
@@ -314,7 +314,8 @@ const xAction = computed(() => {
   return { ok: true, label: autoPay.value ? `Bridge privately to ${xTo.value.chain}` : 'Get the deposit address' };
 });
 const xKey = 'oys_xchain_jobs';
-function xSave() { try { localStorage.setItem(xKey, JSON.stringify(xJobs.value.slice(0, 10))); } catch {} }
+const xStored = () => { try { return localStorage.getItem(xKey); } catch { return null; } };
+function xSave() { try { localStorage.setItem(xKey, JSON.stringify(mergeJobs(localStorage.getItem(xKey), xJobs.value, { id: 'depositAddress', open: (j) => !xDone(j), max: 10, keep: ['payTx'] }))); } catch {} }
 function xLoad() { try { const l = JSON.parse(localStorage.getItem(xKey) || '[]'); xJobs.value = Array.isArray(l) ? l : []; } catch { xJobs.value = []; } }
 const xUpdate = (dep, patch) => { xJobs.value = xJobs.value.map((j) => (j.depositAddress === dep ? { ...j, ...patch } : j)); xSave(); };
 function xFollow() {
@@ -327,6 +328,13 @@ function xFollow() {
     }
     if (!xJobs.value.some((j) => !XTERMINAL.includes(j.status))) clearInterval(xPoll);
   }, 6000);
+}
+// Paid from the wallet at once, so the signed quote may not sit far below the figure on the page. It becomes that figure when it does:
+// nothing is paid, and the next press accepts it.
+function priceMoved(v, shown, show) {
+  if (!autoPay.value || (shown != null && BigInt(v.amountOut) * 100n >= BigInt(shown) * 98n)) return;
+  show(v);
+  throw new Error(`${shown == null ? 'This quote' : 'The price moved: it now'} delivers about ${xFmt(v.amountOut, xTo.value)} ${xTo.value.symbol}. Nothing was sent; press again to accept it.`);
 }
 async function xGo() {
   xMsg.value = '';
@@ -343,6 +351,7 @@ async function xGo() {
     xBusy.value = 'Checking the signed quote…';
     // the quote as Intents signed it (its key is built into this page), not as the server describes it
     const v = verifyXQuote(q.signed, xi.value.chainId, want);
+    priceMoved(v, xEst.value && xEst.value.amountOut, (y) => { xEst.value = { ...xEst.value, amountOut: y.amountOut, minAmountOut: y.minAmountOut, lossBps: y.lossBps }; });
     job = { ...want, depositAddress: v.depositAddress, amountOut: v.amountOut, minAmountOut: v.minAmountOut, lossBps: v.lossBps, endsAt: v.endsAt, created: Date.now(), status: 'PENDING_DEPOSIT' };
     xJobs.value = [job, ...xJobs.value].slice(0, 10);
     xSave();
@@ -362,6 +371,13 @@ async function xPay(j, auto = false) {
   const a = xA(j.from);
   if (!a || !a.evm) return;
   try {
+    // another tab may have paid it: what is stored says so
+    const paid = mergeJobs(xStored(), [j], { id: 'depositAddress', open: () => false, max: 1, keep: ['payTx'] })[0].payTx;
+    if (paid) {
+      xUpdate(j.depositAddress, { payTx: paid });
+      throw new Error('This transfer was already paid from your wallet. Nothing more was sent.');
+    }
+    if (j.endsAt <= Date.now()) throw new Error('The time to pay this quote is over. Nothing was sent; ask for a new one.');
     const me = wallet.account || (await connect()); // the account at the click pays, or nothing is sent
     xBusy.value = `Confirm in your wallet (on ${a.chain})`;
     const chain = { chainId: a.chainId, name: a.chain, symbol: a.chainId === 56 ? 'BNB' : 'ETH', walletRpc: a.walletRpc, explorer: a.explorer };
@@ -459,7 +475,7 @@ const sAction = computed(() => {
   return { ok: true, label: `Bridge with ${name}` };
 });
 const sKey = 'oys_smart_jobs';
-function sSave() { try { localStorage.setItem(sKey, JSON.stringify(sJobs.value.slice(0, 10))); } catch {} }
+function sSave() { try { localStorage.setItem(sKey, JSON.stringify(mergeJobs(localStorage.getItem(sKey), sJobs.value, { id: 'hash', open: (j) => !S_TERMINAL.includes(j.state), max: 10 }))); } catch {} }
 function sLoad() { try { const l = JSON.parse(localStorage.getItem(sKey) || '[]'); sJobs.value = Array.isArray(l) ? l.filter((j) => j && ROUTER_NAMES[j.router] && /^0x[0-9a-f]{64}$/i.test(j.hash || '')) : []; } catch { sJobs.value = []; } }
 const sUpdate = (hash, patch) => { sJobs.value = sJobs.value.map((j) => (j.hash === hash ? { ...j, ...patch } : j)); sSave(); };
 function sFollow() {
@@ -497,6 +513,7 @@ async function sGo() {
       const qq = await requestXQuote(want);
       xBusy.value = 'Checking the signed quote…';
       const v = verifyXQuote(qq.signed, xi.value.chainId, want);
+      priceMoved(v, r.amountOut, (y) => { sRoutes.value = sRoutes.value.map((z) => (z.router === 'intents' ? { ...z, amountOut: y.amountOut, minOut: y.minAmountOut } : z)); });
       job = { ...want, depositAddress: v.depositAddress, amountOut: v.amountOut, minAmountOut: v.minAmountOut, lossBps: v.lossBps, endsAt: v.endsAt, created: Date.now(), status: 'PENDING_DEPOSIT', standard: true };
       xJobs.value = [job, ...xJobs.value].slice(0, 10);
       xSave();
@@ -823,7 +840,7 @@ async function finishSwapNow(j) {
     const got = s.to === NATIVE ? null : BigInt(dex.balances[s.to] || 0) - before;
     update(j.key, { swap: { ...s, state: 'done', tx: h, got: got != null && got > 0n ? got.toString() : null, estimate: p.amountOut.toString() } });
   } catch (e) {
-    update(j.key, { swap: { ...s, state: 'ready' } });
+    if (!e.unsure) update(j.key, { swap: { ...s, state: 'ready' } }); // one that may still go through is not offered again
     msg.value = /INSUFFICIENT_OUTPUT_AMOUNT/.test(String(e && e.message)) ? 'The price moved beyond your slippage tolerance. Nothing was swapped; try again.' : walletError(e);
   } finally {
     busy.value = '';
@@ -1103,7 +1120,7 @@ const idleLine = computed(() => (open.value || (isTestnet() && (waiting.value ||
               <div v-if="j.swap && (j.swap.state === 'ready' || j.swap.state === 'busy')" class="br-finish">
                 <p>{{ fmt(j.arrived) }} {{ j.arrivedSym }} arrived. Swap it to {{ j.swap.toSym }} now at the current pool price; your wallet switches back to the OysBio testnet.</p>
                 <div>
-                  <button class="btn primary" type="button" :disabled="!!busy" data-test="bridge-finish" @click="finishSwap(j)">Swap {{ fmt(j.arrived) }} {{ j.arrivedSym }} to {{ j.swap.toSym }}</button>
+                  <button class="btn primary" type="button" :disabled="!!busy || j.swap.state === 'busy'" data-test="bridge-finish" @click="finishSwap(j)">Swap {{ fmt(j.arrived) }} {{ j.arrivedSym }} to {{ j.swap.toSym }}</button>
                   <button class="btn" type="button" :disabled="!!busy" data-test="bridge-keep" @click="keepBridged(j)">Keep {{ j.arrivedSym }}</button>
                 </div>
               </div>

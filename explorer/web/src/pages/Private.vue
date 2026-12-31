@@ -36,6 +36,7 @@ import * as P from '../lib/privacy-core.js';
 import * as prover from '../lib/privacy-prover.js';
 import { loadIntents, requestQuote, quoteStatus, reportDeposit, checkQuote, checkRemoteQuote, verifyIntentsQuote, paysDeposit, knownDestinations, isDepositAddressOf, termsArgs, firstFreeIndex, intentsPinMismatch, TERMINAL } from '../lib/intents-client.js';
 import { bridgeMismatch, pinMismatch, pinnedBridge } from '../lib/pins.js';
+import { mergeJobs } from '../lib/bridge-job.js';
 import { pqFromApi } from '../lib/pq-core.js';
 
 const ERC20 = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
@@ -432,7 +433,7 @@ function loadJobs() {
 function saveJobs() {
   const k = jobsKey();
   if (!k) return;
-  try { localStorage.setItem(k, JSON.stringify(jobs.value.slice(0, 12))); } catch {}
+  try { localStorage.setItem(k, JSON.stringify(mergeJobs(localStorage.getItem(k), jobs.value, { id: 'key', open: watched, max: 12 }))); } catch {}
 }
 watch(jobs, saveJobs, { deep: true });
 watch(keys, (k) => {
