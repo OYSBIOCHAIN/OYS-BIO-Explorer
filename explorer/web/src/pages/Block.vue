@@ -11,7 +11,7 @@ import { PageHead, Kv, KvGap, Meter, Loading, ErrorState } from '../components/U
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
 import { group, pct, units, utc, gwei } from '../lib/format.js';
-import { sym, feeVaultAt } from '../lib/store.js';
+import { store, sym, feeVaultAt } from '../lib/store.js';
 import { isVaultTx } from '../lib/sigs.js';
 
 const { data: b, error } = useLoad((route) => api('/block/' + encodeURIComponent(route.params.id)));
@@ -23,6 +23,7 @@ const left = computed(() => (b.value?.transactions || []).filter((t) => isVaultT
 const rows = computed(() => (b.value ? (all.value ? b.value.transactions : b.value.transactions.filter((t) => !isVaultTx(t))) : []));
 const to = (show) => ({ path: route.path, query: show ? { show } : {} });
 const vault = computed(() => (b.value ? feeVaultAt(b.value.number) : null));
+const known = computed(() => !!store.stats); // whether this network has a fee vault is in /api/stats
 const burnt = computed(() => (b.value && !vault.value ? (BigInt(b.value.baseFee || 0) * BigInt(b.value.gasUsed)).toString() : '0'));
 // Hybrid validator seal (Mainnet since block 457,750, Testnet since 555,000): an ML-DSA-44 seal of 2,420 bytes sits
 // between the vanity (and signer list) and the 65-byte secp256k1 seal. Read from the extra-data length.
@@ -86,8 +87,8 @@ const hybrid = computed(() => {
           <Kv icon="fuel" label="Gas limit">{{ group(b.gasLimit) }}</Kv>
           <Kv icon="coins" label="Base fee per gas">{{ gwei(b.baseFee) }}</Kv>
           <Kv v-if="vault" icon="wallet" label="To the fee vault">{{ units(b.totalFees, 18, 12) }} {{ sym() }} <Addr :address="vault.address" /></Kv>
-          <Kv v-else icon="flame" label="Burnt fees">{{ units(burnt, 18, 12) }} {{ sym() }}</Kv>
-          <Kv icon="coins" label="Transaction fees">{{ units(b.totalFees, 18, 12) }} {{ sym() }} <span class="faint">{{ vault ? '(all of it, base fee and tips, goes to the fee vault)' : '(tips to the signer plus burnt base fee)' }}</span></Kv>
+          <Kv v-else-if="known" icon="flame" label="Burnt fees">{{ units(burnt, 18, 12) }} {{ sym() }}</Kv>
+          <Kv icon="coins" label="Transaction fees">{{ units(b.totalFees, 18, 12) }} {{ sym() }} <span class="faint">{{ !known ? '' : vault ? '(all of it, base fee and tips, goes to the fee vault)' : '(tips to the signer plus burnt base fee)' }}</span></Kv>
           <KvGap />
           <Kv icon="hash" label="Hash"><span class="mono">{{ b.hash }}</span><CopyBtn :text="b.hash" /></Kv>
           <Kv icon="hash" label="Parent hash">

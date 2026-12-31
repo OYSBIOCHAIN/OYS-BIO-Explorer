@@ -18,6 +18,7 @@ import { group, gwei, pct, plain, short, units, utc } from '../lib/format.js';
 import { sym, feeVaultAt } from '../lib/store.js';
 import { txTypeName } from '../lib/pq-core.js';
 import { pqTxNote } from '../lib/pq-core.js';
+import { movesCoins } from '../lib/internal-calls.js';
 
 const route = useRoute();
 const hash = computed(() => route.params.hash);
@@ -28,7 +29,7 @@ const typeName = computed(() => (!t.value ? '' : txTypeName(t.value.type)));
 // and whether it registered or changed the sender's ML-DSA-44 key (the API's `hybrid` field)
 const pqNote = computed(() => (!t.value ? null : pqTxNote(t.value.type, t.value.hybrid)));
 // coins that really moved: a call that was rolled back (or inside one, or in a failed transaction) moved nothing
-const valueMoves = computed(() => (t.value && t.value.status !== 0 ? t.value.internals.filter((c) => BigInt(c.value) > 0n && !c.error) : []));
+const valueMoves = computed(() => (t.value && t.value.status !== 0 ? t.value.internals.filter((c) => BigInt(c.value) > 0n && !c.error && movesCoins(c)) : []));
 // what "Failed" means for the sender; all of the gas limit used is the mark of a call that ran out of gas
 const failNote = computed(() => {
   if (!t.value || t.value.status !== 0) return '';

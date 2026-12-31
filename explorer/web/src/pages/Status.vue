@@ -12,10 +12,14 @@ const everyReorg = ref(false); // the table opens with the newest eight
 const reorgRows = computed(() => (s.value ? (everyReorg.value ? s.value.reorgs.recent : s.value.reorgs.recent.slice(0, 8)) : []));
 const error = ref(null);
 const updated = ref(null);
+const asked = ref(0); // readings since the last answer
+const late = computed(() => !!s.value && asked.value >= 4);
 let timer = null;
 async function load() {
+  asked.value += 1;
   try {
     s.value = await api('/status');
+    asked.value = 0;
     updated.value = Date.now();
     error.value = null;
   } catch (e) {
@@ -43,12 +47,14 @@ const when = (ts) => (ts ? new Date(ts * 1000).toLocaleString(undefined, { dateS
 const avail = (w) => (w && w.availability != null ? `${(w.availability * 100).toFixed(w.availability === 1 ? 0 : 2)}%` : '—');
 const stateBadge = { up: ['b-ok', 'check', 'Up'], lagging: ['b-warn', 'clock', 'Lagging'], down: ['b-bad', 'x', 'Down'], unknown: ['', 'info', 'Not checked yet'] };
 const headTone = computed(() => {
-  if (!s.value) return '';
+  if (!s.value || late.value) return '';
   const a = s.value.head.secondsAgo;
   const p = s.value.network.blockPeriod || 3;
   return a <= p * 3 ? 'b-ok' : a <= p * 10 ? 'b-warn' : 'b-bad';
 });
 const v = computed(() => (s.value ? s.value.validators : null));
+// without the list of validators nothing is known about them
+const sealers = computed(() => (!v.value || !v.value.total ? ['', 'not reported by the node'] : late.value ? ['', 'not read just now'] : v.value.active >= v.value.total ? ['b-ok', 'all validators active'] : ['b-warn', 'a validator is offline']));
 </script>
 
 <template>
@@ -61,12 +67,13 @@ const v = computed(() => (s.value ? s.value.validators : null));
       </template>
     </PageHead>
     <div class="wrap st-wrap desk">
+      <div v-if="late" class="notice err" role="alert" data-test="status-late"><b>No answer since {{ new Date(updated).toLocaleTimeString() }}.</b> The values below are from then and may no longer be true. The page keeps asking.</div>
 
       <div class="st-tiles">
         <section class="card st-tile">
           <span class="st-k">Block height</span>
           <b class="st-v"><BlockLink :n="s.head.number" /></b>
-          <span :class="['badge', headTone]">last block {{ ago(s.head.timestamp) }}</span>
+          <span :class="['badge', headTone]">{{ late ? 'not read just now' : `last block ${ago(s.head.timestamp)}` }}</span>
         </section>
         <section class="card st-tile">
           <span class="st-k">Safe block height</span>
@@ -86,7 +93,7 @@ const v = computed(() => (s.value ? s.value.validators : null));
         <section class="card st-tile">
           <span class="st-k">Block sealing</span>
           <b class="st-v">{{ v.mode === 'normal' ? 'Normal' : v.mode === 'fallback' ? 'Slower' : '—' }}</b>
-          <span :class="['badge', v.active >= v.total ? 'b-ok' : 'b-warn']">{{ v.active >= v.total ? 'all validators active' : 'a validator is offline' }}</span>
+          <span :class="['badge', sealers[0]]">{{ sealers[1] }}</span>
         </section>
         <section class="card st-tile">
           <span class="st-k">Peer count</span>

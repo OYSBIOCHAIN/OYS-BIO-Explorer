@@ -37,7 +37,7 @@ const amount = (v) => (nft.value ? group(v) : units(v, t.value.decimals ?? 0, 4)
     <div class="wrap desk">
       <div class="ov">
         <section class="card"><div class="card-b"><h3>Overview</h3>
-          <div class="row"><span>{{ t.kind === 'ERC-1155' ? 'Units in circulation (all IDs)' : 'Max total supply' }}</span><div class="big">{{ amount(t.totalSupply) }} <small>{{ t.symbol || '' }}</small></div></div>
+          <div class="row"><span>{{ t.kind === 'ERC-1155' ? 'Units in circulation (all IDs)' : 'Total supply' }}</span><div class="big">{{ amount(t.totalSupply) }} <small>{{ t.symbol || '' }}</small></div></div>
           <div class="row"><span>Holders</span><div>{{ group(t.holderCount) }}</div></div>
         </div></section>
         <section class="card"><div class="card-b"><h3>Activity</h3>

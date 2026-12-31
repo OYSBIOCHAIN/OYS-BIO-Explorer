@@ -59,6 +59,7 @@ const byChain = computed(() => (data.value ? data.value.chains.map((c) => ({
 // chains that hold something first (largest value first), then the empty ones, then any that could not be read
 })).sort((a, b) => (b.ok - a.ok) || ((b.count > 0) - (a.count > 0)) || b.total - a.total) : []));
 const unreadable = computed(() => byChain.value.filter((c) => !c.ok));
+const partly = computed(() => byChain.value.filter((c) => c.ok && c.partial)); // read, but not every token of it
 const tone = (x) => (x == null ? '' : x > 0 ? 'up' : x < 0 ? 'down' : '');
 const amountText = (r) => r.amount.toLocaleString('en-US', { maximumFractionDigits: r.amount >= 1000 ? 2 : r.amount >= 1 ? 4 : 8 });
 const updated = computed(() => (data.value ? new Date(data.value.updatedAt * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : ''));
@@ -134,7 +135,7 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
             <ul class="pf-chains">
               <li v-for="c in byChain" :key="c.key" class="pf-chain" :class="{ off: !c.ok, nil: c.ok && !c.count }" :data-chain="c.key">
                 <span>{{ c.name }}</span>
-                <small>{{ c.ok ? (c.count ? `${c.count} asset${c.count === 1 ? '' : 's'}` : 'Nothing held') : 'Refresh in a moment' }}</small>
+                <small>{{ c.ok ? (c.count ? `${c.count} asset${c.count === 1 ? '' : 's'}` : c.partial ? 'Not all read' : 'Nothing held') : 'Refresh in a moment' }}</small>
                 <b>{{ c.ok ? money(c.total, fiat) : 'Not read' }}</b>
               </li>
             </ul>
@@ -144,6 +145,7 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
         <div v-if="noRate" class="notice warn">No exchange rate for {{ fiat.name }} right now. Choose another currency, or try again in a minute.</div>
         <div v-else-if="oldRates" class="notice warn" data-test="pf-rates-old">Exchange rates for {{ fiat.name }} may be out of date<template v-if="ratesAt"> (last read {{ ratesAt }})</template>. Values in US dollars are not affected.</div>
         <div v-if="unreadable.length" class="notice warn" data-test="pf-unreadable"><b>Not read just now:</b> {{ unreadable.map((c) => c.name).join(', ') }}. The total leaves them out; refresh in a moment.</div>
+        <div v-if="partly.length" class="notice warn" data-test="pf-partly"><b>Some tokens were not read:</b> {{ partly.map((c) => c.name).join(', ') }}. The total may be too low.</div>
 
         <section v-if="byAsset.length" class="card pf-mix">
           <div class="pg-h"><h2>Where your value is</h2></div>
@@ -157,7 +159,7 @@ watch(() => wallet.account, () => { data.value = null; error.value = ''; load();
 
         <section class="card">
           <div class="pg-h"><h2>Assets</h2><span class="sub">{{ valued.length }} held</span></div>
-          <p v-if="!valued.length" class="pg-empty"><Spot k="empty" /><b>Nothing held on these chains yet</b>Coins and tokens show here a moment after they arrive.</p>
+          <p v-if="!valued.length" class="pg-empty"><Spot k="empty" /><b>{{ unreadable.length || partly.length ? 'Nothing found in what could be read' : 'Nothing held on these chains yet' }}</b>Coins and tokens show here a moment after they arrive.</p>
           <div v-else class="pf-table" role="table" data-test="pf-assets">
             <div class="pf-row pf-head" role="row"><span role="columnheader">Asset</span><span role="columnheader">Amount</span><span role="columnheader">Price</span><span role="columnheader">Value</span><span role="columnheader">24 hours</span><span role="columnheader">7 days</span></div>
             <div v-for="r in valued" :key="`${r.chainKey}:${r.address || 'coin'}`" class="pf-row" role="row" :data-asset="`${r.chainKey}:${r.symbol}`">

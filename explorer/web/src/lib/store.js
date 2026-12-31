@@ -21,7 +21,12 @@ export async function loadStats() {
   return store.stats;
 }
 
-export const sym = () => (store.stats ? store.stats.network.symbol : 'OYS');
+// after a failed first reading: asked again until the server has answered once
+export function retryStats(ms = 10000) {
+  setTimeout(() => { if (!store.stats) loadStats().catch(() => retryStats(ms)); }, ms);
+}
+
+export const sym = () => (store.stats ? store.stats.network.symbol : isTestnet() ? 'tOYS' : 'OYS');
 // Fee vault: from network.feeVault.block on, all gas fees go to the vault contract and nothing is burned. feeVaultAt(n): the
 // vault ({ block, address }) when block n pays it, otherwise null.
 export const feeVault = () => (store.stats && store.stats.network.feeVault) || null;

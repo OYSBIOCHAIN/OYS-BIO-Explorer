@@ -59,8 +59,9 @@ function word(data, i) {
 function flattenCalls(frame, out = [], depth = 0, undone = null) {
   const above = undone || (frame.error ? 'the call around it was rolled back' : null);
   for (const c of frame.calls || []) {
-    const value = big(c.value);
     const type = (c.type || 'CALL').toUpperCase();
+    // DELEGATECALL and CALLCODE run foreign code inside the caller: the node reports the value of the call around them, but no coins move
+    const value = type === 'DELEGATECALL' || type === 'CALLCODE' ? 0n : big(c.value);
     if (value > 0n || type.startsWith('CREATE') || type === 'SELFDESTRUCT') {
       out.push({
         type, depth: depth + 1, from: (c.from || '').toLowerCase(), to: c.to ? c.to.toLowerCase() : null,

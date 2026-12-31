@@ -195,14 +195,16 @@ const facts = computed(() => {
   };
 });
 
-const balanceText = computed(() => (balance.value == null ? '…' : Number(balance.value).toLocaleString('en-US', { maximumFractionDigits: 4 })));
+const balanceText = computed(() => (balance.value == null ? '…' : balance.value.startsWith('<') ? balance.value : Number(balance.value).toLocaleString('en-US', { maximumFractionDigits: 4 })));
 async function loadBalance() {
-  if (!acct.value) return (balance.value = null);
+  const who = acct.value;
+  if (!who) return (balance.value = null);
   try {
-    const a = await api(`/address/${acct.value}`);
+    const a = await api(`/address/${who}`);
+    if (acct.value !== who) return; // another account is connected now
     balance.value = units(a.balance || '0', 18, 4).replace(/,/g, '');
   } catch {
-    balance.value = null;
+    if (acct.value === who) balance.value = null;
   }
 }
 async function checkChain() {
@@ -281,6 +283,7 @@ async function openApp(a) {
 
 watch(acct, (a) => {
   if (a) wantName(a);
+  balance.value = null;
   loadBalance();
   chainOk.value = null;
   checkChain();

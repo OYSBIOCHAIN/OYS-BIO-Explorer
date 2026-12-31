@@ -26,10 +26,12 @@ const error = ref('');
 const busy = ref(false);
 const showAll = ref(false);
 const pending = ref({}); // key -> 'sending' | 'waiting'
-const done = ref({}); // key -> tx hash
+const done = ref({}); // key -> { hash, block } of the revoke
 const msg = ref('');
 
 const keyOf = (a) => `${a.kind}:${a.token}:${a.spender}`;
+// ended on this page, and not approved again since
+const ended = (a) => { const d = done.value[keyOf(a)]; return d && !(a.active && a.lastBlock > d.block) ? d : null; };
 const mine = computed(() => !!wallet.account && !!who.value && wallet.account === who.value);
 const list = computed(() => (data.value ? data.value.approvals : []));
 const active = computed(() => list.value.filter((a) => a.active));
@@ -90,8 +92,8 @@ async function revoke(a) {
     const hash = await sendTransaction({ to: a.token, data, expect: owner });
     pending.value = { ...pending.value, [k]: 'waiting' };
     // "Revoked" only for a confirmed transaction: until then the spender can still take the tokens
-    mustSucceed(await waitForReceipt(hash), 'The revoke transaction failed on the chain. Nothing changed.');
-    done.value = { ...done.value, [k]: hash };
+    const r = mustSucceed(await waitForReceipt(hash), 'The revoke transaction failed on the chain. Nothing changed.');
+    done.value = { ...done.value, [k]: { hash, block: Number(r.blockNumber) } };
     await load(true);
   } catch (e) {
     msg.value = walletError(e);
@@ -175,7 +177,7 @@ watch(who, () => { data.value = null; done.value = {}; load(); });
               <span role="cell" class="rv-allow" :class="{ big: a.active && (a.unlimited || a.kind === 'all') }">{{ allowanceText(a) }}</span>
               <span role="cell" class="rv-when"><a :href="explorerHref(`/block/${a.lastBlock}`)">Block {{ a.lastBlock.toLocaleString('en-US') }}</a></span>
               <span role="cell" class="rv-act">
-                <a v-if="done[keyOf(a)]" :href="explorerHref(`/tx/${done[keyOf(a)]}`)" class="rv-done">Revoked · view</a>
+                <a v-if="ended(a)" :href="explorerHref(`/tx/${ended(a).hash}`)" class="rv-done">Revoked · view</a>
                 <button v-else-if="a.active" class="btn sm" type="button" :disabled="!mine || !!pending[keyOf(a)]" :title="mine ? 'Send a transaction that sets this approval to zero' : 'Connect the wallet of this address to revoke'" data-test="rv-revoke" @click="revoke(a)">
                   {{ pending[keyOf(a)] === 'sending' ? 'Confirm in wallet…' : pending[keyOf(a)] === 'waiting' ? 'Revoking…' : 'Revoke' }}
                 </button>

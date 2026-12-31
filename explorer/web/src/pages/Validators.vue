@@ -85,6 +85,7 @@ const all = computed(() => {
   return { uptime: uptimes.length ? Math.min(...uptimes) : null, fillRate: slots ? sum('inturnSealed') / slots : null, slots, missed: sum('missedSlots'), fallback: sum('fallbackSealed'), offline: sum('offlineSeconds'), cells: p.validators[0].cells.map((_, i) => worst(i)) };
 });
 const lastSeen = computed(() => (d.value ? Math.max(0, ...d.value.validators.map((v) => v.lastSeen || 0)) : 0));
+const known = computed(() => !!d.value && d.value.validators.length > 0); // else the node did not name them
 const online = computed(() => !d.value || (c.value.active ?? d.value.validators.length) >= d.value.validators.length);
 // Public pages never show validator numbers: "Validator 4" from the API becomes "Validator".
 const unnumbered = (s) => (s ? String(s).replace(/^Validator \d+$/, 'Validator') : s);
@@ -149,7 +150,7 @@ const isoDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { dateStyl
       <div v-else class="callout">
         <Icon name="info" />
         <div>
-          <b>{{ online ? 'Every validator is online.' : 'A validator is offline.' }}</b>
+          <b>{{ !known ? 'The node did not report the validators just now.' : online ? 'Every validator is online.' : 'A validator is offline.' }}</b>
           <p class="vap"><a href="https://oys.bio/validator-application">How to become a validator</a><a href="https://docs.oys.bio/run-a-node">Run a node</a></p>
         </div>
       </div>

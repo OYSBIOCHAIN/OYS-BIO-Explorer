@@ -26,17 +26,19 @@ const els = {};
 const host = (k) => (el) => { if (el) els[k] = el; };
 
 async function load() {
+  const w = win.value; // a late answer for another window is dropped
   loading.value = true;
   error.value = '';
   failed.value = false;
   try {
-    const d = await api(`/chainstats?days=${win.value}`);
-    s.value = d;
+    const d = await api(`/chainstats?days=${w}`);
+    if (win.value === w) s.value = d;
   } catch (e) {
+    if (win.value !== w) return;
     error.value = NO_ANSWER.test(e.message) ? '' : e.message;
     failed.value = true;
   } finally {
-    loading.value = false;
+    if (win.value === w) loading.value = false;
   }
 }
 watch(win, load);
@@ -57,7 +59,9 @@ const chg = (k) => (s.value && s.value.change ? s.value.change[k] : null);
 // from ten times on, the change is a factor: 17 times is read faster than 1,643%
 const chgText = (v) => (v == null ? '' : v >= 900 ? `▲ ${group(Math.round(v / 100 + 1))}×` : `${v > 0 ? '▲' : v < 0 ? '▼' : ''} ${Math.abs(v).toFixed(1)}%`);
 const tone = (v, inverse = false) => (v == null || v === 0 ? '' : (v > 0) !== inverse ? 'up' : 'down');
-const winText = computed(() => (win.value === 'all' ? 'since the first block' : `last ${WINDOWS.find(([k]) => k === win.value)[1]}`));
+// the window the figures on the page belong to: the one chosen, or the one before until its answer is here
+const has = computed(() => (s.value && WINDOWS.some(([k]) => k === String(s.value.window)) ? String(s.value.window) : win.value));
+const winText = computed(() => (has.value === 'all' ? 'since the first block' : `last ${WINDOWS.find(([k]) => k === has.value)[1]}`));
 const blockTimeText = computed(() => (s.value && s.value.now.blockTime != null ? `${sig(s.value.now.blockTime, 2)} s` : '—'));
 const testnetPath = computed(() => {
   const t = net.list.find((n) => n.key === 'testnet');
@@ -134,6 +138,7 @@ const jump = (id) => document.getElementById(`st-${id}`)?.scrollIntoView({ behav
       <div v-if="failed && !s" class="notice err" role="alert" data-test="page-error"><b>Could not read the statistics just now.</b> {{ error }} <button class="btn sm st-again" type="button" :disabled="loading" @click="load">Try again</button></div>
       <Loading v-else-if="!s" />
       <template v-else>
+        <div v-if="failed && has !== win" class="notice err" role="alert" data-test="st-other-window"><b>Could not read the window you chose just now.</b> The figures below are {{ has === 'all' ? 'from all time' : `of the ${winText}` }}. <button class="btn sm st-again" type="button" :disabled="loading" @click="load">Try again</button></div>
         <div v-if="quiet" class="notice st-quiet" data-test="st-quiet">
           Few transactions on {{ chainName() }} so far: until Network Launch most activity is on the Testnet.
           <a v-if="testnetPath && !isTestnet()" :href="testnetPath">See the Testnet statistics</a>

@@ -28,6 +28,9 @@ const pairAddr = ref('');
 const interval = ref(3600);
 const candles = ref([]);
 const trades = ref([]);
+// which market (and interval) the candles and the trades belong to: under another market's name they are not shown
+const chartOf = ref('');
+const tradesOf = ref('');
 const listOpen = ref(false);
 const allTrades = ref(false);
 const testnetTrade = computed(() => { const n = net.list.find((x) => x.testnet && x.key !== net.key); return n ? `${n.path}/trade` : ''; });
@@ -35,6 +38,8 @@ const INTERVALS = [[900, '15m'], [3600, '1h'], [14400, '4h'], [86400, '1d']];
 
 const pools = computed(() => (dex.info && dex.info.enabled ? dex.info.pairs.filter((p) => !p.empty).sort((a, b) => (b.liquidityUsd || 0) - (a.liquidityUsd || 0)) : []));
 const pool = computed(() => pools.value.find((p) => p.address === pairAddr.value) || null);
+const chartNow = computed(() => !!pool.value && chartOf.value === `${pool.value.address}:${interval.value}`);
+const tradesNow = computed(() => !!pool.value && tradesOf.value === pool.value.address);
 const valueUnit = computed(() => (isTestnet() ? 'tUSD' : '$'));
 const qSym = computed(() => (pool.value ? symbolOf(pool.value.quote) : ''));
 const bSym = computed(() => (pool.value ? symbolOf(pool.value.base) : ''));
@@ -63,8 +68,8 @@ async function loadMarket() {
   ]);
   // another market or interval was chosen meanwhile: this answer belongs to the one before
   if (!pool.value || pool.value.address !== at || interval.value !== every) return;
-  if (c) candles.value = c.candles;
-  if (t) trades.value = t.trades;
+  if (c) { candles.value = c.candles; chartOf.value = `${at}:${every}`; }
+  if (t) { trades.value = t.trades; tradesOf.value = at; }
 }
 let placed = false; // the market is chosen once, when the exchange first answers
 async function refresh() {
@@ -145,7 +150,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
               </div>
               <span class="sub">{{ qSym }} per {{ bSym }}</span>
             </div>
-            <div class="tr-plot"><PriceChart :candles="candles" :interval="interval" :unit="qSym" /></div>
+            <div class="tr-plot"><p v-if="!chartNow" class="pg-empty" data-test="chart-wait">Reading the prices of this market…</p><PriceChart v-else :candles="candles" :interval="interval" :unit="qSym" /></div>
           </section>
           <section class="card iv pg-act dx-ticket" aria-label="Order"><SwapTicket mode="trade" :base="pool.base" :quote="pool.quote" @done="afterTrade" /></section>
         </div>
@@ -153,7 +158,8 @@ onBeforeUnmount(() => document.removeEventListener('click', onDoc));
         <div class="pg-deal tr-deal">
           <section class="card pg-win dx-win">
             <div class="card-h"><h2>Recent trades</h2><span class="sub">{{ pairLabel(pool) }}, newest first</span></div>
-            <p v-if="!trades.length" class="pg-empty"><Spot k="empty" /><b>No trades yet</b>The first swap through this pool shows here.</p>
+            <p v-if="!tradesNow" class="pg-empty" data-test="trades-wait">Reading the trades of this market…</p>
+            <p v-else-if="!trades.length" class="pg-empty"><Spot k="empty" /><b>No trades yet</b>The first swap through this pool shows here.</p>
             <template v-else>
               <div class="table-wrap"><table class="tr-last" data-test="trades">
                 <thead><tr><th>Time</th><th>Side</th><th class="r">Price</th><th class="r">Amount<span class="tr-u">, {{ bSym }}</span></th><th class="r hide-s hide-m">Total</th><th class="r hide-s">Transaction</th></tr></thead>

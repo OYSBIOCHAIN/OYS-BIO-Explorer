@@ -6,6 +6,7 @@ import { BlockLink, TxLink } from './Links.js';
 import { EmptyState } from './Ui.js';
 import { units } from '../lib/format.js';
 import { sym } from '../lib/store.js';
+import { movesCoins } from '../lib/internal-calls.js';
 
 defineProps({
   rows: { type: Array, required: true },
@@ -43,7 +44,7 @@ const dir = (x, me) => (x.from === me && x.to === me ? 'self' : x.from === me ? 
             <Icon v-else name="arrowRight" class="arrow" />
           </td>
           <td class="c-l t-t" data-l="To"><Addr :address="c.to" /></td>
-          <td class="r c-r t-v" data-l="Value">{{ units(c.value) }} <span class="faint">{{ sym() }}</span></td>
+          <td class="r c-r t-v" data-l="Value"><template v-if="movesCoins(c)">{{ units(c.value) }} <span class="faint">{{ sym() }}</span></template><span v-else class="faint" title="This call only runs the code of the other contract. No coins go there.">none moved</span></td>
         </tr>
       </tbody>
     </table>

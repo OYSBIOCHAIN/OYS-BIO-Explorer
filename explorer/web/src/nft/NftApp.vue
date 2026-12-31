@@ -12,7 +12,7 @@ import AppWallet from '../components/AppWallet.vue';
 import WalletChooser from '../components/WalletChooser.vue';
 import NSearch from './components/NSearch.vue';
 import { focusBack, keepIn } from '../lib/keep-focus.js';
-import { store, loadStats, isTestnet } from '../lib/store.js';
+import { store, loadStats, retryStats, isTestnet } from '../lib/store.js';
 import { net, explorerHref, appHref } from '../lib/net.js';
 import { gateReady } from '../lib/appgate.js';
 import { short } from '../lib/format.js';
@@ -70,6 +70,7 @@ onMounted(async () => {
   try {
     await loadStats();
   } catch {
+    retryStats();
   }
 });
 onBeforeUnmount(() => {

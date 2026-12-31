@@ -72,9 +72,10 @@ async function proofOfWork(addr) {
 async function load() {
   try {
     info.value = await api('/faucet');
+    error.value = '';
     if (info.value && info.value.pow && Number.isInteger(info.value.pow.serverTime)) clockSkew = info.value.pow.serverTime - Math.floor(Date.now() / 1000);
   } catch (e) {
-    error.value = e.message;
+    if (!info.value) error.value = e.message; // a page that was read stays, with what was sent on it
   }
 }
 async function useWallet() {

@@ -14,7 +14,7 @@ const { data: d, error } = useLoad((route) =>
 );
 const first = computed(() => d.value && d.value.blocks[0]);
 const last = computed(() => d.value && d.value.blocks[d.value.blocks.length - 1]);
-const burnt = (b) => (feeVaultAt(b.number) ? '0' : (BigInt(b.baseFee || 0) * BigInt(b.gasUsed)).toString());
+const burnt = (b) => (!store.stats ? null : feeVaultAt(b.number) ? '0' : (BigInt(b.baseFee || 0) * BigInt(b.gasUsed)).toString());
 </script>
 
 <template>

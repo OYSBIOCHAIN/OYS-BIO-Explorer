@@ -13,7 +13,7 @@ import SignIn from './components/SignIn.vue';
 import GuidedTour from './components/GuidedTour.vue';
 import { focusBack, keepIn } from './lib/keep-focus.js';
 import { TOURS, DOC_FOR, startTour } from './lib/tour.js';
-import { store, loadStats, connectLive, toast, chainName, isTestnet } from './lib/store.js';
+import { store, loadStats, retryStats, connectLive, toast, chainName, isTestnet } from './lib/store.js';
 import { net, apiBase, onAppHost, onDexHost, DEX_PAGES, needsWallet, explorerHref, nftHref, dexHref, appHref as appLink } from './lib/net.js';
 import { wallet, refreshSession, addOrSwitch, walletError } from './lib/wallet.js';
 import { gateReady } from './lib/appgate.js';
@@ -138,6 +138,7 @@ onMounted(async () => {
   try {
     await loadStats();
   } catch {
+    retryStats();
   }
   if (app || tools.value.some(([to]) => to === '/private')) askV2(); // the menu leads to version 2 of private transactions once it is open
 });
