@@ -1782,8 +1782,8 @@ function createNetwork(NETWORK, prefix) {
 
   // OysBio contracts that a newer one has replaced: left out of the token list, their own pages stay
   function replaced() {
-    const c = (systemContracts() || {}).contracts || {};
-    return new Set(Object.values(c).flatMap((x) => (x && Array.isArray(x.previous) ? x.previous : [])).filter((p) => p && p.retiredAt && isAddr(p.replacedBy) && isAddr(p.address)).map((p) => p.address.toLowerCase()));
+    const { contracts: c = {}, swap } = systemContracts() || {};
+    return new Set([...(swap && Array.isArray(swap.retired) ? swap.retired : []).filter(isAddr).map((x) => x.toLowerCase()), ...Object.values(c).flatMap((x) => (x && Array.isArray(x.previous) ? x.previous : [])).filter((p) => p && p.retiredAt && isAddr(p.replacedBy) && isAddr(p.address)).map((p) => p.address.toLowerCase())]);
   }
   async function apiTokens() {
     const rows = await heavy.ask('tokens', 'tokens', { limit: 5000 }, 5000), old = replaced();

@@ -1833,7 +1833,8 @@
     },
     "engine": "Uniswap V2 (GPL-3.0-or-later), 3 edits: contracts/vendor/uniswap-v2/PROVENANCE.json",
     "pairs": [],
-    "listed": ["0x2bee127ecb52c13183c426657253da8848407175"],
+    "listed": ["0x78033cc572be8f8ffbe006f5d94de85279e38573"],
+    "retired": ["0x2bee127ecb52c13183c426657253da8848407175"],
     "note": "Mainnet. Constant-product AMM. Admin and fee address: the Treasury timelock (48 hours). No starting pools.",
     "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
   },
