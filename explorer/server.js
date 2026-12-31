@@ -1999,6 +1999,7 @@ function createNetwork(NETWORK, prefix) {
     };
   }
 
+  const listedNames = new Map();
   async function apiSearch(req, q) {
     q = (q || '').trim();
     if (RE_NUM.test(q)) return { type: 'block', id: q };
@@ -2010,17 +2011,17 @@ function createNetwork(NETWORK, prefix) {
       if (await rpc('eth_getTransactionByHash', [q])) return { type: 'tx', id: q };
       if (await rpc('eth_getBlockByHash', [q, false])) return { type: 'block', id: q };
     }
+    // a listed coin comes first, also when nobody has moved it yet and it is not in the index
+    const listed = q ? ((systemContracts() || {}).swap || {}).listed || [] : [];
+    if (listed.length) rateLimit(req, 'search-listed', 60, 60);
+    for (const a of listed) {
+      if (!listedNames.has(a)) { const t = await fetchTokenMeta(a).catch(() => null); if (t && t.symbol) listedNames.set(a, [t.symbol, t.name].map((x) => String(x || '').toLowerCase())); }
+      if ((listedNames.get(a) || []).includes(q.toLowerCase())) return { type: 'token', id: a };
+    }
     // two tokens with one symbol: none is opened for the other; the address finds the right one
     const ts = q ? Q.tokenBySymbol.all(q, q, JSON.stringify([...replaced()])) : [];
     if (ts.length > 1) throw httpError(409, 'More than one token uses that name or symbol. Search by its contract address.');
     if (ts.length === 1) return { type: 'token', id: ts[0].address };
-    // a listed coin that nobody has moved yet is not in the index
-    const listed = q ? ((systemContracts() || {}).swap || {}).listed || [] : [];
-    if (listed.length) rateLimit(req, 'search-listed', 60, 60);
-    for (const a of listed) {
-      const t = await fetchTokenMeta(a).catch(() => null);
-      if (t && [t.symbol, t.name].some((x) => String(x || '').toLowerCase() === q.toLowerCase())) return { type: 'token', id: a };
-    }
     // an ENS name (vitalik.eth): the address it points to on Ethereum, only to open its page. A key-held address is the same key
     // here; a contract on Ethereum (a Safe, a smart account) may not be, so the answer says so. ENS is never used to choose where
     // funds go. an OysBio name (yourname): the address that holds it on this chain
