@@ -9,6 +9,7 @@ const seo = require('./lib/seo.js');
 const { createValidatorStats } = require('./lib/validators.js');
 const { createMultisig } = require('./lib/multisig.js');
 const { createFaucet, ipKey, netKey } = require('./lib/faucet.js');
+const { createVpnNets } = require('./lib/vpn-nets.js');
 const { createLiveSlots } = require('./lib/live-slots.js');
 const { createByteBudget, createRateLimiter } = require('./lib/ratelimit.js');
 const { crossOriginFor, ownHostFor, parseFaucetOrigin, walletPostFor, fromWalletFor } = require('./lib/cross-origin.js');
@@ -30,6 +31,9 @@ const { createXchain } = require('./lib/xchain.js');
 const { createPrices } = require('./lib/prices.js');
 const { createPortfolio } = require('./lib/portfolio.js');
 const { createChainStats } = require('./lib/chainstats.js');
+const { createAirdrop } = require('./lib/airdrop.js');
+const { createMailHas, createTasks } = require('./lib/tasks.js');
+const { createTurnstile } = require('./lib/turnstile.js');
 const { createEns } = require('./lib/ens.js');
 const { createTtlCache, createCostCache } = require('./lib/ttlcache.js');
 const { createSourcifyApi } = require('./lib/sourcify-api.js');
@@ -130,7 +134,7 @@ const APP_HOST = APP_URL ? new URL(APP_URL).host.toLowerCase() : '';
 const APP_ORIGIN = APP_URL ? new URL(APP_URL).origin : '';
 const EXPLORER_BASE = EXPLORER_URL.replace(/\/+$/, '');
 // Tools served on the app host. Verify contract, network status and governance stay on the explorer.
-const APP_PAGE = /^\/(trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|release|staking|faucet|privacy|private|shielded|chat|supply|create|docs|team|portfolio|revoke|names|pay)(\/|$)/;
+const APP_PAGE = /^\/(airdrop|trade|swap|bridge|market|liquidity|multisig|multisend|mining|earn|release|staking|faucet|privacy|private|shielded|chat|supply|create|docs|team|portfolio|revoke|names|pay)(\/|$)/;
 // Remote networks whose tools this app host also serves, under /<key>/ (APP_REMOTE=testnet). Their pages
 // call the remote explorer's API directly, so the CSP allows it.
 const APP_REMOTE = new Set(String(process.env.APP_REMOTE || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -163,6 +167,15 @@ if (DEX_URL && (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?(\/[a-z0-9-]+)?$/i.test(DEX_
 const DEX_HOST = DEX_URL ? new URL(DEX_URL).host.toLowerCase() : '';
 const DEX_ORIGIN = DEX_URL ? new URL(DEX_URL).origin : '';
 const DEX_PAGE = /^\/(trade|swap|bridge|liquidity)\/?$/;
+// The airdrop on its own host (AIRDROP_URL, e.g. https://airdrop.oys.bio, the same on both explorers): one site for both networks, its
+// tasks and their API are on the Testnet. /airdrop and /airdrop/join of every other host move there.
+const AIRDROP_URL = String(process.env.AIRDROP_URL || '').replace(/\/+$/, '');
+if (AIRDROP_URL && (!/^https?:\/\/[a-z0-9.-]+(:\d{1,5})?$/i.test(AIRDROP_URL) || !APP_URL)) {
+  console.error('AIRDROP_URL is not valid or APP_URL is empty (for example AIRDROP_URL=https://airdrop.oys.bio)');
+  process.exit(2);
+}
+const AIRDROP_HOST = AIRDROP_URL ? new URL(AIRDROP_URL).host.toLowerCase() : '';
+const AIRDROP_PAGE = /^\/(tasks|mining|leaderboard|points|rules|join)?\/?$/;
 // origins of the tool sites whose pages call this explorer's API from the browser (POST with CORS): the app host and
 // the DEX host for every POST but sign-in, the testnet faucet site (FAUCET_ORIGIN, e.g. https://faucet.oys.bio) for
 // POST /api/faucet only (lib/cross-origin.js).
@@ -173,7 +186,7 @@ try {
   console.error(e.message);
   process.exit(2);
 }
-const crossAppPost = crossOriginFor({ origins: [APP_ORIGIN, DEX_ORIGIN], faucetOrigin: FAUCET_ORIGIN });
+const crossAppPost = crossOriginFor({ origins: [APP_ORIGIN, DEX_ORIGIN], faucetOrigin: FAUCET_ORIGIN, airdropOrigin: AIRDROP_URL });
 // version 2 of the private transactions has its page on the app host only
 const appHostPost = crossOriginFor({ origins: [APP_ORIGIN] });
 const ownHostPost = ownHostFor([DEX_ORIGIN, NFT_ORIGIN]);
@@ -640,7 +653,50 @@ function createNetwork(NETWORK, prefix) {
   // ENS names of addresses (read on Ethereum) and ENS names in the search
   const ens = createEns({ log });
   const chainstats = createChainStats({ db, rpc, labelFor: (a) => labelFor(a, null), network, signers: async () => (await getSigners()) || [], genesisContracts, heavy });
-  const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log });
+  // the season airdrop runs only on a network with chain/<network>/airdrop-season.json: { season: { name, from, to }, skip: [addresses] }.
+  // Every address in the network file and in the address book is ours and never takes part.
+  const airdropPlan = (() => { try { return JSON.parse(fs.readFileSync(path.join(CHAIN_DIR, 'airdrop-season.json'), 'utf8')); } catch { return {}; } })();
+  const airdropOurs = () => ['network.json', 'contracts.json'].flatMap((f) => { try { return fs.readFileSync(path.join(CHAIN_DIR, f), 'utf8').match(/0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g) || []; } catch { return []; } });
+  const airdrop = createAirdrop({ db, heavy, httpError, season: airdropPlan.season || null, skip: [...new Set([...(airdropPlan.skip || []), ...Object.keys(labels), ...(airdropPlan.season ? airdropOurs() : [])].map((a) => a.toLowerCase()))], registry: () => systemContracts() || {} });
+  // which addresses joined from one network is kept as a mark made with this salt, never the network itself
+  const tasksSalt = () => {
+    const file = path.join(DATA_DIR, 'tasks-salt');
+    if (!fs.existsSync(file)) fs.writeFileSync(file, require('node:crypto').randomBytes(32).toString('hex'), { mode: 0o600 });
+    return fs.readFileSync(file, 'utf8').trim();
+  };
+  // the key that our Discord bot shows when it reports the role Early: a file with 64 hex figures, named by TASKS_EARLY_KEY_FILE. Without it that door does not exist
+  const keyIn = (f, what) => { if (!f) return null; try { return fs.readFileSync(f, 'utf8').trim() || null; } catch (e) { log(`tasks: the key for ${what} cannot be read (${e.code || 'error'})`); return null; } };
+  const tasksEarlyKey = () => keyIn(process.env.TASKS_EARLY_KEY_FILE, 'the role Early');
+  // and the key with which we ask our mail server who has a mailbox (TASKS_MAIL_KEY_FILE). Without it that task gives no points
+  const tasksMail = () => createMailHas({ url: process.env.TASKS_MAIL_URL || 'https://email.oys.bio/api/airdrop/has', key: keyIn(process.env.TASKS_MAIL_KEY_FILE, 'the mail task') });
+  // a contract? An ordinary wallet that handed its work to a contract (EIP-7702) has the mark 0xef0100 and that address as its code
+  const hasCode = async (a) => { const code = String((await rpc('eth_getCode', [a, 'latest'])) || '0x'); return code !== '0x' && !/^0xef0100[0-9a-f]{40}$/i.test(code); };
+  // the tasks of the airdrop run only on a network with chain/<network>/airdrop-tasks.json (the Testnet), in a database of their own.
+  // Without TURNSTILE_SITE_KEY and TURNSTILE_SECRET nobody can join.
+  const tasksPlan = (() => { try { return JSON.parse(fs.readFileSync(path.join(CHAIN_DIR, 'airdrop-tasks.json'), 'utf8')); } catch { return null; } })();
+  // The people who joined cannot be read from the chain again: a copy is made every hour (backup/tasks.db). When the file is broken, or
+  // anything else goes wrong here, only the tasks are off; the file is left as it is, and the explorer goes on.
+  let tasks, tasksDb = null;
+  // VPN_LIST=on: nobody joins or does the monthly human check through a VPN or a rented server (lib/vpn-nets.js). The list is read once a day; no visitor's address leaves this server
+  const vpn = tasksPlan && process.env.VPN_LIST === 'on' ? createVpnNets({ file: path.join(DATA_DIR, 'vpn-nets.txt'), log }) : null;
+  if (vpn) { vpn.refresh(); setInterval(() => vpn.refresh(), 600_000).unref(); }
+  try {
+    tasks = createTasks({ index: db, config: tasksPlan, registry: () => systemContracts() || {}, ours: tasksPlan ? [...new Set([...Object.keys(labels), ...airdropOurs()])] : [],
+      open: () => {
+        // a missing file with a copy beside it is a mistake of somebody, not a new beginning: an empty file would replace the copies within two hours
+        if (!fs.existsSync(path.join(DATA_DIR, 'tasks.db')) && fs.existsSync(path.join(DATA_DIR, 'backup', 'tasks.db'))) throw new Error('tasks.db is missing but there is a copy of it');
+        tasksDb = new DatabaseSync(path.join(DATA_DIR, 'tasks.db')); tasksDb.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;'); return tasksDb; },
+      salt: tasksPlan ? tasksSalt() : undefined, earlyKey: tasksPlan ? tasksEarlyKey() : null, mailHas: tasksPlan ? tasksMail() : null, vpn, copyTo: path.join(DATA_DIR, 'backup', 'tasks.db'), hasCode,
+      check: createTurnstile({ siteKey: process.env.TURNSTILE_SITE_KEY, secret: process.env.TURNSTILE_SECRET, action: 'airdrop-join', hosts: [AIRDROP_URL || APP_ORIGIN].filter(Boolean).map((u) => new URL(u).hostname) }),
+      httpError, rateLimit, readJson: (r) => readJson(r, 4096), clientIp, netKey, log });
+  } catch (e) {
+    try { if (tasksDb) tasksDb.close(); } catch { /* it never opened */ }
+    log(`!!! THE AIRDROP TASKS ARE OFF: ${e.message}. Nobody can join and no points are counted until this is repaired. People: ${path.join(DATA_DIR, 'tasks.db')}, last good copy: ${path.join(DATA_DIR, 'backup', 'tasks.db')}`);
+    const off = async () => { throw httpError(503, 'The points of the airdrop do not answer right now. Try again later.'); };
+    tasks = { apiBoard: off, apiInfo: off, apiAccount: off, apiJoin: off, apiCheck: off, apiEarly: off, apiAward: off, stop() {}, metrics: () => ({ block: 0, error: true }) };
+  }
+  const mining = createMining({ NETWORK, network, ROOT, rpc, systemContracts: () => systemContracts(), envFor, httpError, rateLimit, readJson: (r) => readJson(r, SMALL_BODY), clientIp, log, solved: (a) => { if (tasks.solved) tasks.solved(a); },
+    pointsDb: () => { const d = new DatabaseSync(path.join(DATA_DIR, 'mining-points.db')); d.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;'); return d; } });
   const status = createStatus({ db, rpc, network, publicRpcUrls: PUBLIC_RPC_URLS, consensus: () => consensus(), registry: () => registry(), labels, getIndexed: () => indexed, meta, setMeta, log });
   const govern = createGovernance({ db, rpc, systemContracts: () => systemContracts(), network, labels, log, pqAccount: msig.pqAccount });
   if (FEE_VAULT) {
@@ -2072,6 +2128,10 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/multisig/propose') return changed({ body: await msig.apiPropose(req) });
     if (p === '/multisig/sign') return changed({ body: await msig.apiSign(req) });
     if (p === '/faucet') return changed({ body: await faucet.apiDrip(req) });
+    if (p === '/tasks/join') return { body: await tasks.apiJoin(req) };
+    if (p === '/tasks/check') return { body: await tasks.apiCheck(req) };
+    if (p === '/tasks/early') return { body: await tasks.apiEarly(req) };
+    if (p === '/tasks/award') return { body: await tasks.apiAward(req) };
     if (p === '/studio/verify') return changed({ body: await studio.apiVerify(req) });
     if (p === '/privacy/relay') return { body: await privacy.apiRelay(req) };
     if (p === '/chat/relay') return { body: await chat.apiRelay(req) };
@@ -2083,6 +2143,7 @@ function createNetwork(NETWORK, prefix) {
     if (p === '/xchain/quote') return { body: await xchain.apiQuote(req) };
     if (p === '/intents/deposit-tx') return { body: await intents.apiDepositTx(req) };
     if (p === '/mining/submit') return { body: await mining.apiSubmit(req) };
+    if (p === '/mining/convert') return { body: await mining.apiConvert(req) };
     if (p === '/verify') {
       const session = auth.sessionOf(req);
       if (!session) throw httpError(401, 'Sign in with your wallet to verify contracts.');
@@ -2201,6 +2262,17 @@ function createNetwork(NETWORK, prefix) {
       rateLimit(req, 'ens-resolve', 60, 60);
       return ens.apiResolve(params);
     }
+    if (p === '/tasks') return tasks.apiInfo();
+    if (p === '/tasks/board') { rateLimit(req, 'tasks', 600, 60); return tasks.apiBoard(params.get('address')); }
+    if ((m = p.match(/^\/tasks\/(0x[0-9a-fA-F]{40})$/))) {
+      rateLimit(req, 'tasks', 600, 60); // many people share one address of a phone network
+      return tasks.apiAccount(m[1]);
+    }
+    if (p === '/airdrop') return airdrop.apiInfo();
+    if ((m = p.match(/^\/airdrop\/([^/]+)$/))) {
+      rateLimit(req, 'airdrop', 60, 60);
+      return airdrop.apiAccount(m[1]);
+    }
     if (p === '/chainstats') {
       rateLimit(req, 'chainstats', 60, 60);
       return chainstats.apiChainStats(params);
@@ -2271,6 +2343,7 @@ function createNetwork(NETWORK, prefix) {
     }
     // each reads the node (logs of the last blocks; four calls and the logs for one address): limited per client like earn and
     // staking above; the page asks /mining/recent every 6 s
+    if (p === '/mining/board') { rateLimit(req, 'mining-board', 240, 60); return mining.apiBoard(params.get('period'), params.get('address')); }
     if (p === '/mining/recent') { rateLimit(req, 'mining-recent', 120, 60); return mining.apiRecent(); }
     if ((m = p.match(/^\/mining\/address\/([^/]+)$/))) { rateLimit(req, 'mining-address', 60, 60); return mining.apiAccount(m[1]); }
     // both read the node (logs, owners of many Safes): limited per client
@@ -2325,15 +2398,17 @@ function createNetwork(NETWORK, prefix) {
     }
     ready = true;
     seedAccounts(await getSigners());
-    if (process.env.TRACE !== 'off') {
+    const startTraces = async (again) => {
       try {
         await traces.version();
         tracing = true;
         log(`Internal transaction traces on through IPC ${IPC_PATH}`);
       } catch (e) {
-        log(`Internal transaction traces are OFF (IPC ${IPC_PATH} could not be opened: ${e.message}).`);
+        if (!again) log(`Internal transaction traces are OFF (IPC ${IPC_PATH} could not be opened: ${e.message}). Tried again every minute.`);
+        setTimeout(() => startTraces(true), 60_000).unref();
       }
-    }
+    };
+    if (process.env.TRACE !== 'off') await startTraces(false);
     log(`${network.name} ready (RPC ${RPC_URL}, chain ID ${network.chainId}). Last indexed block: ${indexed}`);
     indexLoop();
     status.startProbes();
@@ -2346,6 +2421,7 @@ function createNetwork(NETWORK, prefix) {
   function close() {
     privacy.stop();
     chat.stop();
+    tasks.stop();
     intents.stop();
     for (const r of liveClients) r.end();
     try {
@@ -2417,17 +2493,28 @@ const SECURITY_HEADERS = {
   ].join('; '),
 };
 
-// The home-screen manifest: its name and start follow the host that serves the page (the explorer, the app, the DEX or the NFT
-// market) and the network (a remote network that the app, DEX and NFT hosts serve under /<key>/ gets its own, so that the Testnet
+// The human check of the airdrop (Cloudflare Turnstile) is the one script of another site that may ever run here, and only on the page
+// that holds nothing but that check: /join on the airdrop host. Nobody uses a wallet there, and the page is
+// always opened and left with a full page load (web/src/router.js), so this policy never reaches another page.
+const JOIN_PAGE = /^\/join\/?$/;
+const CHECK_ORIGIN = 'https://challenges.cloudflare.com';
+// the airdrop site asks our Discord bot (oys.bio/verify/early/site/) which steps of the role Early are done
+const AIRDROP_POLICY = SECURITY_HEADERS['content-security-policy'].replace("connect-src 'self'", "connect-src 'self' https://oys.bio");
+const JOIN_POLICY = SECURITY_HEADERS['content-security-policy'].replace("script-src 'self'", `script-src 'self' ${CHECK_ORIGIN}`) + `; frame-src ${CHECK_ORIGIN}`;
+
+// The home-screen manifest: its name and start follow the host that serves the page (the explorer, the app, the DEX, the NFT
+// market or the airdrop) and the network (a remote network that the app, DEX and NFT hosts serve under /<key>/ gets its own, so that the Testnet
 // app opens on the Testnet). public/sw.js is the service worker.
+const kindOf = (host) => (!host ? 'explorer' : host === APP_HOST ? 'app' : host === DEX_HOST ? 'dex' : host === NFT_HOST ? 'nft' : host === AIRDROP_HOST ? 'airdrop' : 'explorer');
 function manifestFor(host, seg) {
   const remote = seg && APP_REMOTE_URL.has(seg) && [APP_HOST, NFT_HOST, DEX_HOST].includes(host) ? seg : '';
   const test = (remote || nets[0].key) !== 'mainnet';
-  const kind = host && host === APP_HOST ? 'app' : host && host === DEX_HOST ? 'dex' : host && host === NFT_HOST ? 'nft' : 'explorer';
+  const kind = kindOf(host);
   const NAMES = {
     app: ['OysBio App', 'App', 'Studio, staking, mining, multisig, Multi-Send, chat and private transfers on OysBio Chain.'],
     dex: ['OysBio DEX', 'DEX', 'Trade, swap, bridge and provide liquidity on OysBio Chain.'],
     nft: ['OysBio NFT', 'NFT', 'Buy and sell NFTs at a fixed price on OysBio Chain.'],
+    airdrop: ['OysBio Airdrop', 'Airdrop', 'Test OysBio from February to May 2027 and collect points for a share of 2,000,000 OYS.'],
     explorer: ['OysBio Explorer', 'Explorer', 'Blocks, transactions, tokens and verified contracts on OysBio Chain, live.'],
   };
   const [name, short, description] = NAMES[kind];
@@ -2448,17 +2535,17 @@ function send(res, status, body, type, extra = {}) {
 
 // index.html with the title, description, preview tags and first text of the page asked for: lib/seo.js.
 const seoData = seo.reader(PUBLIC_DIR);
-// Which of the four sites answers, and whether for the Testnet (its own server, or a remote network under /<key>/).
+// Which of the five sites answers, and whether for the Testnet (its own server, or a remote network under /<key>/).
 function siteOf(host, seg, net) {
-  const kind = host && host === APP_HOST ? 'app' : host && host === DEX_HOST ? 'dex' : host && host === NFT_HOST ? 'nft' : 'explorer';
-  const remote = kind !== 'explorer' && APP_REMOTE_URL.has(seg);
+  const kind = kindOf(host);
+  const remote = kind !== 'explorer' && kind !== 'airdrop' && APP_REMOTE_URL.has(seg);
   return { kind, testnet: remote || net.key !== 'mainnet', prefix: remote ? '/' + seg : net.prefix };
 }
 function servePage(site, pathname, res) {
   const data = seoData();
   const file = path.join(PUBLIC_DIR, 'index.html');
   if (!data || !fs.existsSync(file)) return serveStatic('/index.html', res);
-  send(res, 200, seo.shell(fs.readFileSync(file, 'utf8'), data, { ...site, pathname }), TYPES['.html']);
+  send(res, 200, seo.shell(fs.readFileSync(file, 'utf8'), data, { ...site, pathname }), TYPES['.html'], site.kind === 'airdrop' ? { 'content-security-policy': JOIN_PAGE.test(pathname) ? JOIN_POLICY : AIRDROP_POLICY } : {});
 }
 
 function serveStatic(pathname, res) {
@@ -2542,6 +2629,7 @@ const networksView = () => ({
   appUrl: APP_URL || null,
   nftUrl: NFT_URL || null,
   dexUrl: DEX_URL || null,
+  airdropUrl: AIRDROP_URL || null,
   explorerUrl: APP_URL || NFT_URL || DEX_URL ? EXPLORER_BASE : null,
 });
 // A POST from the app host when it is on another origin (the testnet tools on app.oys.bio/testnet).
@@ -2795,6 +2883,16 @@ const server = http.createServer(async (req, res) => {
     if (p.startsWith('/api/')) {
       const cors = p.startsWith('/api/auth') ? {} : { 'access-control-allow-origin': '*' };
       return send(res, 200, JSON.stringify(await net.api(p.slice(4), url.searchParams, req)), 'application/json', cors);
+    }
+    if (AIRDROP_HOST && !path.extname(p)) {
+      const host = String(req.headers.host || '').toLowerCase(), rest = APP_REMOTE_URL.has(seg) ? p.slice(seg.length + 1) || '/' : p;
+      const go = (to) => { res.writeHead(302, { location: to + url.search, 'cache-control': 'no-store', ...SECURITY_HEADERS }); res.end(); };
+      const old = /^\/airdrop(\/join)?\/?$/.exec(rest); // the pages of the time before the site
+      if (old) return go(AIRDROP_URL + (old[1] || '/'));
+      if (host === AIRDROP_HOST) {
+        if (AIRDROP_PAGE.test(rest)) return rest === p ? servePage(siteOf(host, '', net), rest, res) : go(AIRDROP_URL + rest);
+        return go((APP_PAGE.test(rest) ? APP_ORIGIN : EXPLORER_BASE) + p);
+      }
     }
     if ((APP_HOST || NFT_HOST || DEX_HOST) && !path.extname(p)) {
       const host = String(req.headers.host || '').toLowerCase();

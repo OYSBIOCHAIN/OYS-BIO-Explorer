@@ -9,7 +9,7 @@ import { net } from '../lib/net.js';
 import { store, isTestnet, chainName } from '../lib/store.js';
 import '../styles/footer.css';
 
-const props = defineProps({ site: { type: String, required: true } }); // explorer | app | dex | nft
+const props = defineProps({ site: { type: String, required: true } }); // explorer | app | dex | nft | airdrop
 const testnet = computed(() => isTestnet());
 const groups = computed(() => footerGroups(props.site, { testnet: testnet.value }));
 const chain = computed(() => CHAIN[testnet.value ? 'testnet' : 'mainnet']);

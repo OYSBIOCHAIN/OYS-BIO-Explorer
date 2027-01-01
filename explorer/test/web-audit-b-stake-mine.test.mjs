@@ -14,11 +14,11 @@ test('the stake is read from the text that was typed, never from a number field'
   }
 });
 
-// the held solutions of Mining.vue, run as they stand in the page
+// the held solutions of lib/mining-session.js, run as they stand there
 function miner(running) {
-  const s = read('web/src/pages/Mining.vue');
+  const s = read('web/src/lib/mining-session.js');
   const cut = (from, to) => { const i = s.indexOf(from); assert.ok(i >= 0, from); return s.slice(i, s.indexOf(to, i)); };
-  const code = cut('const held = [];', 'function submit(s)') + cut("    if (ms.running) retarget();\n", '  } catch').replace(/^/, 'function look(i) {\n') + '\n}\nreturn { held, look, full: (e) => { fullEpoch = e; } };';
+  const code = cut('const held = [];', 'function submit(s)') + cut("      if (ms.running) retarget();\n", '    } catch').replace(/^/, 'function look(i) {\n') + '\n}\nreturn { held, look, full: (e) => { fullEpoch = e; } };';
   const sent = [];
   return { sent, ...new Function('ms', 'retarget', 'send', code)({ running }, () => { sent.push('retarget'); }, (x) => sent.push(x.nonce)) };
 }

@@ -194,7 +194,12 @@
           48
         ],
         "daily": true,
-        "paidOut": 1000000
+        "paidOut": 1000000,
+        "back": {
+          "oys": 1000000,
+          "startDay": 540,
+          "parts": 365
+        }
       }
     },
     {
@@ -297,7 +302,41 @@
           19,
           30
         ],
-        "daily": true
+        "daily": true,
+        "payments": [
+          [
+            0,
+            300000
+          ],
+          [
+            92,
+            200000
+          ],
+          [
+            184,
+            250000
+          ],
+          [
+            366,
+            250000
+          ],
+          [
+            540,
+            500000
+          ],
+          [
+            630,
+            500000
+          ],
+          [
+            720,
+            500000
+          ],
+          [
+            810,
+            500000
+          ]
+        ]
       }
     },
     {
@@ -406,5 +445,5 @@
   ],
   "allocationsNote": "Tokenomics v3, 14 December 2026: 11 allocations. The genesis vesting contracts hold these amounts since the end of block 957,300 (chain/mainnet/contracts.json, allocationChange). \"schedule\" and \"vesting\" are the dates written into the genesis contracts; \"plan\" is the release plan that replaces them when the release contract is installed before the listing. See website/src/content/tokenomics.md.",
   "launchDate": "2027-07-01T00:00:00.000Z",
-  "allocationsNotice": "Release plan: the private and public sale first, 20% at the listing and then 0.15% a day over 18 months; nothing from the company side before month 19, apart from 1,000,000 OYS of the team that are already paid out. It runs in a release contract that is tested on the Testnet and is installed on Mainnet before the listing. Until then 94,880,000 OYS stay in the vesting contracts of the genesis, which release nothing before 1 July 2027. The contract of the public sale holds 10,000,000 OYS and the contract of the team 7,000,000."
+  "allocationsNotice": "Release plan: the private and public sale first, 20% at the listing and then 0.15% a day over 18 months. Apart from the mining and staking rewards, only the airdrop starts before month 19: 300,000 OYS at the listing and 700,000 in the first year. To make room for it, 1,000,000 OYS of the team that were paid out in November 2026 go back in before the listing and are locked until both sales are released. The plan runs in a release contract that is tested on the Testnet and is installed on Mainnet before the listing. Until then 94,880,000 OYS stay in the vesting contracts of the genesis, which release nothing before 1 July 2027. The contract of the public sale holds 10,000,000 OYS and the contract of the team 7,000,000."
 }

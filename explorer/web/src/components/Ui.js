@@ -16,7 +16,7 @@ EmptyState.props = ['title', 'sub'];
 
 export const PageHead = (props, { slots }) =>
   h('div', { class: ['wrap page-head', { 'has-art': props.art }] }, [
-    h('div', { class: 'crumbs' }, [
+    props.crumbs === false ? null : h('div', { class: 'crumbs' }, [
       h(RouterLink, { to: '/' }, () => 'Home'),
       ...(props.crumbs || []).flatMap((c) => [
         h('span', { 'aria-hidden': 'true' }, '/'),

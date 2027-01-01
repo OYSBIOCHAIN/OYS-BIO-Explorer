@@ -122,6 +122,11 @@ export function createSearch({ challenge, beneficiary, feeRecipient, feeBps, tar
   }
 
   return {
+    /** The 34 words of the message, for the graphics card (mining-gpu.js): at(counter) with the upper half of the counter in them. */
+    block() {
+      const base = words.slice(0, 34);
+      return { at(c) { const h = Number(BigInt(c) >> 32n), w = base.slice(); w[24] = (w24 | ((h >>> 24) << 16) | (((h >>> 16) & 0xff) << 24)) >>> 0; w[25] = ((h >>> 8) & 0xff) | ((h & 0xff) << 8); w[26] = w26 >>> 0; return w; } };
+    },
     get counter() {
       return (BigInt(hi) << 32n) | BigInt(lo);
     },

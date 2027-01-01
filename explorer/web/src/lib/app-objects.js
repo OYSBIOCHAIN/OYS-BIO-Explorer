@@ -97,6 +97,9 @@ const THING = {
     const cut = part(0.2, 1.37, 0.2, 0.2), up = cut.map(([a, b]) => at(a, y, b)), low = cut.map(([a, b]) => at(a, 0, b)), c = shades(sand), gap = part(0.2, 1.37), all = path(hull([...up, ...low]));
     p.add(path([...gap.map(([a, b]) => at(a, y, b))]), INK).add(all, c.right).add(path([...up.slice(7), ...low.slice(7).reverse()]), c.left).add(path(up), c.top).edge(all).edge(path(up));
   },
+  airdrop(p) { // a parcel with a ribbon, a coin on it
+    p.shade(0, 0, 1.6, 1.6, 0.16).box(0, 0, 0, 1.44, 1.44, 0.92, core).box(0, 0.92, 0, 1.64, 1.64, 0.3, plate).box(0, 1.22, 0, 0.32, 1.64, 0.03, mint, 0.03).box(0, 1.22, 0, 1.64, 0.32, 0.03, mint, 0.03).coin(0, 1.25, 0, 0.44, 0.2, sand);
+  },
   revoke(p) { p.shade(0, 0, 2.1, 1.16, 0.58).box(0, 0, 0, 2.1, 1.16, 0.3, mint, 0.57).coin(0.47, 0.3, 0, 0.44, 0.2, plate); },
   supply(p) { // a calendar, and the coins that come out on its days
     p.shade(-0.35, -0.4, 1.6, 0.4).sheet(-0.35, -0.3, 1.7, 1.75, plate, 0.24, 0, 0.14); const X = -0.35, z = -0.3, q = (x, y, w, h) => path(rounded(w, h, 0.03).map(([a, b]) => at(X + x + a, y + b, z)));

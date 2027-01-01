@@ -12,6 +12,7 @@ import { units, short, group } from '../lib/format.js';
 import { wallet, sendTransaction, waitForReceipt, walletError } from '../lib/wallet.js';
 import { NOT_SEEN, txOutcome } from '../lib/tx-outcome.js';
 import { TIMELOCK_ABI, PAUSABLE_ABI, timeLeft, explainGovernanceError } from '../lib/governance-core.js';
+import { splitOperations } from '../lib/monthly-payments.js';
 
 const route = useRoute();
 const FEW = 5; // calls of an operation that are shown before the button
@@ -42,8 +43,19 @@ onBeforeUnmount(() => {
 });
 
 const tab = computed(() => route.query.tab || 'proposals');
+const parts = computed(() => splitOperations(g.value && g.value.operations, g.value && g.value.chainId));
+const count = (status) => parts.value.proposals.filter((o) => o.status === status).length;
+const SOON = 12; // payments shown before the button
+const allPays = ref(false);
+const openPays = computed(() => parts.value.payments.filter((o) => o.status === 'queued' || o.status === 'ready'));
+const pastPays = computed(() => parts.value.payments.filter((o) => o.status === 'executed' || o.status === 'cancelled').reverse());
+const pays = computed(() => { const l = [...openPays.value, ...pastPays.value]; return allPays.value ? l : l.slice(0, SOON); });
+const day = (ts) => new Date(ts * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' });
+const coins = (wei) => units(wei, 18, 0);
+const payBadge = { queued: ['', 'clock', 'Scheduled'], ready: ['b-ok', 'check', 'Due now'], executed: ['b-ok', 'badgeCheck', 'Paid'], cancelled: ['b-bad', 'x', 'Cancelled'] };
 const tabs = computed(() => (g.value && g.value.available ? [
-  { key: 'proposals', label: 'Proposals', count: g.value.operations.length },
+  { key: 'proposals', label: 'Proposals', count: parts.value.proposals.length },
+  ...(parts.value.payments.length ? [{ key: 'payments', label: 'Monthly payments', count: parts.value.payments.length }] : []),
   { key: 'votes', label: 'Voting history', count: g.value.votes.length },
   { key: 'timelock', label: 'Timelock' },
   { key: 'pause', label: 'Emergency pause' },
@@ -133,10 +145,10 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
         </section>
 
         <div class="gv-tiles">
-          <section class="card gv-tile"><span class="gv-k">Queued</span><b class="gv-v">{{ g.totals.queued }}</b><span class="faint">waiting for the delay</span></section>
-          <section class="card gv-tile"><span class="gv-k">Ready</span><b class="gv-v">{{ g.totals.ready }}</b><span class="faint">anyone can execute</span></section>
-          <section class="card gv-tile"><span class="gv-k">Executed</span><b class="gv-v">{{ g.totals.executed }}</b><span class="faint">ran on chain</span></section>
-          <section class="card gv-tile"><span class="gv-k">Cancelled</span><b class="gv-v">{{ g.totals.cancelled }}</b><span class="faint">stopped in the timelock</span></section>
+          <section class="card gv-tile"><span class="gv-k">Queued</span><b class="gv-v">{{ count('queued') }}</b><span class="faint">waiting for the delay</span></section>
+          <section class="card gv-tile"><span class="gv-k">Ready</span><b class="gv-v">{{ count('ready') }}</b><span class="faint">anyone can execute</span></section>
+          <section class="card gv-tile"><span class="gv-k">Executed</span><b class="gv-v">{{ count('executed') }}</b><span class="faint">ran on chain</span></section>
+          <section class="card gv-tile"><span class="gv-k">Cancelled</span><b class="gv-v">{{ count('cancelled') }}</b><span class="faint">stopped in the timelock</span></section>
           <section class="card gv-tile"><span class="gv-k">Treasury</span><b class="gv-v">{{ oys(treasuryTotal) }} <small>{{ g.symbol }}</small></b><span class="faint">in {{ g.treasury.length }} addresses</span></section>
           <section class="card gv-tile"><span class="gv-k">Paused contracts</span><b class="gv-v">{{ g.pausable.filter((p) => p.paused).length }} <small>of {{ g.pausable.length }}</small></b><span class="faint">emergency pause</span></section>
         </div>
@@ -155,7 +167,7 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
                   <RouterLink :to="`/multisig/${p.safe}`">open in Multisig</RouterLink></p>
               </article>
             </div>
-            <article v-for="o in g.operations" :key="o.id" class="gv-op" :class="o.status">
+            <article v-for="o in parts.proposals" :key="o.id" class="gv-op" :class="o.status">
               <div class="gv-op-h">
                 <span :class="['badge', statusBadge[o.status][0]]"><Icon :name="statusBadge[o.status][1]" />{{ statusBadge[o.status][2] }}</span>
                 <b>{{ o.title || (o.calls.length > 1 ? `${o.calls.length} contract calls` : o.calls[0]?.text) }}</b>
@@ -186,7 +198,37 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
               </div>
               <p class="mono faint gv-id">Operation {{ short(o.id, 12, 10) }}</p>
             </article>
-            <EmptyState v-if="!g.operations.length && !g.collecting.length" title="No proposals yet" sub="Queued, executed and cancelled operations appear here." />
+            <EmptyState v-if="!parts.proposals.length && !g.collecting.length" title="No proposals yet" sub="Queued, executed and cancelled operations appear here." />
+          </div>
+
+          <div v-else-if="tab === 'payments'" class="card-b gv-list" data-test="gv-payments">
+            <p class="gv-lead">These payments fill the reward contracts month by month. They are approved already and run by themselves on their date. None can run earlier; until then the Safe or the guardian can cancel one.</p>
+            <div class="gv-pays">
+              <section v-for="x in parts.groups" :key="x.name" class="gv-op">
+                <h3>{{ x.name }}</h3>
+                <b class="gv-v">{{ coins(x.total) }} <small>{{ g.symbol }}</small></b>
+                <p class="faint">{{ x.paid }} of {{ x.count }} payments made<template v-if="x.next"> · next on {{ day(x.next.readyAt) }}</template></p>
+                <Addr :address="x.target" />
+              </section>
+            </div>
+            <div v-if="pays.length" class="table-wrap rows">
+              <table>
+                <thead><tr><th>Date</th><th>Amount</th><th>To</th><th>Status</th></tr></thead>
+                <tbody>
+                  <tr v-for="o in pays" :key="o.id">
+                    <td class="c-l">{{ day(o.executed ? o.executed.timestamp : o.readyAt) }}</td>
+                    <td class="c-r" :title="`${units(o.amount, 18, 18)} ${g.symbol}`">{{ coins(o.amount) }} {{ g.symbol }}</td>
+                    <td class="c-l">{{ o.name }}</td>
+                    <td class="c-r">
+                      <button v-if="o.status === 'ready'" class="btn sm" type="button" :disabled="!!busy" @click="execute(o)">{{ busy === o.id ? 'Check your wallet…' : 'Execute' }}</button>
+                      <span v-else :class="['badge', payBadge[o.status][0]]"><Icon :name="payBadge[o.status][1]" />{{ payBadge[o.status][2] }}</span>
+                      <div v-if="o.executed || o.cancelled"><TxLink :hash="(o.executed || o.cancelled).tx" /></div>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <button v-if="parts.payments.length > SOON" class="btn sm gv-more" type="button" data-test="gv-pays-all" @click="allPays = !allPays">{{ allPays ? 'Show fewer' : `Show all ${parts.payments.length} payments` }}</button>
           </div>
 
           <div v-else-if="tab === 'votes'">
@@ -313,6 +355,10 @@ const treasuryTotal = computed(() => (g.value && g.value.available ? g.value.tot
 .gv-upd { margin: -6px 0 0; display: flex; align-items: center; gap: 8px; font-size: var(--fs-small); }
 .gv-upd .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 3px var(--ok-soft); }
 .gv-list { display: grid; gap: 14px; }
+.gv-lead { margin: 0; max-width: 68ch; color: var(--t2); }
+.gv-pays { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.gv-pays h3 { margin: 0; font: 600 var(--fs-body)/var(--lh-body) var(--display); }
+.gv-more, .gv-op > .btn { justify-self: start; }
 .gv-collect { display: grid; gap: 10px; padding-bottom: 6px; border-bottom: 1px dashed var(--border); }
 .gv-collect h3, .gv-sub { margin: 0; font: 600 var(--fs-body) var(--display); }
 .gv-sub { padding: 18px 20px 6px; }

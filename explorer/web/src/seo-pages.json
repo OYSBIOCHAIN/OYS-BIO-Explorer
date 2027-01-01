@@ -1,5 +1,5 @@
 {
- "about": "Search titles, descriptions and the short text of the pages of explorer, app, dex and nft.oys.bio. Read by src/lib/seo.js (browser) and, from the build, by explorer/lib/seo.js (server). t title, d description, h heading, x text, updated the day the text or the page last changed (sitemap), map:false not in the sitemap, index:false noindex (the app pages that open only with a connected wallet send a visitor without one to the home page, so their guide is the page for a search engine), canonical another page that has the same text, guide the page of the app guide that explains it, doc the guide shown.",
+ "about": "Search titles, descriptions and the short text of the pages of explorer, app, dex, nft and airdrop.oys.bio. Read by src/lib/seo.js (browser) and, from the build, by explorer/lib/seo.js (server). t title, d description, h heading, x text, updated the day the text or the page last changed (sitemap), map:false not in the sitemap, index:false noindex (the app pages that open only with a connected wallet send a visitor without one to the home page, so their guide is the page for a search engine), canonical another page that has the same text, guide the page of the app guide that explains it, doc the guide shown.",
  "home": {
   "dex": "/swap"
  },
@@ -139,6 +139,31 @@
      "NFT sales and listings"
     ]
    ]
+  },
+  "airdrop": {
+   "name": "OysBio Airdrop",
+   "links": [
+    [
+     "/",
+     "OYS airdrop"
+    ],
+    [
+     "/tasks",
+     "Airdrop tasks"
+    ],
+    [
+     "/mining",
+     "Testnet mining"
+    ],
+    [
+     "/points",
+     "Your points"
+    ],
+    [
+     "/rules",
+     "Airdrop rules"
+    ]
+   ]
   }
  },
  "elsewhere": [
@@ -161,6 +186,10 @@
   [
    "https://nft.oys.bio/",
    "OysBio NFT marketplace"
+  ],
+  [
+   "https://airdrop.oys.bio/",
+   "OYS airdrop for testers"
   ],
   [
    "https://wallet.oys.bio/",
@@ -693,6 +722,57 @@
     "x": "The newest sales and listings of the OysBio NFT market, each with its transaction. A sale moves the NFT to the buyer and pays the seller, the creator’s royalty and the 2% market fee in one transaction.",
     "updated": "2026-12-27"
    }
+  },
+  "airdrop": {
+   "/": {
+    "t": "OYS Airdrop: 3,000,000 OYS for Using OysBio",
+    "d": "3,000,000 OYS in two parts: 2,000,000 for tasks on the OysBio Testnet from February to May 2027, then 1,000,000 for tasks on Mainnet.",
+    "h": "3,000,000 OYS for people who use OysBio",
+    "x": "The airdrop has two parts. 2,000,000 OYS are shared out by points among the people who test OysBio on its Testnet from 1 February to 31 May 2027. 1,000,000 OYS are for tasks on Mainnet after that; their rules are published before they start. You join with an address and a human check, without a signature, an e-mail or a name. No amount is promised: it depends on how many people take part. Of the part for the Testnet, 300,000 OYS are paid at the listing, planned for 1 July 2027, and the rest in five payments until March 2029.",
+    "updated": "2027-01-01"
+   },
+   "/tasks": {
+    "t": "Airdrop Tasks: How to Earn Points on OysBio",
+    "d": "Swap, chat, bridge, mine or create on the OysBio Testnet. Two days of use make a week count, and weeks in a row give more points.",
+    "h": "Two days a week are enough",
+    "x": "A week counts when you use the OysBio Testnet on two days and one product of it: Swap, Liquidity, the NFT market, Staking, Chat, Multi-Send or the Bridge. It gives 10 points, 5 more for each product and 10% more for every week in a row before it, up to double. Creating a token, a multisig or a wallet name gives points once.",
+    "updated": "2027-01-01"
+   },
+   "/mining": {
+    "t": "Testnet Mining: Browser, Linux, Windows and GPU",
+    "d": "Mine on the OysBio Testnet for the airdrop: in the browser, on a Linux server or on Windows, with the processor or the graphics card.",
+    "h": "Mine on the Testnet",
+    "x": "A day with one accepted solution counts for the airdrop, at most five days a week. Mine in the browser with nothing to install, or run the OysBio miner on Linux or Windows with Node.js. The option --gpu uses the graphics card. The miner does not stop after the 20 paid solutions of a day: every further one is a mining point, and points turn into test coins. The miner needs an address only and never asks for a private key.",
+    "updated": "2027-01-01"
+   },
+   "/leaderboard": {
+    "t": "OysBio Airdrop Leaderboard: Testers and Miners",
+    "d": "Who tests and mines the most on the OysBio Testnet: the 50 addresses with the most airdrop points and the most proven mining work.",
+    "h": "Leaderboard",
+    "x": "Two boards: the points of the airdrop, counted from 1 February 2027, and the mining work proven on the Testnet, today and since the start. Addresses are shortened. A place on the board gives nothing extra.",
+    "updated": "2027-01-01"
+   },
+   "/points": {
+    "t": "Your Airdrop Points, Read from the Chain",
+    "d": "Look up an address and see its points for testing, its days of mining and the weeks that counted in the OysBio airdrop.",
+    "h": "Your points",
+    "x": "Paste the address you test with. Nothing is signed.",
+    "updated": "2027-01-01"
+   },
+   "/rules": {
+    "t": "Rules of the OYS Airdrop in Plain Words",
+    "d": "Who takes part in the OysBio airdrop, how the 2,000,000 OYS for the Testnet tasks are divided, and how the Early role works.",
+    "h": "The rules in plain words",
+    "x": "One person, one address. One active week is enough to take part. No amount is promised: it depends on how many people take part. The list of all parts is public for at least 14 days before the first payment.",
+    "updated": "2027-01-01"
+   },
+   "/join": {
+    "t": "Human Check for the OYS Airdrop",
+    "d": "One check that a person is here, to join the airdrop of OysBio Chain or to confirm the month.",
+    "h": "Human check",
+    "x": "",
+    "index": false
+   }
   }
  },
  "detail": {
@@ -750,6 +830,7 @@
     "d": "The NFTs an account holds on OysBio Chain.",
     "h": "NFTs of an account"
    }
-  ]
+  ],
+  "airdrop": []
  }
 }

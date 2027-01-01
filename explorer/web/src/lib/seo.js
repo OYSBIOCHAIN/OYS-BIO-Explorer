@@ -1,7 +1,7 @@
 // The title, description, canonical address and robots mark of the page on screen, when a visitor moves inside the app. The first
 // page of a visit already has them from the server (explorer/lib/seo.js, which reads the same ../seo-pages.json).
 // Mainnet only: the Testnet keeps its short titles and is not in the index of search engines.
-import { net, onAppHost, onDexHost, onNftHost } from './net.js';
+import { net, onAirdropHost, onAppHost, onDexHost, onNftHost } from './net.js';
 
 export function resolveSeo(data, kind, pathname) {
   const pages = data.pages[kind];
@@ -43,7 +43,7 @@ export function useSeo(router) {
       return; // the page works without it
     }
     if (router.currentRoute.value.fullPath !== to.fullPath) return; // the visitor is already on another page
-    const s = resolveSeo(data, onAppHost() ? 'app' : onDexHost() ? 'dex' : onNftHost() ? 'nft' : 'explorer', to.path);
+    const s = resolveSeo(data, onAppHost() ? 'app' : onDexHost() ? 'dex' : onNftHost() ? 'nft' : onAirdropHost() ? 'airdrop' : 'explorer', to.path);
     // an address keeps the title of its page (Address.vue shows its OysBio name there)
     if (s && to.name !== 'address') document.title = s.title;
     if (s) tag('meta[name="description"]', ['meta', 'name', 'description'], s.description, 'content');

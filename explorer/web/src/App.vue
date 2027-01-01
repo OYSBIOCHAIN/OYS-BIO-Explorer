@@ -101,7 +101,7 @@ const netEl = ref(null);
 const nets = net.list;
 const netName = (n) => n.key.charAt(0).toUpperCase() + n.key.slice(1);
 const current = computed(() => nets.find((n) => n.key === net.key) || null);
-const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'release', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats', 'chat', 'names']);
+const KEEP = new Set(['trade', 'swap', 'bridge', 'market', 'liquidity', 'create', 'blocks', 'txs', 'pending', 'tokens', 'accounts', 'validators', 'contracts', 'verify', 'address', 'multisend', 'multisig', 'faucet', 'privacy', 'private', 'shielded', 'private-pool', 'mining', 'staking', 'earn', 'release', 'developers', 'status', 'governance', 'portfolio', 'revoke', 'stats', 'chat', 'names', 'airdrop']);
 const switchHref = (n) => n.path + (KEEP.has(route.name) ? route.fullPath : '/');
 const onDocClick = (e) => {
   if (netOpen.value && netEl.value && !netEl.value.contains(e.target)) netOpen.value = false;
@@ -133,7 +133,7 @@ onMounted(async () => {
   document.addEventListener('click', onDocClick);
   document.addEventListener('keydown', onEsc);
   connectLive();
-  if (app) gateReady();
+  if (app) router.isReady().then(() => gateReady());
   else refreshSession();
   try {
     await loadStats();
@@ -176,6 +176,7 @@ const appTools = computed(() => [
     ['/create', 'Create', 'create', 'Tokens, meme coins and NFT collections'],
     ['/earn', 'Stake & earn', 'earn', isTestnet() ? 'Stake test OYS: target 5% flexible up to 12% locked, from the reward pool, not guaranteed' : 'Stake OYS: target 7% a year from the reward pool, not guaranteed'],
     ...(RELEASE[current.value && current.value.chainId] ? [['/release', 'Token release', 'release', 'Your grant: what is released when, and payment']] : []),
+    ['/airdrop', 'Airdrop', 'airdrop', '3,000,000 OYS for people who use OysBio'],
     ['/mining', 'Mining', 'mining', 'Earn coins with your device'],
     ['/staking', 'Validator staking', 'staking', 'Bond OYS, run a validator, earn'],
     ['/multisig', 'Multisig', 'multisig', 'Wallets that need several approvals'],
@@ -270,7 +271,7 @@ const activeFor = (name) =>
         </div>
       </div>
       <span v-else-if="isTestnet()" class="net-pill" title="Testnet coins have no value">Testnet</span>
-      <nav v-if="!app || dex || wallet.account" class="menu" :class="{ open: menuOpen, grouped: !app }" aria-label="Main">
+      <nav v-if="(!app || dex || wallet.account)" class="menu" :class="{ open: menuOpen, grouped: !app }" aria-label="Main">
         <template v-if="!app">
           <div v-for="g in groups" :key="g.key" class="dd" :class="{ open: openDd === g.key }">
             <button type="button" class="tools-btn dd-btn" :class="{ active: groupActive(g) }" aria-haspopup="true" :aria-expanded="openDd === g.key" :data-test="`nav-${g.key}`" @click="toggleDd(g.key)">{{ g.label }}<Icon name="chevD" /></button>
@@ -319,8 +320,8 @@ const activeFor = (name) =>
         </button>
         <button v-if="app" class="btn icon-only" type="button" aria-label="Help: a short tour of this page, or its guide" title="Help" data-test="help" @click="help"><span class="help-q" aria-hidden="true">?</span></button>
         <AppWallet v-if="app" />
-        <WalletButton v-else />
-        <button v-if="!app || dex || wallet.account" class="btn icon-only menu-toggle" type="button" aria-label="Open menu" :aria-expanded="menuOpen" @click="toggleMenu">
+        <WalletButton v-else-if="!app" />
+        <button v-if="(!app || dex || wallet.account)" class="btn icon-only menu-toggle" type="button" aria-label="Open menu" :aria-expanded="menuOpen" @click="toggleMenu">
           <Icon name="menu" />
         </button>
       </div>
@@ -347,6 +348,6 @@ const activeFor = (name) =>
 
   <div class="toast" :class="{ show: !!store.toast }" role="status" aria-live="polite">{{ store.toast }}</div>
   <GuidedTour v-if="app" />
-  <SignIn v-else />
+  <SignIn v-else-if="!app" />
   <WalletChooser />
 </template>

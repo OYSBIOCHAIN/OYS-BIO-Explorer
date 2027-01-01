@@ -1,5 +1,5 @@
 'use strict';
-// The first HTML of a page of explorer, app, dex and nft.oys.bio. One Vue build serves the four hosts; for a reader that runs no
+// The first HTML of a page of explorer, app, dex, nft and airdrop.oys.bio. One Vue build serves the five hosts; for a reader that runs no
 // JavaScript (link previews, search engines) the server writes the title, description, canonical address, preview tags and
 // structured data of the page that was asked for, and a short true text with links into #app. The browser never shows
 // that text while the app starts (html.night, set before the first paint) and Vue replaces it when it mounts.
@@ -9,7 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const ORIGIN = { explorer: 'https://explorer.oys.bio', app: 'https://app.oys.bio', dex: 'https://dex.oys.bio', nft: 'https://nft.oys.bio' };
+const ORIGIN = { explorer: 'https://explorer.oys.bio', app: 'https://app.oys.bio', dex: 'https://dex.oys.bio', nft: 'https://nft.oys.bio', airdrop: 'https://airdrop.oys.bio' };
 const esc = (s) => String(s).replace(/[&<>"'`]/g, (c) => '&#' + c.charCodeAt(0) + ';');
 const json = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 
@@ -117,8 +117,8 @@ function shell(html, data, { kind, pathname, testnet = false, prefix = '' }) {
 }
 
 // Answers of the API that an indexable page is drawn from. A search engine that runs the page obeys robots.txt for these too:
-// with all of /api/ closed it could not even learn which of the four sites it was on (web/src/lib/net.js resolveNetwork).
-const API_OPEN = ['networks', 'stats', 'charts', 'chainstats', 'blocks', 'txs', 'tokens', 'accounts', 'validators', 'contracts', 'governance', 'status', 'prices', 'market', 'nft-image', 'swap', 'bridge$', 'names$', 'names/status', 'studio$', 'solc/versions'];
+// with all of /api/ closed it could not even learn which of the sites it was on (web/src/lib/net.js resolveNetwork).
+const API_OPEN = ['networks', 'stats', 'charts', 'chainstats', 'blocks', 'txs', 'tokens', 'accounts', 'validators', 'contracts', 'governance', 'status', 'prices', 'market', 'nft-image', 'swap', 'bridge$', 'names$', 'names/status', 'studio$', 'solc/versions', 'tasks$'];
 
 function robots(text, kind, testnet) {
   const open = API_OPEN.map((a) => `Allow: /api/${a}`).join('\n');

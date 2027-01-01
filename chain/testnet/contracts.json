@@ -1206,6 +1206,7 @@
     "admin": "0xF42d194cD4ca9F6A4a55784b4787283E0E6efF74",
     "guardian": "0xE2F38AbaA2464B5624cD3dbC3E57CcC56dD9BCA2",
     "relayer": "0x306f92ce45fbbfF26EBadea97fCa1634A7972e0e",
+    "pointsWallet": "0xBcDf01Fe60710996ba313a70D562b2C8B50fd6d0",
     "funder": "0xE32B2217E513f18156F9E808EFE113D817C3f7Ff",
     "funded": "500000",
     "config": {

@@ -21,6 +21,7 @@ const K = {
   multisig: ['m M12 5V43', 'm M24 5V43', 'm M36 5V43', 'w M4 24H44'],
   multisend: ['g M4 24C26 24 24 10 44 10', 'w M4 24C26 24 24 38 44 38', 'm M4 24H44'],
   portfolio: ['m ' + ring(22, 26, 15), 'w M22 26V5', 'w M19 26H43'],
+  airdrop: ['m M8 20H40V41H8Z', 'g M24 20V41', 'w M12 9C20 9 24 14 24 20C24 14 28 9 36 9'],
   revoke: ['m ' + ring(24, 24, 15), 'w M7 41L41 7'],
   chat: ['m M7 9H41V31H23L13 40V31H7Z', 'w M3 20H45'],
   names: ['m M6 13H30L42 24L30 35H6Z', 'w M3 24H26', 'x ' + ring(33, 24, 3)],

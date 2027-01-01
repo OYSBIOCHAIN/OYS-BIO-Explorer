@@ -18,13 +18,14 @@ test('oys.bio carries the same map and the same look', (t) => {
 test('both shells use the shared footer and nothing else', () => {
   assert.match(read('web/src/App.vue'), /<SiteFooter :site="dex \? 'dex' : app \? 'app' : 'explorer'" \/>/);
   assert.match(read('web/src/nft/NftApp.vue'), /<SiteFooter site="nft">/);
-  for (const f of ['web/src/App.vue', 'web/src/nft/NftApp.vue']) assert.doesNotMatch(read(f), /<footer/);
+  assert.match(read('web/src/airdrop/AirdropApp.vue'), /<SiteFooter site="airdrop" :inert="!!gate \|\| touring">/);
+  for (const f of ['web/src/App.vue', 'web/src/nft/NftApp.vue', 'web/src/airdrop/AirdropApp.vue']) assert.doesNotMatch(read(f), /<footer/);
   for (const f of ['app', 'oysbio', 'night']) assert.doesNotMatch(read(`web/src/styles/${f}.css`), /footer\.site|\.foot-(row|cols|base|mark)/);
 });
 
 test('every link stays on the network of the visitor, none twice', () => {
   const pages = new Set([...read('web/src/router.js').matchAll(/path: '(\/[a-z]*)/g)].map((m) => m[1]));
-  for (const s of ['explorer', 'app', 'dex', 'nft']) for (const testnet of [false, true]) {
+  for (const s of ['explorer', 'app', 'dex', 'nft', 'airdrop']) for (const testnet of [false, true]) {
     assert.ok(SITES[s]);
     const links = footerGroups(s, { testnet }).flatMap((g) => g.links);
     assert.equal(new Set(links.map((l) => l.href)).size, links.length);
@@ -40,7 +41,7 @@ test('every link stays on the network of the visitor, none twice', () => {
 test('the slogan stands once, above the year', () => {
   assert.equal(SLOGAN, '$OYS - Powering a healthier world');
   assert.equal(read('web/src/components/SiteFooter.vue').split('{{ SLOGAN }}').length, 2);
-  for (const s of ['explorer', 'app', 'dex', 'nft']) assert.ok(!SITES[s].say.join(' ').includes('healthier'), s);
+  for (const s of ['explorer', 'app', 'dex', 'nft', 'airdrop']) assert.ok(!SITES[s].say.join(' ').includes('healthier'), s);
 });
 
 test('the words about the network and the addresses stay as they are', () => {

@@ -87,6 +87,21 @@ pool above is a separate feature with its own balance.
 The [Bridge](/bridge) of the testnet moves test ETH between Sepolia and this network. The steps are on
 [OysBio DeFi](dex#bridge).
 
+## Airdrop
+
+The airdrop has 3,000,000 {{BASE_SYMBOL}}. 2,000,000 of them are shared out among the people who test OysBio here from 1 February to
+31 May 2027 (UTC). The other 1,000,000 are for tasks on Mainnet later; their rules are published before they start. You
+join on the [airdrop site](https://airdrop.oys.bio) with an address and a human check; nothing is signed, and no e-mail or name is asked.
+
+- A week counts when your wallet sent transactions on two days and used one product. It gives 10 points, 5 more for each different
+  product (at most six), and 10% more for every counted week in a row before it, up to double.
+- Single tasks give points once. Mining counts by the day, at most five days a week.
+- Once in 30 days the page asks for a new human check. Days of a month without it do not count. Joining and this check do not work through a VPN.
+- 25% of each part goes to GHAI. No amount is promised: it depends on how many people take
+  part. Your t{{BASE_SYMBOL}} are never exchanged for {{BASE_SYMBOL}}; only the points count.
+- Addresses whose first coins came from the same private address count as one person. All rules are in the
+  [tokenomics](https://oys.bio/tokenomics#the-airdrop).
+
 ## GHAI
 
 GHAI, the Global Health Access Initiative, is the health programme of the OysBio Foundation. Of every reward that mining,

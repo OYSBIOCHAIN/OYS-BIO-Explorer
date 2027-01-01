@@ -1,7 +1,8 @@
 'use strict';
 // Which browser origins may POST to this explorer's API from another site (CORS), and to what.
 //   - the app host and the DEX host (APP_URL, DEX_URL): every POST except sign-in;
-//   - the testnet faucet site (FAUCET_ORIGIN, e.g. https://faucet.oys.bio): POST /faucet only.
+//   - the testnet faucet site (FAUCET_ORIGIN, e.g. https://faucet.oys.bio): POST /faucet only;
+//   - the airdrop site (AIRDROP_URL, e.g. https://airdrop.oys.bio): POST /tasks/join and /tasks/check only.
 // A request from the explorer's own host is same-site and needs no CORS answer.
 
 const ORIGIN = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/i;
@@ -13,15 +14,16 @@ function parseFaucetOrigin(value) {
   return new URL(v).origin;
 }
 
-// origins: the app and DEX origins (any POST); faucetOrigin: '' or the faucet site's origin.
+// origins: the app and DEX origins (any POST); faucetOrigin, airdropOrigin: '' or the origin of that site.
 // Returns (req, p) => the origin to answer with, or '' (p is the API path without /api, e.g. '/faucet').
-function crossOriginFor({ origins = [], faucetOrigin = '' } = {}) {
+const AIRDROP_POSTS = new Set(['/tasks/join', '/tasks/check', '/mining/submit', '/mining/convert']);
+function crossOriginFor({ origins = [], faucetOrigin = '', airdropOrigin = '' } = {}) {
   const all = new Set(origins.filter(Boolean));
   return function crossOrigin(req, p) {
     const origin = String(req.headers.origin || '');
     const path = String(p);
     if (!origin || path.startsWith('/auth')) return '';
-    const allowed = all.has(origin) || (faucetOrigin && origin === faucetOrigin && path === '/faucet');
+    const allowed = all.has(origin) || (faucetOrigin && origin === faucetOrigin && path === '/faucet') || (airdropOrigin && origin === airdropOrigin && AIRDROP_POSTS.has(path));
     if (!allowed) return '';
     const host = String(req.headers.host || '').toLowerCase();
     return host === new URL(origin).host.toLowerCase() ? '' : origin;

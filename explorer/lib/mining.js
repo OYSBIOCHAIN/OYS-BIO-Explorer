@@ -11,6 +11,7 @@ const { privateKeyToAccount } = require('viem/accounts');
 const { createGhai, parts } = require('./ghai.js');
 const { decryptKeystore, ipKey } = require('./faucet.js');
 const { remoteAccount } = require('./signer-client.js');
+const { createMiningPoints } = require('./mining-points.js');
 const { contractSaidNo, ifRefused } = require('./contract-answer.js');
 
 const CORE = pathToFileURL(path.join(__dirname, '..', 'web', 'src', 'lib', 'mining-core.js')).href;
@@ -52,7 +53,7 @@ function loadKey(dir, log) {
   }
 }
 
-function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, httpError, rateLimit, readJson, clientIp, log }) {
+function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, httpError, rateLimit, readJson, clientIp, log, pointsDb = null, solved = () => {} }) {
   const mode = String(envFor('MINING', NETWORK) || '').toLowerCase();
   const enabled = mode !== 'off' && (network.testnet || mode === 'on');
   const offReason = () => (enabled ? 'Mining is not deployed on this network yet.' : network.testnet ? 'Mining is switched off on this server.' : 'Mining runs on the testnet only for now.');
@@ -69,6 +70,11 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   // the most gas one submission may use: the contract pays the beneficiary with all the gas there is, so an address that is a contract
   // could burn any amount of it for one small relay fee
   const MAX_GAS = BigInt(Math.floor(num('MINING_RELAY_MAX_GAS', 700_000, 100_000)));
+  // MINING_MIN_WORK: hashes for one solution below which this server hands out no work and sends nothing, also when the contract would take
+  // an easier solution (its own easiest target is fixed at 65,536 hashes). Above it the difficulty of the contract decides as before.
+  const MIN_WORK = BigInt(Math.floor(num('MINING_MIN_WORK', 0)));
+  const HARD = MIN_WORK > 1n ? TWO256 / MIN_WORK - 1n : TWO256 - 1n;
+  const harder = (t) => (t < HARD ? t : HARD);
   const keyBase = envFor('MINING_KEY_DIR', NETWORK) || path.join(ROOT, 'keys', NETWORK);
   // MINING_RELAY_<NETWORK>=off: this server runs no relayer and does not look for its key.
   const relayOff = String(envFor('MINING_RELAY', NETWORK) || '').toLowerCase() === 'off';
@@ -78,6 +84,13 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const remote = remoteAccount({ envFor, NETWORK, role: 'mining-relayer', chainId: network.chainId, log });
     return remote !== undefined ? remote : loadKey(path.join(keyBase, 'mining-relayer'), log);
   })();
+  // Points for the solutions after the free ones of the day (lib/mining-points.js): only with a file for them, and only on the Testnet.
+  const points = enabled && network.testnet && relayer && pointsDb ? createMiningPoints({
+    db: pointsDb(), payer: loadKey(path.join(keyBase, 'mining-points'), log), rpc, chainId: network.chainId, httpError, log, maxFee: MAX_FEE,
+    hasCode: async (a) => (await rpc('eth_getCode', [a, 'latest'])) !== '0x', value: num('MINING_POINT_VALUE', 0.01, 1e-6), min: num('MINING_POINT_MIN', 10, 1), perNet: num('MINING_POINT_NET', 100, 0), perDay: num('MINING_POINT_DAY', 10, 0), pot: num('MINING_POINT_POT', 1000, 0),
+  }) : null;
+  if (points) setInterval(() => points.settle().catch((e) => log(`Mining points: ${e.message}`)), 60_000).unref(); // payments not seen to the end
+  const limited = new Map(); // address -> until when its solutions are points without asking: the contract said a moment ago that the free ones are used up. Only a minute: a new day, or a booster, must be seen
   const period = Number(network.blockPeriodSeconds || 3) || 3;
   const dayBlocks = Math.round(86400 / period) || DAY_BLOCKS_DEFAULT;
 
@@ -85,7 +98,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
   const K = async () => core || (core = await import(CORE));
   const K2 = () => import(GHAI);
   const G = createGhai({ rpc }); // a part of every reward for GHAI, from contract version 1.3.0 on
-  const counters = { relayed: 0, refused: 0, failed: 0, topUps: 0 };
+  const counters = { relayed: 0, refused: 0, failed: 0, topUps: 0, points: 0 };
   const day = { start: Date.now(), n: 0 };
   let st = null; // { key, logs: [], scannedTo, params, at }
   let infoCache = null;
@@ -229,14 +242,15 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       relayer ? rpc('eth_getBalance', [relayer.address, 'latest']) : null,
     ]);
     if (relayer) topUpSoon(BigInt(relayerBalance));
-    const [e, challenge, target, weight, reward, lastBlock] = w;
+    const [e, challenge, open, weight, reward, lastBlock] = w;
+    const target = harder(open);
     const head = s.head;
     // Hash rate: the work behind the solutions of the last hour (or since the start) over that time.
     const hourBlocks = Math.round(3600 / period);
     const since = Math.max(head - hourBlocks, c.deployBlock);
     const recent = s.logs.filter((l) => l.block > since);
     let work = 0n;
-    for (const l of recent) work += TWO256 / (l.target + 1n);
+    for (const l of recent) work += TWO256 / ((relayer && l.feeRecipient === relayer.address.toLowerCase() ? harder(l.target) : l.target) + 1n);
     const [t0, t1] = await Promise.all([blockTime(since), blockTime(head)]);
     const secs = t0 != null && t1 != null && t1 > t0 ? t1 - t0 : (head - since) * period;
     const hashrate = secs > 0 ? Number(work) / secs : 0;
@@ -244,9 +258,11 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     const p = s.params;
     const perDay = Number(p.targetPerEpoch) * (86400 / (Number(p.epochBlocks) * period));
     const body = {
-      enabled: true, address: c.address, deployBlock: c.deployBlock, paused, ended: head >= Number(p.endBlock), symbol: network.symbol,
+      enabled: true, ...(points && { points: points.rules }), address: c.address, deployBlock: c.deployBlock, paused, ended: head >= Number(p.endBlock), symbol: network.symbol,
       relayer: relayer ? { address: relayer.address, feeBps: FEE_BPS, balance: formatEther(BigInt(relayerBalance)), refill: pot() ? pot().address.toLowerCase() : null } : null,
-      work: { epoch: Number(e), challenge, target: hexn(target), solved: Number(weight) / 10000, reward: formatEther(reward), lastBlock: Number(lastBlock), head, hashesPerSolution: Number(TWO256 / (target + 1n)) },
+      work: { epoch: Number(e), challenge, target: hexn(target), solved: Number(weight) / 10000, reward: formatEther(reward), lastBlock: Number(lastBlock), head, hashesPerSolution: Number(TWO256 / (target + 1n)),
+        // points: the work that is asked for whoever mines for points too. It stays the same when many people make the contract harder; what also meets the contract's target is paid
+        ...(points && MIN_WORK > 1n && { point: { target: hexn(HARD), hashesPerSolution: Number(MIN_WORK) } }) },
       params: {
         startBlock: Number(p.startBlock), epochBlocks: Number(p.epochBlocks), epochSeconds: Number(p.epochBlocks) * period, targetPerEpoch: Number(p.targetPerEpoch),
         maxPerEpoch: Number(p.maxPerEpoch), maxBoostBps: Number(p.maxBoostBps), scheduledTotal: formatEther(p.scheduledTotal),
@@ -316,6 +332,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       recent: mine.slice(-20).reverse().map((l) => ({ block: l.block, tx: l.tx, reward: formatEther(l.reward), ...(s.share && { toGhai: formatEther(l.ghai) }) })),
       freeLeftToday: left == null || left === 2n ** 256n - 1n ? null : formatEther(left),
       ...mineGhai,
+      ...(points && { points: points.of(a) }),
     };
   }
 
@@ -458,14 +475,22 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     if (epoch !== cur && epoch + 1n !== cur) throw httpError(409, REVERTS.StaleEpoch[1]);
     const challenge = epoch === cur ? info.work.challenge : (await call(c.address, MINING_ABI, 'challengeOf', [epoch]));
     const digest = keccak256(encodePacked(['bytes32', 'address', 'address', 'uint16', 'uint256'], [challenge, getAddress(beneficiary), relayer.address, FEE_BPS, nonce]));
-    if (BigInt(digest) > BigInt(info.work.target)) throw httpError(400, REVERTS.AboveTarget[1]);
+    const forPoints = !!points && body.points === true, fixed = forPoints && MIN_WORK > 1n, below = BigInt(digest) > BigInt(info.work.target); // below: too easy for the contract
+    if (below && !(fixed && BigInt(digest) <= HARD)) throw httpError(400, REVERTS.AboveTarget[1]);
+    const hashes = fixed ? Number(MIN_WORK) : Number(info.work.hashesPerSolution);
     if (recentDigests.has(digest)) throw httpError(409, REVERTS.AlreadySubmitted[1]);
-    if (Date.now() - day.start > 86400e3) Object.assign(day, { start: Date.now(), n: 0 });
-    if (day.n >= DAILY) throw httpError(503, 'The relayer reached its daily limit. Submit from your own address, or try again tomorrow.');
+    // the day of mining for the airdrop counts from here: no limit of the relayer or of the contract can take it away
+    try { solved(beneficiary.toLowerCase()); } catch (e) { log(`Mining: the day of an address was not written for the airdrop: ${e.message}`); }
+    if (Math.floor(day.start / 86400e3) !== Math.floor(Date.now() / 86400e3)) Object.assign(day, { start: Date.now(), n: 0 });
+    // after the free solutions of the day (or the relayer's own limit) every further one is a mining point, when the miner asks for it;
+    // the relayer sends nothing for it, so its limits do not apply. Older miners stop instead.
+    const who = beneficiary.toLowerCase();
+    const pointOnly = forPoints && (below || (limited.get(who) || 0) > Date.now() || day.n >= DAILY);
+    if (!pointOnly && day.n >= DAILY) throw httpError(503, 'The relayer reached its daily limit. Submit from your own address, or try again tomorrow.');
     const ip = ipKey(clientIp(req));
     const hour = Math.floor(Date.now() / 3600e3);
     const h = ipHits.get(ip);
-    if (h && h.hour === hour && h.n >= PER_IP) throw httpError(429, `This connection already sent ${PER_IP} solutions this hour. Try again later.`);
+    if (!pointOnly && h && h.hour === hour && h.n >= PER_IP) throw httpError(429, `This connection already sent ${PER_IP} solutions this hour. Try again later.`);
     // Reserve the digest, the connection's hour count and the day count before the first await, so the same solution sent many
     // times in parallel is sent once and parallel requests cannot pass the limits; a refusal gives them back.
     recentDigests.set(digest, Date.now());
@@ -483,9 +508,25 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
       if (hit.n > 0) hit.n--;
       if (day.start === dayStart && day.n > 0) day.n--;
     };
+    const asPoint = () => {
+      if (day.start === dayStart && day.n > 0) day.n--; // the relayer sends nothing
+      if (hit.n > 0) hit.n--;
+      const p = points.add(who, digest, hashes);
+      counters.points++;
+      return { ok: true, point: true, digest, points: p };
+    };
+    if (pointOnly) return asPoint();
     try {
-      return await relay();
+      const done = await relay();
+      if (points) try { points.paid(who, hashes, digest); } catch (e) { log(`Mining points: not on the board: ${e.message}`); } // it is paid all the same
+      return done;
     } catch (e) {
+      if (forPoints && (e.message === REVERTS.DailyLimit[1] || e.message === REVERTS.EpochFull[1])) { // also when the round has paid all it can
+        if (limited.size > 20000) limited.clear();
+        if (e.message === REVERTS.DailyLimit[1]) limited.set(who, Date.now() + 60e3);
+        recentDigests.set(digest, Date.now());
+        return asPoint();
+      }
       release();
       throw e;
     }
@@ -569,6 +610,19 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     }
   }
 
+  // GET /mining/board?period=today|all&address=0x…
+  function apiBoard(period, address) {
+    if (!config() || !points) throw httpError(404, 'There is no leaderboard on this server.');
+    return points.board(period === 'today' ? 'today' : 'all', address);
+  }
+  // POST /mining/convert { address }: mining points into test coins, paid to that address
+  async function apiConvert(req) {
+    rateLimit(req, 'mining-convert', 20, 60);
+    if (!config() || !points) throw httpError(404, 'There are no mining points on this server.');
+    const body = await readJson(req);
+    return points.convert(body.address, ipKey(clientIp(req)));
+  }
+
   function metrics() {
     // /metrics refreshes the overview in the background (at most once a minute), so OysbioMiningRelayerLow has data even when
     // nobody opens the mining page; this scrape still reports the last reading
@@ -584,7 +638,7 @@ function createMining({ NETWORK, network, ROOT, rpc, systemContracts, envFor, ht
     };
   }
 
-  return { enabled, apiInfo, apiRecent, apiAccount, apiSubmit, metrics, relayer: relayer ? relayer.address : null, _topUpSoon: topUpSoon, _nonce: { pick: pickNonce, set: (v) => { nextNonce = v; }, get: () => nextNonce } };
+  return { enabled, apiInfo, apiRecent, apiAccount, apiSubmit, apiConvert, apiBoard, metrics, relayer: relayer ? relayer.address : null, _topUpSoon: topUpSoon, _nonce: { pick: pickNonce, set: (v) => { nextNonce = v; }, get: () => nextNonce } };
 }
 
 module.exports = { createMining };

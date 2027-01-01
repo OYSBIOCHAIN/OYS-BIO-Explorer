@@ -49,10 +49,10 @@ const KINDS = [
 // The four groups. The first app of a group leads when its list is odd: it gets the whole width, and two places on the platform.
 const groups = computed(() => {
   const tool = (key) => ({ ...moreTools.value.find((x) => x.key === key), hook: `tool-${key}` });
-  const tools = moreTools.value.filter((x) => !['private-pool', 'chat', 'names'].includes(x.key)).map((x) => tool(x.key));
+  const tools = moreTools.value.filter((x) => !['private-pool', 'chat', 'names', 'airdrop'].includes(x.key)).map((x) => tool(x.key));
   return [
     { key: 'exchange', title: 'Exchange', rows: [...['trade', 'swap', 'bridge', 'liquidity', 'market'].map(app), ...(isTestnet() ? [tool('private-pool')] : [])] },
-    { key: 'earn', title: 'Earn', note: 'Targets from the reward pool, not guaranteed', rows: ['earn', 'mining', 'staking'].map(app) },
+    { key: 'earn', title: 'Earn', note: 'Targets from the reward pool, not guaranteed', rows: [...['earn', 'mining', 'staking'].map(app), tool('airdrop')] },
     { key: 'create', title: 'Create without code', more: { to: '/create', hook: 'studio-open', text: 'Open Studio' }, rows: KINDS.map((k) => ({ ...k, to: `/create#${k.key}`, hook: `studio-${k.key}`, side: { s: k.std } })) },
     { key: 'wallet', title: 'Wallet tools', rows: [app('multisig'), app('multisend'), ...tools] },
   ].map((g) => ({ ...g, keys: g.rows.map((r) => r.key), odd: g.rows.length % 2 === 1 }));
@@ -92,6 +92,8 @@ const moreTools = computed(() => [
   ...(isTestnet() ? [] : [
     { key: 'portfolio', to: '/portfolio', title: 'Portfolio', text: 'All you hold, on seven chains' },
   ]),
+  // the tasks are on the Testnet, the page is the same on both networks
+  { key: 'airdrop', to: '/airdrop', title: 'Airdrop', text: '3,000,000 OYS for people who use OysBio', side: { s: 'Feb to May 2027' } },
   { key: 'revoke', to: '/revoke', title: 'Token approvals', text: 'Who may spend your tokens' },
   { key: 'supply', to: '/supply', title: 'Supply & unlocks', text: 'Where the supply is and when it unlocks' },
   ...(isTestnet() ? [

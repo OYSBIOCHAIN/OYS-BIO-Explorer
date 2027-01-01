@@ -45,6 +45,9 @@ const JOBS = {
   chainstats(db, { key, t }) {
     return require('./chainstats.js').readStats(db, { key, t });
   },
+  airdrop(db, args) {
+    return require('./airdrop.js').readPoints(db, args);
+  },
   performance(db, { window, clique }) {
     return require('./validators.js').createValidatorStats({ db, clique, readOnly: true }).performance(window);
   },

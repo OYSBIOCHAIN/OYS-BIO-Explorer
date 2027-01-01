@@ -10,6 +10,14 @@ const MONTHS = 48;
 
 function unlockedShare(schedule, m) {
   if (!schedule) return 1;
+  const part = (v) => Math.min(1, Math.max(0, v));
+  // fixed days after the listing (the airdrop, season by season), months of 30 days
+  if (schedule.payments) return schedule.payments.reduce((n, [day, oys]) => n + (!day || day < m * 30 ? oys : 0), 0) / schedule.total;
+  // coins paid out early that go back in before the listing: from their day in daily parts, the rest in its months
+  if (schedule.back) {
+    const [from, to] = schedule.months, b = schedule.back;
+    return ((schedule.total - b.oys) * part((m - from + 1) / (to - from + 1)) + b.oys * part((m * 30 - b.startDay) / b.parts)) / schedule.total;
+  }
   const atLaunch = (schedule.atLaunchPercent || 0) / 100;
   if (!schedule.months) return atLaunch || 1;
   const [first, last] = schedule.months;
@@ -22,10 +30,13 @@ function unlockedShare(schedule, m) {
 // "plan" in network.json is the release plan that replaces the dates of the genesis
 // vesting contracts before the listing. While it is set, the page shows the plan, says so, and leaves out the release counts of
 // the contracts it replaces. The liquidity bound to a price (plan.rule) has no date and is never counted. "paidOut" is the part of
-// an allocation, in whole coins, that its owner has already: it counts as released from the start.
+// an allocation, in whole coins, that its owner has already: it counts as released from the start, unless the plan says that it goes
+// back in before the listing (plan.back). plan.payments: [day after the listing, whole coins] for an allocation paid on fixed days.
 const planOf = (a, supply) => {
   if (!a.plan) return null;
-  const p = a.plan, paidOut = p.paidOut || 0;
+  const p = a.plan, paidOut = p.paidOut || 0, total = (supply * a.percent) / 100;
+  if (p.payments) return { months: [1, Math.floor(p.payments.at(-1)[0] / 30) + 1], atLaunchPercent: (p.payments[0][0] === 0 ? p.payments[0][1] * 100 : 0) / total, offsetDays: 0, daily: false, dailyPercent: null, rule: null, payments: p.payments, total };
+  if (p.back) return { months: p.months, atLaunchPercent: 0, offsetDays: 0, daily: true, dailyPercent: null, rule: null, paidOut, back: p.back, total };
   return { months: p.months || null, atLaunchPercent: (p.atLaunchPercent || 0) + (paidOut * 10000) / (supply * a.percent), offsetDays: 0, daily: !!p.daily, dailyPercent: p.dailyPercent || null, rule: p.rule || null, ...(paidOut ? { paidOut } : {}) };
 };
 

@@ -74,6 +74,8 @@ watch(curve, () => nextTick(drawChart));
 const kindName = { claim: 'Claim contract', vesting: 'Vesting contract', timelock: '48-hour timelock', safe: 'Safe multisig', address: 'Allocation address' };
 function scheduleText(s) {
   if (!s) return 'Not scheduled';
+  if (s.payments) return `${group(s.payments[0][1])} at the listing, the rest on ${s.payments.length - 1} fixed days up to month ${s.months[1]}`;
+  if (s.back) return `${group(s.back.oys)} paid out in November 2026 go back in before the listing, then daily over one year from month ${s.back.startDay / 30 + 1}; the rest daily in months ${s.months[0]} to ${s.months[1]}`;
   if (s.paidOut) return `${group(s.paidOut)} already paid out, the rest daily in months ${s.months[0]} to ${s.months[1]}`;
   if (s.rule) return `${s.atLaunchPercent}% at the listing, ${s.rule}`;
   if (s.daily) {
@@ -90,7 +92,7 @@ function scheduleText(s) {
   parts.push(`${n} monthly releases (months ${first} to ${last})`);
   return parts.join(', ');
 }
-const startText = (s) => (!s ? '—' : (s.atLaunchPercent && !s.paidOut) || (s.months && s.months[0] === 1) ? 'At the listing' : s.months ? `Month ${s.months[0]}` : '—');
+const startText = (s) => (!s ? '—' : s.back ? `Month ${s.back.startDay / 30 + 1}` : (s.atLaunchPercent && !s.paidOut) || (s.months && s.months[0] === 1) ? 'At the listing' : s.months ? `Month ${s.months[0]}` : '—');
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateStyle: 'medium' }) : '—');
 </script>
 
@@ -138,7 +140,7 @@ const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { dateSt
         </div>
         <div class="chart-meta"><div><b>{{ summary }}</b>Share of the supply unlocked, by month after Network Launch</div></div>
         <div ref="chartEl" class="chart" />
-        <p v-if="notice" class="sp-note faint" data-test="plan-notice">{{ notice }} The share at the listing is 8,500,000 for the first pool and both sales, 120,000 for the mining pool, and the 1,000,000 of the team that are already paid out.</p>
+        <p v-if="notice" class="sp-note faint" data-test="plan-notice">{{ notice }} The share at the listing is 8,500,000 for the first pool and both sales, 120,000 for the mining pool, and 300,000 for the first part of the airdrop.</p>
       </section>
 
       <section class="card">

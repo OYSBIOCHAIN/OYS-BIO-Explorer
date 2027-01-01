@@ -190,7 +190,7 @@ watch(() => wallet.account, () => loadMine().catch(() => {}));
     <template v-else>
       <div class="pg-deal">
         <section class="card pg-win" aria-label="Plans">
-          <div class="card-h"><h2>Plans</h2><span class="tag-r">Minimum {{ fmt(info.minStake, 0) }} <i class="sy">{{ S }}</i></span></div>
+          <div class="card-h"><h2>Plans</h2><span class="tag-r">Minimum {{ fmt(info.minStake) }} <i class="sy">{{ S }}</i></span></div>
           <TermPicker v-model="plan" :options="planOptions" label="Plan" />
           <p class="pg-cap">Your target rate is fixed the moment you stake. Rewards count every second and can be claimed at any time, also during a lock.</p>
         </section>
@@ -200,7 +200,7 @@ watch(() => wallet.account, () => loadMine().catch(() => {}));
             <div class="pg-amount"><input v-model="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0" aria-label="Amount to stake" data-test="amount"><em>{{ S }}</em></div>
           </div>
           <div class="ea-hint">
-            <span>At least {{ fmt(info.minStake, 0) }} {{ S }}<template v-if="room < Number(info.cap)"> · {{ fmt(room, 0) }} {{ S }} of room left</template></span>
+            <span>At least {{ fmt(info.minStake) }} {{ S }}<template v-if="room < Number(info.cap)"> · {{ fmt(room, 0) }} {{ S }} of room left</template></span>
             <span v-if="balance != null">Balance {{ fmt(balance, 2) }} {{ S }} <button class="pg-link" type="button" @click="useMax">Use max</button></span>
           </div>
           <div class="ea-est" aria-live="polite">

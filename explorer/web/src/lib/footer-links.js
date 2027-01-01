@@ -1,6 +1,6 @@
 // The footer of every OysBio site: one map of links, words and addresses.
 // The same file lies in website/src/site/ (oys.bio, wallet, docs, faucet, status) and in explorer/web/src/lib/ (explorer, app,
-// DEX, NFT); the mail login repeats its `line`. Change both copies together: the footer tests compare them.
+// DEX, NFT, airdrop); the mail login repeats its `line`. Change both copies together: the footer tests compare them.
 // Only public pages belong here.
 
 export const CHAIN = {
@@ -74,6 +74,7 @@ export const SITES = {
   app: { apps: 'apps', say: ['Tools for OysBio Chain,', 'from your own wallet.'] },
   dex: { apps: 'apps', say: ['Trade, swap and bridge', 'from your own wallet.'] },
   nft: { apps: 'apps', say: ['The NFT market', 'of OysBio Chain.'] },
+  airdrop: { apps: 'apps', say: ['3,000,000 OYS for people', 'who use OysBio.'] },
 };
 
 export const NOTE = {

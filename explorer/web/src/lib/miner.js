@@ -14,8 +14,9 @@ export function createMiner({ onFound, onError }) {
   let gen = 0;
   let job = null;
   let samples = []; // [time, hashes]
+  let card = null; // the worker of the graphics card, beside the threads
   // Reactive, so the page's figures (rate, expected per day, share) follow it.
-  const state = reactive({ running: false, threads: 0, hashes: 0, rate: 0 });
+  const state = reactive({ running: false, threads: 0, hashes: 0, rate: 0, gpu: false, card: '', cardNote: '' });
 
   function send(w) {
     w.postMessage({ type: 'job', gen, job: { ...job.base, prefix: randomPrefix() } });
@@ -27,6 +28,8 @@ export function createMiner({ onFound, onError }) {
       if (onError) onError(new Error(m.message));
       return;
     }
+    if (m.type === 'card') { state.card = m.name; return; }
+    if (m.type === 'nocard') { state.cardNote = m.message; dropCard(); return; }
     if (m.type !== 'progress') return;
     state.hashes += m.hashes;
     const t = performance.now();
@@ -35,6 +38,18 @@ export function createMiner({ onFound, onError }) {
     const span = samples.length > 1 ? Math.max(1000, t - samples[0][0]) : 1000;
     state.rate = (samples.reduce((a, s) => a + s[1], 0) / span) * 1000;
     if (m.found && m.found.length && job && m.gen === gen) for (const f of m.found) onFound({ ...job.meta, ...f });
+  }
+
+  function dropCard() { if (card) card.terminate(); card = null; state.card = ''; }
+  function setCard() {
+    if (!state.gpu || !state.running) { dropCard(); return; }
+    if (!card) {
+      state.cardNote = '';
+      card = new Worker(new URL('./mining-gpu-worker.js', import.meta.url), { type: 'module' });
+      card.onmessage = onMessage;
+      card.onerror = () => { state.cardNote = 'The graphics card does not start here. The processor goes on.'; dropCard(); };
+    }
+    send(card);
   }
 
   function setThreads(n) {
@@ -60,19 +75,24 @@ export function createMiner({ onFound, onError }) {
       state.running = true;
       setThreads(threads);
       for (const w of workers) send(w);
+      setCard();
     },
     update(base, meta) {
       if (!state.running) return;
       job = { base, meta };
       gen++;
       for (const w of workers) send(w);
+      if (card) send(card);
     },
+    /** The graphics card on or off, also while it runs. */
+    setGpu(on) { state.gpu = !!on; setCard(); },
     setThreads(n) {
       if (state.running) setThreads(n);
     },
     stop() {
       for (const w of workers) w.terminate();
       workers = [];
+      dropCard();
       job = null;
       gen++;
       state.running = false;

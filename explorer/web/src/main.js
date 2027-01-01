@@ -2,7 +2,7 @@ import { createApp } from 'vue';
 import { Spot } from './components/Ui.js';
 import App from './App.vue';
 import { makeRouter } from './router.js';
-import { resolveNetwork, appBase, onNftHost, onToolHost } from './lib/net.js';
+import { resolveNetwork, appBase, onAirdropHost, onNftHost, onToolHost } from './lib/net.js';
 import { useSeo } from './lib/seo.js';
 import { arrowKeys } from './lib/arrow-keys.js';
 import './styles/fonts.css';
@@ -36,7 +36,7 @@ function keepPlace(router) {
 
 arrowKeys();
 resolveNetwork().then(async () => {
-  // app, dex and nft: an error there offers a reload, not the explorer's search
+  // app, dex, nft and airdrop: an error there offers a reload, not the explorer's search
   if (onToolHost()) document.documentElement.dataset.site = 'tool';
   // The NFT market site (nft.oys.bio) is its own small app in the same build.
   if (onNftHost()) {
@@ -44,6 +44,13 @@ resolveNetwork().then(async () => {
     // the same shell as the app and the DEX (apphost), with the market's own pages (nfthost)
     document.documentElement.classList.add('apphost', 'nfthost');
     createApp(NftApp).component('Spot', Spot).use(useSeo(keepPlace(makeNftRouter(appBase())))).mount('#app');
+    return;
+  }
+  // So is the airdrop (airdrop.oys.bio).
+  if (onAirdropHost()) {
+    const [{ default: AirdropApp }, { makeAirdropRouter }] = await Promise.all([import('./airdrop/AirdropApp.vue'), import('./airdrop/router.js')]);
+    document.documentElement.classList.add('apphost', 'airhost');
+    createApp(AirdropApp).component('Spot', Spot).use(useSeo(keepPlace(makeAirdropRouter()))).mount('#app');
     return;
   }
   const router = makeRouter(appBase());

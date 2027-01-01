@@ -10,11 +10,14 @@ import { FinalityBadge } from '../components/Badges.js';
 import { PageHead, Kv, KvGap, Meter, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
+import { onTop, untilSafe } from '../lib/until-safe.js';
 import { group, pct, units, utc, gwei } from '../lib/format.js';
 import { store, sym, feeVaultAt } from '../lib/store.js';
 import { isVaultTx } from '../lib/sigs.js';
 
-const { data: b, error } = useLoad((route) => api('/block/' + encodeURIComponent(route.params.id)));
+const page = useLoad((route) => api('/block/' + encodeURIComponent(route.params.id)));
+const { data: b, error } = page;
+untilSafe(page, (x) => !!x.finality && !x.finality.safe);
 // operations of the service contract (the private vault) are left out of the list, as on /txs; the count of the block stays the
 // count on chain, and "List every transaction" shows them
 const route = useRoute();
@@ -48,12 +51,12 @@ const hybrid = computed(() => {
           <Kv icon="cube" label="Block height">
             <b class="num">{{ group(b.number) }}</b>
             <RouterLink v-if="b.number > 0" class="btn sm icon-only" :to="`/block/${b.number - 1}`" title="Previous block" aria-label="Previous block"><Icon name="chevL" /></RouterLink>
-            <RouterLink v-if="b.number < b.head" class="btn sm icon-only" :to="`/block/${b.number + 1}`" title="Next block" aria-label="Next block"><Icon name="chevR" /></RouterLink>
+            <RouterLink v-if="onTop(b.number, b.head - b.number) > 0" class="btn sm icon-only" :to="`/block/${b.number + 1}`" title="Next block" aria-label="Next block"><Icon name="chevR" /></RouterLink>
           </Kv>
           <Kv icon="shield" label="Status">
             <span class="badge b-ok"><Icon name="check" />Sealed</span>
             <FinalityBadge :f="b.finality" />
-            <span class="faint">{{ group(b.confirmations) }} blocks on top</span>
+            <span class="faint">{{ group(onTop(b.number, b.confirmations)) }} blocks on top</span>
           </Kv>
           <Kv v-if="b.finality" icon="info" label="Finality">
             <span v-if="b.finality.safe" class="faint">Enough validators built on it in two rounds, so nodes no longer replace it</span>

@@ -526,6 +526,33 @@
         "match": "exact"
       }
     },
+    "OysBioDollar": {
+      "address": "0x78033cc572be8f8ffbe006f5d94de85279e38573",
+      "version": "1.1.0",
+      "name": "OysBio Dollar",
+      "symbol": "OYSD",
+      "decimals": 6,
+      "deployTx": "0xa6fc63a353903f163d6d6ca8e9aae5a99d8eedef24d84cd01bf9e2396cdd7c9f",
+      "block": 999484,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-31T00:12:49.256Z",
+      "gasUsed": 12593111,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioDollar.sol",
+      "sourceSha256": "b0608e62fe6df50613743ceb60c573d3f9def6c954b4bb09ed28fcd6c0462492",
+      "runtimeCodeKeccak": "0xe741ce6dd661ed6c171e83ac62307abe288018265c689a9aefa11f1d8e4759c5",
+      "verified": true,
+      "verifiedAt": "2026-12-31T00:13:17.303Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0x78033cc572be8f8ffbe006f5d94de85279e38573",
+        "match": "exact"
+      }
+    },
     "OysBioPay": {
       "address": "0x33127a76f6f5f213e0366599fff35e394e618af7",
       "version": "1.0.0",
@@ -594,6 +621,31 @@
       "verifiedAt": "2026-12-30T14:09:08.121Z",
       "verification": {
         "explorer": "https://explorer.oys.bio/address/0x81db2294e357c208f1aeb0aed51c92f4a8ec7e01",
+        "match": "exact"
+      }
+    },
+    "OysBioSeasonAirdrop": {
+      "address": "0xa7dddd5c15d1d7420ea086b17625cec93f8ba9c0",
+      "version": "1.1.0",
+      "deployTx": "0x702f56fcd665178c0e6b03b8b4a652fafe04c82a7b624cba30fac37c30f3f2e3",
+      "block": 1025709,
+      "deployer": "0xa0B4FF3f9b4aD40B5bce8E9CEFA7adc9623651A9",
+      "deployedAt": "2026-12-31T22:04:07.387Z",
+      "gasUsed": 2275639,
+      "compiler": "v0.8.38+commit.1835d247",
+      "optimizer": {
+        "enabled": true,
+        "runs": 200
+      },
+      "evmVersion": "paris",
+      "source": "contracts/src/OysBioSeasonAirdrop.sol",
+      "sourceSha256": "0a214b3a351794148b7c8dad9a34954b119ee8aeda6a1a9833a245a71a2f20fc",
+      "runtimeCodeKeccak": "0x6c6558b419f0bf30501f288cd45c3d2aed05de9848a19bd457b7c5d5094943f1",
+      "verified": true,
+      "review": "Audited internally; an external audit will be commissioned once funding is available. Empty until the release contract is installed.",
+      "verifiedAt": "2026-12-31T22:34:14.019Z",
+      "verification": {
+        "explorer": "https://explorer.oys.bio/address/0xa7dddd5c15d1d7420ea086b17625cec93f8ba9c0",
         "match": "exact"
       }
     }
@@ -1833,8 +1885,12 @@
     },
     "engine": "Uniswap V2 (GPL-3.0-or-later), 3 edits: contracts/vendor/uniswap-v2/PROVENANCE.json",
     "pairs": [],
-    "listed": ["0x78033cc572be8f8ffbe006f5d94de85279e38573"],
-    "retired": ["0x2bee127ecb52c13183c426657253da8848407175"],
+    "listed": [
+      "0x78033cc572be8f8ffbe006f5d94de85279e38573"
+    ],
+    "retired": [
+      "0x2bee127ecb52c13183c426657253da8848407175"
+    ],
     "note": "Mainnet. Constant-product AMM. Admin and fee address: the Treasury timelock (48 hours). No starting pools.",
     "approval": "Approved by OysBio on 29 November 2026: deploy OysBio DeFi to Mainnet after the internal audit of that day passed"
   },
@@ -2342,7 +2398,20 @@
     "admin": "0x20577897632de626241f02151f685e9ff420f5ee",
     "guardian": "0x1e24329526e48d0d580d5c477d4de40ba5b29ac3",
     "shareBps": 2500,
-    "sources": [],
+    "sources": [
+      {
+        "key": "mining",
+        "name": "Mining",
+        "address": "0xc876f67a61ac710fa58d4223c5f0af50073e1ffd",
+        "kind": 1
+      },
+      {
+        "key": "validatorStaking",
+        "name": "Validator staking",
+        "address": "0x636ff74208bc884cd4a26a9f0e9ce962c9ac42e0",
+        "kind": 2
+      }
+    ],
     "note": "The GHAI contract: a quarter of every reward goes here when the rewards run. Nothing is collected before the Network Launch."
   }
 }

@@ -5,6 +5,7 @@
 
 function createRateLimiter({ httpError, maxKeys = 50000, now = () => Date.now() } = {}) {
   const hits = new Map();
+  let swept = 0;
   const cap = Math.max(1, Math.floor(Number(maxKeys) || 50000));
 
   function sweep() {
@@ -14,7 +15,7 @@ function createRateLimiter({ httpError, maxKeys = 50000, now = () => Date.now() 
 
   function makeRoom() {
     if (hits.size < cap) return;
-    sweep();
+    if (now() - swept >= 1000) { swept = now(); sweep(); } // a full table is looked through at most once a second
     // still full: drop the least recently used counters (Map keeps insertion order; hits re-insert)
     for (const k of hits.keys()) {
       if (hits.size < cap) break;

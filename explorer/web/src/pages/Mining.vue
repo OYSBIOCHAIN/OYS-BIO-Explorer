@@ -1,11 +1,10 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { encodeFunctionData, decodeFunctionResult, isAddress } from 'viem';
 import Icon from '../components/Icon.vue';
 import Addr from '../components/Addr.vue';
 import RewardSplit from '../components/RewardSplit.vue';
 import { PageHead, Loading, ErrorState } from '../components/Ui.js';
-import { api, post } from '../lib/api.js';
 import { net } from '../lib/net.js';
 import { wallet, hasWallet, connect, ensureChain, restoreAccount, sendTransaction, rpcCall, waitForReceipt, walletError } from '../lib/wallet.js';
 import { mustSucceed } from '../lib/tx-outcome.js';
@@ -13,163 +12,13 @@ import { shopMismatch } from '../lib/pins.js';
 import { SHOP_ABI, ERC20_ABI } from '../lib/mining-core.js';
 import { GHAI_PAGE, coins } from '../lib/ghai-core.js';
 import { isTestnet, sym, toast } from '../lib/store.js';
-import { everySeen, clearSeen } from '../lib/seen.js';
 import { short, group, dateText } from '../lib/format.js';
-import { createMiner, cores, rateText, bigText } from '../lib/miner.js';
+import { cores, rateText, bigText } from '../lib/miner.js';
+import { useMiningSession } from '../lib/mining-session.js';
 
-const info = ref(null);
-const recent = ref(null);
-const error = ref('');
+const { info, recent, error, S, address, threads, valid, found, dayDone, endWait, session, ms, hasCard, useCard, start, stop, account, loadAccount } = useMiningSession();
 const testnetPath = computed(() => (net.list.find((n) => n.key === 'testnet') || { path: '/testnet' }).path);
-const S = computed(() => (info.value && info.value.symbol) || sym());
-const store = (k, v) => {
-  try {
-    if (v === undefined) return localStorage.getItem(k);
-    localStorage.setItem(k, v);
-  } catch {
-    return null;
-  }
-  return null;
-};
-
-const address = ref(store('oys.mining.address') || '');
-const threads = ref(Math.min(cores(), Number(store('oys.mining.threads')) || Math.max(1, cores() - 1)));
-const valid = computed(() => isAddress(address.value.trim()) && !/^0x0{40}$/.test(address.value.trim()));
-const found = reactive([]);
-const session = reactive({ started: 0, solutions: 0, earned: 0, ghai: 0, refused: 0 });
 const tick = ref(0);
-
-const miner = createMiner({
-  onFound: (s) => submit(s),
-  onError: (e) => toast(e.message),
-});
-const ms = miner.state;
-
-async function load() {
-  try {
-    const [i, r] = await Promise.all([api('/mining'), api('/mining/recent')]);
-    info.value = i;
-    recent.value = r;
-    error.value = '';
-    if (ms.running) retarget();
-    // solutions kept for the next round are sent then, also when the miner was stopped meanwhile
-    else if (held.length && i.work && i.work.epoch !== fullEpoch) release(i.work.epoch);
-  } catch (e) {
-    if (!info.value) error.value = e.message;
-  }
-}
-
-function base() {
-  const w = info.value.work;
-  return {
-    base: { challenge: w.challenge, beneficiary: address.value.trim(), feeRecipient: info.value.relayer.address, feeBps: info.value.relayer.feeBps, target: w.target },
-    meta: { epoch: w.epoch, beneficiary: address.value.trim(), feeRecipient: info.value.relayer.address, feeBps: info.value.relayer.feeBps },
-  };
-}
-let current = '';
-function retarget() {
-  const w = info.value.work;
-  const key = `${w.epoch}|${w.challenge}|${w.target}`;
-  if (key === current) return;
-  current = key;
-  const j = base();
-  miner.update(j.base, j.meta);
-  if (held.length && w.epoch !== fullEpoch) release(w.epoch);
-}
-function start() {
-  if (!valid.value || !info.value || !info.value.relayer) return;
-  store('oys.mining.address', address.value.trim());
-  const w = info.value.work;
-  current = `${w.epoch}|${w.challenge}|${w.target}`;
-  const j = base();
-  miner.start(j.base, j.meta, threads.value);
-  if (!session.started) session.started = Date.now();
-}
-function stop() {
-  miner.stop();
-  current = '';
-}
-watch(threads, (n) => {
-  store('oys.mining.threads', String(n));
-  miner.setThreads(n);
-});
-watch(address, () => {
-  if (ms.running) stop();
-});
-
-// A full round refuses more solutions, but the contract still accepts them during the next round:
-// they are held and sent as soon as the next round starts.
-const held = [];
-let fullEpoch = -1;
-function release(epoch) {
-  const all = held.splice(0);
-  const keep = all.filter((x) => x.s.epoch === epoch - 1);
-  for (const x of all) if (!keep.includes(x)) Object.assign(x.entry, { status: 'refused', note: 'Its round was over before it could be sent' });
-  fullEpoch = -1;
-  for (const x of keep) send(x.s, x.entry);
-}
-function submit(s) {
-  const entry = reactive({ nonce: s.nonce, epoch: s.epoch, status: 'sending', tx: '', note: '', ghai: '', at: Date.now() });
-  found.unshift(entry);
-  if (found.length > 8) found.pop();
-  return send(s, entry);
-}
-// The line or the explorer was busy: the solution is good until the end of the next round, so it is sent again.
-const busy = (e) => (!e.status || [429, 502, 503, 504].includes(e.status)) && !/this hour|daily limit/i.test(e.message);
-async function send(s, entry, tries = 0) {
-  if (s.epoch === fullEpoch) {
-    entry.status = 'held';
-    entry.note = 'Round full: sent when the next round starts';
-    if (held.length < 200) held.push({ s, entry });
-    return;
-  }
-  entry.status = 'sending';
-  try {
-    const r = await post('/mining/submit', { epoch: s.epoch, beneficiary: s.beneficiary, feeRecipient: s.feeRecipient, feeBps: s.feeBps, nonce: s.nonce });
-    entry.status = 'paid';
-    entry.tx = r.txHash;
-    session.solutions++;
-    const got = r.arrives != null ? Number(r.arrives) : Number(r.reward) * (1 - r.feeBps / 10000);
-    session.earned += got;
-    session.ghai += r.split ? Number(r.split.toGhai) : 0;
-    entry.note = `${got.toLocaleString('en-US', { maximumFractionDigits: 4 })} ${S.value}`;
-    entry.ghai = r.split ? `${coins(r.split.toGhai)} ${S.value}` : '';
-    loadAccount();
-  } catch (e) {
-    if (/free mining limit/i.test(e.message)) {
-      stop();
-      entry.status = 'refused';
-      entry.note = e.message;
-      loadAccount();
-      return;
-    }
-    if (/round has paid all/i.test(e.message)) {
-      fullEpoch = s.epoch;
-      entry.status = 'held';
-      entry.note = 'Round full: sent when the next round starts';
-      if (held.length < 200) held.push({ s, entry });
-      return;
-    }
-    if (tries && e.status === 409 && /already/i.test(e.message)) {
-      entry.status = 'paid';
-      entry.note = '(taken at the first try)';
-      session.solutions++;
-      loadAccount();
-      return;
-    }
-    const now = info.value?.work?.epoch ?? s.epoch;
-    if (busy(e) && tries < 8 && now - s.epoch <= 1) {
-      entry.status = 'held';
-      entry.note = 'Not sent yet: trying again';
-      setTimeout(() => send(s, entry, tries + 1), Math.min(5000 * 2 ** tries, 60_000));
-      return;
-    }
-    entry.status = 'refused';
-    entry.note = e.message;
-    session.refused++;
-    if (/old challenge|no longer available/.test(e.message)) load();
-  }
-}
 
 async function useWallet() {
   try {
@@ -180,24 +29,8 @@ async function useWallet() {
 }
 
 // ---- booster
-const account = ref(null);
 const buying = ref(-1);
 const buyMsg = ref('');
-let accountSeq = 0;
-async function loadAccount() {
-  const a = address.value.trim();
-  const seq = ++accountSeq;
-  if (!info.value || !info.value.enabled || !isAddress(a)) {
-    account.value = null;
-    return;
-  }
-  try {
-    const r = await api(`/mining/address/${a}`);
-    if (seq === accountSeq) account.value = r;
-  } catch {
-    if (seq === accountSeq) account.value = null;
-  }
-}
 // Since contract version 1.3.0 a part of every reward goes to GHAI. null: a contract without it, and the page is as it was. Every large
 // figure is what the miner gets; the whole and the part of GHAI stand beside it (RewardSplit).
 const ghai = computed(() => (info.value && info.value.ghai) || null);
@@ -285,20 +118,13 @@ const countdown = computed(() => {
   return { days: Math.floor(s / 86400), hours: Math.floor((s % 86400) / 3600), minutes: Math.floor((s % 3600) / 60) };
 });
 
-let timer = 0;
 let clock = 0;
 onMounted(async () => {
-  await load();
-  timer = everySeen(load, 6000, () => ms.running || held.length > 0);
   clock = setInterval(() => tick.value++, 1000);
   if (!address.value && (await restoreAccount())) address.value = wallet.account;
-  loadAccount();
 });
-watch(address, () => loadAccount());
 onBeforeUnmount(() => {
-  clearSeen(timer);
   clearInterval(clock);
-  miner.stop();
 });
 </script>
 
@@ -353,6 +179,7 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else>
+        <div v-if="dayDone" class="notice" role="status" data-test="day-done"><b>Done for today.</b> This address has all its free mining of today. Leave this page open: mining goes on by itself at {{ dayDone }} your time. <button class="btn" type="button" @click="endWait">Do not go on</button></div>
         <div v-if="info.paused" class="notice err"><b>Mining is paused.</b> The guardian paused the mining contract. Solutions are not paid until it is resumed.</div>
 
         <div class="pg-deal">
@@ -381,6 +208,7 @@ onBeforeUnmount(() => {
               <span>Threads <b>{{ threads }} of {{ cores() }}</b></span>
               <input v-model.number="threads" type="range" min="1" :max="cores()" step="1" :style="{ '--fill': `${threadFill}%` }">
             </label>
+            <label v-if="hasCard" class="mn-card"><input v-model="useCard" type="checkbox" data-test="gpu"><span><b>Use the graphics card too</b><small>{{ ms.card ? `Works on ${ms.card}` : ms.cardNote || 'Much faster than the processor' }}</small></span></label>
             <div v-if="next" class="mn-next" data-test="next-reward">
               <span>Each solution pays you{{ account && account.boost ? ', with your booster' : '' }}</span>
               <b>{{ coins(next.toAccount) }} <i>{{ S }}</i></b>
@@ -549,6 +377,10 @@ onBeforeUnmount(() => {
 .mn-act input[type='range'] { -webkit-appearance: none; appearance: none; width: 100%; height: 40px; min-height: 0 !important; margin: -4px 0 -8px; padding: 0 !important; border: 0 !important; border-radius: 4px !important; background: linear-gradient(90deg, #072e2b var(--fill, 50%), #dbe4d4 var(--fill, 50%)) center / 100% 4px no-repeat !important; box-shadow: none; cursor: pointer; }
 .mn-act input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 24px; border-radius: 50%; border: 6px solid #072e2b; background: #fff; box-shadow: 0 3px 8px rgba(7, 46, 43, .22); }
 .mn-act input[type='range']::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; border: 6px solid #072e2b; background: #fff; }
+.mn-card { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; }
+.mn-card input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--brand, #0c5f5a); }
+.mn-card b { display: block; font-weight: 500; color: var(--t1); }
+.mn-card small { color: var(--t3); }
 .mn-warn { color: var(--bad); }
 
 /* boosters */

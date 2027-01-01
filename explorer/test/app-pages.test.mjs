@@ -7,5 +7,5 @@ test('the server serves every page of the app host that the browser knows', () =
   const server = new RegExp(/^const APP_PAGE = \/(.+)\/;$/m.exec(read('server.js'))[1]);
   const names = [.../APP_PAGES = new Set\(\[([^\]]+)/.exec(read('web/src/lib/net.js'))[1].matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
   assert.ok(names.length > 15);
-  assert.deepEqual(names.filter((n) => !server.test('/' + n.replace('private-pool', 'private/pool'))), []);
+  assert.deepEqual(names.filter((n) => !server.test('/' + n.replace('private-pool', 'private/pool').replace('airdrop-join', 'airdrop/join'))), []);
 });

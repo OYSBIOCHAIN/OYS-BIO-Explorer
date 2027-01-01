@@ -9,7 +9,7 @@ const read = (p) => fs.readFileSync(at(p), 'utf8').replace(/\r\n/g, '\n');
 const link = read('web/src/components/GhaiLink.vue'), css = read('web/src/styles/ghai-button.css');
 
 test('both shells carry it once, right after the brand', () => {
-  for (const f of ['web/src/App.vue', 'web/src/nft/NftApp.vue']) {
+  for (const f of ['web/src/App.vue', 'web/src/nft/NftApp.vue', 'web/src/airdrop/AirdropApp.vue']) {
     assert.equal(read(f).split('<GhaiLink />').length, 2, f);
     assert.match(read(f), /<span class="brand-label">[^\n]*<\/span>\n      <\/RouterLink>\n      <GhaiLink \/>\n/, f);
   }

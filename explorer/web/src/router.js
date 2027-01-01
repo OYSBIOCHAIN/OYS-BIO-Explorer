@@ -1,6 +1,6 @@
 import { siteName } from './lib/store.js';
 import { createRouter, createWebHistory } from 'vue-router';
-import { net, onAppHost, onDexHost, APP_PAGES, DEX_PAGES, needsWallet, explorerHref, nftHref, dexHref, appHref } from './lib/net.js';
+import { net, onAppHost, onDexHost, APP_PAGES, DEX_PAGES, needsWallet, wholeLoad, explorerHref, nftHref, dexHref, appHref, airdropHref } from './lib/net.js';
 import { isTestnet } from './lib/store.js';
 import { wallet } from './lib/wallet.js';
 import { gateReady } from './lib/appgate.js';
@@ -25,6 +25,8 @@ const routes = [
   { path: '/faucet', name: 'faucet', component: () => import('./pages/Faucet.vue'), meta: { title: 'Faucet' } },
   { path: '/staking', name: 'staking', component: () => import('./pages/Staking.vue'), meta: { title: 'Validator staking' } },
   { path: '/earn', name: 'earn', component: () => import('./pages/Earn.vue'), meta: { title: 'Stake & earn' } },
+  // the airdrop has its own site
+  { path: '/airdrop/:rest(join)?', name: 'airdrop', component: () => import('./pages/NotFound.vue'), beforeEnter: (to) => { location.assign(airdropHref((to.params.rest ? '/join' : '/') + to.fullPath.slice(to.path.length))); return false; } },
   { path: '/release', name: 'release', component: () => import('./pages/Release.vue'), meta: { title: 'Token release' } },
   { path: '/chat', name: 'chat', component: () => import('./pages/Chat.vue'), meta: { title: 'Chat' } },
   { path: '/portfolio', name: 'portfolio', component: () => import('./pages/Portfolio.vue'), meta: { title: 'Portfolio' } },
@@ -35,7 +37,8 @@ const routes = [
   { path: '/docs/:doc?', name: 'docs', component: () => import('./pages/AppDocs.vue'), meta: { title: 'Docs' } },
   { path: '/team', name: 'team', component: () => import('./pages/Team.vue'), meta: { title: 'Team' } },
   { path: '/create', name: 'create', component: () => import('./pages/Create.vue'), meta: { title: 'Create' } },
-  { path: '/mining', name: 'mining', component: () => import('./pages/Mining.vue'), meta: { title: 'Mining' } },
+  // mining on the Testnet belongs to the airdrop site since 1 January 2027; /mining?more keeps the boosters and the figures of the contract
+  { path: '/mining', name: 'mining', component: () => import('./pages/Mining.vue'), meta: { title: 'Mining' }, beforeEnter: (to) => { if (!isTestnet() || 'more' in to.query) return true; location.assign(airdropHref('/mining')); return false; } },
   { path: '/privacy', name: 'privacy', component: () => import('./pages/Privacy.vue'), meta: { title: 'Privacy pool' } },
   // Private transactions signed by the validators, on the Testnet. On Mainnet /private stays what it was, and the page of
   // the privacy pool (send, swap, bridge) is at /private/pool on both; old links to its tabs still lead there.
@@ -94,6 +97,11 @@ export function makeRouter(base) {
       }
       return { top: 0 };
     },
+  });
+  router.beforeEach((to, from) => {
+    if (!wholeLoad(to, from)) return true;
+    location.assign(router.resolve(to).href);
+    return false;
   });
   // With an app host (APP_URL on the server): app pages live there, every other page on the explorer.
   router.beforeEach(async (to) => {

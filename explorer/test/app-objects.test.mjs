@@ -6,7 +6,7 @@ import { OBJECTS, objectOf, plan } from '../web/src/lib/app-objects.js';
 import { SPOTS, spotOf } from '../web/src/lib/spot-objects.js';
 const src = (p) => fs.readFileSync(new URL('../web/src/' + p, import.meta.url), 'utf8');
 const home = src('pages/AppHome.vue'), platform = src('components/AppPlatform.vue'), sign = src('components/AppSign.vue');
-const ROWS = ['trade', 'swap', 'bridge', 'liquidity', 'market', 'earn', 'mining', 'staking', 'multisig', 'multisend', 'token', 'meme', 'nft', 'lock', 'portfolio', 'revoke', 'supply', 'faucet', 'private', 'private-pool', 'privacy'];
+const ROWS = ['trade', 'swap', 'bridge', 'liquidity', 'market', 'earn', 'mining', 'staking', 'multisig', 'multisend', 'token', 'meme', 'nft', 'lock', 'portfolio', 'airdrop', 'revoke', 'supply', 'faucet', 'private', 'private-pool', 'privacy'];
 
 test('every app of the list has an object and a sign of its own', () => {
   for (const k of ROWS) {

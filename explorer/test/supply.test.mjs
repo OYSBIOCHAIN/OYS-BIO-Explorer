@@ -9,20 +9,28 @@ const mainnet = require('../../chain/mainnet/network.json');
 
 const A = (n) => '0x' + n.toString(16).padStart(40, '0');
 
-// 9.62% is released at the listing (8.5% to sellers and the pool, 0.12% into the mining pool, 1% paid out to the team already), the sale is out after month 18,
+// 8.92% is released at the listing (8.5% to sellers and the pool, 0.12% into the mining pool, 0.3% for the first season of the airdrop), the sale is out after month 18,
 // and 7.5% of the supply (liquidity) is bound to a price, not to a date.
-test('release plan from network.json: 9.62% at the listing, sale out by month 18, 92.5% by month 48', async () => {
+test('release plan from network.json: 8.92% at the listing, sale out by month 18, 92.5% by month 48', async () => {
   const s = createSupply({ rpcBatch: async (calls) => calls.map(() => '0x0'), network: { ...mainnet, allocations: mainnet.allocations.map(({ address, ...a }) => a) }, totalSupplyWei: parseEther('100000000'), burnedWei: () => 0 });
   const r = await s.apiSupply();
   const c = r.schedule.curve;
   assert.equal(r.schedule.source, 'plan');
-  assert.equal(Math.round(c[0].percent * 100) / 100, 9.62);
+  assert.equal(Math.round(c[0].percent * 100) / 100, 8.92);
   const by = (k) => r.allocations.find((a) => a.key === k);
   assert.equal(unlockedShare(by('private').schedule, 18), 1, 'private out at month 18');
   assert.equal(unlockedShare(by('public').schedule, 0), 0.2);
-  for (const k of ['ecosystem', 'treasury', 'staking', 'airdrop', 'advisors']) assert.equal(unlockedShare(by(k).schedule, 18), 0, `${k} waits for the sale`);
+  for (const k of ['ecosystem', 'treasury', 'staking', 'team', 'advisors']) assert.equal(unlockedShare(by(k).schedule, 18), 0, `${k} waits for the sale`);
   assert.equal(by('team').schedule.paidOut, 1000000);
-  for (const m of [0, 21]) assert.equal(unlockedShare(by('team').schedule, m), 0.125, 'of the 8,000,000 of the team only the 1,000,000 paid out already, until month 22');
+  // the 1,000,000 of the team that were paid out early go back in: nothing until both sales are out, then daily over a year
+  assert.deepEqual([0, 18, 21].map((m) => Math.round(unlockedShare(by('team').schedule, m) * 8e6)), [0, 0, Math.round((90 / 365) * 1e6)]);
+  assert.equal(by('team').schedule.atLaunchPercent, 0);
+  // the airdrop, season by season, as in chain/mainnet/airdrop.json when that file is there
+  const paid = [0, 3, 4, 7, 12, 13, 18, 19, 22, 25, 27, 28, 48].map((m) => Math.round(unlockedShare(by('airdrop').schedule, m) * 3e6));
+  assert.deepEqual(paid, [300000, 300000, 500000, 750000, 750000, 1000000, 1000000, 1500000, 2000000, 2500000, 2500000, 3000000, 3000000]);
+  assert.deepEqual(by('airdrop').schedule.months, [1, 28]);
+  // no more leaves before the sale is out than goes back in
+  assert.ok(paid[6] <= by('team').schedule.back.oys);
   assert.equal(unlockedShare(by('team').schedule, 48), 1);
   assert.equal(unlockedShare(by('liquidity').schedule, 48), 0.25, 'the rest of the liquidity has a price, not a date');
   assert.ok(c[47].percent < 92.5 && Math.abs(c[48].percent - 92.5) < 1e-9, '92.5% by month 48');

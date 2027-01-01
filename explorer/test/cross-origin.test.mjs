@@ -8,7 +8,12 @@ const require = createRequire(import.meta.url);
 const { crossOriginFor, parseFaucetOrigin, walletPostFor, fromWalletFor } = require('../lib/cross-origin.js');
 
 const req = (origin, host = 'explorer-testnet.oys.bio') => ({ headers: { origin, host } });
-const cross = crossOriginFor({ origins: ['https://app.oys.bio', 'https://dex.oys.bio', ''], faucetOrigin: 'https://faucet.oys.bio' });
+const cross = crossOriginFor({ origins: ['https://app.oys.bio', 'https://dex.oys.bio', ''], faucetOrigin: 'https://faucet.oys.bio', airdropOrigin: 'https://airdrop.oys.bio' });
+
+test('airdrop site: to join and the check of the month only', () => {
+  for (const p of ['/tasks/join', '/tasks/check', '/mining/submit', '/mining/convert']) assert.equal(cross(req('https://airdrop.oys.bio'), p), 'https://airdrop.oys.bio', p);
+  for (const p of ['/tasks', '/tasks/early', '/mining', '/faucet', '/call', '/auth/login', '/tasks/join/x']) assert.equal(cross(req('https://airdrop.oys.bio'), p), '', p);
+});
 
 test('faucet site: POST /faucet only', () => {
   assert.equal(cross(req('https://faucet.oys.bio'), '/faucet'), 'https://faucet.oys.bio');

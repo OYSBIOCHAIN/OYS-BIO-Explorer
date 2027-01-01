@@ -11,7 +11,9 @@ const step = ref(''); // '', connect, again, sign
 const using = ref(null);
 const msg = ref('');
 const box = ref(null);
-let run = 0, before = null;
+let run = 0, before = null, late = 0;
+const slow = ref(false); // the wallet has not answered for a while: say where its request waits
+watch(step, (s) => { clearTimeout(late); slow.value = false; if (s) late = setTimeout(() => { slow.value = true; }, 6000); });
 
 // a browser with a wallet that does not announce itself: one entry without a name
 const list = computed(() => (wallets.length ? wallets : hasWallet() ? [{ uuid: '', name: 'Browser wallet', icon: '' }] : []));
@@ -66,7 +68,7 @@ const onKey = (e) => {
   else if (!e.shiftKey && (a === f[f.length - 1] || !box.value.contains(a))) { e.preventDefault(); f[0].focus(); }
 };
 onMounted(() => document.addEventListener('keydown', onKey));
-onBeforeUnmount(() => { document.removeEventListener('keydown', onKey); document.documentElement.style.overflow = ''; });
+onBeforeUnmount(() => { clearTimeout(late); document.removeEventListener('keydown', onKey); document.documentElement.style.overflow = ''; });
 </script>
 
 <template>
@@ -82,6 +84,7 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', onKey); document
             <li :class="step === 'sign' ? 'done' : 'now'"><i><Icon v-if="step === 'sign'" name="check" /></i><span><b>Share your address</b><small>{{ step === 'sign' ? 'Done' : 'Choose the account to sign in with' }}</small></span></li>
             <li :class="{ now: step === 'sign' }"><i /><span><b>Sign the text</b><small>It names {{ host }}. No transaction, no fee.</small></span></li>
           </ol>
+          <p v-if="slow" class="si-slow" role="status" data-test="sign-slow"><b>No window on your screen?</b> Click the icon of {{ name }} at the top right of your browser. The request waits there.</p>
           <button type="button" class="si-alt" data-test="sign-back" @click="back">Use another wallet</button>
         </template>
 
@@ -156,6 +159,9 @@ onBeforeUnmount(() => { document.removeEventListener('keydown', onKey); document
 .si-steps b { font: 600 var(--fs-body)/var(--lh-body) var(--font); letter-spacing: var(--ls-body); }
 .si-steps li:not(.now):not(.done) b { color: var(--t3); }
 .si-steps small { font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t3); }
+.si-slow { margin: 22px 0 0; padding: 14px 18px; border-radius: 18px; background: #eef3e8; font-size: var(--fs-small); line-height: var(--lh-small); color: var(--t2); }
+.si-slow b { display: block; font-weight: 600; color: var(--t1); }
+.si-slow + .si-alt { margin-top: 14px; }
 .si-alt { margin-top: 26px; width: 100%; height: 50px; border: 1px solid var(--border-strong); border-radius: 999px; background: none; color: var(--t1); font: 500 var(--fs-small) var(--font); cursor: pointer; transition: border-color .2s; }
 .si-alt:hover { border-color: var(--t1); }
 @keyframes si-turn { to { transform: rotate(360deg); } }

@@ -14,6 +14,7 @@ import { StatusBadge, FinalityBadge } from '../components/Badges.js';
 import { PageHead, Kv, KvGap, Tabs, Meter, EmptyState, Loading, ErrorState } from '../components/Ui.js';
 import { api } from '../lib/api.js';
 import { useLoad } from '../lib/useLoad.js';
+import { onTop, untilSafe } from '../lib/until-safe.js';
 import { group, gwei, pct, plain, short, units, utc } from '../lib/format.js';
 import { sym, feeVaultAt } from '../lib/store.js';
 import { txTypeName } from '../lib/pq-core.js';
@@ -22,7 +23,9 @@ import { movesCoins } from '../lib/internal-calls.js';
 
 const route = useRoute();
 const hash = computed(() => route.params.hash);
-const { data: t, error } = useLoad(() => api('/tx/' + encodeURIComponent(hash.value)));
+const page = useLoad(() => api('/tx/' + encodeURIComponent(hash.value)));
+const { data: t, error } = page;
+untilSafe(page, (x) => x.block == null || (!!x.finality && !x.finality.safe)); // also until it is in a block
 const tab = computed(() => (['logs', 'internal'].includes(route.query.tab) ? route.query.tab : 'overview'));
 // type 0x50 (80) is a hybrid account transaction: ECDSA + ML-DSA-44 (web/src/lib/pq-core.js)
 const typeName = computed(() => (!t.value ? '' : txTypeName(t.value.type)));
@@ -103,7 +106,7 @@ const amount = (x) => (x.kind === 'ERC-1155' ? `${group(x.value)} × ID ${short(
           <Kv icon="cube" label="Block">
             <template v-if="t.block != null">
               <BlockLink :n="t.block" />
-              <span class="badge b-neutral">{{ group(t.confirmations) }} block confirmations</span>
+              <span class="badge b-neutral">{{ group(onTop(t.block, t.confirmations)) }} block confirmations</span>
               <FinalityBadge :f="t.finality" />
             </template>
             <span v-else class="faint">Not sealed yet</span>
